@@ -37,7 +37,7 @@ def measure_workflows(db: Session, project_id: uuid.UUID) -> HealthMeasure:
     approved = or_(Workflow.status == WorkflowStatus.APPROVED.value, Workflow.approved_version_id.is_not(None))
     total, done = db.execute(
         select(func.count(), func.count().filter(approved))
-        .where(Workflow.project_id == project_id, Workflow.status != WorkflowStatus.ARCHIVED.value)
+        .where(Workflow.project_id == project_id, Workflow.in_use)
     ).one()
     return HealthMeasure(total=total, done=done)
 

@@ -62,7 +62,7 @@ export const RuleOneAnOffsetCellIsReported: Story = {
   },
 };
 
-/** Rule 2: the Connection Types defect: text beside a control wraps, and the control drops to a line of its own under the name field. */
+/** Rule 2: the Connection types defect: text beside a control wraps, and the control drops to a line of its own under the name field. */
 export const RuleTwoAWrappedControlIsReported: Story = {
   render: () => (
     <div style={{ width: 600 }}>

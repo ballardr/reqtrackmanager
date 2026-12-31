@@ -164,13 +164,14 @@ export function DeliveryCalendarView({
     });
   }
 
-  function retime(bar: CalendarBar, mode: DragMode, range: { from: string; to: string }) {
+  /** Stores the dates a drag reached; settles once the calendar shows them (or the stored ones, after a refusal). */
+  async function retime(bar: CalendarBar, mode: DragMode, range: { from: string; to: string }) {
     const found = target(bar);
     if (!found) return;
     const next = retimeStatuses(found.statuses, mode, range);
     const ranges = next.flatMap((s, index) => (s.from === found.statuses[index].from && s.to === found.statuses[index].to
       ? [] : [{ phase_id: s.phaseId, expected_from: s.from, expected_to: s.to }]));
-    void datesEditor.apply({ stageId: found.holder.stageId, componentId: found.holder.componentId }, ranges);
+    await datesEditor.apply({ stageId: found.holder.stageId, componentId: found.holder.componentId }, ranges);
   }
 
   const step = (direction: -1 | 1) => setMonth(shiftAnchor(anchor, span, direction).slice(0, 7));

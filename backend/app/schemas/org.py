@@ -8,34 +8,31 @@ C-U-05, C-U-08).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.code_rules import ABSOLUTE_MAX_CODE_LENGTH
+from app.models.custom_role import CustomRoleDefinition
 from app.models.enums import ExternalUserPolicy, OrgRole, ProjectRole
+from app.models.organization import Organization, OrgGroup
+from app.models.user import User
+from app.schemas.names import name_of
 from app.services.branding import FOOTER_POSITIONS
 from app.services.report_colours import palette_problems
 
 
 class OrganizationCreate(BaseModel):
-    name: str = Field(min_length=1)
+    """Payload to create an organisation. A blank name is refused for a security reason besides the usual one: it would
+    reduce `DELETE /orgs/{id}`'s "type the exact name to confirm" gate (`OrganizationDeleteConfirm`) to comparing two
+    empty strings, removing the guard against a stray click."""
+
+    name: Annotated[str, name_of(Organization.name)]
     # `None` means the caller did not specify and resolves to every module's `default_selected` org-creation
     # choice (`app.modules.registry.run_on_org_created_hooks`); an explicit list (including `[]`) is used
     # as given. See `GET /orgs/creation-choices` for the options.
     module_choice_keys: list[str] | None = None
-
-    @field_validator("name")
-    @classmethod
-    def _name_not_blank(cls, value: str) -> str:
-        """Rejects a whitespace-only name (`min_length` alone blocks only an empty string). A blank name would
-        reduce `DELETE /orgs/{id}`'s "type the exact name to confirm" gate (`OrganizationDeleteConfirm`) to
-        comparing two empty strings, removing the guard against a stray click."""
-        stripped = value.strip()
-        if not stripped:
-            raise ValueError("Organisation name cannot be blank.")
-        return stripped
 
 
 class OrgCreationChoiceOut(BaseModel):
@@ -52,20 +49,9 @@ class OrgCreationChoiceOut(BaseModel):
 
 class OrganizationRename(BaseModel):
     """Renames an organisation (`PUT /orgs/{id}/name`) — the org's display
-    name is otherwise only ever set once, at creation (`OrganizationCreate`)."""
+    name is otherwise only ever set once, at creation (`OrganizationCreate`), which gives the reason a blank one is refused."""
 
-    name: str = Field(min_length=1)
-
-    @field_validator("name")
-    @classmethod
-    def _name_not_blank(cls, value: str) -> str:
-        """Same non-blank guard as `OrganizationCreate.name` — see that
-        validator's docstring for why a blank name specifically breaks the
-        `DELETE /orgs/{id}` confirmation gate."""
-        stripped = value.strip()
-        if not stripped:
-            raise ValueError("Organisation name cannot be blank.")
-        return stripped
+    name: Annotated[str, name_of(Organization.name)]
 
 
 class OrganizationDeleteConfirm(BaseModel):
@@ -183,6 +169,7 @@ class OrgStorageOut(BaseModel):
         file_uploads_enabled: The organisation's own switch.
         deployment_uploads_enabled: The deployment-wide switch, which takes precedence.
         storage_quota_bytes: The organisation's own limit; None means it follows the server default.
+        storage_quota_unlimited: The organisation has no limit, whatever the server default.
         default_storage_quota_bytes: The server default limit; None means none.
         effective_quota_bytes: The limit that applies (own, else default), or None.
         quota_source: "organization", "server" or None.
@@ -195,6 +182,7 @@ class OrgStorageOut(BaseModel):
     file_uploads_enabled: bool
     deployment_uploads_enabled: bool
     storage_quota_bytes: int | None
+    storage_quota_unlimited: bool
     default_storage_quota_bytes: int | None
     effective_quota_bytes: int | None
     quota_source: str | None
@@ -210,10 +198,50 @@ class OrgStorageUpdate(BaseModel):
     Attributes:
         file_uploads_enabled: Whether the organisation may store new files.
         storage_quota_bytes: The organisation's own limit in bytes; None follows the server default.
+        storage_quota_unlimited: No limit, whatever the server default; `storage_quota_bytes` is then ignored.
     """
 
     file_uploads_enabled: bool
     storage_quota_bytes: int | None = Field(default=None, ge=0)
+    storage_quota_unlimited: bool = False
+
+
+class OrgWorkLimitOut(BaseModel):
+    """An organisation's limit on heavy work and what it is running (`GET /orgs/{id}/work-limit`).
+
+    Attributes:
+        work_limit: The organisation's own limit; None means it follows the server default.
+        work_limit_unlimited: The organisation has no limit, whatever the server default.
+        default_work_limit: The server default; None means none.
+        effective_limit: The limit that applies, or None.
+        limit_source: "organization", "server" or None.
+        running: Heavy operations at work now, in requests and in the background.
+        waiting: Background files waiting for their turn.
+        refused_last_day: Requests refused in the last 24 hours because the organisation was at its limit.
+        can_edit: Whether the caller may change the limit (server administrator or Platform subscription manager).
+    """
+
+    work_limit: int | None
+    work_limit_unlimited: bool
+    default_work_limit: int | None
+    effective_limit: int | None
+    limit_source: str | None
+    running: int
+    waiting: int
+    refused_last_day: int
+    can_edit: bool
+
+
+class OrgWorkLimitUpdate(BaseModel):
+    """The limit on heavy work a Platform subscription manager or server administrator sets for an organisation.
+
+    Attributes:
+        work_limit: Heavy operations it may run at once; None follows the server default.
+        work_limit_unlimited: No limit, whatever the server default; `work_limit` is then ignored.
+    """
+
+    work_limit: int | None = Field(default=None, ge=1, le=1000)
+    work_limit_unlimited: bool = False
 
 
 class OrgImportResult(BaseModel):
@@ -376,13 +404,23 @@ class OrgAdvancedSettingsUpdate(BaseModel):
     allow_imported_approval_state: bool = True
 
 
+class NavGroupOut(BaseModel):
+    """Wire shape of `app.modules.registry.NavGroup`: the page group a navigation entry belongs to."""
+
+    model_config = {"from_attributes": True}
+
+    key: str
+    label: str
+    order: int = 0
+
+
 class ManifestNavEntryOut(BaseModel):
     """Wire shape of one `app.modules.registry.ModuleNavEntry` — one of a
     Tier A module's `additional_nav_entries` (Context & Strategy
 ). `model_config`'s `from_attributes=True` lets
     `ModuleFrontendManifestOut(**vars(manifest))` (below) construct this
     list directly from the dataclass's own tuple of `ModuleNavEntry`
-    instances, without every call site needing to convert them by hand."""
+    instances, without every call site needing to convert them itself."""
 
     model_config = {"from_attributes": True}
 
@@ -391,6 +429,7 @@ class ManifestNavEntryOut(BaseModel):
     nav_icon: str = "puzzle"
     sub_component: str | None = None
     sub_components_any: list[str] = []
+    group: NavGroupOut | None = None
 
 
 class ModuleFrontendManifestOut(BaseModel):
@@ -414,6 +453,7 @@ class ModuleFrontendManifestOut(BaseModel):
     nav_icon: str = "puzzle"
     nav_sub_component: str | None = None
     nav_sub_components_any: list[str] = []
+    nav_group: NavGroupOut | None = None
 
 
 class OrgModuleOut(BaseModel):
@@ -534,7 +574,9 @@ class ProjectModuleEnablementOut(BaseModel):
     `moduleNotEntitledHint`/`moduleNotImplementedHint`).
 
     `kept_on_by` names what keeps the module on in this project (`kept_on_label` says what those are), so its
-    switch cannot be turned off; empty when the project's own switch decides.
+    switch cannot be turned off; empty when the project's own switch decides. `required_by` names what asks for the
+    module to be on without keeping it on (`required_by_label` says what those are), so switching it off is allowed and
+    leaves a requirement unmet.
     """
 
     module_key: str
@@ -546,6 +588,8 @@ class ProjectModuleEnablementOut(BaseModel):
     project_override_enabled: bool | None = None
     kept_on_by: list[str] = []
     kept_on_label: str | None = None
+    required_by: list[str] = []
+    required_by_label: str | None = None
 
 
 class ProjectModuleEnablementUpdate(BaseModel):
@@ -616,6 +660,8 @@ class ProjectModuleSubComponentOut(BaseModel):
     blocked_by: list[str] = []
     kept_on_by: list[str] = []
     kept_on_label: str | None = None
+    required_by: list[str] = []
+    required_by_label: str | None = None
 
 
 class ProjectModuleSubComponentEnablementUpdate(BaseModel):
@@ -629,11 +675,14 @@ class ProjectModuleSubComponentEnablementUpdate(BaseModel):
 class ModuleUseOut(BaseModel):
     """Who actively uses a module, or one of its parts, in an organisation
     (`GET /orgs/{id}/modules/{module_key}/use-summary`): the number of active projects it is in effect in, and the
-    names of what keeps it on in some of them (`kept_on_label` says what those are)."""
+    names of what keeps it on in some of them (`kept_on_label` says what those are) and of what asks for it to be on
+    without keeping it on (`required_by_label` says what those are)."""
 
     project_count: int
     kept_on_by: list[str] = []
     kept_on_label: str | None = None
+    required_by: list[str] = []
+    required_by_label: str | None = None
 
 
 class ModuleUseLossOut(BaseModel):
@@ -659,7 +708,7 @@ class ModuleRoleDefinitionOut(BaseModel):
     so a disabled or non-entitled module's role is absent, as the frontend renders what is returned; unlike the
     modules list there is no disabled state for a role option, only present or absent.
 
-    Defined once here, not in `schemas/project.py`, because more than one router needs it (as `MoveDirection`).
+    Defined once here, not in `schemas/project.py`, because more than one router needs it (as `OrderMove`).
     """
 
     module_key: str
@@ -771,7 +820,7 @@ class CustomRoleDefinitionCreate(BaseModel):
     both checked server-side, not just implied by this schema's typing.
     """
 
-    name: str = Field(min_length=1, max_length=100)
+    name: Annotated[str, name_of(CustomRoleDefinition.name)]
     description: str = ""
     scope: str
     permissions: list[str] = []
@@ -788,7 +837,7 @@ class CustomRoleDefinitionUpdate(BaseModel):
     server-side `scope`/`permissions` validation as `CustomRoleDefinitionCreate`.
     """
 
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: Annotated[str, name_of(CustomRoleDefinition.name)] | None = None
     description: str | None = None
     scope: str | None = None
     permissions: list[str] | None = None
@@ -830,7 +879,7 @@ class OrgUserCreate(BaseModel):
     """Creates a brand-new user directly within an organisation."""
 
     email: EmailStr
-    display_name: str
+    display_name: Annotated[str, name_of(User.display_name)]
     password: str
     role: OrgRole = OrgRole.MEMBER
 
@@ -1001,7 +1050,7 @@ class OrgOverviewStatsOut(BaseModel):
     directory (`GET /{organization_id}/users`).
 
     Known gap (see `get_org_overview_stats`): a scoped (non-admin) caller's `total_file_size_bytes` excludes
-    discussion-comment attachments (`CommentFile`), an undercount, never an over-exposure. For the full total
+    discussion-comment attachments (`RecordCommentFile`), an undercount, never an over-exposure. For the full total
     the figure is `services.storage_usage.used_bytes` (stored files plus stored report-run outputs), the one
     measure a storage limit applies to.
     """
@@ -1032,7 +1081,7 @@ class OrgRoleAssign(BaseModel):
 
 
 class OrgGroupCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(OrgGroup.name)]
     idp_synced_group_name: str | None = None
     # Meaningful only alongside `idp_synced_group_name` (see `OrgGroup.granted_org_role`). Validated together
     # at the router layer: a create payload may set `idp_synced_group_name` without `granted_org_role` (sync

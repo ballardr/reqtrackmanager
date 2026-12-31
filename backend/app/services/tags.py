@@ -44,6 +44,7 @@ from app.modules.registry import (
     get_all_registered_artefact_types,
     get_artefact_type_label,
     get_record_list_filters,
+    summary_is_dropped,
 )
 from app.services import reading_terms
 from app.services.audit import log_event
@@ -337,7 +338,7 @@ class TaggedRecord:
     id: uuid.UUID
     label: str
     status: str | None
-    is_archived: bool
+    is_ended: bool
     project_id: uuid.UUID | None
     project_name: str | None = None
     project_code: str | None = None
@@ -407,7 +408,7 @@ def find_tagged_records(
         if summary is None or (summary.project_id is not None and summary.project_id not in scope_ids):
             continue
         found.append(TaggedRecord(
-            hit_type, get_artefact_type_label(hit_type), hit_id, summary.label, summary.status, summary.is_archived,
+            hit_type, get_artefact_type_label(hit_type), hit_id, summary.label, summary.status, summary_is_dropped(hit_type, summary),
             summary.project_id, resolver.project_name(summary.project_id), resolver.project_code(summary.project_id),
         ))
         if len(found) > cap:

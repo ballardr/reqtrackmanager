@@ -42,6 +42,20 @@ from app.modules.architecture.enums import (
     StateKind,
     ValidationSeverity,
 )
+from app.modules.architecture.models import (
+    ArchitectureCollection,
+    ArchitectureDiagram,
+    ArchitectureDiagramToggle,
+    ArchitectureDomain,
+    ArchitectureElement,
+    ArchitectureElementType,
+    ArchitectureFolder,
+    ArchitecturePort,
+    ArchitectureState,
+    ArchitectureStateMachineDiagram,
+    ArchitectureSymbol,
+)
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
@@ -64,7 +78,7 @@ class CapabilitiesOut(BaseModel):
 class _VocabularyCreate(BaseModel):
     """Fields every vocabulary row is created with."""
 
-    name: str = Field(min_length=1, max_length=100)
+    name: Annotated[str, name_of(ArchitectureElementType.name)]
     color_light: str | None = Field(default=None, pattern=_HEX_COLOR)
     color_dark: str | None = Field(default=None, pattern=_HEX_COLOR)
     domain_ids: list[UUID] = Field(default_factory=list, max_length=50)
@@ -74,7 +88,7 @@ class _VocabularyUpdate(BaseModel):
     """Fields every vocabulary row may change; `None` leaves a field as it is. `domain_ids` replaces the domains the type
     is in (an empty list puts it in none, so it fits every domain)."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: Annotated[str, name_of(ArchitectureElementType.name)] | None = None
     color_light: str | None = Field(default=None, pattern=_HEX_COLOR)
     color_dark: str | None = Field(default=None, pattern=_HEX_COLOR)
     domain_ids: list[UUID] | None = Field(default=None, max_length=50)
@@ -83,13 +97,13 @@ class _VocabularyUpdate(BaseModel):
 class DomainCreate(BaseModel):
     """Create payload for a domain: a name."""
 
-    name: str = Field(min_length=1, max_length=100)
+    name: Annotated[str, name_of(ArchitectureDomain.name)]
 
 
 class DomainUpdate(BaseModel):
     """Rename of a domain; `None` leaves the name as it is."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: Annotated[str, name_of(ArchitectureDomain.name)] | None = None
 
 
 class DomainOut(BaseModel):
@@ -178,7 +192,7 @@ class ConnectionTypeOut(_VocabularyOut):
 class SymbolUpdate(BaseModel):
     """Rename of a symbol (a built-in cannot be renamed, and the drawing of an upload is replaced by uploading anew)."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: Annotated[str, name_of(ArchitectureSymbol.name)] | None = None
 
 
 class SymbolOut(BaseModel):
@@ -283,7 +297,7 @@ class SymbolUsageOut(BaseModel):
 class PortCreate(BaseModel):
     """Create payload for a port (also the entries of an element's initial `ports`)."""
 
-    name: str = Field(min_length=1, max_length=100)
+    name: Annotated[str, name_of(ArchitecturePort.name)]
     direction: PortDirection = PortDirection.BOTH
     connection_type_id: UUID | None = None
 
@@ -291,7 +305,7 @@ class PortCreate(BaseModel):
 class PortUpdate(BaseModel):
     """Partial update of a port; `connection_type_id: null` clears the type."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: Annotated[str, name_of(ArchitecturePort.name)] | None = None
     direction: PortDirection | None = None
     connection_type_id: UUID | None = None
 
@@ -318,7 +332,7 @@ class ElementCreate(BaseModel):
         ports: Ports created with the element.
     """
 
-    name: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, name_of(ArchitectureElement.name)]
     description: str = Field(default="", max_length=20000)
     display_note: str = Field(default="", max_length=DISPLAY_NOTE_MAX)
     element_type_id: UUID
@@ -335,7 +349,7 @@ class ElementUpdate(BaseModel):
     `parent_id` / `owner` / `symbol_id` / `folder_id` set to `null` clear the field."""
 
     version: int
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Annotated[str, name_of(ArchitectureElement.name)] | None = None
     description: str | None = Field(default=None, max_length=20000)
     display_note: str | None = Field(default=None, max_length=DISPLAY_NOTE_MAX)
     element_type_id: UUID | None = None
@@ -350,6 +364,14 @@ class StatusChange(BaseModel):
 
     version: int
     status: RecordStatus
+
+
+class DiagramStatusChange(StatusChange):
+    """A diagram's move to another status. `cascade_parts` also moves the diagram's parts (the elements it places and the
+    connections it draws, or the element a state machine diagram describes and its connections) in the same action; it is
+    accepted only for a move to Active (`services.lifecycle_parts`)."""
+
+    cascade_parts: bool = False
 
 
 class ElementOut(ProjectScopedRow):
@@ -377,10 +399,9 @@ class ElementOut(ProjectScopedRow):
     owner: PrincipalOut | None
     status: str
     allowed_status_moves: list[str]
+    is_ended: bool = False
     version: int
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
     child_count: int
@@ -470,10 +491,9 @@ class ConnectionOut(ProjectScopedRow):
     folder_path: str | None = None
     status: str
     allowed_status_moves: list[str]
+    is_ended: bool = False
     version: int
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
     realises: list[ConnectionRef] = Field(default_factory=list)
@@ -486,14 +506,14 @@ class ConnectionOut(ProjectScopedRow):
 class FolderCreate(BaseModel):
     """Create payload for a folder: a name in the tree of the kind the route names, under `parent_id` or at the top level."""
 
-    name: str = Field(min_length=1, max_length=100)
+    name: Annotated[str, name_of(ArchitectureFolder.name)]
     parent_id: UUID | None = None
 
 
 class FolderUpdate(BaseModel):
     """Rename or move a folder. A field left out is kept; `parent_id` set to `null` moves it to the top level."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: Annotated[str, name_of(ArchitectureFolder.name)] | None = None
     parent_id: UUID | None = None
     sort_order: int | None = Field(default=None, ge=0, le=100_000)
 
@@ -531,14 +551,14 @@ class FolderMoveOut(BaseModel):
 class CollectionCreate(BaseModel):
     """Create payload for a collection."""
 
-    name: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, name_of(ArchitectureCollection.name)]
     description: str = Field(default="", max_length=20000)
 
 
 class CollectionUpdate(BaseModel):
     """Partial update of a collection."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Annotated[str, name_of(ArchitectureCollection.name)] | None = None
     description: str | None = Field(default=None, max_length=20000)
 
 
@@ -611,7 +631,7 @@ class DiagramCreate(BaseModel):
         populate: Place the scope element's children (the root elements for the system context) in a grid.
     """
 
-    name: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, name_of(ArchitectureDiagram.name)]
     purpose: str = Field(default="", max_length=20000)
     scope_element_id: UUID | None = None
     connection_detail: bool = False
@@ -628,7 +648,7 @@ class DiagramUpdate(BaseModel):
     set to `null` returns the diagram to the system context."""
 
     version: int
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Annotated[str, name_of(ArchitectureDiagram.name)] | None = None
     purpose: str | None = Field(default=None, max_length=20000)
     scope_element_id: UUID | None = None
     connection_detail: bool | None = None
@@ -658,10 +678,9 @@ class DiagramOut(ProjectScopedRow):
     folder_path: str | None = None
     status: str
     allowed_status_moves: list[str]
+    is_ended: bool = False
     version: int
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
     placement_count: int
@@ -846,7 +865,7 @@ class ToggleIn(BaseModel):
     """One toggle: a name, its default state, its rule and its manual members (`id` keeps an existing toggle)."""
 
     id: UUID | None = None
-    name: str = Field(min_length=1, max_length=100)
+    name: Annotated[str, name_of(ArchitectureDiagramToggle.name)]
     default_on: bool = True
     rule: ToggleRule = Field(default_factory=ToggleRule)
     element_ids: list[UUID] = Field(default_factory=list, max_length=2000)
@@ -1097,14 +1116,16 @@ class StateMachineDiagramCreate(BaseModel):
     Attributes:
         element_id: The element whose behaviour is drawn (one the person may read).
         line_shape: How a transition with no shape of its own is drawn (curved when left out).
+        folder_id: The folder of the project's diagram tree it is listed in.
         activate: Create it `active` instead of `draft` (Save and activate); refused, and nothing stored, while the
             checks find an error (a new diagram has no initial state, so it is refused).
     """
 
-    name: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, name_of(ArchitectureStateMachineDiagram.name)]
     description: str = Field(default="", max_length=20000)
     element_id: UUID
     line_shape: LineShape = LineShape.CURVED
+    folder_id: UUID | None = None
     activate: bool = False
 
 
@@ -1112,11 +1133,12 @@ class StateMachineDiagramUpdate(BaseModel):
     """Edit of a state machine diagram's own fields. `version` is required; a field left out is kept."""
 
     version: int
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Annotated[str, name_of(ArchitectureStateMachineDiagram.name)] | None = None
     description: str | None = Field(default=None, max_length=20000)
     element_id: UUID | None = None
     line_hops: bool | None = None
     line_shape: LineShape | None = None
+    folder_id: UUID | None = None
 
 
 class ValidationIssueOut(BaseModel):
@@ -1143,12 +1165,13 @@ class StateMachineDiagramOut(ProjectScopedRow):
     element_name: str | None = None
     line_hops: bool
     line_shape: LineShape
+    folder_id: UUID | None = None
+    folder_path: str | None = None
     status: str
     allowed_status_moves: list[str]
+    is_ended: bool = False
     version: int
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
     state_count: int
@@ -1161,7 +1184,7 @@ class StateCreate(BaseModel):
     """A new state in a state machine diagram. `version` is the diagram's (the optimistic lock)."""
 
     version: int
-    name: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, name_of(ArchitectureState.name)]
     description: str = Field(default="", max_length=20000)
     kind: StateKind = StateKind.STATE
     parent_state_id: UUID | None = None
@@ -1182,7 +1205,7 @@ class StateUpdate(BaseModel):
     the state to the top level."""
 
     version: int
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Annotated[str, name_of(ArchitectureState.name)] | None = None
     description: str | None = Field(default=None, max_length=20000)
     kind: StateKind | None = None
     parent_state_id: UUID | None = None
@@ -1228,7 +1251,7 @@ class StateOut(ProjectScopedRow):
     height: float
     collapsed: bool
     status: str
-    is_archived: bool
+    is_ended: bool = False
     creator_id: UUID
     created_at: datetime
     updated_at: datetime

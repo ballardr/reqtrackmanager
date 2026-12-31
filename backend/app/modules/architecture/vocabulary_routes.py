@@ -24,7 +24,7 @@ from app.database import get_db
 from app.models.user import User
 from app.modules.architecture import _shared as sh
 from app.modules.architecture.service import ArchitectureVocabulary
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.schemas.type_vocabulary import HiddenTypeOut, RestoreTypesOut, RestoreTypesRequest
 from app.services.audit import log_event
 from app.services.ordering import move_ordered
@@ -99,19 +99,21 @@ def add_org_routes(
 
     @router.post(f"/{path}/{{type_id}}/move", response_model=out_schema)
     def move_org_row(
-        organization_id: UUID, type_id: UUID, payload: MoveDirection, current_user: User = Depends(require_view),
+        organization_id: UUID, type_id: UUID, payload: OrderMove, current_user: User = Depends(require_view),
         db: Session = Depends(get_db),
     ):
-        """Moves a default up or down one place."""
+        """Changes a default's place, by one place or to a position."""
         sh.require_architecture_org_admin(db, current_user, organization_id=organization_id)
         org_row(db, organization_id, type_id)
         result = move_ordered(
-            db, vocabulary.model, [vocabulary.model.organization_id == organization_id], type_id, payload.direction,
+            db, vocabulary.model, [vocabulary.model.organization_id == organization_id], type_id, payload,
         )
-        log_event(db, entity_type=entity_type, entity_id=type_id, action="reordered", actor_id=current_user.id,
-                  organization_id=organization_id, detail={"direction": payload.direction})
+        if result.moved:
+            log_event(db, entity_type=entity_type, entity_id=type_id, action="reordered", actor_id=current_user.id,
+                      organization_id=organization_id, detail=result.detail)
         db.commit()
-        return result
+        db.refresh(result.row)
+        return result.row
 
     @router.delete(f"/{path}/{{type_id}}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_org_row(
@@ -213,10 +215,10 @@ def add_project_routes(
 
     @router.post(f"/{path}/{{type_id}}/move", response_model=out_schema)
     def move_project_row(
-        project_id: UUID, type_id: UUID, payload: MoveDirection, current_user: User = Depends(require_view),
+        project_id: UUID, type_id: UUID, payload: OrderMove, current_user: User = Depends(require_view),
         db: Session = Depends(get_db),
     ):
-        """Moves one of the project's own rows up or down one place among its own rows."""
+        """Changes the place of one of the project's own rows among them, by one place or to a position."""
         project = sh.get_project(db, project_id)
         sh.require_architecture_admin(db, current_user, project)
         try:
@@ -224,12 +226,14 @@ def add_project_routes(
         except LookupError as exc:
             raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
         result = move_ordered(
-            db, vocabulary.model, [vocabulary.model.project_id == project_id], row.id, payload.direction,
+            db, vocabulary.model, [vocabulary.model.project_id == project_id], row.id, payload,
         )
-        log_event(db, entity_type=entity_type, entity_id=row.id, action="reordered", actor_id=current_user.id,
-                  project_id=project_id, detail={"direction": payload.direction})
+        if result.moved:
+            log_event(db, entity_type=entity_type, entity_id=row.id, action="reordered", actor_id=current_user.id,
+                      project_id=project_id, detail=result.detail)
         db.commit()
-        return result
+        db.refresh(result.row)
+        return result.row
 
     @router.delete(f"/{path}/{{type_id}}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_project_row(

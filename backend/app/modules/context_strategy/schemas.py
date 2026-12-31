@@ -1,9 +1,9 @@
 """
 Module: modules.context_strategy.schemas
 
-Pydantic request/response models for the five artefact types, their comments
+Pydantic request/response models for the four artefact types, their comments
 and cross-artefact links.
-- Versioned types (Strategy, Future State, Guiding Principle) are built
+- Versioned types (Strategy, Guiding Principle) are built
   explicitly by the router: identity plus current version, computed `is_locked`.
 - One `ContextStrategyLinkOut` serves every source type.
 - `owner` is a principal: a `PrincipalRef` in, a `PrincipalOut` out.
@@ -12,14 +12,12 @@ and cross-artefact links.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 from app.modules.context_strategy.enums import (
-    FutureStateScope,
-    FutureStateStatus,
     GuidingPrinciplePriority,
     GuidingPrincipleScope,
     GuidingPrincipleStatus,
@@ -33,29 +31,49 @@ from app.modules.context_strategy.enums import (
     StrategyStatus,
     StrategyTimeHorizon,
 )
+from app.modules.context_strategy.models import GuidingPrincipleVersion, PainPoint, PainPointTypeDefinition, ProjectPainPointType, StrategyVersion
 from app.modules.context_strategy.service import (
-    FutureStateLinkKind,
     GuidingPrincipleLinkKind,
     OpenQuestionLinkKind,
     PainPointLinkKind,
     StrategyLinkKind,
 )
+from app.modules.context_strategy.strategy_types import clean_prefix
 from app.schemas.file import FileAssetOut
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
+from app.schemas.type_vocabulary import (
+    EffectiveTypeOut,
+    OrgTypeCreate,
+    OrgTypeOut,
+    OrgTypeUpdate,
+    ProjectTypeCreate,
+    ProjectTypeOut,
+    ProjectTypeOverrideUpdate,
+)
 
 # --- Strategies --------------------------------------------------------------
 
 
 class StrategyCreate(BaseModel):
-    title: str
-    objective: str
+    """A new Strategy. The field names of the former Future State type (`desired_state`, `outcomes`, `success_measures`)
+    are accepted for the matching Strategy fields. `strategy_type_id` is an entry of the owner's Strategy type list; the
+    type called "Strategy" (else the first enabled type) applies when it is omitted."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    title: Annotated[str, name_of(StrategyVersion.title)]
+    strategy_type_id: UUID | None = None
+    objective: str = ""
     current_state: str = ""
-    desired_future_state: str = ""
+    desired_future_state: str = Field("", validation_alias=AliasChoices("desired_future_state", "desired_state"))
     rationale: str = ""
-    expected_outcomes: str = ""
+    expected_outcomes: str = Field("", validation_alias=AliasChoices("expected_outcomes", "outcomes"))
     constraints: str = ""
-    measures_of_success: str = ""
+    measures_of_success: str = Field("", validation_alias=AliasChoices("measures_of_success", "success_measures"))
+    target_date: date | None = None
+    assumptions: str = ""
     priority: StrategyPriority = StrategyPriority.MEDIUM
     time_horizon: StrategyTimeHorizon = StrategyTimeHorizon.MEDIUM_TERM
 
@@ -64,18 +82,27 @@ class StrategyUpdate(BaseModel):
     """Full replace of every content field — rejected outright (409) by
     the router once the Strategy's own current version is locked (past
     `UNDER_REVIEW` — see `service.LOCKED_STATUSES`), mirroring Decision
-    Management's identical router-layer enforcement pattern."""
+    Management's identical router-layer enforcement pattern.
 
-    title: str
-    objective: str
+    A field left out of the request is left unchanged where it is optional (`objective`, `strategy_type_id`,
+    `assumptions`, `priority`, `time_horizon`); `target_date` is cleared by sending `null`. The field names of the former
+    Future State type are accepted for the matching Strategy fields."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    title: Annotated[str, name_of(StrategyVersion.title)]
+    strategy_type_id: UUID | None = None
+    objective: str | None = None
     current_state: str = ""
-    desired_future_state: str = ""
+    desired_future_state: str = Field("", validation_alias=AliasChoices("desired_future_state", "desired_state"))
     rationale: str = ""
-    expected_outcomes: str = ""
+    expected_outcomes: str = Field("", validation_alias=AliasChoices("expected_outcomes", "outcomes"))
     constraints: str = ""
-    measures_of_success: str = ""
-    priority: StrategyPriority
-    time_horizon: StrategyTimeHorizon
+    measures_of_success: str = Field("", validation_alias=AliasChoices("measures_of_success", "success_measures"))
+    target_date: date | None = None
+    assumptions: str | None = None
+    priority: StrategyPriority | None = None
+    time_horizon: StrategyTimeHorizon | None = None
     change_note: str = ""
 
 
@@ -91,9 +118,6 @@ class StrategyOut(ProjectScopedRow):
     project_id: UUID | None
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     title: str
     objective: str
@@ -103,6 +127,10 @@ class StrategyOut(ProjectScopedRow):
     expected_outcomes: str
     constraints: str
     measures_of_success: str
+    target_date: date | None
+    assumptions: str
+    strategy_type_id: UUID | None
+    strategy_type_name: str | None
     priority: StrategyPriority
     time_horizon: StrategyTimeHorizon
     status: StrategyStatus
@@ -132,6 +160,9 @@ class StrategyVersionOut(BaseModel):
     expected_outcomes: str
     constraints: str
     measures_of_success: str
+    target_date: date | None = None
+    assumptions: str = ""
+    strategy_type_name: str | None = None
     priority: StrategyPriority
     time_horizon: StrategyTimeHorizon
     status: StrategyStatus
@@ -164,129 +195,77 @@ class StrategyCommentUpdate(BaseModel):
 
 class StrategyCommentOut(BaseModel):
     """Built explicitly by the router (`_comment_to_out`) — the author's
-    display name isn't a column on `StrategyComment` itself."""
+    display name isn't a column of the shared comment row itself."""
 
     id: UUID
     strategy_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
-# --- Future State -------------------------------------------------
+# --- Strategy types ------------------------------------------------------------
 
 
-class FutureStateCreate(BaseModel):
-    title: str
-    current_state: str = ""
-    desired_state: str = ""
-    target_date: date | None = None
-    outcomes: str = ""
-    success_measures: str = ""
-    constraints: str = ""
-    assumptions: str = ""
+def _clean_code_prefix(value: str | None) -> str | None:
+    """A prefix in capitals; a blank one is `None` (the Strategy prefix). Raises `ValueError` (a 422) for a bad one."""
+    return clean_prefix(value)
 
 
-class FutureStateUpdate(BaseModel):
-    """Full replace of every content field — rejected outright (409) by the
-    router once the Future State's own current version is locked, exact
-    mirror of `StrategyUpdate`."""
-
-    title: str
-    current_state: str = ""
-    desired_state: str = ""
-    target_date: date | None = None
-    outcomes: str = ""
-    success_measures: str = ""
-    constraints: str = ""
-    assumptions: str = ""
-    change_note: str = ""
+_PREFIX_HELP = "The prefix records of this type are numbered with (2 to 5 letters), or blank for the Strategy prefix."
+_CODE_PREFIX = Field(default=None, description=_PREFIX_HELP)
 
 
-class FutureStateOut(ProjectScopedRow):
-    """Always built explicitly by the router (`future_state_to_out`) — exact
-    mirror of `StrategyOut`."""
+class StrategyTypeOrgCreate(OrgTypeCreate):
+    """A new organisation Strategy type: its name and optional code prefix."""
 
-    id: UUID
-    scope: FutureStateScope
-    organization_id: UUID | None
-    project_id: UUID | None
-    unique_code: str
-    creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
-
-    title: str
-    current_state: str
-    desired_state: str
-    target_date: date | None
-    outcomes: str
-    success_measures: str
-    constraints: str
-    assumptions: str
-    status: FutureStateStatus
-    version_number: int
-    is_locked: bool
-
-    created_at: datetime
-    updated_at: datetime
+    code_prefix: str | None = _CODE_PREFIX
+    _clean = field_validator("code_prefix")(_clean_code_prefix)
 
 
-class FutureStateVersionOut(BaseModel):
-    """One historical `FutureStateVersion` snapshot — exact mirror of
-    `StrategyVersionOut`."""
+class StrategyTypeOrgUpdate(OrgTypeUpdate):
+    """Partial change of an organisation Strategy type; a null or blank `code_prefix` clears it."""
 
-    model_config = {"from_attributes": True}
-
-    id: UUID
-    future_state_id: UUID
-    version_number: int
-    valid_from: datetime
-    valid_to: datetime | None
-    title: str
-    current_state: str
-    desired_state: str
-    target_date: date | None
-    outcomes: str
-    success_measures: str
-    constraints: str
-    assumptions: str
-    status: FutureStateStatus
-    change_note: str
-    created_by: UUID
-    created_at: datetime
+    code_prefix: str | None = _CODE_PREFIX
+    _clean = field_validator("code_prefix")(_clean_code_prefix)
 
 
-class FutureStateTransitionRequest(BaseModel):
-    """Payload for every Future State lifecycle-transition endpoint — exact
-    mirror of `StrategyTransitionRequest`."""
+class StrategyTypeOrgOut(OrgTypeOut):
+    """An organisation Strategy type."""
 
-    comment: str | None = None
-
-
-class FutureStateCommentCreate(BaseModel):
-    body: str
+    code_prefix: str | None = None
 
 
-class FutureStateCommentUpdate(BaseModel):
-    body: str
+class StrategyTypeEffectiveOut(EffectiveTypeOut):
+    """One Strategy type of a project's list; `code_prefix` is the one in effect there."""
+
+    code_prefix: str | None = None
 
 
-class FutureStateCommentOut(BaseModel):
-    """Built explicitly by the router — exact mirror of `StrategyCommentOut`."""
+class StrategyTypeProjectCreate(ProjectTypeCreate):
+    """A Strategy type of a project's own."""
 
-    id: UUID
-    future_state_id: UUID
-    author_id: UUID
-    author_display_name: str
-    body: str
-    created_at: datetime
-    edited_at: datetime | None = None
-    attachments: list[FileAssetOut] = []
+    code_prefix: str | None = _CODE_PREFIX
+    _clean = field_validator("code_prefix")(_clean_code_prefix)
+
+
+class StrategyTypeProjectOverride(ProjectTypeOverrideUpdate):
+    """Partial override of a Strategy type in one project; a null or blank `code_prefix` follows the organisation's."""
+
+    code_prefix: str | None = _CODE_PREFIX
+    _clean = field_validator("code_prefix")(_clean_code_prefix)
+
+
+class StrategyTypeProjectOut(ProjectTypeOut):
+    """A raw project Strategy type row (override or project-only)."""
+
+    code_prefix: str | None = None
 
 
 # --- Pain Points ---------------------------------------------------
@@ -297,7 +276,7 @@ PAIN_POINT_TYPE_DEFINITION_MAX = 2000
 
 
 class PainPointTypeCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(PainPointTypeDefinition.name)]
     definition: str | None = Field(default=None, max_length=PAIN_POINT_TYPE_DEFINITION_MAX)
 
 
@@ -317,7 +296,7 @@ class PainPointTypeOut(BaseModel):
 class PainPointTypeUpdate(BaseModel):
     """`definition` of `""` clears it; `None` leaves it unchanged."""
 
-    name: str | None = None
+    name: Annotated[str, name_of(PainPointTypeDefinition.name)] | None = None
     is_active: bool | None = None
     definition: str | None = Field(default=None, max_length=PAIN_POINT_TYPE_DEFINITION_MAX)
 
@@ -344,7 +323,7 @@ class EffectivePainPointTypeOut(BaseModel):
 class ProjectPainPointTypeCreate(BaseModel):
     """Payload for creating a fully project-local Pain Point type (§6.2)."""
 
-    name: str
+    name: Annotated[str, name_of(ProjectPainPointType.name_override)]
     display_order: int | None = None
     definition: str | None = Field(default=None, max_length=PAIN_POINT_TYPE_DEFINITION_MAX)
 
@@ -355,7 +334,7 @@ class ProjectPainPointTypeOverrideUpdate(BaseModel):
     row the first time, if none exists yet) or a project-local type's own
     fields. Only non-`None` fields are changed."""
 
-    name: str | None = None
+    name: Annotated[str, name_of(ProjectPainPointType.name_override)] | None = None
     display_order: int | None = None
     is_enabled: bool | None = None
     definition: str | None = Field(
@@ -395,7 +374,7 @@ class PainPointCreate(BaseModel):
     schema's own docstring for what it may resolve to)."""
 
     pain_point_type_id: UUID
-    title: str
+    title: Annotated[str, name_of(PainPoint.title)]
     description: str = ""
     source: str = ""
     impact: str = ""
@@ -419,7 +398,7 @@ class PainPointUpdate(BaseModel):
     own docstring."""
 
     pain_point_type_id: UUID
-    title: str
+    title: Annotated[str, name_of(PainPoint.title)]
     description: str = ""
     source: str = ""
     impact: str = ""
@@ -437,9 +416,6 @@ class PainPointOut(ProjectScopedRow):
     pain_point_type_id: UUID
     pain_point_type_name: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     title: str
     description: str
@@ -480,15 +456,18 @@ class PainPointCommentOut(BaseModel):
 
     id: UUID
     pain_point_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
-# --- Pain Point scoring -------------------------------------------
+# --- Pain point scoring -------------------------------------------
 
 
 class PainPointScoresUpdate(BaseModel):
@@ -586,7 +565,7 @@ class PainPointScoresOut(PainPointScoringSummaryOut):
 
 
 class GuidingPrincipleCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(GuidingPrincipleVersion.name)]
     principle_statement: str
     rationale: str = ""
     priority: GuidingPrinciplePriority = GuidingPrinciplePriority.MEDIUM
@@ -597,9 +576,9 @@ class GuidingPrincipleUpdate(BaseModel):
     """Full replace of every content field — rejected outright (409) by the
     router once the Guiding Principle's own current version is locked (past
     `PROPOSED` — see `service.GUIDING_PRINCIPLE_LOCKED_STATUSES`), exact
-    mirror of `StrategyUpdate`/`FutureStateUpdate`."""
+    mirror of `StrategyUpdate`."""
 
-    name: str
+    name: Annotated[str, name_of(GuidingPrincipleVersion.name)]
     principle_statement: str
     rationale: str = ""
     priority: GuidingPrinciplePriority
@@ -609,7 +588,7 @@ class GuidingPrincipleUpdate(BaseModel):
 
 class GuidingPrincipleOut(ProjectScopedRow):
     """Always built explicitly by the router (`guiding_principle_to_out`) —
-    exact mirror of `StrategyOut`/`FutureStateOut`."""
+    exact mirror of `StrategyOut`."""
 
     id: UUID
     scope: GuidingPrincipleScope
@@ -617,9 +596,6 @@ class GuidingPrincipleOut(ProjectScopedRow):
     project_id: UUID | None
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     name: str
     principle_statement: str
@@ -636,7 +612,7 @@ class GuidingPrincipleOut(ProjectScopedRow):
 
 class GuidingPrincipleVersionOut(BaseModel):
     """One historical `GuidingPrincipleVersion` snapshot — like
-    `StrategyVersionOut`/`FutureStateVersionOut`, but built by the router
+    `StrategyVersionOut`, but built by the router
     (`_shared.guiding_principle_version_out`) so the owner is resolved."""
 
     id: UUID
@@ -658,7 +634,7 @@ class GuidingPrincipleVersionOut(BaseModel):
 class GuidingPrincipleTransitionRequest(BaseModel):
     """Payload for every Guiding Principle lifecycle-transition endpoint
     (`propose`/`send-back`/`approve`/`activate`/`supersede`/`retire`) —
-    exact mirror of `StrategyTransitionRequest`/`FutureStateTransitionRequest`."""
+    exact mirror of `StrategyTransitionRequest`."""
 
     comment: str | None = None
 
@@ -676,12 +652,15 @@ class GuidingPrincipleCommentOut(BaseModel):
 
     id: UUID
     guiding_principle_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 # --- Open Questions -------------------------------------------------
@@ -716,9 +695,6 @@ class OpenQuestionOut(ProjectScopedRow):
     project_id: UUID
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     question: str
     context: str
@@ -756,11 +732,15 @@ class OpenQuestionCommentOut(BaseModel):
 
     id: UUID
     open_question_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
+    attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 # --- cross-artefact relationships -----------------------------------
@@ -814,11 +794,6 @@ class GuidingPrincipleLinkCreate(BaseModel):
     target_id: UUID
 
 
-class FutureStateLinkCreate(BaseModel):
-    kind: FutureStateLinkKind
-    target_id: UUID
-
-
 class OpenQuestionLinkCreate(BaseModel):
     kind: OpenQuestionLinkKind
     target_id: UUID
@@ -829,22 +804,17 @@ class StrategySupersessionCreate(BaseModel):
     comment: str | None = None
 
 
-class FutureStateSupersessionCreate(BaseModel):
-    old_future_state_id: UUID
-    comment: str | None = None
-
-
 class GuidingPrincipleSupersessionCreate(BaseModel):
     old_guiding_principle_id: UUID
     comment: str | None = None
     attachments: list[FileAssetOut] = []
 
 
-# --- Pain Point submission policy ----------------------------------------------------------------------------------
+# --- Pain point submission policy ----------------------------------------------------------------------------------
 
 
 class PainPointSubmissionSettingsOut(BaseModel):
-    """A project's Pain Point submission setting, resolved."""
+    """A project's Pain point submission setting, resolved."""
 
     submission_policy: PainPointSubmissionPolicy = Field(description="The policy that applies to the project.")
     source: Literal["project", "ancestor", "organization", "default"] = Field(
@@ -871,7 +841,7 @@ class PainPointSubmissionSettingsUpdate(BaseModel):
 
 
 class OrgPainPointSubmissionSettingsOut(BaseModel):
-    """An organisation's default Pain Point submission policy."""
+    """An organisation's default Pain point submission policy."""
 
     submission_policy: PainPointSubmissionPolicy | None = Field(
         description="The organisation's default; null when it has not set one (the platform default, Pain Point Managers only, applies).",

@@ -71,8 +71,8 @@ def submit_requirement_for_approval(
     project_id: UUID, project_compliance_id: UUID, pcr_id: UUID,
     current_user: User = Depends(_require_officer), db: Session = Depends(get_db),
 ):
-    """Requests formal approval for this requirement's current assessment (§12): `ASSESSED` -> `PENDING_APPROVAL`; 409
-    from any other `approval_state` or when the project turned the step off, enforcing §12's ordering through the
+    """Requests formal approval for this requirement's current assessment: `ASSESSED` -> `PENDING_APPROVAL`; 409
+    from any other `approval_state` or when the project turned the step off, enforcing the order of the steps through the
     assessment's lifecycle. It only queues a decision for a person to make, so it is
     not `APPROVAL_ACTION_ROUTE_EXTRA` and needs no `allow_ai_approvals` gate, as core's `submit_change_request`; it is a
     normal MCP write tool gated by the caller's `compliance_officer` or `PROJECT_MANAGER` role."""
@@ -113,10 +113,10 @@ def approve_requirement(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ):
-    """Formally approves and signs off this requirement's assessment (§12): `PENDING_APPROVAL` -> `APPROVED` (from
+    """Formally approves and signs off this requirement's assessment: `PENDING_APPROVAL` -> `APPROVED` (from
     `ASSESSED` where the project turned the submit step off). Gated
     through `services.approval_policy` (`compliance.approval.require_assessment_approver`): a `compliance_officer` or
-    `PROJECT_MANAGER` as for every mutating endpoint on this router (§11 and §26 name no separate approver role), plus a
+    `PROJECT_MANAGER` as for every mutating endpoint on this router (there is no separate approver role), plus a
     role the project's approval policy names or a holder of the type's `approve_baseline` permission. The person who
     assessed it may approve it unless approval separation requires another approver. Reached through the MCP server
     (`channel == "mcp"`) it also requires the project and its organisation to have enabled AI approval
@@ -164,9 +164,9 @@ def reject_requirement(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ):
-    """Formally rejects this requirement's assessment (§12): `PENDING_APPROVAL` -> `REJECTED` (from `ASSESSED` where the
+    """Formally rejects this requirement's assessment: `PENDING_APPROVAL` -> `REJECTED` (from `ASSESSED` where the
     project turned the submit step off). `decision_note` is
-    mandatory (400), as for Non-Compliant and Not Applicable decisions (§16), so a rejection always says why. Gated like
+    mandatory (400), as for Non-Compliant and Not Applicable decisions, so a rejection always says why. Gated like
     `approve_requirement`, including the MCP gate; approval separation does not apply to a rejection."""
     require_assessment_approver(db, current_user, project_id)
     project_compliance, pcr = _get_pcr_or_404(db, project_id, project_compliance_id, pcr_id)
@@ -214,9 +214,8 @@ def get_requirement_history(
     project_id: UUID, project_compliance_id: UUID, pcr_id: UUID,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """This requirement's own compliance history (§8's "Assessment
-    history", §11's "View compliance history", §16's "sufficient history
-    to determine how a project reached its current compliance state") —
+    """This requirement's own compliance history, which shows
+    how the project reached its current compliance state —
     every `project_compliance_requirement`-entity audit event logged
     against this row, oldest first."""
     _project_compliance, pcr = _get_pcr_or_404(db, project_id, project_compliance_id, pcr_id)

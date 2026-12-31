@@ -2,10 +2,9 @@ import { createElement } from "react";
 
 import type { TierAModuleDefinition } from "../types";
 import {
-  FUTURE_STATE_STATUS_LABEL, GUIDING_PRINCIPLE_STATUS_LABEL, OPEN_QUESTION_STATUS_LABEL, PAIN_POINT_STATUS_LABEL,
-  STRATEGY_STATUS_LABEL,
+  GUIDING_PRINCIPLE_STATUS_LABEL, OPEN_QUESTION_STATUS_LABEL, PAIN_POINT_STATUS_LABEL, STRATEGY_STATUS_LABEL,
 } from "./types";
-import { ORG_FUTURE_STATES_SECTION_KEY, ORG_GUIDING_PRINCIPLES_SECTION_KEY, ORG_STRATEGIES_SECTION_KEY } from "./orgResourceKeys";
+import { ORG_GUIDING_PRINCIPLES_SECTION_KEY, ORG_STRATEGIES_SECTION_KEY } from "./orgResourceKeys";
 import { lazyComponent } from "../../utils/lazyComponent";
 
 /**
@@ -15,49 +14,49 @@ import { lazyComponent } from "../../utils/lazyComponent";
  * `MODULE_DEFINITION`. `frontend/src/modules/registry.ts` discovers this file through
  * `import.meta.glob('./*\/module.ts', { eager: true })`.
  *
- * Five artefact types (Strategy, Future State, Pain Point, Guiding Principle, Open Question) each have their own
- * top-level nav-rail entry, not one grouped entry with tabs. Each type adds its `routes` / `globalRoutes` entries here
+ * Four artefact types (Strategy, Pain Point, Guiding Principle, Open Question) each have their own top-level nav-rail
+ * entry, not one grouped entry with tabs. A Future State is a Strategy of the type "Future state"; the addresses of the
+ * former Future State pages redirect to the Strategy list of that type and to the Strategy (`FutureStateRedirects.tsx`). Each type adds its `routes` / `globalRoutes` entries here
  * and an `additional_nav_entries` row on the backend's `MODULE_DEFINITION.frontend_manifest`
  * (`app.modules.registry.ModuleFrontendManifest`; see `docs/decisions.md`).
  *
  * `routes` (project-scoped, gated on the project's enabled modules, `buildModuleRoutes.tsx`): the list and detail
  * pages of each type; `path` matches the `nav_path` declared in `module.py`.
  *
- * `globalRoutes` (always mounted, as in `modules/compliance/module.ts`): `StrategyDetailPage`, `FutureStateDetailPage`
- * and `GuidingPrincipleDetailPage` at organisation-scoped paths
- * (`/orgs/:organizationId/modules/context_strategy/{strategies,future-states,guiding-principles}/:id`). An
+ * `globalRoutes` (always mounted, as in `modules/compliance/module.ts`): `StrategyDetailPage` and
+ * `GuidingPrincipleDetailPage` at organisation-scoped paths
+ * (`/orgs/:organizationId/modules/context_strategy/{strategies,guiding-principles}/:id`). An
  * organisation-scoped record has no single project whose enabled modules could gate a route, and each detail page is
  * one scope-aware component reading whichever of `projectId`/`organizationId` the route supplies.
  *
- * `orgResourceSections`: `OrgStrategiesPanel`, `OrgFutureStatesPanel` and `OrgGuidingPrinciplesPanel` (placement
- * reasoning in `OrgStrategiesPanel.tsx`).
+ * `orgResourceSections`: `OrgStrategiesPanel` and `OrgGuidingPrinciplesPanel` (placement reasoning in
+ * `OrgStrategiesPanel.tsx`).
  *
  * Pain Point and Open Question are project-scoped only: `routes` has their pages, with no `globalRoutes` or
  * `orgResourceSections` entry. Pain Point has a two-tier type vocabulary: `orgAdminSections` has
- * `OrgPainPointTypesPanel` and `projectAdminSections` has `ProjectPainPointTypesPanel`. Guiding Principle and Open
+ * `OrgPainPointTypesPanel` and `projectAdminSections` has `ProjectPainPointTypesPanel`. Strategy has one too
+ * (`OrgStrategyTypesPanel`, `ProjectStrategyTypesPanel`, with a code prefix per type). Guiding Principle and Open
  * Question have no type vocabulary.
  *
  * There is no `globalNavItems`, `standaloneWorkspaces`, `overviewWidgets`, `requirementDetailSections` or
  * `entityAccentColor`: none of the types is a cross-organisation standalone entity, a project-overview tile or a row
  * in a mixed list of entity kinds.
  *
- * Pain Point scoring configuration (the backend's `pain_point` scoring scheme) is edited through core's
- * `ScoringSchemeEditor` (organisation) and `ProjectScoringSettings` (project) under a "Pain Point Scoring" admin
- * section beside Pain Point Types: scoring configuration sits with the feature it scores and core stays generic.
+ * Pain point scoring configuration (the backend's `pain_point` scoring scheme) is edited through core's
+ * `ScoringSchemeEditor` (organisation) and `ProjectScoringSettings` (project) under a "Pain point scoring" admin
+ * section beside Pain point types: scoring configuration sits with the feature it scores and core stays generic.
  */
 
 const ProjectScoringSettings = lazyComponent(() => import("../../components/ProjectScoringSettings"), "ProjectScoringSettings");
 const ScoringSchemeEditor = lazyComponent(() => import("../../components/ScoringSchemeEditor"), "ScoringSchemeEditor");
-const CreateFutureStateDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateFutureStateDialog", { loading: () => null });
 const CreateGuidingPrincipleDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateGuidingPrincipleDialog", { loading: () => null });
 const CreateOpenQuestionDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateOpenQuestionDialog", { loading: () => null });
 const CreateStrategyDialog = lazyComponent(() => import("./CreateLinkedRecordDialogs"), "CreateStrategyDialog", { loading: () => null });
 const CreatePainPointDialog = lazyComponent(() => import("./CreatePainPointDialog"), "CreatePainPointDialog", { loading: () => null });
-const FutureStateDetailPage = lazyComponent(() => import("./FutureStateDetailPage"), "FutureStateDetailPage");
 const GuidingPrincipleDetailPage = lazyComponent(() => import("./GuidingPrincipleDetailPage"), "GuidingPrincipleDetailPage");
 const OpenQuestionDetailPage = lazyComponent(() => import("./OpenQuestionDetailPage"), "OpenQuestionDetailPage");
 const OpenQuestionRegisterReportView = lazyComponent(() => import("./OpenQuestionRegisterReportView"), "OpenQuestionRegisterReportView");
-const OrgFutureStatesPanel = lazyComponent(() => import("./OrgFutureStatesPanel"), "OrgFutureStatesPanel");
+const OrgStrategyTypesPanel = lazyComponent(() => import("./OrgStrategyTypesPanel"), "OrgStrategyTypesPanel");
 const OrgGuidingPrinciplesPanel = lazyComponent(() => import("./OrgGuidingPrinciplesPanel"), "OrgGuidingPrinciplesPanel");
 const OrgPainPointTypesPanel = lazyComponent(() => import("./OrgPainPointTypesPanel"), "OrgPainPointTypesPanel");
 const OrgPainPointSubmissionPanel = lazyComponent(() => import("./PainPointSubmissionPanel"), "OrgPainPointSubmissionPanel");
@@ -65,7 +64,10 @@ const ProjectPainPointSubmissionPanel = lazyComponent(() => import("./PainPointS
 const OrgStrategiesPanel = lazyComponent(() => import("./OrgStrategiesPanel"), "OrgStrategiesPanel");
 const PainPointDetailPage = lazyComponent(() => import("./PainPointDetailPage"), "PainPointDetailPage");
 const PainPointPrioritisationReportView = lazyComponent(() => import("./PainPointPrioritisationReportView"), "PainPointPrioritisationReportView");
-const ProjectFutureStatesPage = lazyComponent(() => import("./ProjectFutureStatesPage"), "ProjectFutureStatesPage");
+const ProjectStrategyTypesPanel = lazyComponent(() => import("./ProjectStrategyTypesPanel"), "ProjectStrategyTypesPanel");
+const ProjectFutureStatesRedirect = lazyComponent(() => import("./FutureStateRedirects"), "ProjectFutureStatesRedirect");
+const ProjectFutureStateRedirect = lazyComponent(() => import("./FutureStateRedirects"), "ProjectFutureStateRedirect");
+const OrgFutureStateRedirect = lazyComponent(() => import("./FutureStateRedirects"), "OrgFutureStateRedirect");
 const ProjectGuidingPrinciplesPage = lazyComponent(() => import("./ProjectGuidingPrinciplesPage"), "ProjectGuidingPrinciplesPage");
 const ProjectOpenQuestionsPage = lazyComponent(() => import("./ProjectOpenQuestionsPage"), "ProjectOpenQuestionsPage");
 const ProjectPainPointsPage = lazyComponent(() => import("./ProjectPainPointsPage"), "ProjectPainPointsPage");
@@ -76,13 +78,12 @@ const StrategyDetailPage = lazyComponent(() => import("./StrategyDetailPage"), "
 const PAIN_POINT_SCORING_SCHEME = "pain_point";
 
 /** The Pain Point settings share one expandable entry in the project and organisation admin menus. */
-const PAIN_POINT_ADMIN_GROUP = { key: "pain-points", label: "Pain Points" };
+const PAIN_POINT_ADMIN_GROUP = { key: "pain-points", label: "Pain points" };
 
 export const moduleDefinition: TierAModuleDefinition = {
   key: "context_strategy",
   artefactPaths: {
     strategy: (projectId, id) => `/projects/${projectId}/modules/context_strategy/strategies/${id}`,
-    future_state: (projectId, id) => `/projects/${projectId}/modules/context_strategy/future-states/${id}`,
     pain_point: (projectId, id) => `/projects/${projectId}/modules/context_strategy/pain-points/${id}`,
     guiding_principle: (projectId, id) => `/projects/${projectId}/modules/context_strategy/guiding-principles/${id}`,
     open_question: (projectId, id) => `/projects/${projectId}/modules/context_strategy/open-questions/${id}`,
@@ -91,35 +92,30 @@ export const moduleDefinition: TierAModuleDefinition = {
   linkedRecordCreators: {
     pain_point: { label: "Pain Point", render: (props) => createElement(CreatePainPointDialog, props) },
     strategy: { label: "Strategy", render: (props) => createElement(CreateStrategyDialog, props) },
-    future_state: { label: "Future State", render: (props) => createElement(CreateFutureStateDialog, props) },
     guiding_principle: { label: "Guiding Principle", render: (props) => createElement(CreateGuidingPrincipleDialog, props) },
     open_question: { label: "Open Question", render: (props) => createElement(CreateOpenQuestionDialog, props) },
   },
   artefactListPaths: {
     strategy: (projectId) => `/projects/${projectId}/modules/context_strategy/strategies`,
-    future_state: (projectId) => `/projects/${projectId}/modules/context_strategy/future-states`,
     pain_point: (projectId) => `/projects/${projectId}/modules/context_strategy/pain-points`,
     guiding_principle: (projectId) => `/projects/${projectId}/modules/context_strategy/guiding-principles`,
     open_question: (projectId) => `/projects/${projectId}/modules/context_strategy/open-questions`,
   },
   orgArtefactPaths: {
     strategy: (orgId, id) => `/orgs/${orgId}/modules/context_strategy/strategies/${id}`,
-    future_state: (orgId, id) => `/orgs/${orgId}/modules/context_strategy/future-states/${id}`,
     guiding_principle: (orgId, id) => `/orgs/${orgId}/modules/context_strategy/guiding-principles/${id}`,
   },
   artefactStatusLabels: {
     strategy: STRATEGY_STATUS_LABEL,
-    future_state: FUTURE_STATE_STATUS_LABEL,
     pain_point: PAIN_POINT_STATUS_LABEL,
     guiding_principle: GUIDING_PRINCIPLE_STATUS_LABEL,
     open_question: OPEN_QUESTION_STATUS_LABEL,
   },
   artefactInactiveStatuses: {
-    strategy: ["superseded", "retired"],
-    future_state: ["superseded", "retired"],
-    guiding_principle: ["superseded", "retired"],
-    pain_point: ["rejected", "duplicate", "closed"],
-    open_question: ["withdrawn"],
+    strategy: ["withdrawn", "abandoned"],
+    guiding_principle: ["withdrawn", "abandoned"],
+    pain_point: ["rejected", "completed", "withdrawn", "abandoned"],
+    open_question: ["completed", "abandoned"],
   },
   routes: [
     { path: "/projects/:projectId/modules/context_strategy/strategies", element: createElement(ProjectStrategiesPage) },
@@ -127,10 +123,10 @@ export const moduleDefinition: TierAModuleDefinition = {
       path: "/projects/:projectId/modules/context_strategy/strategies/:strategyId",
       element: createElement(StrategyDetailPage),
     },
-    { path: "/projects/:projectId/modules/context_strategy/future-states", element: createElement(ProjectFutureStatesPage) },
+    { path: "/projects/:projectId/modules/context_strategy/future-states", element: createElement(ProjectFutureStatesRedirect) },
     {
       path: "/projects/:projectId/modules/context_strategy/future-states/:futureStateId",
-      element: createElement(FutureStateDetailPage),
+      element: createElement(ProjectFutureStateRedirect),
     },
     { path: "/projects/:projectId/modules/context_strategy/pain-points", element: createElement(ProjectPainPointsPage) },
     {
@@ -161,7 +157,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     },
     {
       path: "/orgs/:organizationId/modules/context_strategy/future-states/:futureStateId",
-      element: createElement(FutureStateDetailPage),
+      element: createElement(OrgFutureStateRedirect),
     },
     {
       path: "/orgs/:organizationId/modules/context_strategy/guiding-principles/:guidingPrincipleId",
@@ -175,56 +171,61 @@ export const moduleDefinition: TierAModuleDefinition = {
   orgResourceSections: [
     {
       key: ORG_STRATEGIES_SECTION_KEY,
-      label: "Strategy",
+      label: "Strategies",
       render: ({ orgId }) => createElement(OrgStrategiesPanel, { orgId }),
     },
     {
-      key: ORG_FUTURE_STATES_SECTION_KEY,
-      label: "Future State",
-      render: ({ orgId }) => createElement(OrgFutureStatesPanel, { orgId }),
-    },
-    {
       key: ORG_GUIDING_PRINCIPLES_SECTION_KEY,
-      label: "Guiding Principle",
+      label: "Guiding principles",
       render: ({ orgId }) => createElement(OrgGuidingPrinciplesPanel, { orgId }),
     },
   ],
   orgAdminSections: [
     {
+      key: "context-strategy-strategy-types",
+      label: "Strategy types",
+      render: ({ orgId }) => createElement(OrgStrategyTypesPanel, { orgId }),
+    },
+    {
       key: "context-strategy-pain-point-types",
-      label: "Pain Point Types",
+      label: "Pain point types",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ orgId }) => createElement(OrgPainPointTypesPanel, { orgId }),
     },
     {
       key: "context-strategy-pain-point-submission",
-      label: "Pain Point Submission",
+      label: "Pain point submission",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ orgId }) => createElement(OrgPainPointSubmissionPanel, { orgId }),
     },
     {
       key: "context-strategy-pain-point-scoring",
-      label: "Pain Point Scoring",
+      label: "Pain point scoring",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ orgId }) => createElement(ScoringSchemeEditor, { orgId, schemeKey: PAIN_POINT_SCORING_SCHEME }),
     },
   ],
   projectAdminSections: [
     {
+      key: "context-strategy-strategy-types",
+      label: "Strategy types",
+      render: ({ projectId }) => createElement(ProjectStrategyTypesPanel, { projectId }),
+    },
+    {
       key: "context-strategy-pain-point-types",
-      label: "Pain Point Types",
+      label: "Pain point types",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectPainPointTypesPanel, { projectId }),
     },
     {
       key: "context-strategy-pain-point-submission",
-      label: "Pain Point Submission",
+      label: "Pain point submission",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectPainPointSubmissionPanel, { projectId }),
     },
     {
       key: "context-strategy-pain-point-scoring",
-      label: "Pain Point Scoring",
+      label: "Pain point scoring",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ projectId }) =>
         createElement(ProjectScoringSettings, { projectId, schemeKey: PAIN_POINT_SCORING_SCHEME }),

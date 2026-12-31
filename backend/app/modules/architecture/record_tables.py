@@ -99,8 +99,10 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
 )
 from app.services import tags as tag_service
+from app.services.ended_filter import live_flat
 from app.services.lookups import project_or_404
 from app.services.principals import principal_ref
 from app.services.record_tables import PrincipalCells, find_many_by_code
@@ -109,16 +111,18 @@ from app.services.record_tables_core import (
     count_rows,
     enum_filter,
     enum_parser,
+    includes_ended,
     list_cell,
     list_parser,
     person_parser,
     text_parser,
 )
+from app.services.validation_messages import sentence
 
 ELEMENT_FILTERS = frozenset({"include_archived", "status", "type", "open_only", "search", "roots_only", "folder", "subfolders"})
 CONNECTION_FILTERS = frozenset({"include_archived", "status", "type", "open_only", "search", "folder", "subfolders"})
 DIAGRAM_FILTERS = frozenset({"include_archived", "status", "open_only", "search", "folder", "subfolders"})
-STATE_MACHINE_FILTERS = frozenset({"include_archived", "status", "open_only", "search", "element_id"})
+STATE_MACHINE_FILTERS = frozenset({"include_archived", "status", "open_only", "search", "element_id", "folder", "subfolders"})
 STATE_FILTERS = frozenset({"include_archived", "kind", "search", "state_machine_diagram_id"})
 
 _STATUS_TONES = {"Draft": "info", "Active": "accent", "Retired": "muted"}
@@ -134,8 +138,7 @@ def _payload(model: type[BaseModel], values: Mapping[str, Any]) -> Any:
     try:
         return model(**values)
     except ValidationError as exc:
-        first = exc.errors()[0]
-        raise RecordCellError(f"{'.'.join(str(p) for p in first['loc']) or 'value'}: {first['msg']}") from None
+        raise RecordCellError(sentence(dict(exc.errors()[0]))) from None
 
 
 def _rule(call: Callable[[], Any]) -> Any:
@@ -365,14 +368,14 @@ def _filtered_elements(
 def _list_elements(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[ArchitectureElement]:
     project = project_or_404(db, project_id)
     return _filtered_elements(
-        db, project, records.list_elements(db, project_id, include_archived=bool(filters.flag("include_archived"))), filters,
+        db, project, records.list_elements(db, project_id, include_archived=includes_ended(ELEMENT_ARTEFACT_TYPE, filters)), filters,
     )
 
 
 def _list_org_elements(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[ArchitectureElement]:
     return _filtered_elements(
         db, organization,
-        records.list_org_elements_for(db, user, organization.id, include_archived=bool(filters.flag("include_archived"))),
+        records.list_org_elements_for(db, user, organization.id, include_archived=includes_ended(ELEMENT_ARTEFACT_TYPE, filters)),
         filters,
     )
 
@@ -422,7 +425,7 @@ def _ports_from_cell(entries: list[str]) -> list[PortCreate]:
 
 def _create_element(ctx: RecordImportContext, values: Mapping[str, Any]) -> ArchitectureElement:
     status = values.get("status")
-    if status in (RecordStatus.RETIRED, RecordStatus.REJECTED):
+    if status in (RecordStatus.WITHDRAWN, RecordStatus.REJECTED):
         raise RecordCellError(f"A new element cannot be created {RECORD_STATUS_LABEL[status.value]}.")
     payload = _payload(ElementCreate, {
         "name": values.get("name", ""), "description": values.get("description", ""),
@@ -432,7 +435,7 @@ def _create_element(ctx: RecordImportContext, values: Mapping[str, Any]) -> Arch
         "ports": _ports_from_cell(values.get("ports", [])),
     })
     element = _rule(lambda: records.create_element(ctx.db, _owner_of(ctx), ctx.user, payload))
-    if status is RecordStatus.PROPOSED:
+    if status is RecordStatus.UNDER_REVIEW:
         _rule(lambda: records.change_element_status(ctx.db, _owner_of(ctx), ctx.user, element.id, element.version, status))
     return element
 
@@ -473,7 +476,21 @@ def _find_org_element(db: Session, organization: Organization, code: str) -> Arc
     ))
 
 
+def _connection_count_values(request: SortRequest) -> dict[uuid.UUID, int]:
+    """Each element's number of connections as its list shows it, zero when it has none."""
+    viewer = request.owner.id if isinstance(request.owner, Project) else None
+    counts = records.element_connection_counts(request.db, request.records, viewer_project_id=viewer)
+    return {element.id: counts.get(element.id, 0) for element in request.records}
+
+
+def _one_value(_prepared: Any, _record: Any) -> None:
+    """The sort reader of a list column that holds the same value for every record of the type (the Type of a merged
+    Diagrams list), so the records keep the order of their codes."""
+    return None
+
+
 ELEMENT_TABLE = RecordTableProvider(
+    sort_lookups={"connections": _connection_count_values},
     title_column="name",
     label="Elements",
     columns=_element_columns,
@@ -487,7 +504,8 @@ ELEMENT_TABLE = RecordTableProvider(
     gate=(ARCHITECTURE_MODULE_KEY, ELEMENT_SUBCOMPONENT_KEY),
     can_create=lambda db, user, project_id: _allowed(db, user, project_id, ELEMENT_MANAGE_PERMISSION),
     can_update=lambda db, user, project_id: _allowed(db, user, project_id, ELEMENT_MANAGE_PERMISSION),
-    count=lambda db, user, project_id: count_rows(db, ArchitectureElement, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, ArchitectureElement, project_id,
+        live=live_flat(ELEMENT_ARTEFACT_TYPE, ArchitectureElement.status)),
     organization=OrganizationRecordTable(
         subcomponent=ELEMENT_SUBCOMPONENT_KEY,
         columns=_element_columns,
@@ -521,7 +539,7 @@ def _list_connections(db: Session, user: User, project_id: uuid.UUID, filters: R
             return []
     status = enum_filter(filters, "status", RecordStatus)
     return _folder_filtered(db, ElementOwner.of_project(project), "connection", filter_connections(
-        records.list_connections(db, project_id, include_archived=bool(filters.flag("include_archived"))),
+        records.list_connections(db, project_id, include_archived=includes_ended(CONNECTION_ARTEFACT_TYPE, filters)),
         status_=status.value if status else None,
         connection_type_ids=closure_of(db, [type_id]) if type_id is not None else None,
         open_only=bool(filters.flag("open_only")), search=filters.one("search"),
@@ -574,7 +592,7 @@ def _connection_columns(db: Session, project: Project) -> list[RecordColumn]:
 
 def _create_connection(ctx: RecordImportContext, values: Mapping[str, Any]) -> ArchitectureConnection:
     status = values.get("status")
-    if status in (RecordStatus.RETIRED, RecordStatus.REJECTED):
+    if status in (RecordStatus.WITHDRAWN, RecordStatus.REJECTED):
         raise RecordCellError(f"A new connection cannot be created {RECORD_STATUS_LABEL[status.value]}.")
     source, target = values.get("source"), values.get("target")
     payload = _payload(ConnectionCreate, {
@@ -585,7 +603,7 @@ def _create_connection(ctx: RecordImportContext, values: Mapping[str, Any]) -> A
         "folder_id": values.get("folder"), "activate": status is RecordStatus.ACTIVE,
     })
     connection = _rule(lambda: records.create_connection(ctx.db, ctx.project, ctx.user, payload))
-    if status is RecordStatus.PROPOSED:
+    if status is RecordStatus.UNDER_REVIEW:
         _rule(lambda: records.change_connection_status(ctx.db, ctx.project, ctx.user, connection.id, connection.version, status))
     return connection
 
@@ -635,7 +653,8 @@ CONNECTION_TABLE = RecordTableProvider(
     gate=(ARCHITECTURE_MODULE_KEY, CONNECTION_SUBCOMPONENT_KEY),
     can_create=lambda db, user, project_id: _allowed(db, user, project_id, CONNECTION_MANAGE_PERMISSION),
     can_update=lambda db, user, project_id: _allowed(db, user, project_id, CONNECTION_MANAGE_PERMISSION),
-    count=lambda db, user, project_id: count_rows(db, ArchitectureConnection, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, ArchitectureConnection, project_id,
+        live=live_flat(CONNECTION_ARTEFACT_TYPE, ArchitectureConnection.status)),
 )
 
 # --- Diagram ---------------------------------------------------------------
@@ -670,7 +689,7 @@ def _list_diagrams(db: Session, user: User, project_id: uuid.UUID, filters: Reco
     status = enum_filter(filters, "status", RecordStatus)
     project = project_or_404(db, project_id)
     return _folder_filtered(db, ElementOwner.of_project(project), "diagram", filter_diagrams(
-        diagrams.list_diagrams(db, project_id, include_archived=bool(filters.flag("include_archived"))),
+        diagrams.list_diagrams(db, project_id, include_archived=includes_ended(DIAGRAM_ARTEFACT_TYPE, filters)),
         status_=status.value if status else None, open_only=bool(filters.flag("open_only")), search=filters.one("search"),
     ), filters)
 
@@ -711,6 +730,9 @@ NOT_IMPORTABLE: dict[str, str] = {
 }
 
 DIAGRAM_TABLE = RecordTableProvider(
+    sort_keys={
+        "type": _one_value, "boxes": lambda t, r: t.counts[r.id].placement_count, "toggles": lambda t, r: t.counts[r.id].toggle_count,
+    },
     title_column="name",
     label="Diagrams",
     columns=_diagram_columns,
@@ -722,7 +744,8 @@ DIAGRAM_TABLE = RecordTableProvider(
     gate=(ARCHITECTURE_MODULE_KEY, DIAGRAM_SUBCOMPONENT_KEY),
     # The table cannot import, but the Links panel's "Create new" asks it who may create a diagram.
     can_create=lambda db, user, project_id: _allowed(db, user, project_id, DIAGRAM_MANAGE_PERMISSION),
-    count=lambda db, user, project_id: count_rows(db, ArchitectureDiagram, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, ArchitectureDiagram, project_id,
+        live=live_flat(DIAGRAM_ARTEFACT_TYPE, ArchitectureDiagram.status)),
 )
 
 # --- State machine diagram and state ---------------------------------------
@@ -736,7 +759,7 @@ def _count_visible(db: Session, user: User, project_id: uuid.UUID, *, states: bo
     if states:
         query = query.join(ArchitectureState, ArchitectureState.state_machine_diagram_id == diagram.id)
     per_element = dict(db.execute(
-        query.where(diagram.project_id == project_id, diagram.is_archived.is_(False)).group_by(diagram.element_id)
+        query.where(diagram.project_id == project_id, live_flat(STATE_MACHINE_ARTEFACT_TYPE, diagram.status)).group_by(diagram.element_id)
     ).tuples().all())
     readable = visible_element_ids(db, Viewer.of_user(user, project_or_404(db, project_id)), per_element)
     return sum(count for element_id, count in per_element.items() if element_id in readable)
@@ -748,6 +771,7 @@ class _MachinePrepared:
     def __init__(self, db: Session, project: Project, records_: Sequence[ArchitectureStateMachineDiagram]) -> None:
         ids = [r.id for r in records_]
         self.tags = tag_service.tag_names_for_records(db, STATE_MACHINE_ARTEFACT_TYPE, ids) if ids else {}
+        self.folders = folders.paths_for(db, (r.folder_id for r in records_))
         viewer = Viewer.of_project(project.id, project.organization_id)
         self.outs = {d.id: d for d in machines.state_machine_outs(db, list(records_), viewer)}
 
@@ -766,13 +790,13 @@ def _list_machines(
         element_id = uuid.UUID(element) if element else None
     except ValueError:
         raise HTTPException(422, "element_id is not a valid value.") from None
-    return machines.filter_state_machines(
+    return _folder_filtered(db, ElementOwner.of_project(project), "diagram", machines.filter_state_machines(
         machines.list_state_machines(
-            db, Viewer.of_user(user, project), project_id, include_archived=bool(filters.flag("include_archived")),
+            db, Viewer.of_user(user, project), project_id, include_archived=includes_ended(STATE_MACHINE_ARTEFACT_TYPE, filters),
         ),
         status_=status.value if status else None, open_only=bool(filters.flag("open_only")),
         search=filters.one("search"), element_id=element_id,
-    )
+    ), filters)
 
 
 def _machine_columns(db: Session, project: Project) -> list[RecordColumn]:
@@ -784,6 +808,7 @@ def _machine_columns(db: Session, project: Project) -> list[RecordColumn]:
         RecordColumn("transitions", "Transitions", lambda t, r: str(t.outs[r.id].transition_count), text_parser),
         RecordColumn("errors", "Errors", lambda t, r: str(t.outs[r.id].error_count), text_parser),
         RecordColumn("warnings", "Warnings", lambda t, r: str(t.outs[r.id].warning_count), text_parser),
+        _folder_column("diagram"),
         replace(_status_column(), editable=False),
         _tags_column(),
     ]
@@ -868,6 +893,8 @@ NOT_IMPORTABLE.update({
 })
 
 STATE_MACHINE_TABLE = RecordTableProvider(
+    sort_keys={"type": _one_value, "toggles": _one_value, "boxes": lambda t, r: t.outs[r.id].state_count},
+    sort_aliases={"scope": "element"},
     title_column="name",
     label="State machine diagrams",
     columns=_machine_columns,

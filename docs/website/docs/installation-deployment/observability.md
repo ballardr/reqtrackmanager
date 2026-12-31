@@ -77,6 +77,8 @@ A demonstration stack (`scripts/demo.sh`) starts its own Prometheus that scrapes
 | `login_attempts_total` | Sign-in outcomes (success, failure, throttled) by method (password, including the second factor, or single sign-on) |
 | `active_users` | How many signed-in users made a request in the last five minutes, as a count per worker; no user identifier is exported |
 | `requirements_*_total`, `change_requests_*_total` | Lifecycle transitions |
+| `background_jobs`, `background_jobs_oldest_wait_seconds` | Files waiting or being prepared in the background, and how long the first one has waited |
+| `heavy_work_waited_total`, `heavy_work_refused_total` | Large operations that waited for, or were refused, a place because their organisation was at its limit; no organisation is named |
 | `db_statements_total`, `db_pool_connections`, `worker_resident_memory_bytes` | Database activity and worker load |
 
 These metrics show how the product is used and how the server behaves. They do not show who did something or why: no metric carries a person, a record, a title or search text, and the export refuses to write a series with any other label. Session recordings (Microsoft Clarity, optional) give the on-screen behaviour and are lined up with the metrics by time only. See the [demonstration reference](https://github.com/ballardr/reqtrackmanager/blob/main/docs/demo.md#usage-metrics).

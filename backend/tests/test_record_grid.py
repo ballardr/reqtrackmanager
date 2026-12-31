@@ -106,12 +106,12 @@ def test_an_approved_requirement_is_a_read_only_row_and_a_save_is_refused_with_t
     assert _versions(rid) == 1
 
 
-def test_an_actions_date_and_outcome_cells_save_through_its_edit_and_a_bad_date_is_refused(world):
+def test_an_actions_date_cell_saves_through_its_edit_and_a_bad_date_is_refused(world):
     project = world.project()
     world.action(project, "Review spec")
     grid = _grid(world, project, ACTION)
     editable = {c["key"] for c in grid["columns"] if c["editable"]}
-    assert {"outcome", "due_date"} <= editable
+    assert "due_date" in editable and "outcome" not in editable
     code = grid["rows"][0]["code"]
     resp = _save(world, project, code, {"due_date": "2027-03-05"}, {"due_date": ""}, ACTION)
     assert resp.status_code == 200, resp.text

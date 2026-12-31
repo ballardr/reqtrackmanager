@@ -51,14 +51,15 @@ import enum
 import math
 import uuid
 from collections.abc import Callable, Iterable, Sequence
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.models.project import Project
 from app.models.user import User
 from app.modules.architecture import boundaries as boundary_rules
+from app.modules.architecture import end_state
 from app.modules.architecture.enums import AttachPoint, LeaderKind, LineEnd, LineShape, NoteAlign, NoteSizeMode, NoteTone, RecordStatus
 from app.modules.architecture.labels import INACTIVE_STATUSES
 from app.modules.architecture.lifecycles import ProjectMoves
@@ -105,11 +106,15 @@ from app.modules.architecture.service import (
     DIAGRAM_ARTEFACT_TYPE,
     DIAGRAM_CODE_PREFIX,
     DOMAINS,
+    ELEMENT_ARTEFACT_TYPE,
     ELEMENT_TYPES,
 )
 from app.modules.architecture.transitions import move_refusal
 from app.modules.architecture.visibility import Viewer, visible_element_ids
+from app.modules.registry import dropped_states
+from app.services import withdrawal
 from app.services.audit import log_event
+from app.services.ended_filter import live_flat
 from app.services.sequences import generate_unique_code
 
 #: The grid `populate` lays the scope's children out on: columns, cell size and gap.
@@ -121,6 +126,14 @@ MAX_POPULATE = 200
 
 
 # --- Lookups ---------------------------------------------------------------
+
+
+def _project_organization(db: Session, project_id: uuid.UUID) -> uuid.UUID:
+    """The organisation that owns the project."""
+    organization_id = db.scalar(select(Project.organization_id).where(Project.id == project_id))
+    if organization_id is None:
+        raise RuleError("Project not found.", 404)
+    return organization_id
 
 
 def get_diagram(db: Session, project_id: uuid.UUID, diagram_id: uuid.UUID, *, lock: bool = False) -> ArchitectureDiagram:
@@ -142,7 +155,7 @@ def list_diagrams(db: Session, project_id: uuid.UUID, *, include_archived: bool 
     """The project's diagrams ordered by code."""
     query = select(ArchitectureDiagram).where(ArchitectureDiagram.project_id == project_id)
     if not include_archived:
-        query = query.where(ArchitectureDiagram.is_archived.is_(False))
+        query = query.where(live_flat(DIAGRAM_ARTEFACT_TYPE, ArchitectureDiagram.status))
     return list(db.scalars(query.order_by(ArchitectureDiagram.unique_code)))
 
 
@@ -157,9 +170,32 @@ def _audit(db: Session, diagram_id: uuid.UUID, action: str, actor: User, project
 # --- Checks ----------------------------------------------------------------
 
 
+def _element_refusal(element: ArchitectureElement | None, viewer: Viewer) -> str | None:
+    """Why `element` cannot be newly placed (or used as a scope), or `None` when it can; `None` for the element means the
+    viewer cannot read it."""
+    if element is None or element.status in dropped_states(ELEMENT_ARTEFACT_TYPE):
+        return "An element is not available for this project."
+    if element.project_id != viewer.project_id and element.status in INACTIVE_STATUSES:
+        return "A retired element of another owner cannot be newly added."
+    return None
+
+
+def _readable_elements(db: Session, viewer: Viewer, element_ids: set[uuid.UUID]) -> dict[uuid.UUID, ArchitectureElement]:
+    """The elements among `element_ids` the viewer may read, by id (an unreadable one is absent)."""
+    readable = visible_element_ids(db, viewer, element_ids)
+    return {e.id: e for e in db.scalars(select(ArchitectureElement).where(ArchitectureElement.id.in_(readable)))} if readable else {}
+
+
+def placeable_element_ids(db: Session, viewer: Viewer, element_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """The elements among `element_ids` that can be newly placed (or used as a scope): readable by the viewer, not
+    withdrawn or abandoned, and not a retired element of another owner."""
+    wanted = set(element_ids)
+    rows = _readable_elements(db, viewer, wanted) if wanted else {}
+    return {element_id for element_id in wanted if _element_refusal(rows.get(element_id), viewer) is None}
+
+
 def _check_new_element(db: Session, viewer: Viewer, element_ids: Iterable[uuid.UUID]) -> None:
-    """Checks that every element can be newly placed (or used as a scope): readable by the viewer, not archived, and
-    not a retired element of another owner.
+    """Checks that every element can be newly placed (or used as a scope): see `placeable_element_ids`.
 
     Raises:
         RuleError: 400 otherwise (an element the viewer cannot see looks the same as one that does not exist).
@@ -167,14 +203,11 @@ def _check_new_element(db: Session, viewer: Viewer, element_ids: Iterable[uuid.U
     wanted = set(element_ids)
     if not wanted:
         return
-    readable = visible_element_ids(db, viewer, wanted)
-    rows = {e.id: e for e in db.scalars(select(ArchitectureElement).where(ArchitectureElement.id.in_(readable)))} if readable else {}
+    rows = _readable_elements(db, viewer, wanted)
     for element_id in wanted:
-        element = rows.get(element_id)
-        if element is None or element.is_archived:
-            raise RuleError("An element is not available for this project.", 400)
-        if element.project_id != viewer.project_id and element.status in INACTIVE_STATUSES:
-            raise RuleError("A retired element of another owner cannot be newly added.", 400)
+        refusal = _element_refusal(rows.get(element_id), viewer)
+        if refusal is not None:
+            raise RuleError(refusal, 400)
 
 
 def _check_box(placement: PlacementIn | NoteIn | BoundaryIn) -> None:
@@ -205,7 +238,6 @@ def create_diagram(db: Session, project: Any, actor: User, payload: DiagramCreat
         line_shape=payload.line_shape.value,
         folder_id=payload.folder_id,
         status=(RecordStatus.ACTIVE if payload.activate else RecordStatus.DRAFT).value, version=1, creator_id=actor.id,
-        is_archived=False,
     )
     db.add(diagram)
     db.flush()
@@ -218,7 +250,7 @@ def _populate(db: Session, diagram: ArchitectureDiagram, project_id: uuid.UUID) 
     """Places the project's own children of the scope element (the root elements for the system context) on a grid,
     up to `MAX_POPULATE`. Returns how many were placed."""
     query = select(ArchitectureElement.id).where(
-        ArchitectureElement.project_id == project_id, ArchitectureElement.is_archived.is_(False),
+        ArchitectureElement.project_id == project_id, live_flat(ELEMENT_ARTEFACT_TYPE, ArchitectureElement.status),
         ArchitectureElement.parent_id == diagram.scope_element_id if diagram.scope_element_id is not None
         else ArchitectureElement.parent_id.is_(None),
     ).order_by(ArchitectureElement.unique_code).limit(MAX_POPULATE)
@@ -279,8 +311,10 @@ def update_diagram(
 
 def change_diagram_status(
     db: Session, project_id: uuid.UUID, actor: User, diagram_id: uuid.UUID, version: int, status: RecordStatus,
+    *, via_withdrawal: bool = False,
 ) -> ArchitectureDiagram:
-    """Moves a diagram to `status`. The caller commits.
+    """Moves a diagram to `status`; a move to or from Withdrawn keeps the withdrawal overlay in step unless
+    `via_withdrawal` (`services.withdrawal` makes that move itself). The caller commits.
 
     Raises:
         RuleError: 404 if absent, 409 on a stale version or when the status is unchanged.
@@ -294,27 +328,12 @@ def change_diagram_status(
     previous = diagram.status
     _touch(diagram, status=status.value)
     db.flush()
-    _audit(db, diagram.id, "status_changed", actor, project_id, previous=previous, status=status.value)
-    return diagram
-
-
-def set_diagram_archived(
-    db: Session, project_id: uuid.UUID, actor: User, diagram_id: uuid.UUID, archived: bool,
-) -> ArchitectureDiagram:
-    """Archives or unarchives a diagram. The caller commits.
-
-    Raises:
-        RuleError: 404 if absent.
-    """
-    diagram = get_diagram(db, project_id, diagram_id, lock=True)
-    if diagram.is_archived == archived:
-        return diagram
-    diagram.is_archived = archived
-    diagram.archived_at = datetime.now(UTC) if archived else None
-    diagram.archived_by = actor.id if archived else None
-    diagram.version += 1
-    db.flush()
-    _audit(db, diagram.id, "archived" if archived else "unarchived", actor, project_id)
+    if not via_withdrawal:
+        _audit(db, diagram.id, "status_changed", actor, project_id, previous=previous, status=status.value)
+        end_state.sync_overlay(
+            db, actor, DIAGRAM_ARTEFACT_TYPE, diagram.id, withdrawal.RecordOwner(_project_organization(db, project_id), project_id),
+            previous=previous, status=status,
+        )
     return diagram
 
 
@@ -1018,6 +1037,7 @@ def diagram_outs(db: Session, diagrams: Sequence[ArchitectureDiagram], viewer: V
     scopes = {
         e.id: e for e in db.scalars(select(ArchitectureElement).where(ArchitectureElement.id.in_(scope_ids)))
     } if scope_ids else {}
+    dropped = dropped_states(DIAGRAM_ARTEFACT_TYPE)
     return [
         DiagramOut(
             id=d.id, project_id=d.project_id, unique_code=d.unique_code, name=d.name, purpose=d.purpose,
@@ -1030,7 +1050,7 @@ def diagram_outs(db: Session, diagrams: Sequence[ArchitectureDiagram], viewer: V
             line_shape=LineShape(d.line_shape), folder_id=d.folder_id,
             folder_path=paths.get(d.folder_id) if d.folder_id else None, status=d.status, allowed_status_moves=moves.of(d.project_id, d.status),
             version=d.version, creator_id=d.creator_id,
-            is_archived=d.is_archived, archived_at=d.archived_at, created_at=d.created_at, updated_at=d.updated_at,
+            is_ended=d.status in dropped, created_at=d.created_at, updated_at=d.updated_at,
             placement_count=placements.get(d.id, 0), note_count=notes.get(d.id, 0), toggle_count=toggles.get(d.id, 0),
         )
         for d in diagrams

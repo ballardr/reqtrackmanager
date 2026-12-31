@@ -13,6 +13,7 @@ import { activityPage } from "../testing/recordActivityFixtures";
 import {
   buildActionType,
   buildChangeRequest,
+  buildEndState,
   buildProposedLink,
   buildProjectListItem,
   buildRequirement,
@@ -46,6 +47,7 @@ function mockChangeRequestDetailApis(
   const cr = buildChangeRequest({ id: CR_ID, project_id: PROJECT_ID, ...crOverrides });
   const actionTypes = [buildActionType({ id: "at1", name: "Review" })];
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/end-state")) return buildEndState({ state: cr.status, kind: cr.status === "draft" ? "draft" : "under_review", can_abandon: cr.status === "draft" || cr.status === "under_review" });
     if (path.endsWith("/my-roles")) return { roles: myRoles };
     if (path.includes("archived=false")) return [buildProjectListItem({ id: PROJECT_ID, my_roles: myRoles })];
     if (path.endsWith(`/change-requests/${CR_ID}`)) return cr;
@@ -82,18 +84,18 @@ export default meta;
 
 type Story = StoryObj<typeof ChangeRequestDetailPage>;
 
-/** submit/withdraw aren't role-gated at all (project settings, not rbac,
- * control who may create one in the first place) — a draft CR offers the next step Submitted and a Withdraw row
+/** submit/cancel aren't role-gated at all (project settings, not rbac,
+ * control who may create one in the first place) — a draft CR offers the next step Under review and an Abandon row
  * regardless of role. */
-export const DraftShowsSubmitAndWithdraw: Story = {
+export const DraftShowsSubmitAndCancel: Story = {
   beforeEach: () => {
     mockChangeRequestDetailApis(["member"], { status: "draft", proposed_name: "Add password reset flow" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Add password reset flow" })).toBeInTheDocument());
-    await expect(canvas.getByRole("button", { name: "Next step: Submitted" })).toBeInTheDocument();
-    await expect(await recordActionNames(canvas, "Change request")).toContain("Withdraw");
+    await expect(canvas.getByRole("button", { name: "Next step: Under review" })).toBeInTheDocument();
+    await expect(await recordActionNames(canvas, "Change request")).toContain("Abandon");
     await expect(canvas.getByRole("link", { name: "← Change requests" })).toHaveAttribute("href", `/projects/${PROJECT_ID}/change-requests`);
   },
 };
@@ -115,7 +117,7 @@ export const UnavailableChangeRequestShowsNotFound: Story = {
 export const AddActionShowsProposedActionContent: Story = {
   beforeEach: () => {
     mockChangeRequestDetailApis(["member"], {
-      kind: "add_action", status: "submitted",
+      kind: "add_action", status: "under_review",
       proposed_action_title: "Verify audit log retention", proposed_action_description: "Full sweep, not a spot check.",
       proposed_action_type_id: "at1", reason: "found a gap during final review",
     });
@@ -135,7 +137,7 @@ export const AddActionShowsProposedActionContent: Story = {
 export const AddActionDescriptionIsShownFormatted: Story = {
   beforeEach: () => {
     mockChangeRequestDetailApis(["member"], {
-      kind: "add_action", status: "submitted",
+      kind: "add_action", status: "under_review",
       proposed_action_title: "Verify audit log retention", proposed_action_description: "A **full** sweep:\n\n- first\n- second",
       proposed_action_type_id: "at1", reason: "gap",
     });
@@ -156,7 +158,7 @@ export const AddActionShowsLinkedActionPreview: Story = {
     const action = buildRequirementAction({ id: "action-9", unique_code: "ACT-009", title: "Existing security review" });
     mockChangeRequestDetailApis(
       ["member"],
-      { kind: "add_action", status: "submitted", proposed_action_link_id: "action-9", reason: "this review already covers it" },
+      { kind: "add_action", status: "under_review", proposed_action_link_id: "action-9", reason: "this review already covers it" },
       { linkedActionPreview: action }
     );
   },
@@ -173,7 +175,7 @@ export const RemoveActionShowsLinkedActionPreview: Story = {
     const action = buildRequirementAction({ id: "action-9", unique_code: "ACT-009", title: "Existing security review" });
     mockChangeRequestDetailApis(
       ["member"],
-      { kind: "remove_action", status: "submitted", proposed_action_link_id: "action-9", reason: "superseded by a new review" },
+      { kind: "remove_action", status: "under_review", proposed_action_link_id: "action-9", reason: "superseded by a new review" },
       { linkedActionPreview: action }
     );
   },
@@ -192,7 +194,7 @@ export const AddLinkShowsProposedLinkContent: Story = {
     mockChangeRequestDetailApis(
       ["member"],
       {
-        kind: "add_link", status: "submitted", requirement_id: "requirement-1",
+        kind: "add_link", status: "under_review", requirement_id: "requirement-1",
         proposed_links: [buildProposedLink()], proposed_link_count: 1,
         reason: "found during traceability review",
       },
@@ -254,7 +256,7 @@ export const ApprovingWithProposedLinksOpensTheMergeDialog: Story = {
     mockChangeRequestDetailApis(
       ["project_manager"],
       {
-        kind: "modify_requirement", status: "submitted", requirement_id: "requirement-1", changed_fields: ["name"],
+        kind: "modify_requirement", status: "under_review", requirement_id: "requirement-1", changed_fields: ["name"],
         proposed_name: "Users can reset a password", proposed_links: links, proposed_link_count: 3,
       },
       {
@@ -305,7 +307,7 @@ export const RemoveLinkShowsExistingLinkPreview: Story = {
     mockChangeRequestDetailApis(
       ["member"],
       {
-        kind: "remove_link", status: "submitted", requirement_id: "requirement-1",
+        kind: "remove_link", status: "under_review", requirement_id: "requirement-1",
         proposed_link_id: "link-1", reason: "link was created in error",
       },
       { requirement, links: [link] }
@@ -318,6 +320,27 @@ export const RemoveLinkShowsExistingLinkPreview: Story = {
   },
 };
 
+/** A link to a record that is not a requirement is not in the requirement's own link list, so the server names it. */
+export const RemoveLinkNamesALinkToAnotherRecordType: Story = {
+  beforeEach: () => {
+    const requirement = buildRequirement({ id: "requirement-1", unique_code: "AUTH-001", name: "Users can reset their password" });
+    mockChangeRequestDetailApis(
+      ["member"],
+      {
+        kind: "remove_link", status: "under_review", requirement_id: "requirement-1",
+        proposed_link_id: "link-9", proposed_link_label: "Is affected by DEC-004 Use single sign-on",
+        reason: "wrong decision",
+      },
+      { requirement, links: [] }
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Removing this link")).toBeInTheDocument());
+    await expect(canvas.getByText("Is affected by DEC-004 Use single sign-on")).toBeInTheDocument();
+  },
+};
+
 /** Submitting shows a success toast (Principle 7, sixth-pass audit —
  * `act()` previously reloaded silently with no feedback at all). */
 export const SubmitShowsToast: Story = {
@@ -326,7 +349,7 @@ export const SubmitShowsToast: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await promoteViaTrack(canvas, "Submitted");
+    await promoteViaTrack(canvas, "Under review");
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining("/submit")));
     await expect(within(document.body).getByText("Change request submitted")).toBeInTheDocument();
   },
@@ -336,7 +359,7 @@ export const SubmitShowsToast: Story = {
  * rejection as having *no* feedback of any kind before this pass. */
 export const RejectShowsToast: Story = {
   beforeEach: () => {
-    mockChangeRequestDetailApis(["project_manager"], { status: "submitted", proposed_name: "Add password reset flow" });
+    mockChangeRequestDetailApis(["project_manager"], { status: "under_review", proposed_name: "Add password reset flow" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -350,7 +373,7 @@ export const RejectShowsToast: Story = {
 /** A project manager sees the next step Approved and a Reject row on a submitted CR — `canDecide`. */
 export const SubmittedManagerCanDecide: Story = {
   beforeEach: () => {
-    mockChangeRequestDetailApis(["project_manager"], { status: "submitted", proposed_name: "Add password reset flow" });
+    mockChangeRequestDetailApis(["project_manager"], { status: "under_review", proposed_name: "Add password reset flow" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -373,7 +396,7 @@ export const SubmittedManagerSeesClearCompletionOptionForCompletedTarget: Story 
     });
     mockChangeRequestDetailApis(
       ["project_manager"],
-      { kind: "modify_requirement", status: "submitted", requirement_id: "requirement-1", changed_fields: ["reasoning"], proposed_reasoning: "Tighten the wording." },
+      { kind: "modify_requirement", status: "under_review", requirement_id: "requirement-1", changed_fields: ["reasoning"], proposed_reasoning: "Tighten the wording." },
       { requirement }
     );
   },
@@ -394,7 +417,7 @@ export const ApproveAndClearCompletionSendsFlag: Story = {
     });
     mockChangeRequestDetailApis(
       ["project_manager"],
-      { kind: "modify_requirement", status: "submitted", requirement_id: "requirement-1", changed_fields: ["reasoning"], proposed_reasoning: "Tighten the wording." },
+      { kind: "modify_requirement", status: "under_review", requirement_id: "requirement-1", changed_fields: ["reasoning"], proposed_reasoning: "Tighten the wording." },
       { requirement }
     );
   },
@@ -415,7 +438,7 @@ export const ApproveAndClearCompletionSendsFlag: Story = {
  * includes stakeholder even though `canDecide` doesn't. */
 export const SubmittedStakeholderCanVoteNotDecide: Story = {
   beforeEach: () => {
-    mockChangeRequestDetailApis(["stakeholder"], { status: "submitted", proposed_name: "Add password reset flow" });
+    mockChangeRequestDetailApis(["stakeholder"], { status: "under_review", proposed_name: "Add password reset flow" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -427,12 +450,12 @@ export const SubmittedStakeholderCanVoteNotDecide: Story = {
 /** A plain member can neither decide nor vote. */
 export const SubmittedMemberCannotDecideOrVote: Story = {
   beforeEach: () => {
-    mockChangeRequestDetailApis(["member"], { status: "submitted", proposed_name: "Add password reset flow" });
+    mockChangeRequestDetailApis(["member"], { status: "under_review", proposed_name: "Add password reset flow" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Change request actions" })).toBeInTheDocument());
-    await expect(await recordActionNames(canvas, "Change request")).toContain("Withdraw");
+    await expect(await recordActionNames(canvas, "Change request")).toContain("Abandon");
     await expect(canvas.queryByRole("button", { name: "Next step: Approved" })).not.toBeInTheDocument();
     await expect(canvas.getByRole("img", { name: "You do not have permission to promote this record to Approved." })).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Vote to approve" })).not.toBeInTheDocument();
@@ -445,7 +468,7 @@ export const GroupAssignedTasksFollowTheServersSaidCanMarkDone: Story = {
   beforeEach: () => {
     const group = { type: "org_group" as const, id: "group-1", label: "Review Board", member_count: 4, exists: true };
     const task = { id: "t1", change_request_id: CR_ID, due_date: null, is_done: false, completed_at: null, created_by: "user-1", created_at: "2026-01-10T09:00:00Z" };
-    mockChangeRequestDetailApis(["stakeholder"], { status: "in_review" }, {
+    mockChangeRequestDetailApis(["stakeholder"], { status: "under_review" }, {
       tasks: [
         { ...task, id: "t1", description: "Mine via the group", assignee: group, can_mark_done: true },
         { ...task, id: "t2", description: "Someone else's", assignee: { ...group, id: "group-2", label: "Other Board" }, can_mark_done: false },
@@ -466,7 +489,7 @@ export const GroupAssignedTasksFollowTheServersSaidCanMarkDone: Story = {
 /** `canManageTasks` includes project_administrator, not just manager. */
 export const ProjectAdministratorCanAddTask: Story = {
   beforeEach: () => {
-    mockChangeRequestDetailApis(["project_administrator"], { status: "in_review", proposed_name: "Add password reset flow" });
+    mockChangeRequestDetailApis(["project_administrator"], { status: "under_review", proposed_name: "Add password reset flow" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -484,7 +507,7 @@ export const ModifyRequirementShowsOnlyChangedFields: Story = {
   beforeEach: () => {
     mockChangeRequestDetailApis(["project_manager"], {
       kind: "modify_requirement",
-      status: "in_review",
+      status: "under_review",
       requirement_id: "requirement-1",
       changed_fields: ["reasoning"],
       proposed_reasoning: "Locked users need a 24-hour recovery window instead of 1 hour.",
@@ -498,9 +521,25 @@ export const ModifyRequirementShowsOnlyChangedFields: Story = {
   },
 };
 
+/** A proposed Markdown value reads as formatted text with its equations drawn, never as raw marks. */
+export const ProposedTextIsFormatted: Story = {
+  beforeEach: () => {
+    mockChangeRequestDetailApis(["project_manager"], {
+      kind: "modify_requirement", status: "under_review", requirement_id: "requirement-1",
+      changed_fields: ["reasoning"], proposed_reasoning: "The **target** follows from \\(t \\geq 42\\) minutes.",
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const bold = await within(canvasElement).findByText("target");
+    await expect(bold.tagName).toBe("STRONG");
+    await waitFor(() => expect(canvasElement.querySelector(".katex")).toBeTruthy());
+    await expect(canvasElement).not.toHaveTextContent("**target**");
+  },
+};
+
 export const VoteCommentsModal: Story = {
   beforeEach: () => {
-    const cr = buildChangeRequest({ id: CR_ID, project_id: PROJECT_ID, status: "submitted", proposed_name: "Add password reset flow" });
+    const cr = buildChangeRequest({ id: CR_ID, project_id: PROJECT_ID, status: "under_review", proposed_name: "Add password reset flow" });
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/my-roles")) return { roles: ["project_manager"] };
       if (path.includes("archived=false")) return [buildProjectListItem({ id: PROJECT_ID, my_roles: ["project_manager"] })];

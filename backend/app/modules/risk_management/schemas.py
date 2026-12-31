@@ -11,19 +11,22 @@ a `PrincipalOut` out (`_shared.owner_labels`).
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from app.modules.risk_management.enums import RiskReviewOutcome, RiskStatus, TreatmentAssessmentStatus, TreatmentStrategy
+from app.modules.risk_management.models import RiskVersion
 from app.schemas.file import FileAssetOut
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
 
 class RiskCreate(BaseModel):
     """Create payload; only `title` is required. `status` is not accepted (a risk starts `IDENTIFIED`)."""
-    title: str = Field(min_length=1, max_length=300)
+    title: Annotated[str, name_of(RiskVersion.title)]
     statement: str = ""
     cause: str = ""
     risk_event: str = ""
@@ -44,7 +47,7 @@ class RiskCreate(BaseModel):
 class RiskUpdate(BaseModel):
     """Partial update; see module docstring."""
 
-    title: str | None = Field(default=None, min_length=1, max_length=300)
+    title: Annotated[str, name_of(RiskVersion.title)] | None = None
     statement: str | None = None
     cause: str | None = None
     risk_event: str | None = None
@@ -89,9 +92,6 @@ class RiskOut(ProjectScopedRow):
     project_id: UUID
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     title: str
     statement: str
@@ -167,12 +167,15 @@ class RiskCommentOut(BaseModel):
     """A comment with its author's display name and attachments."""
     id: UUID
     risk_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 class TreatmentAssessmentRequest(BaseModel):
@@ -193,7 +196,7 @@ class TreatmentOut(BaseModel):
     other_project_id: UUID | None
     label: str
     other_status: str | None
-    other_is_archived: bool
+    other_is_ended: bool
     status: TreatmentAssessmentStatus
     rationale: str
     reassessment_reason: str = ""

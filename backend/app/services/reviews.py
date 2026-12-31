@@ -49,6 +49,7 @@ from app.services.principals import (
     principal_ref,
 )
 from app.services.rbac import project_group_ids_for_user
+from app.services.requirement_state import live_requirement
 from app.services.stage_phase_plans import PHASE_SCHEDULE_TYPE, STAGE_PHASE_REVIEW_ADAPTER
 from app.services.stages import STAGE_REVIEW_ADAPTER, STAGE_REVIEW_TYPE
 
@@ -59,7 +60,8 @@ _EARLIEST_DAY_START = timedelta(hours=14)
 def _due_versions_query(project_id: UUID | None = None, as_of: date | None = None):
     """Builds the base query for current requirement versions that are due
     or overdue for review (C-R-09): `review_date` is set, has passed, and no
-    `RequirementReview` has been recorded since that date.
+    `RequirementReview` has been recorded since that date. The earliest review
+    date is first, so a list read in pages repeats and skips no row.
 
     Args:
         project_id: Limits the query to one project, or `None` for every project.
@@ -79,9 +81,10 @@ def _due_versions_query(project_id: UUID | None = None, as_of: date | None = Non
             RequirementVersion.valid_to.is_(None),
             RequirementVersion.review_date.is_not(None),
             RequirementVersion.review_date <= (as_of or effective_today()),
-            Requirement.is_archived.is_(False),
+            live_requirement(),
             ~already_reviewed,
         )
+        .order_by(RequirementVersion.review_date, Requirement.id)
     )
     if project_id is not None:
         query = query.where(Requirement.project_id == project_id)
@@ -141,7 +144,7 @@ def _project_group_ids_with_due_reviews(db: Session, user_id: UUID) -> set[UUID]
             RequirementVersion.review_date.is_not(None),
             RequirementVersion.review_date <= effective_today(),
             RequirementVersion.reviewer_type == PrincipalType.PROJECT_GROUP.value,
-            Requirement.is_archived.is_(False),
+            live_requirement(),
         )
         .distinct()
     ).all()
@@ -175,7 +178,7 @@ def _pending_reminders(db: Session) -> Sequence[ReviewReminder]:
             RequirementVersion.valid_to.is_(None),
             RequirementVersion.review_date.is_not(None),
             RequirementVersion.review_reminder_sent_at.is_(None),
-            Requirement.is_archived.is_(False),
+            live_requirement(),
         )
     ).all()
     return [
@@ -213,5 +216,9 @@ CORE_REVIEW_ADAPTERS: dict[str, ReviewAdapter] = {
 
 def send_due_review_reminders(db: Session) -> None:
     """Daily sweep (C-R-08): sends every review reminder that is due, for requirements and for any other type whose adapter
-    hands over its reminders (`services.review_engine.send_review_reminders`)."""
+    hands over its reminders (`services.review_engine.send_review_reminders`), then the stale record sweep
+    (`services.record_staleness.run_sweep`)."""
+    from app.services import record_staleness
+
     review_engine.send_review_reminders(db)
+    record_staleness.run_sweep(db)

@@ -134,7 +134,7 @@ test.describe("Compliance Module: org compliance view + dashboard", () => {
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByRole("dialog", { name: "Publish this version?" }).getByRole("button", { name: "Publish" }).click();
     // The exact toast text, not a bare "Published" substring: once a standard has more than one version, an
-    // earlier version's nav-rail "Versions" entry also reads "v1.0 (Published)".
+    // earlier version's nav-rail "Versions" entry also reads "v1.0 (Active)".
     await expect(page.getByText("Version published.")).toBeVisible();
 
     // A second published version, so the standard has two to assign.
@@ -147,7 +147,7 @@ test.describe("Compliance Module: org compliance view + dashboard", () => {
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByRole("dialog", { name: "Publish this version?" }).getByRole("button", { name: "Publish" }).click();
     // The exact toast text, not a bare "Published" substring: once a standard has more than one version, an
-    // earlier version's nav-rail "Versions" entry also reads "v1.0 (Published)".
+    // earlier version's nav-rail "Versions" entry also reads "v1.0 (Active)".
     await expect(page.getByText("Version published.")).toBeVisible();
 
     async function assignStandard(projectName: string, versionLabel: string) {

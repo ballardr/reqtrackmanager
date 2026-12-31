@@ -5,7 +5,8 @@ Builds the dataset's structure (organisations, people, projects, roles, componen
 the application's own HTTP API and returns a `Skeleton` the bulk phase fills with records.
 
 Responsibilities: create organisations, an administrator and members per organisation, enable every module for
-each, the projects (flat or nested), the taxonomy each project needs for requirement codes, and project roles.
+each, what the modules' measured policies name (`policies.prepare_policies`), the projects
+(flat or nested), the taxonomy each project needs for requirement codes, and project roles.
 
 Design decisions:
 - The structure is small relative to the records (hundreds of rows against up to a hundred thousand), so it
@@ -23,6 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from app.services.perf_dataset.policies import OrgApi, prepare_policies
 from app.services.perf_dataset.spec import DatasetSpec
 
 EMAIL_DOMAIN = "perf.example.com"
@@ -51,6 +53,7 @@ class ProjectPlan:
         name: Project name.
         parent_id: Parent project id, or None for a root.
         depth: 0 for a root, 1 for its children, and so on.
+        code: The project's code.
         components: `(component id, prefix)` pairs.
         categories: `(category id, component id, prefix)` triples.
         stage_ids: The project's stage ids, earliest first.
@@ -61,6 +64,7 @@ class ProjectPlan:
     name: str
     parent_id: str | None
     depth: int
+    code: str = ""
     components: list[tuple[str, str]] = field(default_factory=list)
     categories: list[tuple[str, str, str]] = field(default_factory=list)
     stage_ids: list[str] = field(default_factory=list)
@@ -107,7 +111,7 @@ def _check(response: Any, what: str) -> Any:
     return response.json() if response.content else None
 
 
-def _login(client: Client, email: str, password: str) -> dict:
+def sign_in(client: Client, email: str, password: str) -> dict:
     """Signs in and returns the Authorization header."""
     body = _check(client.post(f"{API}/auth/login", json={"email": email, "password": password}), f"login as {email}")
     return {"Authorization": f"Bearer {body['access_token']}"}
@@ -174,7 +178,7 @@ def build_skeleton(
     Raises:
         SkeletonError: If an API call fails.
     """
-    server_headers = _login(client, admin_email, admin_password)
+    server_headers = sign_in(client, admin_email, admin_password)
     skeleton = Skeleton()
     for org_index in range(1, spec.topology.organisations + 1):
         name = f"Perf Org {org_index:02d}"
@@ -201,8 +205,11 @@ def build_skeleton(
             id=org["id"], index=org_index, name=name, admin_email=emails[0], member_emails=emails[1:],
             restricted_email=restricted_email, user_ids=user_ids,
         )
-        admin_headers = _login(client, emails[0], user_password)
+        admin_headers = sign_in(client, emails[0], user_password)
         _enable_modules(client, org["id"], admin_headers)
+        # Listing the link types creates the ones the modules ship, which the generated links are typed with.
+        _check(client.get(f"{API}/orgs/{org['id']}/link-types", headers=admin_headers), "list link types")
+        prepare_policies(OrgApi(client, admin_headers, org["id"]))
         specs = _project_names(spec, org_index)
         for project_name, parent_position, depth in specs:
             is_parent = spec.topology.is_nested and depth < spec.topology.nesting_depth - 1
@@ -218,6 +225,7 @@ def build_skeleton(
                 name=project_name,
                 parent_id=plan.projects[parent_position].id if parent_position is not None else None,
                 depth=depth,
+                code=project["code"],
             )
             for component_index in range(1, 3):
                 component = _check(

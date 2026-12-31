@@ -125,9 +125,10 @@ test.describe("org groups: SSO-sync sub-section gating and toggle", () => {
       expect(savedGroup.idp_synced_group_name).toBe("eng-team-sync");
       expect(savedGroup.granted_org_role).toBe("member");
 
-      await test.step("unchecking clears both fields immediately, no separate Save click needed", async () => {
+      await test.step("unchecking hides the fields, and Save clears both", async () => {
         await panel.getByRole("checkbox", { name: "Sync membership and role from an SSO/IdP group" }).uncheck();
         await expect(panel.getByPlaceholder("e.g. eng-team")).toHaveCount(0);
+        await panel.getByRole("button", { name: "Save sync settings" }).click();
 
         await expect(async () => {
           const groupsAfterClear = await (

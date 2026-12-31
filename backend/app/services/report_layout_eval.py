@@ -1224,7 +1224,7 @@ class _Run:
             data.covered.add(key)
             data.by_parent[key] = [
                 loaded[s.id] for s in found.by_parent.get(key, [])
-                if s.id in loaded and (include_archived or not loaded[s.id].is_archived)
+                if s.id in loaded and (include_archived or not loaded[s.id].is_ended)
             ]
             if key in found.hidden:
                 data.hidden[key] = found.hidden[key]

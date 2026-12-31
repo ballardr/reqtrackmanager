@@ -4,7 +4,7 @@
  * The entries of the editor's "Add to diagram" menu: "Add existing elements" (first, in bold, the usual first move) and
  * "Add note"; then one per element type, listed under each domain the type is in (in the domains' order) and a type in no
  * domain under "New element"; then, on a diagram of an element's inside, the outer connections that can still be drawn as
- * boundary boxes; and, for a person who may manage the types, a gear entry to the Element Types settings. Pure over the
+ * boundary boxes; and, for a person who may manage the types, a gear entry to the Element types settings. Pure over the
  * vocabulary rows, so the order and grouping are tested without a screen; `DiagramAddMenu` draws them.
  */
 import { Settings } from "lucide-react";

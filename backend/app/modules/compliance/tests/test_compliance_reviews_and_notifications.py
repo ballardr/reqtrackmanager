@@ -521,7 +521,7 @@ def test_applicability_change_invalidating_approval_notifies_officers(client, ad
         json={"applicability": "not_applicable", "justification": "Scope changed."}, headers=auth_headers(admin_token),
     )
     assert changed.status_code == 200, changed.text
-    assert changed.json()["approval_state"] == "requires_reassessment"
+    assert changed.json()["approval_state"] == "needs_assessment"
 
     notifs = _notifications_for(client, officer_token)
     assert any(n["type"] == "compliance_approval_invalidated" for n in notifs)

@@ -24,7 +24,7 @@ flowchart LR
     Lane -. "actor" .-> Actor["Persona, stakeholder,<br/>stakeholder group,<br/>architecture element"]
 ```
 
-- **A workflow** belongs to a project or to the organisation. A project reads its organisation's workflows and never changes them. It has a purpose, a description, an optional [type](./workflow-types-and-settings.md#workflow-types), an owner (a person or a group) and a [status](./approval-and-versions.md): Draft, In review, Approved or Archived.
+- **A workflow** belongs to a project or to the organisation. A project reads its organisation's workflows and never changes them. It has a purpose, a description, an optional [type](./workflow-types-and-settings.md#workflow-types), an owner (a person or a group) and a [status](./approval-and-versions.md): Draft, Under review, Approved or Archived.
 - **A step** is a record of its own, so it can be linked, tagged, placed in components, commented on and found by search. Steps nest: a step with child steps is a sub-process. See [Steps and the outline](./steps-and-the-outline.md).
 - **Pools and lanes** say who or what does the work. A lane can name a Persona, Stakeholder, Stakeholder Group or architecture element as its actor, which links the workflow to that record. **Areas** and **stages** shape the service blueprint. See [Configuration](./configuration.md).
 - **Connections** join steps. The order of the steps implies most of them; a branch, a loop, a failure path or a message is stated explicitly.
@@ -37,7 +37,7 @@ flowchart LR
 | List, create, export and import a project's workflows | **Workflows** in the project navigation |
 | Read or edit one workflow | Open it from the list; the tabs are Details, Outline, BPMN, Service blueprint and Configuration |
 | Manage the organisation's own workflows | **Organisation resources → Workflows** |
-| Set workflow types, the type rule, the common step types and the review and approval rules | **Project admin → Workflow Settings**, or the same page in the organisation's administration; see [Workflow types and settings](./workflow-types-and-settings.md) |
+| Set workflow types, the type rule, the common step types and the review and approval rules | **Project admin → Workflow settings**, or the same page in the organisation's administration; see [Workflow types and settings](./workflow-types-and-settings.md) |
 | Compare workflows side by side | **Compare** in a workflow's actions menu; see [Reusing and replacing workflows](./reuse-and-replacement.md) |
 
 ## Who can do what

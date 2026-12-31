@@ -28,6 +28,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { ActionMenuItem } from "../../components/ActionMenu";
 import { MenuButton } from "../../components/MenuButton";
+import { focusAfterDialogCloses } from "../../components/dialogA11y";
 import { useToast } from "../../context/ToastContext";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import type { WorkflowApi, WorkflowScope } from "./api";
@@ -97,7 +98,7 @@ export function BlueprintView({
     setEditing(false);
     onRequestClosed?.();
     // The element takes the focus back once the dialog has returned it, so the arrow keys, Delete and Enter work again.
-    if (element) requestAnimationFrame(() => gridBox?.querySelector<HTMLElement>(element)?.focus({ preventScroll: true }));
+    if (element) focusAfterDialogCloses(() => gridBox?.querySelector<HTMLElement>(element));
   };
   const zoom = useBlueprintZoom();
 

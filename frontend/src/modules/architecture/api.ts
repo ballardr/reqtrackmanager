@@ -128,8 +128,8 @@ function vocabulary<Row, Values>(path: string) {
     projectCreate: (projectId: string, values: Values) => api.post<Row>(`${projectBase(projectId)}/${path}`, values),
     projectUpdate: (projectId: string, id: string, values: Partial<Values>) =>
       api.patch<Row>(`${projectBase(projectId)}/${path}/${id}`, values),
-    projectMove: (projectId: string, id: string, direction: "up" | "down") =>
-      api.post<Row>(`${projectBase(projectId)}/${path}/${id}/move`, { direction }),
+    projectMove: (projectId: string, id: string, position: number) =>
+      api.post<Row>(`${projectBase(projectId)}/${path}/${id}/move`, { position }),
     /** Deletes a project-owned row, or hides an organisation default in the project. */
     projectDelete: (projectId: string, id: string) => api.delete<void>(`${projectBase(projectId)}/${path}/${id}`),
     projectHidden: (projectId: string) => api.get<HiddenDefinition[]>(`${projectBase(projectId)}/${path}/hidden`),
@@ -139,8 +139,8 @@ function vocabulary<Row, Values>(path: string) {
     orgCreate: (organizationId: string, values: Values) => api.post<Row>(`${orgBase(organizationId)}/${path}`, values),
     orgUpdate: (organizationId: string, id: string, values: Partial<Values>) =>
       api.patch<Row>(`${orgBase(organizationId)}/${path}/${id}`, values),
-    orgMove: (organizationId: string, id: string, direction: "up" | "down") =>
-      api.post<Row>(`${orgBase(organizationId)}/${path}/${id}/move`, { direction }),
+    orgMove: (organizationId: string, id: string, position: number) =>
+      api.post<Row>(`${orgBase(organizationId)}/${path}/${id}/move`, { position }),
     orgDelete: (organizationId: string, id: string) => api.delete<void>(`${orgBase(organizationId)}/${path}/${id}`),
   };
 }
@@ -199,8 +199,8 @@ export const symbolApi = {
   projectUsage: (projectId: string, id: string) => api.get<SymbolUsage>(`${projectBase(projectId)}/symbols/${id}/usage`),
   projectRename: (projectId: string, id: string, name: string) =>
     api.patch<ArchitectureSymbol>(`${projectBase(projectId)}/symbols/${id}`, { name }),
-  projectMove: (projectId: string, id: string, direction: "up" | "down") =>
-    api.post<ArchitectureSymbol>(`${projectBase(projectId)}/symbols/${id}/move`, { direction }),
+  projectMove: (projectId: string, id: string, position: number) =>
+    api.post<ArchitectureSymbol>(`${projectBase(projectId)}/symbols/${id}/move`, { position }),
   projectDelete: (projectId: string, id: string) => api.delete<void>(`${projectBase(projectId)}/symbols/${id}`),
   projectHidden: (projectId: string) => api.get<HiddenDefinition[]>(`${projectBase(projectId)}/symbols/hidden`),
   projectRestore: (projectId: string, orgTypeIds?: string[]) =>
@@ -213,8 +213,8 @@ export const symbolApi = {
   orgUsage: (organizationId: string, id: string) => api.get<SymbolUsage>(`${orgBase(organizationId)}/symbols/${id}/usage`),
   orgRename: (organizationId: string, id: string, name: string) =>
     api.patch<ArchitectureSymbol>(`${orgBase(organizationId)}/symbols/${id}`, { name }),
-  orgMove: (organizationId: string, id: string, direction: "up" | "down") =>
-    api.post<ArchitectureSymbol>(`${orgBase(organizationId)}/symbols/${id}/move`, { direction }),
+  orgMove: (organizationId: string, id: string, position: number) =>
+    api.post<ArchitectureSymbol>(`${orgBase(organizationId)}/symbols/${id}/move`, { position }),
   orgDelete: (organizationId: string, id: string) => api.delete<void>(`${orgBase(organizationId)}/symbols/${id}`),
 };
 
@@ -240,8 +240,6 @@ function elementCalls(base: string) {
       api.put<ArchitectureElement>(url(id), { version, ...values }),
     setStatus: (id: string, version: number, status: ArchitectureRecordStatus) =>
       api.post<ArchitectureElement>(`${url(id)}/status`, { version, status }),
-    archive: (id: string) => api.post<ArchitectureElement>(`${url(id)}/archive`),
-    unarchive: (id: string) => api.post<ArchitectureElement>(`${url(id)}/unarchive`),
     remove: (id: string) => api.delete<void>(url(id)),
     addPort: (id: string, values: PortValues) => api.post<Port>(`${url(id)}/ports`, values),
     updatePort: (id: string, portId: string, values: Partial<PortValues>) =>
@@ -253,7 +251,7 @@ function elementCalls(base: string) {
 /** A project's elements and ports, plus the read-only elements other owners share with it. */
 export const projectElementApi = (projectId: string) => ({
   ...elementCalls(projectBase(projectId)),
-  /** Elements other owners share with the project; `open_only` leaves out retired ones (the picker's view). */
+  /** Elements other owners share with the project; `open_only` leaves out withdrawn ones (the picker's view). */
   listShared: (filters: { open_only?: boolean; search?: string } = {}) =>
     api.get<ArchitectureElement[]>(`${projectBase(projectId)}/elements/shared${listQuery(filters)}`),
   /** The block diagrams that draw the element and the state machine diagrams that describe it (the Diagrams card). */
@@ -274,8 +272,6 @@ export const projectConnectionApi = (projectId: string) => {
       api.put<ArchitectureConnection>(`${base}/${id}`, { version, ...values }),
     setStatus: (id: string, version: number, status: ArchitectureRecordStatus) =>
       api.post<ArchitectureConnection>(`${base}/${id}/status`, { version, status }),
-    archive: (id: string) => api.post<ArchitectureConnection>(`${base}/${id}/archive`),
-    unarchive: (id: string) => api.post<ArchitectureConnection>(`${base}/${id}/unarchive`),
     remove: (id: string) => api.delete<void>(`${base}/${id}`),
     /** The block diagrams that draw the connection, including as a line rolled up to ancestors of its ends (the Diagrams card). */
     diagrams: (id: string) => api.get<RecordDiagram[]>(`${base}/${id}/diagrams`),
@@ -302,11 +298,16 @@ export const projectDiagramApi = (projectId: string) => {
     get: (id: string) => api.get<ArchitectureDiagram>(`${base}/${id}`),
     update: (id: string, version: number, values: Partial<DiagramFieldValues & DiagramSettingValues & DiagramLabelSettingValues>) =>
       api.put<ArchitectureDiagram>(`${base}/${id}`, { version, ...values }),
-    setStatus: (id: string, version: number, status: ArchitectureRecordStatus) =>
-      api.post<ArchitectureDiagram>(`${base}/${id}/status`, { version, status }),
-    archive: (id: string) => api.post<ArchitectureDiagram>(`${base}/${id}/archive`),
-    unarchive: (id: string) => api.post<ArchitectureDiagram>(`${base}/${id}/unarchive`),
+    /** Moves the diagram to a status; `cascadeParts` also approves its elements and connections with a move to Active. */
+    setStatus: (id: string, version: number, status: ArchitectureRecordStatus, cascadeParts = false) =>
+      api.post<ArchitectureDiagram>(`${base}/${id}/status`, { version, status, ...(cascadeParts ? { cascade_parts: true } : {}) }),
     remove: (id: string) => api.delete<void>(`${base}/${id}`),
+    /** Places one more element on the diagram; `version` is the diagram's version the box was worked out against. */
+    addPlacement: (id: string, version: number, box: PlacementValues) =>
+      api.post<ArchitectureDiagram>(`${base}/${id}/placements`, { version, ...box }),
+    /** Takes an element off the diagram; the element itself is kept. */
+    removePlacement: (id: string, version: number, elementId: string) =>
+      api.delete<ArchitectureDiagram>(`${base}/${id}/placements/${elementId}?version=${version}`),
     /** The diagram resolved for the caller on the saved view-switch defaults: its boxes, notes and switches. */
     view: (id: string) => api.get<DiagramView>(`${base}/${id}/view`),
     /** The model data the diagram's lines are resolved from in the browser. */
@@ -373,10 +374,9 @@ export const projectStateMachineApi = (projectId: string) => {
     model: (id: string) => api.get<StateMachineModel>(`${base}/${id}/model`),
     update: (id: string, version: number, values: Partial<StateMachineFieldValues & DiagramSettingValues>) =>
       api.put<StateMachineDiagram>(`${base}/${id}`, { version, ...values }),
-    setStatus: (id: string, version: number, status: ArchitectureRecordStatus) =>
-      api.post<StateMachineDiagram>(`${base}/${id}/status`, { version, status }),
-    archive: (id: string) => api.post<StateMachineDiagram>(`${base}/${id}/archive`),
-    unarchive: (id: string) => api.post<StateMachineDiagram>(`${base}/${id}/unarchive`),
+    /** Moves the diagram to a status; `cascadeParts` also approves its element and that element's connections with a move to Active. */
+    setStatus: (id: string, version: number, status: ArchitectureRecordStatus, cascadeParts = false) =>
+      api.post<StateMachineDiagram>(`${base}/${id}/status`, { version, status, ...(cascadeParts ? { cascade_parts: true } : {}) }),
     remove: (id: string) => api.delete<void>(`${base}/${id}`),
     saveLayout: (id: string, version: number, states: StateLayoutValues[], transitions: TransitionPointsValues[], notes: NoteValues[]) =>
       api.put<StateMachineDiagram>(`${base}/${id}/layout`, { version, states, transitions, notes }),

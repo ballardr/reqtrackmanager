@@ -9,6 +9,14 @@ organisation to enable AI approval. Parameters marked `*` are required. Omit
 Module-contributed tools are in `module-tools.md`. A connection can ask for toolsets (see SKILL.md); each tool
 names its own.
 
+## `abandon_record` (write)
+
+Abandons a record of any record type that is not yet in force (a draft, under review or in progress), with a reason. An abandoned record is frozen until it is restarted (`restart_record`), which returns it to a draft.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `reason_kind*` (string), `note` (string), `successor_type` (string), `successor_id` (string)
+
 ## `add_artefact_external_reference` (write)
 
 Adds an external reference to a record: where it lives or came from in an outside system.
@@ -25,6 +33,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `tag*` (string)
 
+## `add_record_comment` (write)
+
+Adds a comment to a record of any type, in the caller's name; the record's followers are notified.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `body*` (string)
+
 ## `apply_report_snippet` (read)
 
 Inserts a snippet into a layout tree you hold and returns the new tree. Stores nothing: save the result with `save_report_layout_version` or `create_report_layout`. Needs the layout-management permission.
@@ -35,11 +51,19 @@ Parameters: `key*` (string), `tree*` (object), `parameters` (object), `container
 
 ## `approve_requirement` (approval)
 
-Approves a draft or reviewed requirement (the same transition the UI's "Approve" button performs).
+Approves a draft or under-review requirement (the same transition the UI's "Approve" button performs).
 
 Toolset: `requirements`
 
 Parameters: `project_id` (string), `requirement_id*` (string), `comment` (string)
+
+## `archive_record` (approval)
+
+Archives a record of any record type that has end states: an approved record is withdrawn with the reason Retired, a record not yet in force is abandoned with the reason Other.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `note` (string)
 
 ## `check_report_snippet` (read)
 
@@ -56,6 +80,22 @@ Marks an approved requirement completed (the same transition the UI's "Mark comp
 Toolset: `requirements`
 
 Parameters: `project_id` (string), `requirement_id*` (string)
+
+## `confirm_artefact_link` (write)
+
+Confirms a link that is marked for review and keeps it: the mark is cleared and the link stays as it is.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `link_id*` (string)
+
+## `copy_record` (read)
+
+Makes a new draft record that starts as a copy of one of the project's own records, of any record type that can be copied.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `code*` (string), `title` (string), `overrides` (object)
 
 ## `copy_reports` (write)
 
@@ -97,6 +137,22 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `name*` (string), `prefix` (string)
 
+## `create_record` (write)
+
+Creates a record of any record type, usually as a draft.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `fields*` (object), `links` (list[object])
+
+## `create_record_part` (write)
+
+Adds a part to a record: a lane or step to a workflow, a port to an element, a participant to an engagement. For a part that links an existing record (an action to a requirement) give that record's id as `part_id`.
+
+Toolset: `record_parts`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `part*` (string), `record_id` (string), `part_id` (string), `fields` (object)
+
 ## `create_report_layout` (write)
 
 Creates a custom report layout and its version 1. Needs the layout-management permission for the scope.
@@ -111,7 +167,15 @@ Creates a new requirement. Always starts in "draft" status — there is no way t
 
 Toolset: `requirements`
 
-Parameters: `project_id` (string), `name*` (string), `component_id*` (string), `category_id*` (string), `reasoning` (string), `clarification` (string), `description` (string), `owner` (object), `target_stage_id` (string), `level` (string), `keywords` (list[string]), `custom_fields` (object), `review_date` (string), `review_lead_days` (integer), `reviewer` (object), `additional_places` (list[object]), `type_id` (string)
+Parameters: `project_id` (string), `name*` (string), `component_id*` (string), `category_id*` (string), `reasoning` (string), `clarification` (string), `description` (string), `owner` (object), `target_stage_id` (string), `level` (string), `keywords` (list[string]), `custom_fields` (object), `review_date` (string), `review_lead_days` (integer), `reviewer` (object), `additional_places` (list[object]), `type_id` (string), `links` (list[object])
+
+## `create_vocabulary_entry` (write)
+
+Adds an entry to a vocabulary, as the typed tool does.
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `vocabulary*` (string), `owner_id` (string), `fields*` (object)
 
 ## `decide_change_request` (approval)
 
@@ -145,6 +209,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `component_id*` (string)
 
+## `delete_record_part` (write)
+
+Removes a part from a record, such as a lane from a workflow or a link between two records. The typed tool's rules apply: a part that others depend on is refused with the reason.
+
+Toolset: `record_parts`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `part*` (string), `part_id*` (string), `record_id` (string)
+
 ## `delete_report_layout` (write)
 
 Deletes a layout the scope owns, with every version and the introduction/chapters/appendices written for it. Irreversible: confirm with the user first. (A layout a project only inherits is not deleted here.)
@@ -160,6 +232,22 @@ Deletes a saved snippet the scope owns. Layouts already built from it are unchan
 Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `project_id` (string), `organization_id` (string)
+
+## `delete_vocabulary_entry` (write)
+
+Deletes an entry of a vocabulary. In a project, deleting an entry that is an organisation default hides it in that project (the vocabulary's restore change brings it back); an entry in use is refused with the reason. `list_vocabularies` with `vocabulary` shows the fields a delete takes, if any (deleting a stage needs `reassign_to`, the stage that receives its requirements).
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `vocabulary*` (string), `entry_id*` (string), `owner_id` (string), `fields` (object)
+
+## `describe_record_type` (read)
+
+Describes one record type: what it is, and the fields of each operation, move and part as JSON Schema.
+
+Toolset: `records`
+
+Parameters: `record_type*` (string)
 
 ## `duplicate_report` (write)
 
@@ -192,6 +280,14 @@ Finds records of every type that carry some tags: "what is tagged `safety`?" wit
 Toolset: `requirements`
 
 Parameters: `project_id` (string), `tags*` (list[string]), `tag_mode` (string), `artefact_type` (string)
+
+## `find_tools` (read)
+
+Finds the tools of this connection that match words, and returns their definitions.
+
+Toolset: `projects`
+
+Parameters: `query*` (string), `limit` (integer)
 
 ## `format_report_layout_text` (read)
 
@@ -249,6 +345,14 @@ Toolset: `projects`
 
 Parameters: `project_id` (string)
 
+## `get_record` (read)
+
+Reads one record of any record type: its full current detail, including its status and content.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `record_id*` (string)
+
 ## `get_record_by_code` (read)
 
 Finds the record a qualified code names, such as `ACME-REQ-001`.
@@ -257,6 +361,14 @@ Toolset: `requirements`
 
 Parameters: `qualified_code*` (string), `organization_id` (string)
 
+## `get_record_end_state` (read)
+
+Reads a record's end state: whether it is approved, Withdrawn, Completed, Cancelled or Rejected, why it left force and which standard moves the caller may make now.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string)
+
 ## `get_record_list_report` (read)
 
 Lists every record of one type in a project as a single table: the "Record list" report.
@@ -264,6 +376,14 @@ Lists every record of one type in a project as a single table: the "Record list"
 Toolset: `reports`
 
 Parameters: `project_id` (string), `record_type*` (string), `project_scope` (string), `tags` (list[string]), `tag_mode` (string)
+
+## `get_record_part` (read)
+
+Reads one part of a record, such as one review of a risk.
+
+Toolset: `record_parts`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `part*` (string), `part_id*` (string), `record_id` (string)
 
 ## `get_report_layout` (read)
 
@@ -320,6 +440,14 @@ Reads one saved report snippet with its blocks. Needs the layout-management perm
 Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `project_id` (string), `organization_id` (string)
+
+## `get_setting` (read)
+
+Reads one setting, as the typed read does.
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `setting*` (string), `target` (string), `filters` (object)
 
 ## `import_report_file` (write)
 
@@ -409,6 +537,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string)
 
+## `list_lifecycle_parts` (read)
+
+Lists the parts of a record that move with it when it is approved or withdrawn, before you do either.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `action` (string)
+
 ## `list_link_candidate_projects` (read)
 
 Lists the projects a link made from this project may reach: itself, its parent projects and its child projects that the caller can open.
@@ -469,6 +605,38 @@ Toolset: `projects`
 
 Parameters: `organization_id` (string), `search` (string), `include_archived` (boolean)
 
+## `list_record_comments` (read)
+
+Lists the comments on a record of any type: each has an author, a body, a time and its reactions.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string)
+
+## `list_record_parts` (read)
+
+Lists the parts of one kind that belong to a record: a workflow's versions, a stakeholder's relationships, an engagement's participants.
+
+Toolset: `record_parts`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `part*` (string), `record_id` (string), `filters` (object)
+
+## `list_record_types` (read)
+
+Lists the record types of the project's modules that the generic record tools reach.
+
+Toolset: `records`
+
+Parameters: `project_id` (string)
+
+## `list_records` (read)
+
+Lists the records of one record type in a project.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `filters` (object)
+
 ## `list_report_layouts` (read)
 
 Lists the custom report layouts of a project (its own, its parents' and the organisation's) or of an organisation.
@@ -500,6 +668,14 @@ Lists the report components a layout can embed as a widget line, `[[widget.<key>
 Toolset: `reports`
 
 Parameters: `project_id` (string), `organization_id` (string)
+
+## `list_reports` (read)
+
+Lists the reports the project's modules provide, each with the parameters `run_report` takes.
+
+Toolset: `module_reports`
+
+Parameters: `project_id` (string)
 
 ## `list_requirement_comments` (read)
 
@@ -533,6 +709,14 @@ Toolset: `reports`
 
 Parameters: `project_id` (string), `organization_id` (string)
 
+## `list_settings` (read)
+
+Lists the settings of the project's and the organisation's modules that `get_setting` and `update_setting` reach: a policy, a scoring scheme, a module's configuration.
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `setting` (string)
+
 ## `list_stages` (read)
 
 Lists a project's stages, in order: the `target_stage_id` that `create_requirement` and `update_requirement` take.
@@ -549,6 +733,22 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string)
 
+## `list_vocabularies` (read)
+
+Lists the vocabularies (lists of named entries a project or organisation keeps: action types, risk types, stages, governance profiles) that `list_vocabulary_entries` and the entry tools reach.
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `vocabulary` (string)
+
+## `list_vocabulary_entries` (read)
+
+Lists the entries of one vocabulary, or reads one entry when `entry_id` is given and `list_vocabularies` shows `get` among the vocabulary's operations.
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `vocabulary*` (string), `owner_id` (string), `entry_id` (string), `filters` (object)
+
 ## `make_requirement_alias_independent` (write)
 
 Turns an alias into a requirement of its own. This cannot be undone. The new requirement is a draft (never approved) that takes the alias code and the original's content, links, comments, tags and attachments, is owned by the caller, and is linked to the original with a Related to link. A link the approved-link lock refuses is left out and listed in `skipped`.
@@ -559,11 +759,11 @@ Parameters: `project_id` (string), `requirement_id*` (string), `alias_id*` (stri
 
 ## `move_category` (write)
 
-Moves a category one place up or down among the categories of its component (to another component, use `move_category_to_component`). Needs the project manager role.
+Changes a category's place among the categories of its component (to another component, use `move_category_to_component`). Send `position` (a repeated call leaves the same order) or `direction` (each call moves again). Needs the project manager role.
 
 Toolset: `requirements`
 
-Parameters: `project_id` (string), `category_id*` (string), `direction*` (string)
+Parameters: `project_id` (string), `category_id*` (string), `position` (integer), `direction` (string)
 
 ## `move_category_to_component` (write)
 
@@ -575,11 +775,11 @@ Parameters: `project_id` (string), `category_id*` (string), `component_id*` (str
 
 ## `move_component` (write)
 
-Moves a component one place up or down in the display order. Needs the project manager role.
+Changes a component's place in the project's order of components. Send `position` (a repeated call leaves the same order) or `direction` (each call moves again). Needs the project manager role.
 
 Toolset: `requirements`
 
-Parameters: `project_id` (string), `component_id*` (string), `direction*` (string)
+Parameters: `project_id` (string), `component_id*` (string), `position` (integer), `direction` (string)
 
 ## `parse_report_layout_text` (read)
 
@@ -613,6 +813,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `requirement_id*` (string), `alias_id*` (string)
 
+## `reinstate_record` (approval)
+
+Reinstates a Withdrawn record to the state it was in, inside the reinstate window.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `comment*` (string)
+
 ## `remove_artefact_external_reference` (write)
 
 Removes one external reference from a record. Confirm with the user first: the key is not kept anywhere else.
@@ -637,6 +845,38 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `requirement_id*` (string), `alias_id*` (string)
 
+## `reopen_record` (write)
+
+Reopens a Completed record to a state its type allows after completion (for example a Risk to open work).
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `comment` (string), `to` (string)
+
+## `replace_artefact_link` (write)
+
+Replaces a link that is marked for review with a link of the same type and direction to another record, and removes the marked link.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `link_id*` (string), `other_type*` (string), `other_id*` (string), `other_project_id` (string)
+
+## `request_artefact_link_change` (write)
+
+Asks the holders of the Link permission to remove or confirm a link the caller may not change directly.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `link_id*` (string), `action*` (string), `reason*` (string)
+
+## `restart_record` (write)
+
+Returns a Withdrawn, Rejected or Cancelled record to the start of its path (a draft), whatever the window.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `comment` (string)
+
 ## `run_custom_report` (read)
 
 Runs a custom report layout and returns the report as data.
@@ -644,6 +884,14 @@ Runs a custom report layout and returns the report as data.
 Toolset: `reports`
 
 Parameters: `layout_id*` (string), `project_id` (string), `organization_id` (string), `include_children` (boolean), `project_ids` (list[string]), `variables` (object)
+
+## `run_report` (read)
+
+Runs one report of a module and returns it as data: its figures, tables and notes.
+
+Toolset: `module_reports`
+
+Parameters: `project_id` (string), `report*` (string), `parameters` (object)
 
 ## `run_report_pack` (write)
 
@@ -701,6 +949,14 @@ Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `hidden*` (boolean), `project_id` (string)
 
+## `transition_record` (write)
+
+Moves a record of any record type to another state, by a move the type offers (for example `propose`, `submit_for_review`, `activate`, `retire`, or `transition` with a target status).
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `record_id*` (string), `move*` (string), `fields` (object)
+
 ## `update_artefact_external_reference` (write)
 
 Changes one external reference: only the fields you pass change.
@@ -725,6 +981,22 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `component_id*` (string), `name*` (string), `prefix` (string)
 
+## `update_record` (write)
+
+Edits a record of any record type. A field you leave out keeps its value; an explicit null clears a field that accepts one.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `record_id*` (string), `fields*` (object)
+
+## `update_record_part` (write)
+
+Edits a part of a record. A field you leave out keeps its value where the typed tool merges; the typed tool's description (in `describe_record_type`) says when it replaces instead.
+
+Toolset: `record_parts`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `part*` (string), `part_id*` (string), `record_id` (string), `fields*` (object)
+
 ## `update_report_layout` (write)
 
 Renames, re-describes or re-files a layout the scope owns (its tree is changed with `save_report_layout_version`).
@@ -748,3 +1020,27 @@ Renames or re-describes a saved snippet the scope owns (its blocks do not change
 Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `name` (string), `description` (string), `category` (string), `project_id` (string), `organization_id` (string)
+
+## `update_setting` (write)
+
+Changes one setting, as the typed tool does: its rights, locks and any enforcement by a governance profile apply (a locked value is refused with the reason).
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `setting*` (string), `target` (string), `fields*` (object)
+
+## `update_vocabulary_entry` (write)
+
+Changes an entry of a vocabulary by one of its changes (for example `rename`, `move` or `update`).
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `vocabulary*` (string), `entry_id*` (string), `change*` (string), `owner_id` (string), `fields` (object)
+
+## `withdraw_record` (approval)
+
+Withdraws an approved record of any record type, taking it out of force with a reason.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `reason_kind*` (string), `note` (string), `successor_type` (string), `successor_id` (string), `parts` (list[object])

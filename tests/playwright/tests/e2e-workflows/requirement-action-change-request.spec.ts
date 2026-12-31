@@ -66,7 +66,7 @@ test.describe("requirement action change requests", () => {
       // match is a case-insensitive substring, not case-sensitive).
       await expect(page.getByText("Proposed action", { exact: true })).toBeVisible();
       await expect(page.getByText(actionTitle)).toBeVisible();
-      await promoteTo(page, "Submitted");
+      await promoteTo(page, "Under review");
       await expect(page.getByText("Change request submitted")).toBeVisible();
       await promoteTo(page, "Approved");
       await expect(page.getByText("Change request approved")).toBeVisible();

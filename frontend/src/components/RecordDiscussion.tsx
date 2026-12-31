@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 
 import type { FileAsset } from "../api/types";
 import { ArtefactCommentsSection } from "./ArtefactCommentsSection";
+import { toggledReaction } from "./commentReactions";
 import { DetailCard } from "./DetailCard";
 import { FileAttachmentList } from "./FileAttachmentList";
 import { toErrorMessage, useToast } from "../context/ToastContext";
@@ -24,12 +25,15 @@ import { withDetailRank } from "./detailCardOrder";
 /** A comment as `ArtefactCommentsSection` needs it. */
 interface DiscussionComment {
   id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: FileAsset[];
+  can_delete?: boolean;
+  reaction_count?: number;
+  reacted_by_me?: boolean;
 }
 
 /** The slice of a record API the discussion blocks call. */
@@ -37,6 +41,8 @@ export interface DiscussionApi<C extends DiscussionComment> {
   listComments(id: string, recordId: string): Promise<C[]>;
   addComment(id: string, recordId: string, body: string): Promise<C>;
   editComment(id: string, recordId: string, commentId: string, body: string): Promise<C>;
+  deleteComment(id: string, recordId: string, commentId: string): Promise<void>;
+  reactToComment(id: string, recordId: string, commentId: string, reacted: boolean): Promise<void>;
   uploadCommentAttachment(id: string, recordId: string, commentId: string, file: File): Promise<FileAsset>;
   removeCommentAttachment(id: string, recordId: string, commentId: string, fileId: string): Promise<void>;
   listFiles(id: string, recordId: string): Promise<FileAsset[]>;
@@ -105,6 +111,14 @@ export function RecordDiscussion<C extends DiscussionComment>({
           onEdit={async (commentId, body) => {
             const updated = await api.editComment(scopeId, recordId, commentId, body);
             setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? updated : c)));
+          }}
+          onDelete={async (commentId) => {
+            await api.deleteComment(scopeId, recordId, commentId);
+            setComments((prev) => (prev ?? []).filter((c) => c.id !== commentId));
+          }}
+          onToggleReaction={async (commentId, reacted) => {
+            await api.reactToComment(scopeId, recordId, commentId, reacted);
+            setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? toggledReaction(c, reacted) : c)));
           }}
           onUploadAttachment={async (commentId, file) => {
             const asset = await api.uploadCommentAttachment(scopeId, recordId, commentId, file);

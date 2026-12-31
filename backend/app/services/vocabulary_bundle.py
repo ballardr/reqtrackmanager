@@ -25,10 +25,8 @@ from sqlalchemy.orm import Session
 from app.models.organization import Organization
 from app.models.project import Project
 from app.services.bundle_common import BundleImportWarnings
+from app.services.import_names import quoted, with_bundle_names
 from app.services.type_vocabulary import TypeVocabulary
-
-#: The longest an entry name may be (the column's width); a longer name in a bundle is skipped, not truncated.
-MAX_NAME_LENGTH = 100
 
 
 def _extras(vocabulary: TypeVocabulary, row: dict[str, Any]) -> dict[str, Any]:
@@ -48,7 +46,7 @@ def _extras(vocabulary: TypeVocabulary, row: dict[str, Any]) -> dict[str, Any]:
 def export_org_list(db: Session, org: Organization, vocabulary: TypeVocabulary) -> list[dict[str, Any]]:
     """The organisation's entries of `vocabulary` in order."""
     model = vocabulary.org_model
-    rows = db.scalars(select(model).where(model.organization_id == org.id).order_by(model.sort_order)).all()
+    rows = db.scalars(select(model).where(model.organization_id == org.id).order_by(model.sort_order, model.id)).all()
     return [
         {"name": r.name, "sort_order": r.sort_order, "is_active": r.is_active, **{c: getattr(r, c) for c in vocabulary.extra_columns}}
         for r in rows
@@ -58,7 +56,7 @@ def export_org_list(db: Session, org: Organization, vocabulary: TypeVocabulary) 
 def import_org_list(db: Session, org: Organization, vocabulary: TypeVocabulary, rows: list[dict[str, Any]]) -> None:
     """Adds the bundle's entries the organisation does not already have (by name)."""
     model = vocabulary.org_model
-    existing_rows = {r.name: r for r in db.scalars(select(model).where(model.organization_id == org.id))}
+    existing_rows = with_bundle_names({r.name: r for r in db.scalars(select(model).where(model.organization_id == org.id))}, model)
     existing = set(existing_rows)
     for row in rows:
         if row["name"] in existing_rows:
@@ -67,7 +65,7 @@ def import_org_list(db: Session, org: Organization, vocabulary: TypeVocabulary, 
                 if value is not None and getattr(existing_rows[row["name"]], column) is None:
                     setattr(existing_rows[row["name"]], column, value)
             continue
-        if row["name"] in existing or not row["name"] or len(row["name"]) > MAX_NAME_LENGTH:
+        if row["name"] in existing:
             continue
         db.add(model(
             organization_id=org.id, name=row["name"], sort_order=row.get("sort_order", len(existing)),
@@ -129,9 +127,10 @@ class NameResolver:
             for row in db.scalars(select(vocabulary.project_model).where(vocabulary.project_model.project_id == project.id)):
                 if row.name_override is not None:
                     self._local[row.name_override] = row.id
-        self._org = {
+        with_bundle_names(self._local, vocabulary.project_model)
+        self._org = with_bundle_names({
             t.name: t for t in db.scalars(select(vocabulary.org_model).where(vocabulary.org_model.organization_id == organization_id))
-        }
+        }, vocabulary.org_model)
 
     def import_project_rows(self, rows: list[dict[str, Any]]) -> None:
         """Recreates the bundle's project rows (overrides and project-local entries); call before resolving names."""
@@ -161,13 +160,10 @@ class NameResolver:
         (the organisation tier). `None`, with a warning, when it cannot be placed."""
         if not name:
             return None
-        if len(name) > MAX_NAME_LENGTH:
-            self.warnings.add(f"A {self.what} name longer than {MAX_NAME_LENGTH} characters was skipped.")
-            return None
         if self.project is None:
             org_type = self._org.get(name)
             if org_type is None:
-                self.warnings.add(f"The {self.what} {name!r} was skipped — the organisation has no such entry.")
+                self.warnings.add(f"The {self.what} {quoted(name)} was skipped — the organisation has no such entry.")
                 return None
             return org_type.id
         if name in self._local:
@@ -182,11 +178,11 @@ class NameResolver:
                 pass
         row = self.vocabulary.create_project_local(self.db, self.project.id, name)
         self._local[name] = row.id
-        self.warnings.add(f"The {self.what} {name!r} is not in the organisation's list — added to the project as its own entry.")
+        self.warnings.add(f"The {self.what} {quoted(name)} is not in the organisation's list — added to the project as its own entry.")
         return row.id
 
     def hide(self, names: list[str]) -> None:
         """Hides the organisation entries named in the bundle (call last: a record above may use one)."""
         assert self.project is not None
         for name in self.vocabulary.hide_by_names(self.db, self.project.id, self.organization_id, names):
-            self.warnings.add(f"The hidden {self.what} {name!r} was skipped — the organisation has no such entry.")
+            self.warnings.add(f"The hidden {self.what} {quoted(name)} was skipped — the organisation has no such entry.")

@@ -20,7 +20,7 @@ export function buildSearchHit(overrides: Partial<SearchHit> = {}): SearchHit {
     title: "Voltage limit",
     status: "draft",
     status_label: "Draft",
-    is_archived: false,
+    is_ended: false,
     updated_at: "2026-10-01T09:00:00Z",
     project_id: "p1",
     project_name: "Alpha",

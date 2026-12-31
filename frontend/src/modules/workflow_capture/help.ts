@@ -24,17 +24,17 @@ export const WORKFLOW_HELP = {
   laneActor:
     "The Persona, Stakeholder, Stakeholder Group or architecture element the lane stands for. The workflow is linked to that record, and the link appears in the Links panel of both. A downloaded picture names a Stakeholder only where the organisation's policy and your permissions allow personal data, and otherwise shows the record's code.",
   status:
-    "Draft: still being written.\nIn review: waiting for a decision.\nApproved: approved by an approver and in use. It is read-only until a revision is started.\nArchived: kept for the record and no longer used.\nDraft revision and Revision in review: shown beside Approved while a change to an approved workflow is written or reviewed; the approved version is still in use. The list's status filter counts such a workflow as Approved.",
+    "Draft: still being written.\nUnder review: waiting for a decision.\nApproved: approved by an approver and in use. It is read-only until a revision is started.\nWithdrawn: taken out of use, with a reason; kept for the record and no longer used.\nDraft revision and Revision under review: shown beside Approved while a change to an approved workflow is written or reviewed; the approved version is still in use. The list's status filter counts such a workflow as Approved.",
   copySource:
     "Approved content: the version that is in use.\nDraft content: the workflow as it stands now, including changes that have not been approved. It is available only for a workflow that belongs to this project or organisation.",
   copyTitle: "The copy's title. Left empty, it is the source's title followed by (copy).",
   copyReplaces:
-    "Records that the copy replaces the source (a Supersedes link). When the copy is approved the source is archived, unless another workflow calls it or the approver may not archive it; the approval stands either way. Available only where both workflows belong to one project.",
+    "Records that the copy replaces the source (a Supersedes link). When the copy is approved the source is withdrawn, unless another workflow calls it or the approver may not withdraw it; the approval stands either way. Available only where both workflows belong to one project.",
   replaces:
-    "The workflows of this project that this one replaces. Approving this workflow archives each of them, unless another workflow calls it or the approver may not archive it.",
-  replacedBy: "The workflows that replace this one. Approving one of them archives this workflow.",
+    "The workflows of this project that this one replaces. Approving this workflow withdraws each of them, unless another workflow calls it or the approver may not withdraw it.",
+  replacedBy: "The workflows that replace this one. Approving one of them withdraws this workflow.",
   replacesChoice:
-    "A workflow of this project that this one replaces. When this workflow is approved (or at once, if it already is) the chosen workflow is archived, unless another workflow calls it.",
+    "A workflow of this project that this one replaces. When this workflow is approved (or at once, if it already is) the chosen workflow is withdrawn, unless another workflow calls it.",
   relatedRecords:
     "The Pain Points, Risks and other records linked to the source workflow or to its steps, which you may open. Nothing is linked to this workflow until you choose Link to workflow or Link to step.",
   relatedSource:
@@ -64,7 +64,7 @@ export const WORKFLOW_HELP = {
   flowCheck:
     "Whether the workflow says what happens at every step, including on failure.\nError: stops the workflow being submitted or approved.\nWarning: worth correcting, and stops nothing.\nA draft is never stopped from being saved.",
   noLongerValid:
-    "The flow check found errors in this Approved workflow, such as a called workflow that was archived since. It stays Approved. Opens the problems found.",
+    "The flow check found errors in this Approved workflow, such as a called workflow that was withdrawn since. It stays Approved. Opens the problems found.",
   contentProject:
     "What a workflow needs before it may be submitted or approved. A project with no choice of its own follows its parent project, else the organisation; Use inherited value returns to that.\nNot required: a workflow with no steps is a warning.\nSteps required: a workflow needs at least one step.",
   contentOrg:
@@ -92,9 +92,9 @@ export const WORKFLOW_HELP = {
     "What the event does to the flow where the order of the steps cannot say.\nAutomatic: the order decides: the first step of a process starts it and the last ends it.\nStarts the flow here: a further entry to the process, with no connection from the step above.\nEnds the flow here: the flow ends at this event wherever it stands in the outline, with no connection to the step below.\nA connection you draw always wins over the role.",
   stepType: stepTypeHelpText(),
   call:
-    "The workflow carried out as this step: another workflow of this project or its project tree, or of the organisation. That workflow lists this step under Used by, and it cannot be deleted or archived while it is called. A step with child steps cannot call a workflow.",
+    "The workflow carried out as this step: another workflow of this project or its project tree, or of the organisation. That workflow lists this step under Used by, and it cannot be deleted or withdrawn while it is called. A step with child steps cannot call a workflow.",
   usedBy:
-    "The steps that call this workflow. It cannot be deleted, and cannot be archived, until those calls are removed.",
+    "The steps that call this workflow. It cannot be deleted, and cannot be withdrawn, until those calls are removed.",
   publishedFrom:
     "The project workflow this organisation workflow was published from. Publishing that workflow again can replace this content.",
   publishedCopies:
@@ -136,11 +136,11 @@ export const WORKFLOW_HELP = {
     "Keep them: the steps stay in the workflow with their links and comments.\nDelete them and their links: the steps are removed and their codes are not used again.",
   blueprintAdd: "Adds a step to the stage and lane of the selected step, or to the first cell.",
   autosave:
-    "On: changes are saved a few seconds after you stop editing. An approved workflow is read-only until a revision is started.\nOff: changes are kept as a draft in this browser until you press Save, and Discard changes puts the saved content back.\nThe setting is yours and applies to every workflow.",
+    "On: changes are saved a few seconds after you stop editing. An approved workflow is read-only until a revision is started.\nOff: changes are kept as a draft in this browser until you press Save, and Discard changes puts the saved content back.\nThe setting is yours and applies to every diagram, workflow and overview.",
   reviewGuardProject:
-    "What happens when a workflow is changed while it is in review. It stays in review either way, and an approval of a page read before the change is refused. A project with no choice of its own follows its parent project, else the organisation; Use inherited value returns to that.\nNot guarded: the content is approved as changed.\nGuarded: the workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.\nChild projects with no choice of their own follow this one.",
+    "What happens when a workflow is changed while it is under review. It stays under review either way, and an approval of a page read before the change is refused. A project with no choice of its own follows its parent project, else the organisation; Use inherited value returns to that.\nNot guarded: the content is approved as changed.\nGuarded: the workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.\nChild projects with no choice of their own follow this one.",
   reviewGuardOrg:
-    "Guards workflows that are changed while in review: the setting of the organisation's own workflows and the default of every project. A guarded workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.",
+    "Guards workflows that are changed while under review: the setting of the organisation's own workflows and the default of every project. A guarded workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.",
   reviewGuardLock:
     "Projects follow the organisation's review guard and cannot choose their own. Their choices apply again when this is turned off.",
   stepName:

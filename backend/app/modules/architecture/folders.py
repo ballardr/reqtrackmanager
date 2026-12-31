@@ -1,7 +1,7 @@
 """
 Module: modules.architecture.folders
 
-Folders: a tree per kind (elements, connections, diagrams, symbols) that organises a list. Navigation only.
+Folders: a tree per kind (elements, connections, diagrams of either type, symbols) that organises a list. Navigation only.
 
 A folder belongs to a project or the organisation (`records.ElementOwner`; the organisation has element and symbol
 folders only). A record is in one folder or none; built-in symbols are shared and stay at the top level. A folder has no
@@ -15,6 +15,8 @@ Design decisions:
 - Deleting a folder moves its records and sub-folders to its parent; a sub-folder whose name would clash stops the delete
   rather than being merged or renamed silently.
 - Paths are read in bulk (every folder of the owners involved once), so a list's cost does not grow with its rows.
+- The diagram tree holds block diagrams and state machine diagrams, since they are listed together; each keeps its own
+  sub-component and manage permission, so a caller names the record types it may count or move (`record_types`).
 - Folders are per-project content, not a vocabulary, so a child project has no fallback to an ancestor's folders.
 
 Dependencies: this module's models and `records`; core `services.audit`.
@@ -25,7 +27,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.orm import Session
@@ -37,11 +39,20 @@ from app.modules.architecture.models import (
     ArchitectureDiagram,
     ArchitectureElement,
     ArchitectureFolder,
+    ArchitectureStateMachineDiagram,
     ArchitectureSymbol,
 )
 from app.modules.architecture.records import ElementOwner, RuleError
 from app.modules.architecture.schemas import FolderCreate, FolderOut, FolderUpdate
+from app.modules.architecture.service import (
+    CONNECTION_ARTEFACT_TYPE,
+    DIAGRAM_ARTEFACT_TYPE,
+    ELEMENT_ARTEFACT_TYPE,
+    STATE_MACHINE_ARTEFACT_TYPE,
+)
+from app.modules.architecture.visibility import Viewer, visible_element_ids
 from app.services.audit import log_event
+from app.services.ended_filter import live_flat
 from app.services.lookups import affected_rows
 
 FOLDER_ENTITY_TYPE = "architecture_folder"
@@ -50,12 +61,23 @@ MAX_DEPTH = 12
 #: Separates a folder's names in a path; a name never contains it.
 PATH_SEPARATOR = "/"
 
-#: The record table each kind of folder organises.
-RECORD_MODELS: dict[str, Any] = {
-    FolderKind.ELEMENT.value: ArchitectureElement,
-    FolderKind.CONNECTION.value: ArchitectureConnection,
-    FolderKind.DIAGRAM.value: ArchitectureDiagram,
-    FolderKind.SYMBOL.value: ArchitectureSymbol,
+
+class FiledRecords(NamedTuple):
+    """A table whose rows a kind of folder holds, and its registered record type (`None` for a symbol, which has no status)."""
+
+    model: Any
+    record_type: str | None
+
+
+#: The record tables each kind of folder organises.
+FILED_RECORDS: dict[str, tuple[FiledRecords, ...]] = {
+    FolderKind.ELEMENT.value: (FiledRecords(ArchitectureElement, ELEMENT_ARTEFACT_TYPE),),
+    FolderKind.CONNECTION.value: (FiledRecords(ArchitectureConnection, CONNECTION_ARTEFACT_TYPE),),
+    FolderKind.DIAGRAM.value: (
+        FiledRecords(ArchitectureDiagram, DIAGRAM_ARTEFACT_TYPE),
+        FiledRecords(ArchitectureStateMachineDiagram, STATE_MACHINE_ARTEFACT_TYPE),
+    ),
+    FolderKind.SYMBOL.value: (FiledRecords(ArchitectureSymbol, None),),
 }
 
 #: The kinds an organisation may own folders of (a project owns every kind).
@@ -295,11 +317,13 @@ def delete_folder(db: Session, owner: ElementOwner, actor: User, folder_id: uuid
             raise RuleError(
                 f"A folder named '{child.name}' already exists in the parent folder; rename one of them first.", 400,
             )
-    model = RECORD_MODELS[folder.kind]
-    moved = affected_rows(db.execute(
-        update(model).where(model.folder_id == folder.id).values(folder_id=folder.parent_id, **_version_bump(model))
-        .execution_options(synchronize_session="fetch")
-    ))
+    moved = sum(
+        affected_rows(db.execute(
+            update(model).where(model.folder_id == folder.id).values(folder_id=folder.parent_id, **_version_bump(model))
+            .execution_options(synchronize_session="fetch")
+        ))
+        for model, _record_type in FILED_RECORDS[folder.kind]
+    )
     for child in subfolders:
         child.parent_id = folder.parent_id
     db.flush()
@@ -310,20 +334,40 @@ def delete_folder(db: Session, owner: ElementOwner, actor: User, folder_id: uuid
 
 def move_records(
     db: Session, owner: ElementOwner, actor: User, kind: FolderKind, record_ids: Sequence[uuid.UUID], folder_id: uuid.UUID | None,
+    *, record_types: frozenset[str] | None = None,
 ) -> int:
     """Puts the owner's records of `kind` in a folder (`None`: the top level), one audit event for the move. The caller
-    commits. Returns how many records changed (one already there is not counted).
+    commits.
+
+    Args:
+        db: Active session.
+        owner: The project or organisation that owns the records and the folder.
+        actor: The person moving them.
+        kind: The kind of folder.
+        record_ids: The records; those of a kind that holds several record types may be mixed.
+        folder_id: The folder, or `None` for the top level.
+        record_types: The record types the caller may move (`None`: every type of the kind).
+
+    Returns:
+        How many records changed (one already there is not counted).
 
     Raises:
         RuleError: 400 for a folder that is not the owner's of that kind or a built-in symbol, 404 for a record that is
-            not the owner's.
+            not the owner's or of a type the caller may not move; nothing is moved then.
     """
     value = check_kind(owner, kind)
     if folder_id is not None:
         usable_folder(db, owner, value, folder_id)
-    model = RECORD_MODELS[value]
     wanted = set(record_ids)
-    rows = list(db.scalars(select(model).where(model.id.in_(wanted)).with_for_update()))
+    rows: list[Any] = []
+    for model, record_type in FILED_RECORDS[value]:
+        if record_types is None or record_type in record_types:
+            found = list(db.scalars(select(model).where(model.id.in_(wanted)).order_by(model.id).with_for_update()))
+            if record_type == STATE_MACHINE_ARTEFACT_TYPE and owner.project is not None:
+                # A state machine diagram of an element the person cannot read looks absent everywhere.
+                readable = visible_element_ids(db, Viewer.of_user(actor, owner.project), {r.element_id for r in found})
+                found = [r for r in found if r.element_id in readable]
+            rows += found
     owned = {r.id for r in rows if (r.project_id == owner.project_id if owner.project is not None else r.organization_id == owner.organization_id)}
     if owned != wanted:
         raise RuleError("A record to move was not found.", 404)
@@ -402,23 +446,53 @@ def resolve_path(db: Session, owner: ElementOwner, kind: str, path: str) -> uuid
     return current
 
 
-def record_counts(db: Session, owner: ElementOwner, kind: str) -> dict[uuid.UUID, int]:
-    """How many live records (symbols: all) of `kind` sit directly in each folder."""
-    model = RECORD_MODELS[kind]
-    owner_column = model.project_id == owner.project.id if owner.project is not None else model.organization_id == owner.organization_id
-    query = select(model.folder_id, func.count()).where(owner_column, model.folder_id.is_not(None))
-    if hasattr(model, "is_archived"):
-        query = query.where(model.is_archived.is_(False))
-    rows = db.execute(query.group_by(model.folder_id)).tuples()
-    return {folder_id: count for folder_id, count in rows if folder_id is not None}
+def record_counts(
+    db: Session, owner: ElementOwner, kind: str, record_types: frozenset[str] | None = None, viewer: Viewer | None = None,
+) -> dict[uuid.UUID, int]:
+    """How many live records (symbols: all) of `kind` sit directly in each folder.
+
+    Args:
+        db: Active session.
+        owner: The folders' owner.
+        kind: The kind of folder.
+        record_types: The record types to count (`None`: every type of the kind).
+        viewer: Who reads the counts; a state machine diagram of an element they cannot read is not counted, as it is not
+            listed. `None` counts every one.
+
+    Returns:
+        The count by folder id; a folder with no record is left out.
+    """
+    counts: dict[uuid.UUID, int] = defaultdict(int)
+    for model, record_type in FILED_RECORDS[kind]:
+        if record_types is not None and record_type not in record_types:
+            continue
+        owner_column = model.project_id == owner.project.id if owner.project is not None else model.organization_id == owner.organization_id
+        query = select(model.folder_id, func.count()).where(owner_column, model.folder_id.is_not(None))
+        if record_type is not None:
+            query = query.where(live_flat(record_type, model.status))
+        if record_type == STATE_MACHINE_ARTEFACT_TYPE and viewer is not None:
+            by_element = db.execute(
+                query.add_columns(model.element_id).group_by(model.folder_id, model.element_id).order_by(model.folder_id, model.element_id)
+            ).tuples().all()
+            readable = visible_element_ids(db, viewer, {element_id for _, _, element_id in by_element})
+            for folder_id, count, element_id in by_element:
+                counts[folder_id] += count if element_id in readable else 0
+            continue
+        for folder_id, count in db.execute(query.group_by(model.folder_id).order_by(model.folder_id)).tuples():
+            counts[folder_id] += count
+    return dict(counts)
 
 
-def folder_outs(db: Session, owner: ElementOwner, rows: Sequence[ArchitectureFolder]) -> list[FolderOut]:
-    """API shapes for the owner's `rows`: paths and record counts are read in bulk."""
+def folder_outs(
+    db: Session, owner: ElementOwner, rows: Sequence[ArchitectureFolder], record_types: frozenset[str] | None = None,
+    viewer: Viewer | None = None,
+) -> list[FolderOut]:
+    """API shapes for the owner's `rows`: paths and record counts are read in bulk; `record_types` and `viewer` limit what
+    is counted (`record_counts`)."""
     by_id = {f.id: f for f in list_folders(db, owner)}
     counts: dict[uuid.UUID, int] = {}
     for kind in {r.kind for r in rows}:
-        counts.update(record_counts(db, owner, kind))
+        counts.update(record_counts(db, owner, kind, record_types, viewer))
     return [
         FolderOut(
             id=r.id, project_id=r.project_id, organization_id=r.organization_id, kind=FolderKind(r.kind), name=r.name,

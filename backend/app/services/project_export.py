@@ -45,7 +45,6 @@ from app.models.change_request import (
     ChangeRequestTask,
     ChangeRequestVersion,
     ChangeRequestVote,
-    ReviewComment,
 )
 from app.models.custom_field import CustomFieldDefinition, CustomFieldEntityKind, CustomFieldType
 from app.models.custom_role import CustomRoleDefinition, ProjectGroupCustomRoleGrant
@@ -60,9 +59,8 @@ from app.models.enums import (
     RequirementLevel,
     RequirementReviewOutcome,
     RequirementStatus,
-    ReviewTargetType,
 )
-from app.models.file import CommentFile, FileAsset, RequirementFile
+from app.models.file import FileAsset, RequirementFile
 from app.models.group_manager import GroupManager
 from app.models.module_role import ProjectGroupModuleRole
 from app.models.organization import Organization, OrgGroup
@@ -76,6 +74,7 @@ from app.models.project import (
     ProjectStage,
     UserProjectRole,
 )
+from app.models.record_comment import RecordComment, RecordCommentFile
 from app.models.relationship import ArtefactLink
 from app.models.requirement import (
     Baseline,
@@ -91,14 +90,18 @@ from app.modules.registry import get_all_module_project_bundle_hooks, get_all_re
 from app.schemas.principal import PrincipalRef
 from app.services import (
     approval_separation,
+    bundle_outcomes,
     bundle_record_links,
     code_prefixes,
+    configuration_enforcement,
     lifecycles,
+    link_review,
     managed_grants,
     member_role_visibility,
     nav_labels,
     overview_widgets,
     project_definitions,
+    stale_policy_bundle,
 )
 from app.services.audit import log_event, project_detail
 from app.services.bundle_approval_state import count_approval_state, strip_approval_state
@@ -126,6 +129,7 @@ from app.services.external_references import (
 )
 from app.services.files import read_file, resolve_bundle_files
 from app.services.group_audit import GroupRef, GroupSource, record, record_manager, record_role
+from app.services.import_names import fitting_names
 from app.services.imported_people import PeopleChoices, PersonPreview, classify_people, people_section
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.lookups import get_or_404
@@ -141,6 +145,7 @@ from app.services.report_pack_bundle import export_project_packs, import_project
 from app.services.report_placement_bundle import export_project_placements, import_project_placements
 from app.services.report_snippet_bundle import export_project_snippets, import_project_snippets
 from app.services.requirement_aliases import MODES, aliases_for_requirements
+from app.services.requirement_state import END_REQUIREMENT_STATUSES
 from app.services.requirement_types import REQUIREMENT_TYPES
 from app.services.requirement_types import type_names as requirement_type_names
 from app.services.scoring_config import export_project_scoring, import_project_scoring
@@ -208,22 +213,25 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
     project_json[bundle_record_links.PROJECT_SECTION] = bundle_record_links.export_record_links(
         db, collected, project=project,
     )
+    project_json[bundle_outcomes.PROJECT_SECTION] = bundle_outcomes.export_record_outcomes(db, collected)
     return project_json, file_assets_by_id
 
 
 def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any], dict[UUID, FileAsset]]:
     """The bundle's content apart from the links between records, stamping each record it writes for them."""
-    stages = list(db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id).order_by(ProjectStage.sort_order)))
+    stages = list(db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id).order_by(ProjectStage.sort_order, ProjectStage.id)))
     stage_phases = export_stage_phases(db, stages)
     components = list(
-        db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project.id).order_by(ProjectComponent.sort_order))
+        db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project.id)
+            .order_by(ProjectComponent.sort_order, ProjectComponent.id))
     )
     categories = list(db.scalars(
         select(ProjectCategory).where(ProjectCategory.project_id == project.id)
         .order_by(ProjectCategory.sort_order, ProjectCategory.name, ProjectCategory.id)
     ))
     definitions = list(
-        db.scalars(select(CustomFieldDefinition).where(CustomFieldDefinition.project_id == project.id).order_by(CustomFieldDefinition.sort_order))
+        db.scalars(select(CustomFieldDefinition).where(CustomFieldDefinition.project_id == project.id)
+            .order_by(CustomFieldDefinition.sort_order, CustomFieldDefinition.id))
     )
     groups = list(db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == project.id).order_by(ProjectGroup.name, ProjectGroup.id)))
     requirements = list(db.scalars(select(Requirement).where(Requirement.project_id == project.id).order_by(Requirement.unique_code)))
@@ -301,24 +309,24 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
             })
 
     requirement_comments_raw = list(
-        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.REQUIREMENT, ReviewComment.target_id.in_(req_ids))
-            .order_by(ReviewComment.created_at, ReviewComment.id))
+        db.scalars(select(RecordComment).where(RecordComment.artefact_type == ArtefactType.REQUIREMENT.value, RecordComment.record_id.in_(req_ids))
+            .order_by(RecordComment.created_at, RecordComment.id))
         if req_ids else []
     )
     cr_comments_raw = list(
-        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.CHANGE_REQUEST, ReviewComment.target_id.in_(cr_ids))
-            .order_by(ReviewComment.created_at, ReviewComment.id))
+        db.scalars(select(RecordComment).where(RecordComment.artefact_type == ArtefactType.CHANGE_REQUEST.value, RecordComment.record_id.in_(cr_ids))
+            .order_by(RecordComment.created_at, RecordComment.id))
         if cr_ids else []
     )
     comment_ids = [c.id for c in requirement_comments_raw + cr_comments_raw]
     comment_attachments_by_comment: dict[UUID, list[dict]] = {}
     if comment_ids:
         for comment_file, asset, uploader in db.execute(
-            select(CommentFile, FileAsset, User)
-            .join(FileAsset, FileAsset.id == CommentFile.file_id)
-            .join(User, User.id == CommentFile.uploaded_by)
-            .where(CommentFile.comment_id.in_(comment_ids))
-            .order_by(CommentFile.created_at, CommentFile.id)
+            select(RecordCommentFile, FileAsset, User)
+            .join(FileAsset, FileAsset.id == RecordCommentFile.file_id)
+            .join(User, User.id == RecordCommentFile.uploaded_by)
+            .where(RecordCommentFile.comment_id.in_(comment_ids))
+            .order_by(RecordCommentFile.created_at, RecordCommentFile.id)
         ).all():
             file_assets_by_id[asset.id] = asset
             comment_attachments_by_comment.setdefault(comment_file.comment_id, []).append({
@@ -346,9 +354,9 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
     for cr_vote in cr_votes:
         cr_votes_by_cr.setdefault(cr_vote.change_request_id, []).append(cr_vote)
 
-    cr_comments_by_cr: dict[UUID, list[ReviewComment]] = {}
+    cr_comments_by_cr: dict[UUID, list[RecordComment]] = {}
     for c in cr_comments_raw:
-        cr_comments_by_cr.setdefault(c.target_id, []).append(c)
+        cr_comments_by_cr.setdefault(c.record_id, []).append(c)
 
     baseline_ids = [b.id for b in baselines]
     baseline_items = list(db.scalars(select(BaselineItem).where(BaselineItem.baseline_id.in_(baseline_ids))
@@ -359,9 +367,14 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
 
     requirement_reviews = list(db.scalars(select(RequirementReview).where(RequirementReview.requirement_id.in_(req_ids))
         .order_by(RequirementReview.reviewed_at, RequirementReview.id)) if req_ids else [])
-    audit_events = list(
-        db.scalars(select(AuditEvent).where(AuditEvent.project_id == project.id).order_by(AuditEvent.created_at)).all()
-    )
+    # The history is the longest section: read as plain columns, which costs far less than a
+    # mapped object for each event.
+    audit_events = db.execute(
+        select(
+            AuditEvent.entity_type, AuditEvent.entity_id, AuditEvent.action, AuditEvent.actor_id, AuditEvent.detail,
+            AuditEvent.created_at,
+        ).where(AuditEvent.project_id == project.id).order_by(AuditEvent.created_at, AuditEvent.id)
+    ).all()
 
     # A single deployment-wide user lookup for every *_id field encountered
     # above, rather than N+1 queries per row.
@@ -372,8 +385,6 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
             user_ids.add(v.approval_authority_id)
     for r in requirements:
         user_ids.add(r.creator_id)
-        if r.archived_by:
-            user_ids.add(r.archived_by)
         if r.completed_by:
             user_ids.add(r.completed_by)
     for link in links:
@@ -389,7 +400,8 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
     for cr_vote in cr_votes:
         user_ids.add(cr_vote.user_id)
     for c in requirement_comments_raw + cr_comments_raw:
-        user_ids.add(c.author_id)
+        if c.author_id is not None:
+            user_ids.add(c.author_id)
     for b in baselines:
         user_ids.add(b.created_by)
     for rr in requirement_reviews:
@@ -444,7 +456,7 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
             "created_by_email": email(v.created_by), "created_at": _j(v.created_at),
         }
 
-    def serialize_comment(c: ReviewComment) -> dict:
+    def serialize_comment(c: RecordComment) -> dict:
         return {
             "author_email": email(c.author_id), "body": c.body, "created_at": _j(c.created_at), "edited_at": _j(c.edited_at),
             "attachments": comment_attachments_by_comment.get(c.id, []),
@@ -458,9 +470,7 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
             "unique_code": r.unique_code, "component_prefix": component_prefix_by_id.get(r.component_id),
             bundle_record_links.LINK_KEY: bundle_record_links.link_key(ArtefactType.REQUIREMENT.value, r.id),
             "category_prefix": category_prefix, "creator_email": email(r.creator_id),
-            "is_archived": r.is_archived, "archived_at": _j(r.archived_at), "archived_by_email": email(r.archived_by),
-            # C-G-11 overlay marker (`models.requirement.Requirement.is_completed`),
-            # round-tripped the same way as the sibling archive overlay above.
+            # C-G-11 overlay marker (`models.requirement.Requirement.is_completed`).
             "is_completed": r.is_completed, "completed_at": _j(r.completed_at), "completed_by_email": email(r.completed_by),
             "versions": [serialize_requirement_version(v) for v in versions_by_req.get(r.id, [])],
             "keywords": keywords_by_req.get(r.id, []), "attachments": attachments_by_req.get(r.id, []),
@@ -483,13 +493,14 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
             "target_unique_code": req_code_by_id.get(link.target_id),
             "link_type_forward_name": (link_type_forward_name_by_id.get(link.link_type_id) if link.link_type_id else None),
             "created_by_email": email(link.created_by), "note": link.note,
+            "review": link_review.mark_to_bundle(link),
         }
         for link in links if link.source_id in req_code_by_id and link.target_id in req_code_by_id
     ]
 
     requirement_comments_json = [
-        {"requirement_unique_code": req_code_by_id[c.target_id], **serialize_comment(c)}
-        for c in requirement_comments_raw if c.target_id in req_code_by_id
+        {"requirement_unique_code": req_code_by_id[c.record_id], **serialize_comment(c)}
+        for c in requirement_comments_raw if c.record_id in req_code_by_id
     ]
 
     prime_record_tag_names(db, CHANGE_REQUEST_ARTEFACT_TYPE, [cr.id for cr in change_requests])
@@ -634,6 +645,7 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
         "review_reminder_lead_days_default": project.review_reminder_lead_days_default,
         "tags": export_vocabulary(db, project),
         **export_project_scoring(db, project),
+        **stale_policy_bundle.export_project(db, project),
         **nav_labels.export_names(project.nav_label_overrides),
         **overview_widgets.export_layout(project.overview_widgets),
         **export_project_stage_workflows(db, project),
@@ -783,12 +795,16 @@ def apply_project_data(
 ) -> None:
     """Reconstructs a project from a bundle and carries the pictures in its Markdown text and the links between its
     records over (`_apply_project_data` does the reconstruction; the pictures' file ids are rewritten and the links made
-    once the records and their attachments exist)."""
-    with importing_images(file_bytes_by_ref) as pictures, bundle_record_links.restoring() as restored:
+    once the records and their attachments exist). A blank or overlong name is made usable (`import_names`)."""
+    with fitting_names(warnings), importing_images(file_bytes_by_ref) as pictures, bundle_record_links.restoring() as restored:
         _apply_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
         bundle_record_links.import_record_links(
             db, restored, data.get(bundle_record_links.PROJECT_SECTION), organization_id=project.organization_id,
             project=project, current_user=current_user, users=users, warnings=warnings,
+        )
+        bundle_outcomes.import_record_outcomes(
+            db, restored, data.get(bundle_outcomes.PROJECT_SECTION), project=project,
+            organization_id=project.organization_id, current_user=current_user, warnings=warnings,
         )
         pictures.finish(db)
 
@@ -954,8 +970,6 @@ def _apply_project_data(
         requirement = Requirement(
             project_id=project.id, component_id=component_id, category_id=category_id, unique_code=r["unique_code"],
             creator_id=users.resolve(r.get("creator_email"), required=True, context=f"Requirement {r['unique_code']} creator"),
-            is_archived=r.get("is_archived", False), archived_at=_dt(r.get("archived_at")),
-            archived_by=users.resolve(r.get("archived_by_email"), required=False, context=f"Requirement {r['unique_code']} archiver"),
             is_completed=r.get("is_completed", False), completed_at=_dt(r.get("completed_at")),
             completed_by=users.resolve(r.get("completed_by_email"), required=False, context=f"Requirement {r['unique_code']} completer"),
         )
@@ -984,12 +998,19 @@ def _apply_project_data(
                 retired_at=_dt(alias_entry.get("retired_at")), created_by=current_user.id,
             ))
 
+        legacy_archived = bool(r.get("is_archived"))
         for v in r.get("versions", []):
+            status_value = RequirementStatus(v["status"])
+            if legacy_archived and v.get("valid_to") is None and status_value not in END_REQUIREMENT_STATUSES:
+                # A bundle that predates end states flagged an ended record; it now sits in the matching end state.
+                status_value = (
+                    RequirementStatus.WITHDRAWN if status_value == RequirementStatus.APPROVED else RequirementStatus.ABANDONED
+                )
             version = RequirementVersion(
                 requirement_id=requirement.id, version_number=v["version_number"],
                 valid_from=_dt(v["valid_from"]) or datetime.now(UTC), valid_to=_dt(v.get("valid_to")),
                 name=v["name"], reasoning=v.get("reasoning", ""), clarification=v.get("clarification", ""),
-                description=v.get("description", ""), status=RequirementStatus(v["status"]),
+                description=v.get("description", ""), status=status_value,
                 target_stage_id=stage_id_by_name.get(v.get("target_stage")) or fallback_stage_id,
                 level=RequirementLevel(v["level"]), project_type_id=requirement_types.row_id(v.get("type")),
                 **principal_columns_from_bundle(
@@ -1045,6 +1066,7 @@ def _apply_project_data(
                 enforce_rules=False,  # replaying existing data, not a new user-chosen link
             )
             imported_link.note = (link.get("note") or None) and str(link["note"])[:200]
+            link_review.restore_mark(db, imported_link, link.get("review"))
         elif source_id and target_id:
             warnings.add(
                 f"Requirement link {link.get('source_unique_code')} -> {link.get('target_unique_code')} "
@@ -1052,10 +1074,10 @@ def _apply_project_data(
                 "target project and was skipped."
             )
 
-    def import_comment(c: dict, target_type: ReviewTargetType, target_id: UUID, uploaded_by_key: str) -> None:
-        comment = ReviewComment(
-            target_type=target_type, target_id=target_id,
-            author_id=users.resolve(c.get("author_email"), required=True, context="Comment author"),
+    def import_comment(c: dict, artefact_type: str, record_id: UUID, uploaded_by_key: str) -> None:
+        comment = RecordComment(
+            project_id=project.id, artefact_type=artefact_type, record_id=record_id,
+            author_id=users.resolve(c.get("author_email"), required=False, context="Comment author"),
             body=c["body"], edited_at=_dt(c.get("edited_at")),
         )
         db.add(comment)
@@ -1063,7 +1085,7 @@ def _apply_project_data(
         for att in c.get("attachments", []):
             asset = import_file_ref(att, uploaded_by_key)
             if asset:
-                db.add(CommentFile(
+                db.add(RecordCommentFile(
                     comment_id=comment.id, file_id=asset.id,
                     uploaded_by=users.resolve(att.get(uploaded_by_key), required=False, context="Comment attachment uploader") or current_user.id,
                 ))
@@ -1071,7 +1093,7 @@ def _apply_project_data(
     for c in data.get("requirement_comments", []):
         req_id = requirement_id_by_code.get(c["requirement_unique_code"])
         if req_id:
-            import_comment(c, ReviewTargetType.REQUIREMENT, req_id, "uploaded_by_email")
+            import_comment(c, ArtefactType.REQUIREMENT.value, req_id, "uploaded_by_email")
 
     import_project_actions(db, project, data, file_bytes_by_ref, current_user, users, warnings)
 
@@ -1148,7 +1170,7 @@ def _apply_project_data(
                 vote=ChangeRequestVoteChoice(v["vote"]), comment=v.get("comment"), voted_at=_dt(v["voted_at"]) or datetime.now(UTC),
             ))
         for c in cr.get("comments", []):
-            import_comment(c, ReviewTargetType.CHANGE_REQUEST, change_request.id, "uploaded_by_email")
+            import_comment(c, ArtefactType.CHANGE_REQUEST.value, change_request.id, "uploaded_by_email")
 
     # Second pass: relink RequirementVersion.change_request_id now that
     # change requests exist (a version can reference a CR created later in
@@ -1222,6 +1244,7 @@ def _apply_project_data(
     requirement_types.hide(types_data.get("hidden", []) if isinstance(types_data, dict) else [])
     # After every module: the project's custom scoring models and axes exist by now, and the configuration names them.
     import_project_scoring(db, project, data, warnings)
+    stale_policy_bundle.import_project(db, project, data, current_user.id, warnings)
 
     # Replays the source project's structural audit trail so its history is not lost on a move. A person who is not a
     # member of the organisation is recorded as the actor through an imported person, so the history still says who did
@@ -1434,6 +1457,7 @@ def import_project_bundle(
     finally:
         db.info.pop(IMPORT_BY_TOKEN_INFO_KEY, None)
     managed_grants.reconcile_project(db, project, actor=current_user)
+    configuration_enforcement.sync_project(db, project, actor=current_user)
 
     db.commit()
     db.refresh(project)

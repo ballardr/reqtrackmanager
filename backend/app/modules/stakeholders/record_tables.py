@@ -46,6 +46,7 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
 )
 from app.modules.stakeholders import _engagement_shared as engagement_shared
 from app.modules.stakeholders import _group_shared as group_shared
@@ -54,7 +55,14 @@ from app.modules.stakeholders import _research_shared as research_shared
 from app.modules.stakeholders import _shared as persona_shared
 from app.modules.stakeholders import _stakeholder_shared as stakeholder_shared
 from app.modules.stakeholders import groups as grp
-from app.modules.stakeholders.engagements import ENGAGEMENT_ARTEFACT_TYPE, FINDING_ARTEFACT_TYPE, RESEARCH_SUBCOMPONENT
+from app.modules.stakeholders.engagements import (
+    ENGAGEMENT_ARTEFACT_TYPE,
+    FINDING_ARTEFACT_TYPE,
+    RESEARCH_SUBCOMPONENT,
+    anonymous_participant_counts,
+    last_engaged_by_stakeholder,
+    participant_counts,
+)
 from app.modules.stakeholders.enums import (
     EngagementChannel,
     NeedStatus,
@@ -104,9 +112,13 @@ from app.modules.stakeholders.service import (
     organization_stakeholders,
     project_personas,
     project_stakeholders,
+    resolve_persona_visibility,
+    resolve_persona_weights,
+    resolve_stakeholder_visibility,
 )
 from app.schemas.principal import PrincipalRef
 from app.services import tags as tag_service
+from app.services.ended_filter import live_versioned
 from app.services.lookups import project_or_404
 from app.services.principals import principal_ref
 from app.services.record_tables import PrincipalCells, find_many_by_code, parse_principal_cell
@@ -118,11 +130,14 @@ from app.services.record_tables_core import (
     date_parser,
     enum_filter,
     enum_parser,
+    includes_ended,
     label_map,
     list_cell,
     person_parser,
     text_parser,
+    uuid_filter,
 )
+from app.services.validation_messages import sentence
 
 MODULE_KEY = "stakeholders"
 LIST_FILTERS = frozenset({"search"})
@@ -143,9 +158,7 @@ def payload_of(model: type[_Payload], values: Mapping[str, Any]) -> _Payload:
     try:
         return model(**values)
     except ValidationError as exc:
-        first = exc.errors()[0]
-        field = ".".join(str(part) for part in first["loc"]) or "value"
-        raise RecordCellError(f"{field}: {first['msg']}") from None
+        raise RecordCellError(sentence(dict(exc.errors()[0]))) from None
 
 
 def _allowed(check: Callable[..., None], *args: Any, **kwargs: Any) -> bool:
@@ -265,6 +278,30 @@ def _org_type_choices(vocabulary: Any, db: Session, organization: Organization) 
     return tuple(t.name for t in vocabulary.active_org_types(db, organization.id))
 
 
+def _one_value(_prepared: Any, _record: Any) -> None:
+    """The sort reader of a list column that holds the same value for every record of the type (the Kind of the People
+    list), so the records keep the order of their codes."""
+    return None
+
+
+#: What the Visibility column shows for an organisation record hidden from the project, by the tier that hid it.
+_HIDDEN_SOURCE_LABEL = {"project": "Hidden by this project", "ancestor_project": "Hidden by a parent project"}
+
+
+def _visibility_values(resolve: Callable[[Session, uuid.UUID], dict[uuid.UUID, tuple[bool, str]]]) -> Callable[[SortRequest], dict[uuid.UUID, str]]:
+    """The Visibility sort of an organisation-ownable type, from `resolve` (`service.resolve_*_visibility`)."""
+
+    def values(request: SortRequest) -> dict[uuid.UUID, str]:
+        if not isinstance(request.owner, Project):
+            return {}
+        return {
+            record_id: _HIDDEN_SOURCE_LABEL[source]
+            for record_id, (hidden, source) in resolve(request.db, request.owner.id).items() if hidden
+        }
+
+    return values
+
+
 # --- Persona ------------------------------------------------------------------------------------------------------
 
 _PERSONA_TEXT = {
@@ -303,14 +340,14 @@ def _filter_personas(db: Session, records: list[Persona], filters: RecordFilters
 def _list_personas(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Persona]:
     project = _project(db, project_id)
     records = project_personas(
-        db, project, include_archived=bool(filters.flag("include_archived")),
+        db, project, include_archived=includes_ended(PERSONA_ARTEFACT_TYPE, filters),
         include_org=filters.flag("include_org") is not False, include_hidden=bool(filters.flag("include_hidden")),
     )
     return _filter_personas(db, records, filters)
 
 
 def _list_org_personas(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[Persona]:
-    return _filter_personas(db, organization_personas(db, organization.id, include_archived=bool(filters.flag("include_archived"))), filters)
+    return _filter_personas(db, organization_personas(db, organization.id, include_archived=includes_ended(PERSONA_ARTEFACT_TYPE, filters)), filters)
 
 
 def _persona_columns(db: Session, project: Project) -> list[RecordColumn]:
@@ -415,7 +452,18 @@ def _may_manage_org_personas(db: Session, user: User, organization_id: uuid.UUID
     )
 
 
+def _persona_weight_values(request: SortRequest) -> dict[uuid.UUID, float]:
+    """Each persona's weight as its list shows it: the effective one in a project, its own in the organisation's list."""
+    own = {persona.id: request.prepared.versions[persona.id].weight for persona in request.records}
+    if isinstance(request.owner, Project):
+        own = {pid: weight for pid, (weight, _source, _override) in resolve_persona_weights(request.db, request.owner.id, own).items()}
+    return {pid: float(weight) for pid, weight in own.items() if weight is not None}
+
+
 PERSONA_TABLE = RecordTableProvider(
+    sort_keys={"kind": _one_value},
+    sort_aliases={"role": "role_title", "summary": "role_title"},
+    sort_lookups={"weight": _persona_weight_values, "visibility": _visibility_values(resolve_persona_visibility)},
     title_column="name",
     label="Personas",
     columns=_persona_columns,
@@ -443,7 +491,8 @@ PERSONA_TABLE = RecordTableProvider(
         can_create=_may_manage_org_personas,
         can_update=_may_manage_org_personas,
     ),
-    count=lambda db, user, project_id: count_rows(db, Persona, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, Persona, project_id,
+        live=live_versioned(PERSONA_ARTEFACT_TYPE, Persona, PersonaVersion, PersonaVersion.persona_id)),
 )
 
 
@@ -501,14 +550,14 @@ def _filter_stakeholders(
 def _list_stakeholders(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Stakeholder]:
     project = _project(db, project_id)
     records = project_stakeholders(
-        db, project, include_archived=bool(filters.flag("include_archived")),
+        db, project, include_archived=includes_ended(STAKEHOLDER_ARTEFACT_TYPE, filters),
         include_org=filters.flag("include_org") is not False, include_hidden=bool(filters.flag("include_hidden")),
     )
     return _filter_stakeholders(db, records, filters, project.organization_id, project.id)
 
 
 def _list_org_stakeholders(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[Stakeholder]:
-    records = organization_stakeholders(db, organization.id, include_archived=bool(filters.flag("include_archived")))
+    records = organization_stakeholders(db, organization.id, include_archived=includes_ended(STAKEHOLDER_ARTEFACT_TYPE, filters))
     return _filter_stakeholders(db, records, filters, organization.id, None)
 
 
@@ -615,7 +664,43 @@ def _may_manage_org_stakeholders(db: Session, user: User, organization_id: uuid.
     )
 
 
+def _last_engaged_values(request: SortRequest) -> dict[uuid.UUID, str]:
+    """Each Stakeholder's latest engagement date in the project (none in the organisation's list, which shows none)."""
+    if not isinstance(request.owner, Project):
+        return {}
+    found = last_engaged_by_stakeholder(request.db, request.owner, [s.id for s in request.records])
+    return {stakeholder_id: day.isoformat() for stakeholder_id, day in found.items()}
+
+
+def _group_values(request: SortRequest, branch_root: uuid.UUID | None = None) -> dict[uuid.UUID, str]:
+    """The names of each Stakeholder's groups as the list shows them: its direct groups, or the branches of
+    `branch_root` they sit in."""
+    is_project = isinstance(request.owner, Project)
+    universe = grp.load_groups(
+        request.db, request.owner.organization_id if is_project else request.owner.id, request.owner.id if is_project else None,
+    )
+    if branch_root is not None and branch_root not in universe:
+        return {}
+    refs = grp.group_refs(request.db, [s.id for s in request.records], universe)
+    return {
+        stakeholder_id: ", ".join([r.name for r in own] if branch_root is None else grp.branch_names(own, universe, branch_root))
+        for stakeholder_id, own in refs.items()
+    }
+
+
+def _branch_values(request: SortRequest) -> dict[uuid.UUID, str]:
+    """The branch each Stakeholder sits in under the group the list is grouped by (`group_by`); empty when it is not."""
+    root = uuid_filter(request.filters, "group_by")
+    return _group_values(request, root) if root is not None else {}
+
+
 STAKEHOLDER_TABLE = RecordTableProvider(
+    sort_keys={"kind": _one_value},
+    sort_aliases={"cadence": "target_cadence", "summary": "role"},
+    sort_lookups={
+        "last-engaged": _last_engaged_values, "groups": _group_values, "group-by": _branch_values,
+        "visibility": _visibility_values(resolve_stakeholder_visibility),
+    },
     title_column="name",
     label="Stakeholders",
     columns=_stakeholder_columns,
@@ -625,7 +710,7 @@ STAKEHOLDER_TABLE = RecordTableProvider(
     prepare=_prepare_stakeholders,
     create=_create_stakeholder,
     update=_update_stakeholder,
-    filter_params=PEOPLE_FILTERS | {"group_id", "direct_only"},
+    filter_params=PEOPLE_FILTERS | {"group_id", "direct_only", "group_by"},
     gate=(MODULE_KEY, "stakeholder"),
     can_create=_may_manage_stakeholders,
     can_update=_may_manage_stakeholders,
@@ -639,11 +724,12 @@ STAKEHOLDER_TABLE = RecordTableProvider(
         prepare=lambda db, organization, records: _prepare_stakeholders(db, None, records),
         create=_create_org_stakeholder,
         update=_update_org_stakeholder,
-        filter_params=frozenset({"search", "status", "type", "include_archived", "group_id", "direct_only"}),
+        filter_params=frozenset({"search", "status", "type", "include_archived", "group_id", "direct_only", "group_by"}),
         can_create=_may_manage_org_stakeholders,
         can_update=_may_manage_org_stakeholders,
     ),
-    count=lambda db, user, project_id: count_rows(db, Stakeholder, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, Stakeholder, project_id,
+        live=live_versioned(STAKEHOLDER_ARTEFACT_TYPE, Stakeholder, StakeholderVersion, StakeholderVersion.stakeholder_id)),
 )
 
 
@@ -694,6 +780,11 @@ def _list_groups(db: Session, user: User, project_id: uuid.UUID, filters: Record
 def _list_org_groups(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[StakeholderGroup]:
     groups = group_shared.visible_groups(db, group_shared.GroupContext(organization_id=organization.id))
     return [g for g in groups if _search_hit(filters, g.unique_code, g.name)]
+
+
+def _member_text(count: int) -> str:
+    """A group's member count as the People list words it."""
+    return f"{count} {'member' if count == 1 else 'members'}"
 
 
 def _group_columns(db: Session, project: Project | None) -> list[RecordColumn]:
@@ -752,6 +843,10 @@ def _may_manage_org_groups(db: Session, user: User, organization_id: uuid.UUID) 
 
 
 GROUP_TABLE = RecordTableProvider(
+    sort_keys={
+        "kind": _one_value, "type": _one_value, "status": _one_value, "visibility": _one_value,
+        "summary": lambda t, r: r.description or _member_text(t.extra["members"].get(r.id, 0)),
+    },
     title_column="name",
     label="Stakeholder groups",
     columns=_group_columns,
@@ -779,7 +874,7 @@ GROUP_TABLE = RecordTableProvider(
         can_create=_may_manage_org_groups,
         can_update=_may_manage_org_groups,
     ),
-    count=lambda db, user, project_id: count_rows(db, StakeholderGroup, project_id, live_only=False),
+    count=lambda db, user, project_id: count_rows(db, StakeholderGroup, project_id),
 )
 
 
@@ -787,7 +882,7 @@ GROUP_TABLE = RecordTableProvider(
 
 
 def _list_needs(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[StakeholderNeed]:
-    records = list_project_needs(db, project_id, include_archived=bool(filters.flag("include_archived")))
+    records = list_project_needs(db, project_id, include_archived=includes_ended(NEED_ARTEFACT_TYPE, filters))
     status = enum_filter(filters, "status", NeedStatus)
     versions = _version_map(db, StakeholderNeedVersion, "need_id", records)
     return [
@@ -832,6 +927,7 @@ def _may_manage_needs(db: Session, user: User, project_id: uuid.UUID) -> bool:
 
 
 NEED_TABLE = RecordTableProvider(
+    sort_aliases={"need": "description"},
     title_column="name",
     label="Stakeholder needs",
     columns=_need_columns,
@@ -845,7 +941,8 @@ NEED_TABLE = RecordTableProvider(
     gate=(MODULE_KEY, "stakeholder_need"),
     can_create=_may_manage_needs,
     can_update=_may_manage_needs,
-    count=lambda db, user, project_id: count_rows(db, StakeholderNeed, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, StakeholderNeed, project_id,
+        live=live_versioned(NEED_ARTEFACT_TYPE, StakeholderNeed, StakeholderNeedVersion, StakeholderNeedVersion.need_id)),
 )
 
 
@@ -895,7 +992,8 @@ def _prepare_engagements(db: Session, project: Project, records: list[Engagement
     facilitators: dict[uuid.UUID, list[EngagementFacilitator]] = {}
     if ids:
         for row in db.scalars(
-            select(EngagementFacilitator).where(EngagementFacilitator.engagement_id.in_(ids)).order_by(EngagementFacilitator.sort_order)
+            select(EngagementFacilitator).where(EngagementFacilitator.engagement_id.in_(ids))
+                .order_by(EngagementFacilitator.sort_order, EngagementFacilitator.id)
         ):
             facilitators.setdefault(row.engagement_id, []).append(row)
     prepared.people = PrincipalCells.load(
@@ -971,7 +1069,16 @@ def _may_manage_engagements(db: Session, user: User, project_id: uuid.UUID) -> b
     return _allowed(engagement_shared.require_engagement_manage, db, user, _project(db, project_id))
 
 
+def _participant_values(request: SortRequest) -> dict[uuid.UUID, int]:
+    """How many people took part in each engagement, named and anonymous, as its list counts them."""
+    ids = [e.id for e in request.records]
+    named, anonymous = participant_counts(request.db, request.owner, ids), anonymous_participant_counts(request.db, ids)
+    return {eid: named.get(eid, 0) + anonymous.get(eid, 0) for eid in ids}
+
+
 ENGAGEMENT_TABLE = RecordTableProvider(
+    sort_aliases={"name": "title", "date": "engagement_date", "type": "channel", "retention": "retain_until"},
+    sort_lookups={"participants": _participant_values},
     label="Engagements",
     columns=_engagement_columns,
     list_records=_list_engagements,
@@ -984,7 +1091,7 @@ ENGAGEMENT_TABLE = RecordTableProvider(
     gate=(MODULE_KEY, None),
     can_create=_may_manage_engagements,
     can_update=_may_manage_engagements,
-    count=lambda db, user, project_id: count_rows(db, Engagement, project_id, live_only=False),
+    count=lambda db, user, project_id: count_rows(db, Engagement, project_id),
 )
 
 
@@ -1059,7 +1166,7 @@ FINDING_TABLE = RecordTableProvider(
     gate=(MODULE_KEY, RESEARCH_SUBCOMPONENT),
     can_create=_may_manage_findings,
     can_update=_may_manage_findings,
-    count=lambda db, user, project_id: count_rows(db, ResearchFinding, project_id, live_only=False),
+    count=lambda db, user, project_id: count_rows(db, ResearchFinding, project_id),
 )
 
 

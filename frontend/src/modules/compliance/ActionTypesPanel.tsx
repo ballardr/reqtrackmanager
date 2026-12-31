@@ -25,14 +25,14 @@ export function ActionTypesPanel({
   return (
     <div className="stack">
       <p className="text-muted">
-        The required-action types available when defining a required action on a compliance requirement (§6).
+        The required-action types available when defining a required action on a compliance requirement.
       </p>
       <DefinitionList<ComplianceActionType>
         items={items}
         fields={[{ key: "name", getValue: (item) => item.name, placeholder: "Action type name", ariaLabel: "Action type name" }]}
         getReassignLabel={(item) => item.name}
-        onMove={async (id, direction) => {
-          await complianceApi.moveActionType(orgId, id, direction);
+        onMove={async (id, position) => {
+          await complianceApi.moveActionType(orgId, id, position);
           await onReload();
         }}
         onRename={async (id, values) => {

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { api } from "../api/client";
+import { setCommentReaction } from "../api/commentReaction";
 import type {
   ActionTypeDefinition,
   ChangeableRequirementField,
@@ -32,9 +33,8 @@ import { DetailLayout } from "../components/DetailLayout";
 import { RecordActivity } from "../components/RecordActivity";
 import { RecordTags } from "../components/RecordTags";
 import { ApproveChangeRequestDialog } from "../components/ApproveChangeRequestDialog";
-import { CommentThread } from "../components/CommentThread";
+import { ArtefactCommentsSection } from "../components/ArtefactCommentsSection";
 import { PrincipalBadge } from "../components/PrincipalBadge";
-import { useWatchingTab } from "../hooks/useWatchingTab";
 import { PrincipalFormField } from "../components/PrincipalFormField";
 import { Modal } from "../components/Modal";
 import { ProposedLinksSection } from "../components/ProposedLinksSection";
@@ -52,6 +52,9 @@ import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { DetailCard } from "../components/DetailCard";
 import { MarkdownView } from "../components/MarkdownView";
 import { markdownPlainText } from "../utils/markdownPlain";
+
+/** The changeable fields whose proposed text is Markdown with equations, as the requirement's own fields are. */
+const MARKDOWN_FIELDS: ReadonlySet<ChangeableRequirementField> = new Set(["reasoning", "clarification", "description"]);
 
 /** Change request detail: submit/withdraw/decide and its discussion thread (C-R-01).
  *
@@ -84,10 +87,6 @@ export function ChangeRequestDetailPage() {
   const [newTaskDescription, setNewTaskDescription] = useState("");
   const [newTaskAssignee, setNewTaskAssignee] = useState<PrincipalRef | null>(null);
   const [organizationId, setOrganizationId] = useState<string | undefined>(undefined);
-  const watchingTab = useWatchingTab({
-    recordPath: projectId && crId ? `/api/v1/projects/${projectId}/change-requests/${crId}` : undefined,
-    organizationId, projectId, canManage: canManageTasks, refreshKey: cr?.is_subscribed,
-  });
   const [tally, setTally] = useState<ChangeRequestVoteTally | null>(null);
   const [voteComment, setVoteComment] = useState("");
   const [showVoteComments, setShowVoteComments] = useState(false);
@@ -256,11 +255,6 @@ export function ChangeRequestDetailPage() {
     return act(() => api.post(`/api/v1/projects/${projectId}/change-requests/${crId}/submit`), strings.changeRequests.submittedToast);
   }
 
-  /** Withdraws a draft or submitted request. */
-  function withdraw() {
-    return act(() => api.post(`/api/v1/projects/${projectId}/change-requests/${crId}/withdraw`), strings.changeRequests.withdrawnToast);
-  }
-
   /**
    * Approves the request with the decision note. A request that proposes links opens the dialog where the approver
    * chooses which links to merge.
@@ -299,13 +293,18 @@ export function ChangeRequestDetailPage() {
     reload();
   }
 
+  async function deleteComment(commentId: string) {
+    if (!(await run(() => api.delete(`/api/v1/projects/${projectId}/change-requests/${crId}/comments/${commentId}`), "delete", "comment"))) return;
+    reload();
+  }
+
   async function removeCommentAttachment(commentId: string, fileId: string) {
     if (!(await run(() => api.delete(`/api/v1/projects/${projectId}/change-requests/${crId}/comments/${commentId}/files/${fileId}`), "remove", "comment attachment"))) return;
     reload();
   }
 
   async function toggleReaction(commentId: string, reacted: boolean) {
-    if (!(await run(() => (reacted ? api.delete(`/api/v1/projects/${projectId}/change-requests/${crId}/comments/${commentId}/reaction`) : api.put(`/api/v1/projects/${projectId}/change-requests/${crId}/comments/${commentId}/reaction`)), { failure: "Could not update the reaction." }))) return;
+    if (!(await run(() => setCommentReaction(`/api/v1/projects/${projectId}/change-requests/${crId}/comments/${commentId}/reaction`, reacted), { failure: "Could not update the reaction." }))) return;
     reload();
   }
 
@@ -323,10 +322,10 @@ export function ChangeRequestDetailPage() {
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (!cr) return <Spinner />;
 
-  // A draft is promoted by submitting it; a submitted or in-review request by approving it (project managers).
-  const isDecidable = cr.status === "submitted" || cr.status === "in_review";
+  // A draft is promoted by submitting it; a request under review by approving it (project managers).
+  const isDecidable = cr.status === "under_review";
   let nextPromotion: LifecyclePromote | undefined;
-  if (cr.status === "draft") nextPromotion = { to: "submitted", onPromote: submit };
+  if (cr.status === "draft") nextPromotion = { to: "under_review", onPromote: submit };
   else if (isDecidable) {
     nextPromotion = approval.offered(canDecide)
       ? approval.approve("approved", () => approve(false))
@@ -339,7 +338,8 @@ export function ChangeRequestDetailPage() {
     <DetailLayout
       record={projectId ? { projectId, artefactType: "change_request", artefactId: cr.id } : undefined}
       contained={false}
-      extraTabs={watchingTab ? [watchingTab] : []}
+      watchingRefreshKey={cr?.is_subscribed}
+      onSubscriptionChange={reload}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="change_request" artefactId={cr.id} refreshToken={refreshToken} /> : undefined}
       aside={projectId ? <ArtefactLinksPanel projectId={projectId} artefactType="change_request" artefactId={cr.id} refreshToken={refreshToken} /> : null}
     >
@@ -348,9 +348,13 @@ export function ChangeRequestDetailPage() {
         back={projectId ? { to: `/projects/${projectId}/change-requests`, label: strings.changeRequests.title } : undefined}
         title={title}
         code={cr.unique_code}
+        copy={{ artefactType: "change_request", code: cr.unique_code, projectId }}
         approval={approval.status}
+        endState={projectId ? {
+          artefactType: "change_request", recordId: cr.id, projectId, onChanged: reload,
+          stateLabels: CHANGE_REQUEST_STATUS_LABEL, refreshKey: cr.status,
+        } : undefined}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="change_request" artefactId={cr.id} /> : undefined}
-        badges={cr.is_subscribed ? <Badge tone="info">{strings.requirements.subscribed}</Badge> : undefined}
         actions={[
           {
             label: cr.is_subscribed ? strings.requirements.unsubscribe : strings.requirements.subscribe,
@@ -361,14 +365,13 @@ export function ChangeRequestDetailPage() {
             label: strings.changeRequests.approveAndClearCompletion, onSelect: () => approve(true),
           },
           isDecidable && mayDecide && { label: strings.changeRequests.reject, danger: true, onSelect: reject },
-          (cr.status === "draft" || cr.status === "submitted") && { label: strings.changeRequests.withdraw, onSelect: withdraw },
         ]}
         lifecycle={{
-          steps: lifecycleSteps(["draft", "submitted", "in_review", "approved"], CHANGE_REQUEST_STATUS_LABEL, {
+          steps: lifecycleSteps(["draft", "under_review", "approved"], CHANGE_REQUEST_STATUS_LABEL, {
             descriptions: strings.changeRequests.stateDescription,
           }),
           current: cr.status,
-          offPath: cr.status === "rejected" || cr.status === "withdrawn"
+          offPath: cr.status === "rejected" || cr.status === "abandoned" || cr.status === "withdrawn"
             ? { key: cr.status, label: CHANGE_REQUEST_STATUS_LABEL[cr.status], description: strings.changeRequests.stateDescription[cr.status] }
             : undefined,
           promote: nextPromotion,
@@ -389,7 +392,8 @@ export function ChangeRequestDetailPage() {
             <strong>{strings.changeRequests.fieldsToChange}</strong>
             {cr.changed_fields.map((field) => (
               <div key={field}>
-                <span className="text-muted">{CHANGEABLE_FIELD_LABEL[field]}:</span> {proposedValueDisplay(field)}
+                <span className="text-muted">{CHANGEABLE_FIELD_LABEL[field]}:</span>{" "}
+                {MARKDOWN_FIELDS.has(field) ? <MarkdownView text={proposedValueDisplay(field)} math /> : proposedValueDisplay(field)}
               </div>
             ))}
           </div>
@@ -446,7 +450,7 @@ export function ChangeRequestDetailPage() {
             <p>
               {linkPreview
                 ? `${linkPreview.display_name} — ${linkPreview.other_requirement_unique_code} — ${linkPreview.other_requirement_name}`
-                : cr.proposed_link_id}
+                : cr.proposed_link_label ?? cr.proposed_link_id}
             </p>
           </div>
         ) : (
@@ -534,7 +538,7 @@ export function ChangeRequestDetailPage() {
             )}
           </div>
         )}
-        {canVote && (cr.status === "submitted" || cr.status === "in_review") && (
+        {canVote && cr.status === "under_review" && (
           <div className="row" style={{ alignItems: "flex-end" }}>
             <TextField helpNotNeeded
               label={strings.changeRequests.voteComment} placeholder={strings.changeRequests.voteComment}
@@ -590,17 +594,16 @@ export function ChangeRequestDetailPage() {
         </Modal>
       )}
 
-      <DetailCard heading={strings.requirements.discussion} rank="discussion">
-        <CommentThread
-          comments={comments}
-          onPost={postComment}
-          onToggleReaction={toggleReaction}
-          onUploadAttachment={uploadCommentAttachment}
-          onRemoveAttachment={removeCommentAttachment}
-          onEdit={editComment}
-          currentUserId={user?.id}
-        />
-      </DetailCard>
+      <ArtefactCommentsSection
+        comments={comments}
+        onPost={postComment}
+        onToggleReaction={toggleReaction}
+        onUploadAttachment={uploadCommentAttachment}
+        onRemoveAttachment={removeCommentAttachment}
+        onEdit={editComment}
+        onDelete={deleteComment}
+        currentUserId={user?.id}
+      />
     </DetailLayout>
   );
 }

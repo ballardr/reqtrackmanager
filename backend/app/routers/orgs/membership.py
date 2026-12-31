@@ -1000,7 +1000,9 @@ def leave_organization(
         db, current_user.id, organization_id, actor_id=current_user.id, source=GroupSource.ORGANISATION_MEMBERSHIP,
     )
     remove_manager_entries_for_user(db, current_user.id, organization_id, actor_id=current_user.id)
-    engagement.remove_subscriptions_and_favorites_for_projects(db, current_user.id, project_ids)
+    engagement.remove_subscriptions_and_favorites_for_projects(
+        db, current_user.id, project_ids, organization_id=organization_id,
+    )
 
     db.execute(
         delete(UserOrgRole).where(

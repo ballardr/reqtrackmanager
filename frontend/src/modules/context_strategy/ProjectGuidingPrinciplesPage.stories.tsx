@@ -7,6 +7,7 @@ import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildProject, buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectGuidingPrinciplesPage } from "./ProjectGuidingPrinciplesPage";
 import type { GuidingPrinciple } from "./types";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
 const PROJECT_ID = "project-1";
@@ -14,7 +15,7 @@ const PROJECT_ID = "project-1";
 function guidingPrinciple(overrides: Partial<GuidingPrinciple> = {}): GuidingPrinciple {
   return {
     id: "gp-1", scope: "project", organization_id: null, project_id: PROJECT_ID, unique_code: "GP-001", creator_id: "user-1",
-    is_archived: false, archived_at: null, archived_by: null, name: "Field data is captured once",
+    name: "Field data is captured once",
     principle_statement: "Every field observation is recorded exactly once, at the point of inspection.",
     rationale: "", priority: "high", status: "active", owner: null, version_number: 3, is_locked: true,
     created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
@@ -51,6 +52,12 @@ export const ListsGuidingPrinciples: Story = {
     await waitFor(() => expect(canvas.getByText("Field data is captured once")).toBeInTheDocument());
     await expect(canvas.getByText("Operate safely under degraded connectivity")).toBeInTheDocument();
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListsGuidingPrinciples,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Guiding principles"),
 };
 
 export const EmptyState: Story = {
@@ -105,7 +112,7 @@ export const VersionColumnIsOptionalAndOffByDefault: Story = {
   beforeEach: () => mockPageApis([guidingPrinciple()]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const table = await canvas.findByRole("table", { name: "Guiding Principles" });
+    const table = await canvas.findByRole("table", { name: "Guiding principles" });
     for (const name of ["Name", "Code", "Priority", "Status"]) {
       await expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     }

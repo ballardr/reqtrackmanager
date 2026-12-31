@@ -51,13 +51,13 @@ The module defines eight roles of its own, rather than additions to the core rol
 
 | Record | Role | Scope | Grants |
 | --- | --- | --- | --- |
-| Persona | **Persona Owner** | Project | Creates, edits, retires and re-weights a project's Personas, manages the project's Persona types, and hides organisation Personas from the project. |
+| Persona | **Persona Owner** | Project | Creates, edits, withdraws and re-weights a project's Personas, manages the project's Persona types, and hides organisation Personas from the project. |
 | Persona | **Organisation Persona Owner** | Organisation | The same for organisation-wide Personas. |
 | Persona | **Persona Type Admin** | Organisation | Manages the organisation's shared Persona type vocabulary. |
-| Stakeholder | **Stakeholder Owner** | Project | Creates, edits, retires and permanently deletes a project's Stakeholders, manages their Persona links, manages the project's Stakeholder types, and hides organisation Stakeholders from the project. |
+| Stakeholder | **Stakeholder Owner** | Project | Creates, edits, withdraws and permanently deletes a project's Stakeholders, manages their Persona links, manages the project's Stakeholder types, and hides organisation Stakeholders from the project. |
 | Stakeholder | **Organisation Stakeholder Owner** | Organisation | The same for organisation-wide Stakeholders. |
 | Stakeholder | **Stakeholder Type Admin** | Organisation | Manages the shared Stakeholder type vocabulary and the Influence/Interest scoring levels and bands. |
-| Stakeholder Need | **Stakeholder Need Owner** | Project | Creates, edits and retires the project's Needs and links them to Stakeholders, Personas and Requirements. |
+| Stakeholder Need | **Stakeholder Need Owner** | Project | Creates, edits and withdraws the project's Needs and links them to Stakeholders, Personas and Requirements. |
 | Engagement | **Engagement Owner** | Project | Logs, edits and permanently deletes the project's Engagements and manages their participants, outcomes and, with the research extras, prompts, anonymous participants and findings. |
 
 Each composes with roles that already carry equivalent authority: an org admin, or (for a project-scoped role) the project's Project Manager can do everything the module role can. The roles don't overlap — a Stakeholder Owner can't change a Persona, and neither can change a Need or an Engagement. Every other project member can read the module's content once it's enabled.

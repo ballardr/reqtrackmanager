@@ -189,9 +189,10 @@ test.describe("Enhancement requests: requesters, paging, references switch and s
       await page.getByRole("button", { name: "Request actions" }).click();
       await page.getByRole("menuitem", { name: "Arrange sections…" }).click();
       const dialog = page.getByRole("dialog", { name: "Arrange sections" });
-      await dialog.getByRole("button", { name: "Move Scoring up" }).click();
-      await dialog.getByRole("button", { name: "Move Scoring up" }).click();
-      await dialog.getByRole("button", { name: "Move Scoring up" }).click();
+      for (let step = 0; step < 3; step += 1) {
+        await dialog.getByRole("button", { name: "Move Scoring", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Move up" }).click();
+      }
       await expect.poll(() => cardOrder(page)).toEqual(["Scoring", "Demand", "External references", "Evidence"]);
       // Each move saves the preference in its own request, so the reload waits until the server holds the final order.
       await expect.poll(async () => {

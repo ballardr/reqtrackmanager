@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models.audit import AuditEvent
+from app.seeding.demo_api import create_auditor_role
 from app.services import record_policy
 from app.services.audit import log_event
 from app.services.org_audit_log import REMOVED_VALUE
@@ -25,9 +26,6 @@ from tests.conftest import (
     login,
 )
 from tests.seed_routing import route_seed_httpx
-
-# `tests.seed_routing` puts `scripts/` on the import path, so it is imported first.
-import seed_demo_data  # isort: skip
 
 
 class World:
@@ -216,7 +214,7 @@ def test_my_access_names_what_a_delegate_holds(client, world):
 
 
 def test_the_demonstration_auditor_role_reads_the_log(client, world, monkeypatch):
-    route_seed_httpx(client, monkeypatch, seed_demo_data)
+    route_seed_httpx(client, monkeypatch)
     user_id, member = world.member("demo_auditor")
-    seed_demo_data.create_auditor_role(world.headers, world.org_id, user_id)
+    create_auditor_role(world.headers, world.org_id, user_id)
     assert client.get(world.url, headers=member).status_code == 200

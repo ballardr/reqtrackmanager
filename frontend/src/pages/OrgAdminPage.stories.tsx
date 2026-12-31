@@ -4,7 +4,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 
 import { ApiError, api } from "../api/client";
 import type { ServiceUser } from "../api/serviceUsers";
-import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, DuplicateGroupName, GroupManagers, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAccess, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, UserAccess } from "../api/types";
+import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, DuplicateGroupName, GroupManagers, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAccess, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, ServerAccess, UserAccess } from "../api/types";
 import { installedModules } from "../modules/registry";
 import { filterFields } from "../testing/filterFields";
 import { chooseRecordAction } from "../testing/recordActions";
@@ -119,6 +119,8 @@ function mockOrgAdminApis(overrides: {
   /** The admin header's `EntitySwitcher` sibling-organisation list (`GET /api/v1/orgs?mine=true`); defaults to empty because every
    * render of the header calls it. */
   orgs?: Organization[];
+  /** The person's server role (`GET /system/access`); by default they have none. */
+  serverAccess?: ServerAccess;
   /** Link types panel: the artefact types the
    * restriction pickers offer, and the "By artefact type" rules. */
   artefactTypes?: ArtefactTypeOption[]; artefactRules?: ArtefactLinkRule[];
@@ -134,6 +136,10 @@ function mockOrgAdminApis(overrides: {
   const orgGroups = overrides.groups ?? groups;
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/v1/system/branding") return PLATFORM_BRANDING;
+    if (path === "/api/v1/system/access") {
+      if (!overrides.serverAccess) throw new ApiError(403, "Forbidden");
+      return overrides.serverAccess;
+    }
     if (path.endsWith("/my-access")) return overrides.access ?? { is_org_admin: true, permissions: ["view_org_audit_log"], module_roles: [] };
     if (path.endsWith("/enabled-modules")) return [{ module_key: "traceability", disabled_sub_components: ["required_groups"] }];
     if (path.includes("/audit-log/facets")) return { entity_types: [], actions: [], total: 0 };
@@ -170,6 +176,7 @@ function mockOrgAdminApis(overrides: {
       const known = overrides.serviceUsers ?? [];
       return known.find((u) => path.endsWith(`/${u.user_id}`)) ?? known;
     }
+    if (path.includes("/me/pats/max-lifetime")) return { max_expires_at: "2027-01-01T00:00:00Z" };
     if (path.includes("/pats")) return overrides.pats ?? [];
     // Fetched in the same try/catch-403 block as `/advanced-settings`; it and `/module-roles` must be mocked or `reload()` throws.
     // Checked first to keep the more specific path robust against ordering changes ("/module-roles" does not contain "/modules").
@@ -481,7 +488,30 @@ export const AddUserMenuCreatesAServiceUser: Story = {
       expect(api.post).toHaveBeenCalledWith(`/api/v1/orgs/${ORG_ID}/service-users`, { name: "New job", description: "", responsible: null }),
     );
     await expect(await within(document.body).findByText("Service user created.")).toBeInTheDocument();
-    await expect(within(document.body).getByRole("button", { name: "Open New job" })).toBeInTheDocument();
+    // The dialog of the new service user opens at once, with the prompt to issue its first token.
+    const detail = within(await within(document.body).findByRole("dialog", { name: "Service user: New job" }));
+    await expect(await detail.findByText(/has no tokens yet/)).toBeInTheDocument();
+  },
+};
+
+/** An active service user's actions menu leads with Issue token, which opens its dialog on the token form; a person's menu has none. */
+export const ServiceUserRowActionIssuesAToken: Story = {
+  beforeEach: () => {
+    mockOrgAdminApis({
+      users: [orgUser, { ...orgUser, user_id: "su-1", email: "svc-1@service.invalid", display_name: "Build agent", roles: ["member"], is_2fa_enabled: false, is_service_account: true, has_deliverable_email: false }],
+      serviceUsers: [buildServiceUser()],
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "Acme Corp" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Users" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Alex Morgan's actions" }));
+    await expect(within(document.body).queryByRole("menuitem", { name: "Issue token" })).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await canvas.findByRole("button", { name: "Build agent's actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Issue token" }));
+    await expect(await within(document.body).findByRole("dialog", { name: "Issue token" })).toBeInTheDocument();
   },
 };
 
@@ -1178,63 +1208,78 @@ export const ViewUserAccessPanelExpandRoles: Story = {
   },
 };
 
-/** A server administrator who is not a member of this organisation gets the degraded view (join as admin, or bootstrap an admin user) instead of the normal page. */
-export const NotAMemberServerAdminDegradedView: Story = {
+const SERVER_ACCESS: ServerAccess = {
+  roles: ["server_admin"], can_view_organizations: true, can_create_organizations: true, can_delete_organizations: true,
+  can_manage_entitlements: true, can_administer_server: true,
+};
+
+/** An organisation that refuses the person's member reads with `message`, while the directory record still answers. */
+function mockRefused(message: string, shown: Organization = org, access: ServerAccess | null = SERVER_ACCESS) {
+  spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === `/api/v1/orgs/${ORG_ID}` && access) return shown;
+    if (path === "/api/v1/system/access" && access) return access;
+    if (path === "/api/v1/orgs?mine=true") return [shown, { ...org, id: "org-2", name: "Globex Corporation" }];
+    throw new ApiError(403, message);
+  });
+  mockPostWithoutBody();
+}
+
+/** A server administrator who is not a member sees what is managed without membership, in the usual settings menu. */
+export const NotAMemberSeesTheOperatorView: Story = {
   decorators: [withStatefulAuth(buildUser({ id: "user-2", is_server_admin: true }))],
-  beforeEach: () => {
-    spyOn(api, "get").mockRejectedValue(new ApiError(403, "You are not a member of this organisation."));
-  },
+  beforeEach: () => mockRefused("Insufficient organisation permissions."),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("You are not a member of this organisation")).toBeInTheDocument());
-    await expect(canvas.getByRole("button", { name: "Become admin of this organisation" })).toBeInTheDocument();
-    // "Create an admin user" is the section heading; the submit button
-    // underneath it is labelled "New user" (`strings.orgAdmin.newUser`).
-    await expect(canvas.getByRole("heading", { name: "Create an admin user" })).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "New user" })).toBeInTheDocument();
+    await expect(await canvas.findByText("You are not a member of this organisation")).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Acme Corp" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Become admin of this organisation" })).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: "Groups" })).not.toBeInTheDocument();
   },
 };
 
-export const DisabledOrgServerAdminCanReEnable: Story = {
-  decorators: [withStatefulAuth(buildUser({ id: "user-2", is_server_admin: true }))],
-  beforeEach: () => {
-    spyOn(api, "get").mockImplementation(async (path: string) => {
-      if (path === `/api/v1/orgs/${ORG_ID}`) return org;
-      throw new ApiError(403, "This organisation is disabled.");
-    });
-    mockPostWithoutBody();
-  },
+/** Anyone without a server role is only told that they may not open it. */
+export const NotAMemberWithoutAServerRoleSeesTheRefusal: Story = {
+  beforeEach: () => mockRefused("Insufficient organisation permissions.", org, null),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("This organisation is disabled.")).toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Enable" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/orgs/${ORG_ID}/enable`));
+    await expect(await canvas.findByText("Insufficient organisation permissions.")).toBeVisible();
+    await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
   },
 };
 
-/** The entity quick-switch chevron is also the way off this degraded page: a server administrator stuck here (the organisation is
- * disabled) can jump to another organisation through the `?mine=true` sibling list Organisation Overview uses. */
+/** The switcher is the way from a disabled organisation to another one the person administers. */
 export const DisabledOrgEntitySwitcherOffersOtherOrgs: Story = {
   decorators: [withStatefulAuth(buildUser({ id: "user-2", is_server_admin: true }))],
-  beforeEach: () => {
-    spyOn(api, "get").mockImplementation(async (path: string) => {
-      if (path === `/api/v1/orgs/${ORG_ID}`) return org;
-      if (path === "/api/v1/orgs?mine=true") return [org, { ...org, id: "org-2", name: "Globex Corporation" }];
-      throw new ApiError(403, "This organisation is disabled.");
-    });
-    mockPostWithoutBody();
-  },
+  beforeEach: () => mockRefused("This organisation has been disabled.", { ...org, is_active: false }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("This organisation is disabled.")).toBeInTheDocument());
-
-    const trigger = await canvas.findByRole("button", { name: "Switch organisation" });
-    await userEvent.click(trigger);
+    await expect(await canvas.findByText("This organisation is disabled")).toBeVisible();
+    await userEvent.click(await canvas.findByRole("button", { name: "Switch organisation" }));
     const dialog = within(document.body).getByRole("dialog", { name: "Switch organisation" });
-    await expect(within(dialog).getByRole("link", { name: "Globex Corporation" })).toHaveAttribute(
-      "href",
-      "/orgs/org-2/admin"
-    );
+    await expect(within(dialog).getByRole("link", { name: "Globex Corporation" })).toHaveAttribute("href", "/orgs/org-2/admin");
+  },
+};
+
+/** A member with a server role has the Server administration entry after every other one; without a role it is absent. */
+export const ServerAdministrationIsTheLastEntry: Story = {
+  beforeEach: () => mockOrgAdminApis({ serverAccess: SERVER_ACCESS }),
+  play: async ({ canvasElement }) => {
+    const nav = within(await within(canvasElement).findByRole("navigation", { name: "Organisation admin sections" }));
+    const entry = await nav.findByRole("button", { name: "Server administration" });
+    await userEvent.click(entry);
+    await expect(nav.getByRole("link", { name: "Limits" })).toHaveAttribute("href", `/orgs/${ORG_ID}/admin/server/limits`);
+    await expect(nav.getByRole("link", { name: "Status and deletion" })).toHaveAttribute("href", `/orgs/${ORG_ID}/admin/server/status`);
+    const labels = [...nav.getAllByRole("link"), entry].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    await expect(labels.slice(-3).map((el) => el.textContent)).toEqual(["Server administration", "Limits", "Status and deletion"]);
+  },
+};
+
+/** An organisation administrator with no server role has no Server administration entry. */
+export const NoServerAdministrationWithoutAServerRole: Story = {
+  beforeEach: () => mockOrgAdminApis(),
+  play: async ({ canvasElement }) => {
+    const nav = within(await within(canvasElement).findByRole("navigation", { name: "Organisation admin sections" }));
+    await expect(nav.queryByText("Server administration")).not.toBeInTheDocument();
   },
 };
 
@@ -1340,6 +1385,7 @@ export const ExportOrgBundleViaActionMenu: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
     spyOn(api, "getForBlob").mockResolvedValue(new Blob(["fake zip"]));
+    spyOn(api, "post").mockResolvedValue({ run: null, download_path: `/api/v1/orgs/${ORG_ID}/export` });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1767,7 +1813,7 @@ export const GroupsSectionSyncToggleDefaultsCheckedWhenAlreadySynced: Story = {
   },
 };
 
-/** Unchecking the toggle clears the sync name and granted role at once through the `PATCH` Save uses, since no fields remain to edit. */
+/** Unticking the sync hides its fields and stores nothing; Save then clears the sync name and the granted role together. */
 export const GroupsSectionToggleSyncOffClearsFields: Story = {
   beforeEach: () => {
     mockOrgAdminApis({
@@ -1784,7 +1830,11 @@ export const GroupsSectionToggleSyncOffClearsFields: Story = {
 
     const toggle = within(panel).getByRole("checkbox", { name: "Sync membership and role from an SSO/IdP group" });
     await expect(toggle).toBeChecked();
+    await expect(within(panel).getByRole("button", { name: "Save sync settings" })).toBeDisabled();
     await userEvent.click(toggle);
+    await expect(api.patch).not.toHaveBeenCalled();
+    await expect(within(panel).queryByPlaceholderText("e.g. eng-team")).not.toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole("button", { name: "Save sync settings" }));
 
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith(
@@ -1792,7 +1842,6 @@ export const GroupsSectionToggleSyncOffClearsFields: Story = {
         { idp_synced_group_name: null, granted_org_role: null }
       )
     );
-    await expect(within(panel).queryByPlaceholderText("e.g. eng-team")).not.toBeInTheDocument();
   },
 };
 
@@ -2294,7 +2343,7 @@ export const ModulesSectionNonEntitledModuleIsGreyedOut: Story = {
     await expect(
       canvas.getByText("Not available on this organisation's current plan. Contact your server administrator to request access.")
     ).toBeInTheDocument();
-    await expect(canvas.getByRole("combobox", { name: "Fake Module availability" })).toBeDisabled();
+    await expect(canvas.getByRole("combobox", { name: "Fake Module availability" })).toHaveAttribute("aria-disabled", "true");
   },
 };
 
@@ -2310,7 +2359,7 @@ export const ModulesSectionNotYetImplementedModuleIsDisabled: Story = {
     await waitFor(() => expect(canvas.getByText("Fake Module")).toBeInTheDocument());
 
     await expect(canvas.getByText("Not yet available in this version of the application.")).toBeInTheDocument();
-    await expect(canvas.getByRole("combobox", { name: "Fake Module availability" })).toBeDisabled();
+    await expect(canvas.getByRole("combobox", { name: "Fake Module availability" })).toHaveAttribute("aria-disabled", "true");
   },
 };
 
@@ -2353,8 +2402,8 @@ export const ModuleContributedOrgAdminSectionHiddenWhenModuleNotReported: Story 
 // --- Fine-Grained Access Control (core): Role Management ---------------
 
 const fixturePermissions: Permission[] = [
-  { key: "requirement:view:", label: "requirement — view", artefact_type: "requirement", level: "view", subtype: null },
-  { key: "requirement:manage:", label: "requirement — manage", artefact_type: "requirement", level: "manage", subtype: null },
+  { key: "requirement:view:", label: "Requirement: View", artefact_type: "requirement", level: "view", subtype: null },
+  { key: "requirement:manage:", label: "Requirement: Manage", artefact_type: "requirement", level: "manage", subtype: null },
   { key: "grant_roles", label: "Grant Roles", artefact_type: null, level: null, subtype: null },
 ];
 
@@ -2399,7 +2448,7 @@ export const RoleManagementCreateFromLinkEditorPreset: Story = {
   beforeEach: () => {
     mockOrgAdminApis({
       permissions: [
-        { key: "*:link:", label: "all record types — link", artefact_type: "*", level: "link", subtype: null },
+        { key: "*:link:", label: "All record types: Link", artefact_type: "*", level: "link", subtype: null },
         ...fixturePermissions,
       ],
       customRolePresets: [{
@@ -2418,7 +2467,7 @@ export const RoleManagementCreateFromLinkEditorPreset: Story = {
     await userEvent.selectOptions(await within(dialog).findByLabelText("Start from a preset"), "Link editor");
 
     await expect(within(dialog).getByLabelText("Name")).toHaveValue("Link editor");
-    await expect(within(dialog).getByRole("checkbox", { name: "all record types — link" })).toBeChecked();
+    await expect(within(dialog).getByRole("checkbox", { name: "All record types: Link" })).toBeChecked();
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(`/api/v1/orgs/${ORG_ID}/custom-roles`, {
@@ -2455,7 +2504,7 @@ export const RoleManagementDeleteCustomRoleConfirm: Story = {
 };
 
 /** The three administration tables that hold their whole list in the browser sort on a header click: users outside the
- * organisation's domain, Personal Access Tokens and custom roles. */
+ * organisation's domain, Personal access tokens and custom roles. */
 export const SecurityAndRoleTablesSortOnHeaderClick: Story = {
   beforeEach: () => {
     mockOrgAdminApis({
@@ -2490,7 +2539,7 @@ export const SecurityAndRoleTablesSortOnHeaderClick: Story = {
     await expect(firstColumn(outside)).toEqual(["zed@example.com", "amy@example.com"]);
 
     await userEvent.click(canvas.getByRole("link", { name: "Security" }));
-    const tokens = await canvas.findByRole("table", { name: "Personal Access Tokens" });
+    const tokens = await canvas.findByRole("table", { name: "Personal access tokens" });
     await userEvent.click(within(tokens).getByRole("button", { name: "Expires" }));
     await expect(within(tokens).getByRole("columnheader", { name: "Expires" })).toHaveAttribute("aria-sort", "ascending");
     await expect(firstColumn(tokens).map((cell) => cell?.replace(/\(.*$/, ""))).toEqual(["Abe Early", "Zoe Late"]);
@@ -2560,7 +2609,7 @@ export const RoleManagementEntityScopedGrantAndRevoke: Story = {
       permissions: [
         ...fixturePermissions,
         {
-          key: "project_compliance_requirement:manage:", label: "project_compliance_requirement — manage",
+          key: "project_compliance_requirement:manage:", label: "Compliance requirement: Manage",
           artefact_type: "project_compliance_requirement", level: "manage", subtype: null,
         },
       ],
@@ -2641,6 +2690,7 @@ export const SavesSendOnlyTheirOwnGroup: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Email" }));
     await waitFor(() => expect(canvas.getByLabelText("SMTP host")).toBeInTheDocument());
+    await userEvent.type(canvas.getByLabelText("SMTP host"), "x");
     await userEvent.click(canvas.getByRole("button", { name: "Save email settings" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
     const emailBody = putBody(0);
@@ -2649,16 +2699,20 @@ export const SavesSendOnlyTheirOwnGroup: Story = {
     await expect(emailBody).not.toHaveProperty("pat_max_lifetime_days");
 
     await userEvent.click(canvas.getByRole("link", { name: "Security" }));
-    await userEvent.click(await canvas.findByRole("button", { name: "Save security settings" }));
+    const security = await canvas.findByRole("button", { name: "Save security settings" });
+    await expect(security).toBeDisabled();
+    await userEvent.click(canvas.getByRole("switch", { name: /two-factor/i }));
+    await userEvent.click(security);
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
     const securityBody = putBody(1);
     await expect(securityBody).toHaveProperty("require_2fa");
     await expect(securityBody).not.toHaveProperty("smtp_host");
     await expect(securityBody).not.toHaveProperty("pat_max_lifetime_days");
 
+    await userEvent.type(canvas.getByRole("spinbutton", { name: /lifetime/i }), "30");
     await userEvent.click(canvas.getByRole("button", { name: "Save token lifetime" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(3));
-    await expect(putBody(2)).toEqual({ pat_max_lifetime_days: null });
+    await expect(putBody(2)).toEqual({ pat_max_lifetime_days: 30 });
   },
 };
 
@@ -2671,7 +2725,8 @@ export const SsoSaveShowsAToast: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "OAuth/SSO" }));
-    await userEvent.click(await canvas.findByRole("button", { name: "Save SSO settings" }));
+    await userEvent.type(await canvas.findByLabelText("OIDC client ID"), "2");
+    await userEvent.click(canvas.getByRole("button", { name: "Save SSO settings" }));
     await expect(await within(document.body).findByText("SSO settings saved.")).toBeInTheDocument();
   },
 };

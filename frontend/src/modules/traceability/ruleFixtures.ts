@@ -22,20 +22,59 @@ export const RULE_PROJECT_ID = "p-1";
 export function buildRuleOptions(overrides: Partial<RuleOptions> = {}): RuleOptions {
   return {
     types: [
-      { artefact_type: "requirement", label: "Requirement", subtypes: ["Stakeholder Requirement", "Project Requirement"], can_be_source: true, available: true },
+      { artefact_type: "requirement", label: "Requirement", subtypes: ["Stakeholder Requirement", "Project Requirement"], can_be_source: true, available: true,
+        move_states: [{ value: "under_review", label: "Under review" }, { value: "approved", label: "Approved" }] },
       { artefact_type: "requirement_action", label: "Action", subtypes: [], can_be_source: true, available: true },
     ],
     fields: [
-      { key: "subtype", label: "Sub-type", value_kind: "text", operators: ["equals", "not_equals", "in", "is_set", "is_not_set"], artefact_types: [], options: null },
-      { key: "component", label: "Component", value_kind: "text", operators: ["equals", "in"], artefact_types: [], options: ["Software", "Hardware"] },
-      { key: "requirement_type_rank", label: "Requirement type rank", value_kind: "number", operators: ["equals", "less_than"], artefact_types: ["requirement"], options: null },
+      { key: "subtype", label: "Sub-type", value_kind: "text", operators: ["equals", "not_equals", "in", "is_set", "is_not_set"], artefact_types: [], options: null, options_by_type: {} },
+      { key: "component", label: "Component", value_kind: "text", operators: ["equals", "in"], artefact_types: [], options: [{ value: "Software", label: "Software" }, { value: "Hardware", label: "Hardware" }], options_by_type: {} },
+      {
+        key: "status", label: "Status", value_kind: "text", operators: ["equals", "not_equals", "in", "is_set", "is_not_set"], artefact_types: [], options: null,
+        options_by_type: {
+          requirement: [
+            { value: "draft", label: "Draft" }, { value: "under_review", label: "Under review" }, { value: "approved", label: "Approved" },
+            { value: "withdrawn", label: "Withdrawn" },
+          ],
+        },
+      },
+      { key: "requirement_type_rank", label: "Requirement type rank", value_kind: "number", operators: ["equals", "less_than"], artefact_types: ["requirement"], options: null, options_by_type: {} },
     ],
     link_types: [{ id: "lt-1", forward_name: "Derives from", reverse_name: "Is source of" }],
+    organization_id: "org-1", project_id: RULE_PROJECT_ID, target_conditions: [],
     levels: ["informational", "warning", "required"],
     max_depth: 4,
     max_nodes: 25,
     ...overrides,
   };
+}
+
+/** Rule options that also offer Engagements and the conditions their module registers. */
+export function buildEngagementRuleOptions(overrides: Partial<RuleOptions> = {}): RuleOptions {
+  const engagement = { artefact_types: ["engagement"] };
+  return buildRuleOptions({
+    types: [
+      ...buildRuleOptions().types,
+      { artefact_type: "engagement", label: "Engagement", subtypes: [], can_be_source: true, available: true },
+    ],
+    target_conditions: [
+      {
+        ...engagement, key: "engagement_covers_persona", label: "Covers persona", phrase: "covers persona", reference_types: ["persona"],
+        help: "Counts only an engagement that covers one of the personas chosen.",
+        choices: [{ type: "persona", id: "pe-1", label: "Clinician" }, { type: "persona", id: "pe-2", label: "Nurse" }],
+      },
+      {
+        ...engagement, key: "engagement_facilitated_by", label: "Facilitated by", phrase: "is facilitated by", choices: null,
+        help: "Counts only an engagement facilitated by one of the people or groups chosen.",
+        reference_types: ["user", "org_group", "project_group"],
+      },
+      {
+        ...engagement, key: "engagement_has_taken_place", label: "Has taken place", phrase: "has taken place", reference_types: [], choices: null,
+        help: "Counts only an engagement dated today or earlier.",
+      },
+    ],
+    ...overrides,
+  });
 }
 
 export function buildMatrixOptions(): MatrixOptions {
@@ -54,7 +93,7 @@ export function buildTemplateOptions({
     ({ artefact_type, label, subtypes, can_be_source: true, available: !unavailable.includes(artefact_type) });
   return buildRuleOptions({
     types: [
-      type("requirement_action", "Action"), type("decision", "Decision"), type("pain_point", "Pain Point"),
+      type("requirement_action", "Action"), type("decision", "Decision"), type("pain_point", "Pain Point"), type("strategy", "Strategy"),
       type("requirement", requirementLabel, requirementTypes),
     ],
     link_types: linkNames.map((forward_name, index) => ({ id: `lt-${index + 1}`, forward_name, reverse_name: `Reverse of ${forward_name}` })),
@@ -72,8 +111,9 @@ export function buildRule(overrides: Partial<EffectiveRule> = {}): EffectiveRule
     source_type_label: "Requirement", source_subtype: "Project Requirement", level: "required", enabled: true, sort_order: 0,
     applies_when: null,
     requires: { op: "link", link_types: { mode: "any" }, direction: "outgoing", targets: [{ artefact_type: "requirement", subtype: "Stakeholder Requirement" }], min: 1 },
+    enforce_at: null, refuse_link: true, refuse_move: false, refuse_move_states: null,
     problems: [], created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", source: "project", source_name: null,
-    enforced: false, hidden: false, can_edit: true, can_hide: false, enforced_at: ["stage_baseline"], not_enforced_reason: null,
+    enforced: false, hidden: false, can_edit: true, can_hide: false, enforced_at: ["stage_baseline"], not_enforced_reason: null, refuses_moves: false,
     ...overrides,
   };
 }
@@ -127,7 +167,7 @@ export function buildGrid(): GridView {
 
 export function buildCoverage(overrides: Partial<Coverage> = {}): Coverage {
   return {
-    cross_project_counting: null, rules_available: true,
+    cross_project_counting: null, links_left_out: false, rules_available: true,
     types: [{
       artefact_type: "requirement", label: "Requirement", total: 4, orphans: 1, percent_linked: 75,
       rules: { applicable: 4, complete: 2, inherited: 0, excepted: 1, incomplete: 1, percent_complete: 50, percent_excepted: 25, rules: [], unevaluated: [] },
@@ -154,18 +194,18 @@ export function buildHierarchy(): Hierarchy {
 
 export function buildRecordStatus(overrides: Partial<RecordStatus> = {}): RecordStatus {
   return {
-    record_id: "req-1", status: "excepted", highest_level: null, unevaluated_rules: [], cross_project_counting: "viewer",
+    record_id: "req-1", status: "excepted", highest_level: null, unevaluated_rules: [], cross_project_counting: "viewer", links_left_out: false,
     rules: [
       {
         rule_id: "rule-1", name: "Requirements are verified", level: "required", source: "project", source_name: null, state: "excepted",
         enforced_at: [], not_enforced_reason: "check_not_enabled",
-        leaves: [{ path: "", label: "Links to Action", count: 0, confirmed: 0, minimum: 1, maximum: null, state: "unmet" }],
+        leaves: [{ path: "", label: "Links to Action", count: 0, confirmed: 0, minimum: 1, maximum: null, state: "unmet", blocking: [], hidden_blocking: 0 }],
         excepted_by: { id: "tex-1", unique_code: "TEX-001", title: "Exception", expires_on: "2027-06-30", rule_changed: false },
       },
       {
         rule_id: "rule-2", name: "Requirements derive from a need", level: "warning", source: "profile", source_name: "Safety", state: "met",
         enforced_at: [], not_enforced_reason: null, excepted_by: null,
-        leaves: [{ path: "", label: "Links to Requirement", count: 1, confirmed: 1, minimum: 1, maximum: null, state: "met" }],
+        leaves: [{ path: "", label: "Links to Requirement", count: 1, confirmed: 1, minimum: 1, maximum: null, state: "met", blocking: [], hidden_blocking: 0 }],
       },
     ],
     ...overrides,
@@ -174,7 +214,7 @@ export function buildRecordStatus(overrides: Partial<RecordStatus> = {}): Record
 
 export function buildTypeStatus(overrides: Partial<TypeStatus> = {}): TypeStatus {
   return {
-    artefact_type: "requirement", unevaluated_rules: [], cross_project_counting: "viewer", total: 2,
+    artefact_type: "requirement", unevaluated_rules: [], cross_project_counting: "viewer", links_left_out: false, total: 2,
     records: [
       { record_id: "req-1", code: "REQ-001", title: "Respond within one second", status: "incomplete", highest_level: "required", applicable: 1, unmet: 1, inherited: 0, excepted: 0 },
       {
@@ -186,16 +226,17 @@ export function buildTypeStatus(overrides: Partial<TypeStatus> = {}): TypeStatus
   };
 }
 
-export function buildEvaluation(): RuleEvaluation {
+export function buildEvaluation(overrides: Partial<RuleEvaluation> = {}): RuleEvaluation {
   const counts = {
     source_total: 5, in_scope: 4, satisfied: 2, inherited: 0, excepted: 1, unsatisfied: 1,
     leaves: [{ path: "", label: "Links to Requirement", met: 2, inherited: 0, unmet: 2 }], problems: [],
   };
   return {
-    ...counts, cross_project_counting: "viewer",
+    ...counts, cross_project_counting: "viewer", links_left_out: false,
     projects: [
       { ...counts, project_id: RULE_PROJECT_ID },
       { ...counts, project_id: "p-2", from_project_id: "p-2", from_project_name: "Child" },
     ],
+    ...overrides,
   };
 }

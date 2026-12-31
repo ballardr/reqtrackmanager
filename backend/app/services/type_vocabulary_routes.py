@@ -1,9 +1,10 @@
 """
 Module: services.type_vocabulary_routes
 
-The shared bodies of the three project-side endpoints every typed vocabulary offers for organisation defaults: "delete" a
-type (hides an organisation default, deletes a project-local type), list hidden defaults, restore them. A module's router
-keeps its own paths, permission dependency and audit entity name, so hide and restore cannot drift between vocabularies.
+The shared bodies of the project-side endpoints every typed vocabulary offers: "delete" a type (hides an organisation
+default, deletes a project-local type), list hidden defaults, restore them (`HideableVocabulary`), and move an entry of the
+project's list (`MovableVocabulary`). A module's router
+keeps its own paths, permission dependency and audit entity name, so these actions cannot drift between vocabularies.
 
 Takes any `vocabulary` with `remove_type`, `list_hidden` and `restore_hidden` (`TypeVocabulary`, or the Pain Point adapter
 in `modules.context_strategy.service`).
@@ -19,8 +20,10 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
+from app.schemas.project import OrderMove
 from app.schemas.type_vocabulary import HiddenTypeOut, RestoreTypesOut, RestoreTypesRequest
 from app.services.audit import log_event
+from app.services.ordering import OrderedMove
 
 
 class HideableVocabulary(Protocol):
@@ -33,6 +36,35 @@ class HideableVocabulary(Protocol):
     def restore_hidden(
         self, db: Session, project_id: UUID, organization_id: UUID, org_type_ids: set[UUID] | None = None,
     ) -> list: ...
+
+
+class MovableVocabulary(Protocol):
+    """What `move_project_type` needs from a vocabulary."""
+
+    label: str
+
+    def move_type(
+        self, db: Session, project_id: UUID, organization_id: UUID, type_ref_id: UUID, move: OrderMove,
+    ) -> OrderedMove: ...
+
+
+def move_project_type(
+    db: Session, vocabulary: MovableVocabulary, project: Project, type_ref_id: UUID, move: OrderMove, actor: User,
+    entity_type: str,
+) -> None:
+    """Moves an entry of the project's effective list, audits a change of place as one event and commits.
+
+    Raises:
+        HTTPException: 404 if the id is no type of this project; 400 if the position is beyond the last entry.
+    """
+    try:
+        result = vocabulary.move_type(db, project.id, project.organization_id, type_ref_id, move)
+    except LookupError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"{vocabulary.label} not found.") from exc
+    if result.moved:
+        log_event(db, entity_type=entity_type, entity_id=result.row.id, action="reordered", actor_id=actor.id,
+                  project_id=project.id, detail=result.detail)
+    db.commit()
 
 
 def remove_project_type(

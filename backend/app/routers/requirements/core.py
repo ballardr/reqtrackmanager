@@ -30,16 +30,15 @@ from app.metrics import (
 from app.models.change_request import ChangeRequest
 from app.models.custom_field import CustomFieldEntityKind
 from app.models.enums import (
+    ArtefactType,
     ProjectRole,
     RequirementStatus,
-    ReviewTargetType,
     StagePhaseKind,
 )
 from app.models.project import Project, ProjectCategory, ProjectComponent, ProjectStage
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
-from app.schemas.changes import ChangeEntryOut
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.schemas.requirement import (
     RequirementAliasOut,
     RequirementCreate,
@@ -54,20 +53,23 @@ from app.services import (
     engagement,
     pubsub,
     record_extensions,
+    withdrawal,
 )
 from app.services import requirement_aliases as alias_service
 from app.services.audit import log_event
 from app.services.baseline import check_record_approval
-from app.services.changes import get_project_changes
 from app.services.custom_fields import validate_custom_field_values
+from app.services.ended_filter import shows_ended
 from app.services.external_reference_surfaces import reference_texts
 from app.services.list_sort import order_records
 from app.services.lookups import project_or_404
+from app.services.ordering import move_detail, reassign_order, target_index
 from app.services.placements import PlacementPair
 from app.services.principals import label_of, validate_principal
 from app.services.project_scope import ProjectScope
 from app.services.rbac import get_effective_project_roles, require_project_view
 from app.services.requirement_aliases import active_aliases
+from app.services.requirement_state import live_requirement
 from app.services.requirement_types import REQUIREMENT_TYPES, requirement_subtypes
 from app.services.requirement_types import type_names as requirement_type_names
 from app.services.requirements import (
@@ -78,7 +80,6 @@ from app.services.requirements import (
     ListPrefetch,
     ListRow,
     RequirementFilters,
-    archive_requirement,
     create_requirement,
     edit_requirement,
     filter_requirement_rows,
@@ -89,7 +90,6 @@ from app.services.requirements import (
     list_sort_column,
     prefetch_for_list,
     requirements_by_ids,
-    unarchive_requirement,
     version_people,
 )
 from app.services.stage_workflows import current_stage_kind
@@ -107,7 +107,7 @@ def _require_edit_role(db: Session, user: User, project_id: UUID) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only stakeholders, administrators, or managers may do this.")
 
 
-REQUIRES_APPROVAL_STATUSES = {RequirementStatus.DRAFT, RequirementStatus.REVIEWED}
+REQUIRES_APPROVAL_STATUSES = {RequirementStatus.DRAFT, RequirementStatus.UNDER_REVIEW}
 
 
 def _approval_subtypes(
@@ -187,7 +187,7 @@ def _to_out(
         keywords = get_keywords(db, requirement.id)
         aliases = active_aliases(db, requirement.id)
         subscribed = engagement.is_subscribed(db, current_user_id, "requirement", requirement.id)
-        comment_count = engagement.get_comment_count(db, ReviewTargetType.REQUIREMENT, requirement.id)
+        comment_count = engagement.get_comment_count(db, ArtefactType.REQUIREMENT.value, requirement.id)
         open_cr = _has_open_change_request(db, requirement.id)
         type_names = requirement_type_names(db, [version.project_type_id])
     return RequirementOut(
@@ -198,7 +198,7 @@ def _to_out(
         category_id=requirement.category_id, target_stage_id=version.target_stage_id, level=version.level,
         type_id=version.project_type_id, type_name=type_names.get(version.project_type_id) if version.project_type_id else None,
         sort_order=version.sort_order, creator_id=requirement.creator_id,
-        is_archived=requirement.is_archived, is_locked=is_locked(version),
+        is_locked=is_locked(version),
         is_completed=requirement.is_completed, completed_at=requirement.completed_at,
         completed_by=requirement.completed_by,
         keywords=keywords, custom_fields=version.custom_fields,
@@ -243,7 +243,7 @@ def create_requirement_endpoint(
         # sort_order), the same backfill convention migration 0004 and CSV
         # import use — see RequirementCreate.target_stage_id's docstring.
         default_stage = db.scalar(
-            select(ProjectStage).where(ProjectStage.project_id == project_id).order_by(ProjectStage.sort_order.asc())
+            select(ProjectStage).where(ProjectStage.project_id == project_id).order_by(ProjectStage.sort_order.asc(), ProjectStage.id)
         )
         if default_stage is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "This project has no stages; target_stage_id is required.")
@@ -317,7 +317,10 @@ def list_requirements(
     phase: str | None = Query(
         None, description="Only requirements whose governing status (their component's track, else the stage's) has this name.",
     ),
-    include_archived: bool = False,
+    open_only: bool = Query(False, description="Leave out requirements that have ended (Withdrawn or Abandoned)."),
+    include_archived: bool = Query(
+        False, description="Include requirements that have ended (Withdrawn or Abandoned). A `status` that names one includes them too.",
+    ),
     record_filter: list[str] = Query([], description="Only requirements matching these named list filters (for example `orphans`)."),
     sort: str | None = Query(
         None, pattern="^(unique_code|code|name|title|status|created_at|created|updated_at|modified|target|placement|type|references)$",
@@ -349,7 +352,7 @@ def list_requirements(
     (the first external reference's system and key); `order` picks `asc` (default) or `desc`.
     A code orders by its prefix and then its number (`REQ-2` before `REQ-10`). Without `sort` the default ordering applies.
 
-    `X-Total-Unfiltered-Count` is the count within only the mandatory project + default archived-visibility
+    `X-Total-Unfiltered-Count` is the count within only the mandatory project + ended-record visibility
     scope, before the component/category/search/status/completed/stage/comments/watched filters narrow it;
     unlike `X-Total-Count` it does not change with a filter or search term, so the frontend can show
     "12 matching · 57 total".
@@ -362,7 +365,8 @@ def list_requirements(
     unfiltered = 0
 
     filters = RequirementFilters(
-        include_archived=include_archived, is_completed=is_completed, component_ids=tuple(component_id), category_ids=tuple(category_id),
+        open_only=open_only or not shows_ended("requirement", include_archived, status_filter),
+        is_completed=is_completed, component_ids=tuple(component_id), category_ids=tuple(category_id),
         tag_names=tuple(tag), tag_match_all=tag_mode == "all", keyword=keyword,
         external_systems=tuple(s.strip() for s in external_system if s.strip()), external_key=external_key, search=search, status=status_filter,
         type_names=tuple(t.strip() for t in type_name if t.strip()),
@@ -456,6 +460,12 @@ def update_requirement(
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
     project = project_or_404(db, project_id)
+    if payload.status in (RequirementStatus.WITHDRAWN, RequirementStatus.ABANDONED):
+        # An end state is entered through the end-state service (reason, successor, audit), never an edit.
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Use Withdraw or Abandon to end a requirement; its status is not set by an edit.",
+        )
     if payload.status == RequirementStatus.APPROVED:
         approval_separation.enforce_approval(
             db, user=current_user, artefact_type="requirement", record_id=requirement.id,
@@ -507,7 +517,7 @@ def delete_requirement(
     requirement = db.get(Requirement, requirement_id)
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
-    archive_requirement(db, requirement, current_user)
+    withdrawal.archive_record(db, current_user, "requirement", requirement.id)
     log_event(db, entity_type="requirement", entity_id=requirement.id, action="archived",
               actor_id=current_user.id, project_id=project_id)
     requirements_archived_total.inc()
@@ -534,7 +544,7 @@ def restore_requirement(
     requirement = db.get(Requirement, requirement_id)
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
-    unarchive_requirement(db, requirement, current_user)
+    withdrawal.unarchive_record(db, current_user, "requirement", requirement.id)
     log_event(db, entity_type="requirement", entity_id=requirement.id, action="unarchived",
               actor_id=current_user.id, project_id=project_id)
     db.commit()
@@ -575,35 +585,17 @@ def requirement_history(
     ]
 
 
-@router.get("/{requirement_id}/activity", response_model=list[ChangeEntryOut])
-def requirement_activity(
-    project_id: UUID, requirement_id: UUID,
-    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
-):
-    """Per-entity activity timeline for the requirement detail view's side
-    panel (mock's "Subscribed" activity log): audit events plus version
-    history, filtered to this requirement. Excludes discussion comments,
-    which are shown separately (C-A-09 clarification)."""
-    requirement = db.get(Requirement, requirement_id)
-    if requirement is None or requirement.project_id != project_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
-    return get_project_changes(
-        db, project_id, since=None, until=None, include_comments=False,
-        entity_type="requirement", entity_id=requirement_id,
-    )
-
-
 @router.post("/{requirement_id}/move", response_model=RequirementOut)
 def move_requirement(
-    project_id: UUID, requirement_id: UUID, payload: MoveDirection,
+    project_id: UUID, requirement_id: UUID, payload: OrderMove,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Moves a requirement one place up or down among the requirements of its component and category. Allowed only while
-    the current stage is in an open status (C-E-03).
+    """Moves a requirement among the requirements of its component and category: one place up or down, or to a 1-based
+    `position`. Allowed only while the current stage is in an open status (C-E-03).
 
     Raises:
-        HTTPException: 403 without an editing role; 404 if the requirement is not in the project; 409 outside an open
-            stage, or for an archived requirement.
+        HTTPException: 400 if the position is beyond the last requirement; 403 without an editing role; 404 if the
+            requirement is not in the project; 409 outside an open stage, or for an ended requirement.
     """
     _require_edit_role(db, current_user, project_id)
     if current_stage_kind(db, project_id) != StagePhaseKind.OPEN:
@@ -612,25 +604,24 @@ def move_requirement(
     requirement = db.get(Requirement, requirement_id)
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
-    if requirement.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "An archived requirement cannot be reordered.")
+    if get_current_version(db, requirement.id).status in (RequirementStatus.WITHDRAWN, RequirementStatus.ABANDONED):
+        raise HTTPException(status.HTTP_409_CONFLICT, "An ended requirement cannot be reordered.")
 
-    siblings = list(db.scalars(
-        select(Requirement).where(
+    versions = db.scalars(
+        select(RequirementVersion).join(Requirement, Requirement.id == RequirementVersion.requirement_id).where(
             Requirement.project_id == project_id, Requirement.component_id == requirement.component_id,
-            Requirement.category_id == requirement.category_id, Requirement.is_archived.is_(False),
-        ).order_by(Requirement.created_at, Requirement.id)
-    ).all())
-    versions = {r.id: get_current_version(db, r.id) for r in siblings}
-    siblings.sort(key=lambda r: versions[r.id].sort_order)
-    idx = next(i for i, r in enumerate(siblings) if r.id == requirement.id)
-    swap_idx = idx - 1 if payload.direction == "up" else idx + 1
-    if 0 <= swap_idx < len(siblings):
-        a, b = siblings[idx], siblings[swap_idx]
-        versions[a.id].sort_order, versions[b.id].sort_order = versions[b.id].sort_order, versions[a.id].sort_order
+            Requirement.category_id == requirement.category_id, RequirementVersion.valid_to.is_(None), live_requirement(),
+        ).order_by(RequirementVersion.sort_order, Requirement.created_at, Requirement.id)
+    ).all()
+    current = next(i for i, v in enumerate(versions) if v.requirement_id == requirement.id)
+    target = target_index(current, len(versions), payload)
+    if target != current:
+        reassign_order(
+            versions, current, target, lambda v: v.sort_order, lambda v, number: setattr(v, "sort_order", number),
+        )
         log_event(
             db, entity_type="requirement", entity_id=requirement.id, action="moved", actor_id=current_user.id,
-            project_id=project_id, detail={"direction": payload.direction},
+            project_id=project_id, detail=move_detail(payload, target),
         )
         db.commit()
     version = get_current_version(db, requirement.id)

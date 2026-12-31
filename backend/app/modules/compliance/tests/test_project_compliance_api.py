@@ -165,7 +165,7 @@ def test_assignment_happy_path_materialises_assessment_rows(client, admin_token,
         assert row["explicit_applicability"] is None
         assert row["effective_applicability"] == "applicable"
         assert row["applicability_source"] == "explicit"
-        assert row["approval_state"] == "not_assessed"
+        assert row["approval_state"] == "needs_assessment"
 
     child_pcr_id = by_requirement_id[child["id"]]["id"]
     actions = client.get(
@@ -679,6 +679,13 @@ def test_archive_and_unarchive_project_compliance(client, admin_token, org_id):
     )
     assert archived.status_code == 200, archived.text
     assert archived.json()["is_archived"] is True
+
+    # The assignment list still names the archived assignment's standard, which the status list does not hold.
+    listed = client.get(f"{_self_service_base(project['id'])}/project-compliance", headers=auth_headers(admin_token)).json()
+    assert [(row["id"], row["is_archived"], row["standard_id"], row["standard_reference"], row["standard_name"], row["version_label"])
+            for row in listed] == [
+        (assignment["id"], True, standard["id"], standard["reference"], standard["name"], version["version_label"]),
+    ]
 
     # An archived assignment is excluded from the project's active §20 status list.
     status_list = client.get(f"{_project_base(project['id'])}/status", headers=auth_headers(admin_token)).json()

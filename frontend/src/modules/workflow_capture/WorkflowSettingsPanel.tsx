@@ -7,7 +7,8 @@
  * Responsibilities:
  * - Store each choice list and the visible views as soon as one is changed, with a toast, and show the stored value again
  *   with the error when the save fails.
- * - Hold the default failure mode and its step as one draft with one Save beneath it (typed text is never stored per key).
+ * - Hold the default failure mode and its step as one draft with one Save in the heading of their own group (typed text is
+ *   never stored per key).
  * - Report a save refused because another person saved first, with a Reload.
  * - Draw the lists of pools, lanes, areas and stages (`WorkflowStructure`).
  *
@@ -194,21 +195,25 @@ export function WorkflowSettingsPanel({
           </FormGridFull>
           {canChangeSettings ? (
             <FormGridFull>
-              <SettingsForm dirty={dirty && !busy && !stale} onSave={saveFailure} successMessage="Default failure mode saved.">
-                <FormGrid minColumn="18rem" legend={false}>
-                  <WorkflowFailureFields
-                    values={shownFailure} disabled={busy}
-                    onChange={(value) => setDraft({ base: draft?.base ?? failure, value })}
-                    handlers={failureHandlerOptions(content.steps, codeOf)}
-                  />
-                </FormGrid>
-                {stale && (
-                  <div role="alert" className="row" style={{ color: "var(--color-danger)", justifyContent: "space-between" }}>
-                    <span>Another person changed the default failure mode while you were editing it.</span>
-                    <button type="button" className="btn btn-sm" onClick={() => setDraft(null)}>Discard my changes</button>
-                  </div>
-                )}
-              </SettingsForm>
+              <HeadedSection title="Failure handling" context={context} level={4}>
+                <SettingsForm
+                  dirty={dirty && !busy && !stale} onSave={saveFailure} successMessage="Default failure mode saved." saveName="Save failure handling"
+                >
+                  <FormGrid minColumn="18rem" legend={false}>
+                    <WorkflowFailureFields
+                      values={shownFailure} disabled={busy}
+                      onChange={(value) => setDraft({ base: draft?.base ?? failure, value })}
+                      handlers={failureHandlerOptions(content.steps, codeOf)}
+                    />
+                  </FormGrid>
+                  {stale && (
+                    <div role="alert" className="row" style={{ color: "var(--color-danger)", justifyContent: "space-between" }}>
+                      <span>Another person changed the default failure mode while you were editing it.</span>
+                      <button type="button" className="btn btn-sm" onClick={() => setDraft(null)}>Discard my changes</button>
+                    </div>
+                  )}
+                </SettingsForm>
+              </HeadedSection>
             </FormGridFull>
           ) : workflow.default_failure_description && (
             <FormGridFull>

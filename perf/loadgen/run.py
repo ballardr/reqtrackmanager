@@ -70,7 +70,7 @@ class Shared:
         self.admins: list[dict] = []
         self._logins: dict[str, dict] = {}
         orgs = manifest["organisations"]
-        wanted_members = max(users, 1)
+        wanted_members = max(users, len(orgs))
         for index in range(wanted_members):
             org = orgs[index % len(orgs)]
             slot = (index // len(orgs)) % len(org["member_emails"])
@@ -78,8 +78,8 @@ class Shared:
         if needs_admin:
             for org in orgs[: max(1, min(len(orgs), users))]:
                 self.admins.append(self._signed_in(org, org["admin_email"], org["user_ids"][0], password))
-        self._members = itertools.cycle(self.members)
-        self._admins = itertools.cycle(self.admins)
+        self._org_ids = [org["id"] for org in orgs]
+        self._cycles: dict[tuple[bool, int | None], itertools.cycle] = {}
 
     def _signed_in(self, org: dict, email: str, user_id: str, password: str) -> dict:
         """The person's login, made once however many simulated users share the person (a hundred simulated users over
@@ -94,13 +94,26 @@ class Shared:
         response.raise_for_status()
         return {"email": email, "token": response.json()["access_token"], "user_id": user_id, "org_id": org["id"]}
 
-    def next_persona(self, *, admin: bool) -> dict:
-        """The next signed-in person, round-robin (an organisation administrator when `admin`)."""
-        return next(self._admins if admin else self._members)
+    def next_persona(self, *, admin: bool, tenant: int | None = None) -> dict:
+        """The next signed-in person, round-robin (an organisation administrator when `admin`), of any organisation or of the
+        one at position `tenant`."""
+        if (admin, tenant) not in self._cycles:
+            people = self.admins if admin else self.members
+            self._cycles[(admin, tenant)] = itertools.cycle(
+                [p for p in people if tenant is None or p["org_id"] == self._org_ids[tenant]]
+            )
+        return next(self._cycles[(admin, tenant)])
 
-    def pick_project(self, persona: dict, *, nested_root: bool) -> dict:
-        """A project of the persona's organisation (the root of a project tree when `nested_root`)."""
+    def project_of_another_tenant(self, persona: dict) -> dict:
+        """A project of an organisation the person does not belong to."""
+        return random.choice([p for org_id, projects in self.projects_by_org.items() if org_id != persona["org_id"] for p in projects])
+
+    def pick_project(self, persona: dict, *, nested_root: bool, governed: bool = False) -> dict:
+        """A project of the persona's organisation (the root of a project tree when `nested_root`; one the run's governance policy
+        reaches when `governed` and there is one)."""
         projects = self.projects_by_org[persona["org_id"]]
+        if governed:
+            projects = [p for p in projects if p.get("governed")] or projects
         if nested_root:
             roots = [p for p in projects if p["depth"] == 0 and any(c["parent_id"] == p["id"] for c in projects)]
             return roots[0] if roots else projects[0]
@@ -178,9 +191,11 @@ def run(request: dict, password: str) -> dict:
     """
     scenario = SCENARIOS[request["scenario"]]
     users, duration, warmup = int(request["users"]), float(request["duration_s"]), float(request.get("warmup_s", 0))
+    classes = [scenario] + ([scenario.neighbour] if scenario.neighbour else [])
+    users *= len(classes)
     say(f"signing in {users} simulated people")
-    environment = Environment(user_classes=[scenario], host=TARGET)
-    environment.shared = Shared(request["manifest"], users, scenario.needs_admin, password)
+    environment = Environment(user_classes=classes, host=TARGET)
+    environment.shared = Shared(request["manifest"], users, any(c.needs_admin for c in classes), password)
     runner = environment.create_local_runner()
     say(f"running {request['scenario']} with {users} users: {warmup:.0f}s warm-up, {duration:.0f}s measured")
     runner.start(users, spawn_rate=max(users, 1))
@@ -200,7 +215,7 @@ def run(request: dict, password: str) -> dict:
     runner.quit()
     if environment.shared.setup_failure:
         raise RuntimeError(f"the scenario's setup failed: {environment.shared.setup_failure}")
-    return {"scenario": request["scenario"], "users": users, "duration_s": round(measured, 1), "warmup_s": warmup, **summary}
+    return {"scenario": request["scenario"], "users": users // len(classes), "duration_s": round(measured, 1), "warmup_s": warmup, **summary}
 
 
 def main() -> int:

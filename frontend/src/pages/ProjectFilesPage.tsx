@@ -24,11 +24,12 @@ import { LoadMoreButton } from "../components/LoadMoreButton";
 import { ProjectScopeFilter } from "../components/ProjectScopeFilter";
 import { Spinner } from "../components/Spinner";
 import { useStrings } from "../context/TerminologyContext";
-import { useFileFilters } from "../hooks/useFileFilters";
+import { FILE_SORT_KEYS, fileSortBody, useFileFilters } from "../hooks/useFileFilters";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useRestoredRowCount } from "../hooks/useListPosition";
 import { useProjectScope } from "../hooks/useProjectScope";
 import { useResetOnChange } from "../hooks/useResetOnChange";
+import { useUrlSort } from "../hooks/useUrlFilter";
 
 const PAGE_SIZE = 50;
 
@@ -41,6 +42,7 @@ export function ProjectFilesPage() {
   const [uploaders, setUploaders] = useState<ProjectFileUploader[]>([]);
   const projectScope = useProjectScope(projectId);
   const filters = useFileFilters();
+  const [sort, setSort] = useUrlSort(FILE_SORT_KEYS);
   const limitFor = useRestoredRowCount(PAGE_SIZE);
   const latestRequest = useRef(0);
   const [failed, setFailed] = useState(false);
@@ -51,14 +53,14 @@ export function ProjectFilesPage() {
     const request = ++latestRequest.current;
     const page = await api.postPage<ProjectFile>(
       `/api/v1/projects/${projectId}/files/search?limit=${limitFor(offset)}&offset=${offset}${scopeQuery}`,
-      filters.body(),
+      { ...filters.body(), ...fileSortBody(sort) },
     );
     if (request !== latestRequest.current) return;
     setFiles((prev) => (append && prev ? [...prev, ...page.items] : page.items));
     setTotal(page.total);
   }
 
-  const filterKey = [projectId, projectScope.scope, ...filters.key];
+  const filterKey = [projectId, projectScope.scope, ...filters.key, sort?.key ?? "", sort?.direction ?? ""];
   useResetOnChange(filterKey, () => setFiles(null));
   // The first page: a refused request shows the failure with Retry instead of leaving the spinner up.
   function loadFirstPage() {
@@ -92,7 +94,7 @@ export function ProjectFilesPage() {
       {failed && <LoadFailed message={strings.requestFailure.loadFailed(strings.requestFailure.files)} onRetry={loadFirstPage} />}
       {!files && !failed && <Spinner />}
       {files && files.length === 0 && <p className="text-muted">{filters.filtered ? strings.files.emptyFiltered : strings.files.empty}</p>}
-      {files && files.length > 0 && <FilesTable files={files} projectId={projectId} />}
+      {files && files.length > 0 && <FilesTable files={files} sort={sort} onSortChange={setSort} projectId={projectId} />}
       {files && <LoadMoreButton loaded={files.length} total={total} onClick={() => loadFiles(files.length, true)} />}
     </ListPageLayout>
   );

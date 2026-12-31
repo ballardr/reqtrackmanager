@@ -21,27 +21,29 @@ from __future__ import annotations
 
 REQUIREMENT_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft",
-    "reviewed": "Reviewed",
+    "under_review": "Under review",
     "approved": "Approved",
-    "archived": "Archived",
+    "withdrawn": "Withdrawn",
+    "abandoned": "Abandoned",
 }
 
 # Badge tone per status, mirroring `REQUIREMENT_STATUS_TONE` in `frontend/src/api/types.ts` by hand (a test pins the two).
 REQUIREMENT_STATUS_TONE: dict[str, str] = {
     "draft": "muted",
-    "reviewed": "info",
+    "under_review": "info",
     "approved": "accent",
-    "archived": "muted",
+    "withdrawn": "muted",
+    "abandoned": "muted",
 }
 
 # Badge tone per change request status, mirroring `CHANGE_REQUEST_STATUS_TONE` in `frontend/src/api/types.ts` (a test pins the two).
 CHANGE_REQUEST_STATUS_TONE: dict[str, str] = {
     "draft": "muted",
-    "submitted": "info",
-    "in_review": "info",
+    "under_review": "info",
     "approved": "accent",
     "rejected": "danger",
     "withdrawn": "muted",
+    "abandoned": "muted",
 }
 
 

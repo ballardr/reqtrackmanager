@@ -11,11 +11,11 @@ from __future__ import annotations
 
 import math
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr
 from sqlalchemy import exists, func, select, true
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,7 @@ from app.models.enums import OrgRole, ServerRole
 from app.models.organization import Organization, OrgGroup, UserOrgRole
 from app.models.server_role import UserServerRole
 from app.models.user import User
+from app.schemas.names import name_of
 from app.schemas.pat import BulkRevokeResult
 from app.services import credential_reset
 from app.services.audit import log_event
@@ -122,7 +123,7 @@ class SystemUserCreate(BaseModel):
     """
 
     email: EmailStr
-    display_name: str | None = Field(None, max_length=255)
+    display_name: Annotated[str, name_of(User.display_name)] | None = None
     mode: Literal["password", "invite"]
     password: str | None = None
     organization_id: UUID | None = None

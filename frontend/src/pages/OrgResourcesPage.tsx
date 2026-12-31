@@ -2,7 +2,7 @@
  * Module: pages/OrgResourcesPage
  *
  * "Org Resources" (`/orgs/:orgId/resources/:group?/:section?`): the records and content an organisation owns and shares with its projects,
- * as a `ResourceMenu`. Menu: the enabled modules' `orgResourceSections` (`collectOrgResourceSections`), then the core Reports and Tags sections.
+ * as a `ResourceMenu`. Menu: the core Reports and Tags sections, then the enabled modules' `orgResourceSections` (`collectOrgResourceSections`) in alphabetical order.
  * Address: `resolveAdminSection` (groups, bare group redirect, unknown address returns to the page; redirects keep query string and hash).
  * Title row: organisation name, switcher, `PageActions`, a link to Organisation Settings.
  * Design: each section's endpoints enforce access; core never imports a module (only `CORE_ORG_RESOURCE_GROUP_KEYS` are named).
@@ -25,7 +25,7 @@ import { Spinner } from "../components/Spinner";
 import { useOrgLabelCapitalized } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
-import { buildAdminMenuEntries, resolveAdminSection } from "../modules/adminMenu";
+import { buildAdminMenuEntries, resolveAdminSection, withModuleEntries } from "../modules/adminMenu";
 import { collectOrgResourceSections, orgResourcesPath } from "../modules/orgResources";
 import type { OrgAdminSectionDef } from "../modules/types";
 import { installedModules } from "../modules/registry";
@@ -62,7 +62,7 @@ export function OrgResourcesPage() {
 
   const enabledKeys = new Set(enabledModules.map((m) => m.module_key));
   const disabledSubComponents = Object.fromEntries(enabledModules.map((m) => [m.module_key, m.disabled_sub_components]));
-  // Core's own sections follow the modules'; their keys are reserved (`CORE_ORG_RESOURCE_GROUP_KEYS`).
+  // Core's own sections precede the modules'; their keys are reserved (`CORE_ORG_RESOURCE_GROUP_KEYS`).
   const coreSections: OrgAdminSectionDef[] = [
     {
       key: "reports", label: strings.orgAdmin.groupReports,
@@ -77,7 +77,8 @@ export function OrgResourcesPage() {
       ),
     },
   ];
-  const sections = [...collectOrgResourceSections(installedModules, enabledKeys, disabledSubComponents), ...coreSections];
+  const moduleSections = collectOrgResourceSections(installedModules, enabledKeys, disabledSubComponents);
+  const sections = [...coreSections, ...moduleSections];
   const base = orgResourcesPath(orgId);
   const route = resolveAdminSection(sections, base, group, section);
   if (route.redirectTo) return <Navigate to={`${route.redirectTo}${location.search}${location.hash}`} replace />;
@@ -85,6 +86,7 @@ export function OrgResourcesPage() {
   if (group !== undefined && !route.section) return <Navigate to={base} replace />;
   // Core always contributes sections, so the first entry is the landing section.
   const active = route.section ?? sections[0];
+  const entries = withModuleEntries(buildAdminMenuEntries(coreSections, base), moduleSections, base);
 
   return (
     <PageActionsProvider>
@@ -105,7 +107,7 @@ export function OrgResourcesPage() {
           )}
         />
 
-        <ResourceMenu ariaLabel={strings.orgResources.menuAria} groups={buildAdminMenuEntries(sections, base)} active={active.key}>
+        <ResourceMenu ariaLabel={strings.orgResources.menuAria} groups={entries} active={active.key}>
           {/* Keyed by section so one section's state never carries into the next. */}
           <div key={active.key}>{active.render({ orgId })}</div>
         </ResourceMenu>

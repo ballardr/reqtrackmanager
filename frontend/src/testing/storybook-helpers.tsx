@@ -12,6 +12,7 @@ import type { Decorator } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
+import type { EndState } from "../api/endState";
 import type { ScoringScheme } from "../api/scoring";
 import type { EffectiveTypeRow } from "../components/TypeVocabularyPanels";
 import { AuthContext, type AuthContextValue } from "../context/AuthContextValue";
@@ -118,7 +119,7 @@ export function buildScoringScheme(overrides: Partial<ScoringScheme> = {}): Scor
     { label: "Critical", min_score: 0.6, tone: "danger" as const },
   ];
   return {
-    key: "pain_point", label: "Pain Point scoring", module_key: "context_strategy",
+    key: "pain_point", label: "Pain point scoring", module_key: "context_strategy",
     axes: [
       { key: "severity", label: "Severity", description: "How badly the problem affects the persona.", per_target: true, levels: [
         { id: "sev-1", name: "Cosmetic", description: "Task unaffected.", weight: 1 },
@@ -408,7 +409,6 @@ export function buildRequirement(overrides: Partial<Requirement> = {}): Requirem
     level: "requirement",
     sort_order: 0,
     creator_id: "user-1",
-    is_archived: false,
     is_locked: status === "approved",
     is_completed: false,
     completed_at: null,
@@ -420,7 +420,7 @@ export function buildRequirement(overrides: Partial<Requirement> = {}): Requirem
     is_subscribed: false,
     comment_count: 0,
     has_open_change_request: false,
-    requires_approval: status === "draft" || status === "reviewed",
+    requires_approval: status === "draft" || status === "under_review",
     review_date: null,
     review_lead_days: null,
     reviewer: null,
@@ -442,10 +442,9 @@ export function buildRequirementAction(overrides: Partial<RequirementAction> = {
   return {
     id: nextId("action"), project_id: "project-1", unique_code: "ACT-001", action_type_id: "actiontype-1",
     title: "Review password reset flow", description: "Confirm the reset link expiry window matches policy.",
-    outcome_status: "pending",
+    results: [], result_summary: { uses: 1, recorded: 0, passed: 0, failed: 0 },
     assignee: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true }, due_date: "2026-04-01",
-    completed_at: null, completed_by: null, creator_id: "user-1", is_archived: false,
-    archived_at: null, archived_by: null, created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
+    creator_id: "user-1", status: "active", created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
     comment_count: 0,
     ...overrides,
   };
@@ -554,6 +553,7 @@ export function buildComment(overrides: Partial<Comment> = {}): Comment {
     edited_at: null,
     reaction_count: 0,
     reacted_by_me: false,
+    can_delete: false,
     attachments: [],
     ...overrides,
   };
@@ -566,6 +566,7 @@ export function buildNotification(overrides: Partial<Notification> = {}): Notifi
     title: "New comment",
     body: "Alex Morgan commented on AUTH-LOG-001",
     project_id: "project-1",
+    organization_id: null,
     entity_type: "requirement",
     entity_id: "requirement-1",
     created_at: "2026-02-02T10:00:00Z",
@@ -643,6 +644,14 @@ export function withStatefulAuth(initialUser: User, overrides: Partial<AuthConte
   );
 }
 
+/**
+ * Wraps a story of an editor that keeps a browser draft in a signed-in user with the given Auto-save choice. Pair it with
+ * `clearEditorDrafts` in the story file's `beforeEach` so a draft left by one story is not restored in the next.
+ */
+export function withEditorChoices(autosave: boolean): Decorator {
+  return withStatefulAuth(buildUser({ id: "user-1", ui_preferences: { "editor-autosave": autosave } }));
+}
+
 /** Wraps a story in `TerminologyContext`'s `ProjectContext` with fixed term
  * overrides, bypassing the real per-project fetch effect. */
 export function withTerminology(terminology: Record<string, string> = {}): Decorator {
@@ -716,4 +725,19 @@ export async function expandScoringLevels(canvas: ReturnType<typeof within>): Pr
 export async function openAddDialog(canvas: ReturnType<typeof within>, name: string): Promise<ReturnType<typeof within>> {
   await userEvent.click(await canvas.findByRole("button", { name }));
   return within(await within(document.body).findByRole("dialog", { name }));
+}
+
+
+/**
+ * An end-state read (`GET .../end-state`) offering no move: what a story's API mock answers for a record page so the
+ * Withdraw, Reinstate, Restart and Reopen rows are absent.
+ *
+ * @param overrides The fields a story opens (`can_withdraw: true`).
+ * @returns A complete `EndState`.
+ */
+export function buildEndState(overrides: Partial<EndState> = {}): EndState {
+  return {
+    state: "approved", kind: "approved", outcome: null, can_withdraw: false, can_abandon: false, can_reinstate: false, can_restart: false,
+    reopen_to: [], links_to_review: 0, has_parts: false, ...overrides,
+  };
 }

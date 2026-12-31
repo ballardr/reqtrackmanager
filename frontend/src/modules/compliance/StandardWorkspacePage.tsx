@@ -3,7 +3,8 @@
  *
  * The per-standard workspace at `/standards/:standardId[/versions|/history]`, opened from a row of `StandardListPage.tsx`. It is
  * a sibling of a project's workspace (`Layout.tsx`'s "Standard" nav-rail section, rendered while a `standardId` is in the URL):
- * Overview/Details, Versions (`StandardVersionsSection` reusing `VersionWorkspace`) and History.
+ * Overview/Details, Versions (`StandardVersionsSection` reusing `VersionWorkspace`), Members, Reviews (`ReviewsPanel` over the standard's own
+ *   scheduled reviews, such as an annual audit of the standard) and History.
  * - The URL has no organisation id, so the page resolves it through `GET /api/v1/compliance/standards/{standard_id}`
  *   (`global_router.py`) and threads `organization_id` to the organisation-scoped calls (versions, requirements, history, action types).
  * - Sections use a real route (`:section?`, default "overview"), as `ProjectAdminPage.tsx`'s `:group?`, expressed as `NavRailLink`s
@@ -11,7 +12,7 @@
  *   drill-down entities"; `ComplianceSettingsPage.tsx` uses a `ResourceMenu` for those).
  * - `StandardApplicabilityPanel` (the "applies to all projects by default, except..." toggle and exclusions, Compliance-Manager-only)
  *   is in Overview. A Project Manager's self-service assignment lives on `ProjectCompliancePage.tsx`, being project-scoped.
- * - "Export" sits with Archive in the record header menu and downloads the standard's portable JSON (`complianceApi.exportStandard`
+ * - "Export" sits with Withdraw in the record header menu and downloads the standard's portable JSON (`complianceApi.exportStandard`
  *   + `downloadBlob`) for backup or transfer through `StandardListPage.tsx`'s "Import standard".
  * - The Overview `.grid.grid-metrics` row of `MetricTile`s (versions, requirements, projects, compliant) links into a `"projects"`
  *   section (`StandardProjectsPanel.tsx`); an optional `versionId` route param reaches `StandardVersionsSection`/`VersionWorkspace`,
@@ -36,6 +37,7 @@ import { refreshComplianceNavVisibility } from "./useComplianceNavVisibility";
 import { StandardApplicabilityPanel } from "./StandardApplicabilityPanel";
 import { type EditableStandardFieldValues, StandardFormModal } from "./StandardFormModal";
 import { StandardMembersSection } from "./StandardMembersSection";
+import { ReviewsPanel } from "./ReviewsPanel";
 import { StandardProjectsPanel } from "./StandardProjectsPanel";
 import { StandardVersionsSection } from "./StandardVersionsSection";
 import type {
@@ -53,13 +55,13 @@ import { DetailCard } from "../../components/DetailCard";
 import { useStrings } from "../../context/TerminologyContext";
 import { MarkdownView } from "../../components/MarkdownView";
 
-type StandardWorkspaceSection = "overview" | "versions" | "members" | "history" | "projects";
+type StandardWorkspaceSection = "overview" | "versions" | "members" | "reviews" | "history" | "projects";
 
 /** The version an Overview click-through lands on: the latest published version or, with none published, the latest version
  * overall, so a standard with only a draft still gives the "Requirements" tile a target. */
 function currentVersion(versions: ComplianceStandardVersion[]): ComplianceStandardVersion | null {
   if (versions.length === 0) return null;
-  const published = versions.filter((v) => v.status === "published");
+  const published = versions.filter((v) => v.status === "active");
   const pool = published.length > 0 ? published : versions;
   return pool.reduce((latest, v) => (v.version_number > latest.version_number ? v : latest));
 }
@@ -91,7 +93,8 @@ export function StandardWorkspacePage() {
   const [projectSummary, setProjectSummary] = useState<ProjectComplianceStatus[] | null>(null);
 
   const section: StandardWorkspaceSection =
-    sectionParam === "versions" || sectionParam === "members" || sectionParam === "history" || sectionParam === "projects"
+    sectionParam === "versions" || sectionParam === "members" || sectionParam === "reviews" || sectionParam === "history"
+    || sectionParam === "projects"
       ? sectionParam
       : "overview";
 
@@ -159,10 +162,10 @@ export function StandardWorkspacePage() {
   async function handleArchiveToggle() {
     if (!standard) return;
     try {
-      const updated = standard.is_archived
+      const updated = standard.is_withdrawn
         ? await complianceApi.unarchiveStandard(standard.organization_id, standard.id)
         : await complianceApi.archiveStandard(standard.organization_id, standard.id);
-      showToast(updated.is_archived ? "Standard archived." : "Standard unarchived.");
+      showToast(updated.is_withdrawn ? "Standard withdrawn." : "Standard reinstated.");
       setStandard(updated);
       refreshComplianceNavVisibility();
     } catch (err) {
@@ -185,12 +188,12 @@ export function StandardWorkspacePage() {
 
   const archiveAction = useConfirmedAction(
     standard && {
-      label: standard.is_archived ? "Unarchive" : "Archive",
-      danger: !standard.is_archived,
-      title: standard.is_archived ? `Unarchive "${standard.name}"?` : `Archive "${standard.name}"?`,
-      message: standard.is_archived
-        ? "This standard will reappear in the default (non-archived) list."
-        : "This standard will be hidden from the default list. Nothing referencing it is deleted.",
+      label: standard.is_withdrawn ? "Reinstate" : "Withdraw",
+      danger: !standard.is_withdrawn,
+      title: standard.is_withdrawn ? `Reinstate "${standard.name}"?` : `Withdraw "${standard.name}"?`,
+      message: standard.is_withdrawn
+        ? "This standard will be offered for assignment again and will reappear in the default list."
+        : "This standard will no longer be offered for assignment and will be hidden from the default list. Nothing referencing it is deleted.",
       onConfirm: handleArchiveToggle,
     },
   );
@@ -204,10 +207,10 @@ export function StandardWorkspacePage() {
     <div className="stack">
       <RecordHeader
         recordLabel="Standard"
-        back={{ to: "/standards", label: "Compliance Standards" }}
+        back={{ to: "/standards", label: "Compliance standards" }}
         title={`${standard.reference} — ${standard.name}`}
         titleAddon={<EntitySwitcher label="Switch standard" currentId={standard.id} loadOptions={loadStandardSwitcherOptions} />}
-        badges={standard.is_archived ? <Badge>Archived</Badge> : undefined}
+        badges={standard.is_withdrawn ? <Badge>Withdrawn</Badge> : undefined}
         onEdit={() => setEditing(true)}
         actions={[
           { label: exporting ? "Exporting…" : "Export", onSelect: () => { if (!exporting) void handleExport(); } },
@@ -250,6 +253,12 @@ export function StandardWorkspacePage() {
 
       {section === "members" && (
         <StandardMembersSection orgId={standard.organization_id} standard={standard} orgUsers={orgUsers} orgGroups={orgGroups} />
+      )}
+
+      {section === "reviews" && (
+        <ReviewsPanel
+          scope={{ kind: "standard", standardId: standard.id }} organizationId={standard.organization_id} orgUsers={orgUsers}
+        />
       )}
 
       {section === "projects" && (

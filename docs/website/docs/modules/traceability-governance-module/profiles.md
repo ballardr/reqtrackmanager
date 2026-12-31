@@ -9,7 +9,7 @@ A **profile** is a named set of policy that an organisation applies to projects.
 | Organisation admin: a profile |
 | --- |
 | The Regulated programmes profile, Enforced and reaching all projects, with a tab for each kind of policy, rules and matrices |
-| ![Profile page of the Enforced profile Regulated programmes with its name, description, Mode and Reaches fields and the Overview, Required groups, Lifecycle, Approval, Review, Baseline, Rules and Matrices tabs](../../../static/img/screenshots/governance-profile.png) |
+| ![Overview tab of the Enforced profile Regulated programmes: What this profile sets lists each kind of policy with the number set and a button to add one, above the profile name and Mode](../../../static/img/screenshots/governance-profile.png) |
 
 ## Modes
 
@@ -70,9 +70,11 @@ flowchart TD
     I -->|no| A["Available"]
 ```
 
-Enforced, Default and opted-in profiles apply. A project with **Manage project governance** chooses for a Default or Opt-in profile with the **Applies to this project** switch; an Enforced profile shows no choice. A choice or exemption left from an earlier mode is ignored and kept, so changing a profile's mode back restores it.
+Enforced, Default and opted-in profiles apply. A project with **Manage project governance** chooses for a Default or Opt-in profile with the **Applies to this project** switch. For an Enforced profile the switch is unavailable: on, or off where the organisation has exempted the project; its tooltip gives the reason. A choice or exemption left from an earlier mode is ignored and kept, so changing a profile's mode back restores it.
 
-The **Overview** tab of a profile lists, for every project in the organisation, the outcome, whether the profile applies and the project's choice. A Default or opted-in profile has no effect where the project has switched the module, or a part the profile holds policy for, off; the **Applies** column says so.
+The **Overview** tab opens with **What this profile sets**: each kind of policy with how many rows the profile holds and a button that adds to it, such as **Add a rule for a record type**. The **Rules** tab is the second tab. A project's **Governance overview** offers the same button for the project's own rules.
+
+The **Overview** tab also lists, for every project in the organisation, the outcome, whether the profile applies and the project's choice. The list is searched by project name or code and filtered by outcome, by whether the profile applies and by the project's choice; **Exemptions** is searched by project or reason. A Default or opted-in profile has no effect where the project has switched the module, or a part the profile holds policy for, off; the **Applies** column says so.
 
 ## How policy combines
 
@@ -94,7 +96,7 @@ Every profile change, and every change to its policy, rules and matrices, is rec
 | The log in which every change to a profile is one event |
 | ![The Audit log page of Organisation Administration listing events with their time, person, kind and subject](../../../static/img/screenshots/governance-audit-log.png) |
 
-A profile travels in the organisation's export with its targets, exemptions and policy. A project's choices travel in its own export, and a project created from a [template](../../core-features/project-templates.md) copies them. An import never relaxes an Enforced profile: a project import carries no exemption and cannot choose away an Enforced profile.
+A profile travels in the organisation's export with its targets, exemptions and policy. A project's choices travel in its own export, and a project created from a [template](../../core-features/project-templates.md) copies them. An import never relaxes an Enforced profile: a project import carries no exemption and cannot opt out of an Enforced profile.
 
 ## Profiles a project owns
 
@@ -140,6 +142,61 @@ flowchart LR
 - **Who may.** The same people who manage the profiles: **Manage organisation governance** or **Manage project governance**. An assistant using a token can export and preview but not import.
 
 Every imported profile is recorded in the audit log with the rows created and changed (their names, not their values).
+
+### Exporting one list
+
+Each policy list has an **Export** row in its actions menu, so a single kind of policy can be written without choosing profiles first.
+
+| Where | Row | What the file holds |
+| --- | --- | --- |
+| A profile's tab (Rules, Matrices, Approval, Lifecycle and review, Baseline, Required setup) | For example **Export rules** | That profile's rows of the kind (each part of a tab has its own actions menu; the lifecycle part holds the lifecycle and the stage workflow). |
+| A project's Traceability rules, Matrices, Approval policy, Review policy, Link review policy, Baseline policy and Configuration lists | For example **Export rules** | Every row **in effect** for the project, whoever owns it: the organisation's profiles that reach it, the project's own profiles and its own policy. Shown to people who may manage project governance. |
+
+The file is the same policy file, so an import reads it unchanged. A project's file records `source.scope` as `in_effect` and each profile's `owner_project_code`. A profile the project has hidden a row of is still written whole, and importing the file into a project creates the project's own copy of those rows.
+
+The **Export policies** dialog of a project also has **Policy in effect for the project**, which writes the same file for every kind at once.
+
+### The policy summary
+
+**Export policy summary…**, in the same menu of the Profiles list, and **Governance policy summary** in the Reports dialog, write a readable document of the policy as Word, PDF or CSV. It is generated from the same data as the policy file, so it states what an import would read, never something different. A project's summary covers the policy in effect for the project; the organisation's covers its profiles. It can be limited to one profile and needs **Manage organisation governance** or **Manage project governance**.
+
+| Section | Columns |
+| --- | --- |
+| Policy | Profile, Mode, Reach, Source, Policy, Requirement or setting |
+| Profiles | Profile, Mode, Reach, Source, Exemptions, Policy rows, Description |
+| Exemptions | The projects exempt from each Enforced profile, with the reason |
+
+A cell that would be read as a formula in a spreadsheet is written as text. The document states the time it was generated in UTC.
+
+### The file format
+
+The file is JSON with a `format` and `version`, the profiles in order, and each profile's policy rows grouped by kind.
+
+```json
+{
+  "format": "reqtrack-governance-policies",
+  "version": 1,
+  "source": { "level": "organisation", "scope": "own" },
+  "profiles": [
+    {
+      "name": "Safety critical",
+      "description": "Every project that ships",
+      "mode": "enforced",
+      "target_kind": "selected_projects",
+      "targets": [{ "project_code": "HBR", "include_children": true }],
+      "exemptions": [],
+      "policies": {
+        "traceability:review": [
+          { "kind": "review", "artefact_type": "requirement", "interval_days": 45 }
+        ]
+      }
+    }
+  ],
+  "own_policies": null
+}
+```
+
+A kind with no rows is absent. The kind keys are `traceability:required_groups`, `lifecycle`, `stage_workflow`, `approval`, `review`, `link_review`, `configuration_requirements`, `traceability_rules`, `traceability_matrices` and `baseline`. A project's choice to follow an opt-in profile is not in the file; the [setup file](./setup-files.md) carries it.
 
 ## Permissions
 

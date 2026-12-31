@@ -99,8 +99,10 @@ function StepBody({ step, state, lockReason }: { step: LifecycleStep; state: Ste
 
 /**
  * The chevron row. The step `promote.to` is a button that opens the Promote popover when `interactive`.
+ *
+ * @param hidden The row is only measured, so an open popover is not drawn.
  */
-function Steps({ steps, current, offPath, promote, skip, interactive }: LifecycleTrackProps & { interactive: boolean }) {
+function Steps({ steps, current, offPath, promote, skip, interactive, hidden = false }: LifecycleTrackProps & { interactive: boolean; hidden?: boolean }) {
   const strings = useStrings();
   const drawn = trackSteps(steps, current, offPath);
   const targetRef = useRef<HTMLButtonElement>(null);
@@ -144,7 +146,7 @@ function Steps({ steps, current, offPath, promote, skip, interactive }: Lifecycl
                 <span className="lifecycle-step__control"><StepBody step={step} state={state} lockReason={lockReason} /></span>
               )}
             </Tooltip>
-            {canPress && open && (
+            {canPress && open && !hidden && (
               <Popover anchorRef={targetRef} onClose={() => setOpen(false)} title={strings.lifecycle.promoteTo(step.label)} fit>
                 <div className="stack" style={{ gap: "var(--space-3)" }}>
                   <p style={{ margin: 0 }}>{strings.lifecycle.promoteExplain(drawn.find((d) => d.state === "current")?.step.label ?? "", step.label)}</p>
@@ -180,7 +182,8 @@ export function LifecycleTrack(props: LifecycleTrackProps) {
   const [open, setOpen] = useState(false);
 
   // The full track is always laid out (hidden while collapsed) so its natural width is known; the track collapses
-  // when the container is narrower than that.
+  // when the container is narrower than that. The hidden copy has the same controls as the shown one: a next step drawn
+  // without its bold text is narrower, and the track would then collapse and expand without end at the widths between.
   const measure = useCallback(() => {
     const wrap = wrapRef.current;
     const full = fullRef.current;
@@ -207,7 +210,7 @@ export function LifecycleTrack(props: LifecycleTrackProps) {
         // `inert` keeps a collapsed (hidden) copy out of the tab order and the accessibility tree.
         {...(compact ? { inert: true } : {})}
       >
-        <Steps {...props} interactive={!compact} />
+        <Steps {...props} interactive hidden={compact} />
       </div>
       {compact && currentStep && (
         <>

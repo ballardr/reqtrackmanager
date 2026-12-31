@@ -26,7 +26,8 @@ import uuid
 from collections.abc import Collection, Mapping, Sequence
 from typing import NamedTuple
 
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import and_, cast, delete, func, or_, select, true
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Session
 
 from app.models.relationship import ArtefactLink
@@ -65,6 +66,8 @@ def create_link(
     its ancestor or descendant: when they differ the row is a cross-level link and the nesting check applies
     (`services.link_nesting`). Other callers omit them and get a same-project link.
 
+    A former record type name (`ModuleDefinition.retired_artefact_types`) stands for the type that holds its records now.
+
     Raises:
         ValueError: `source_type`/`target_type` is not a registered artefact type (a caller typo, or a module that did not
             declare it in `ModuleDefinition.artefact_types`; never taken directly from request input), or the type takes no
@@ -73,8 +76,9 @@ def create_link(
             index); callers wanting a clean 400 pre-check, as `routers.requirements.link_action` does.
         services.link_types.LinkRuleError: (a `ValueError`) a link type restriction or artefact-type rule forbids the pair.
     """
-    from app.modules.registry import get_linkable_artefact_types
+    from app.modules.registry import get_linkable_artefact_types, resolve_retired_type_name
 
+    source_type, target_type = resolve_retired_type_name(source_type), resolve_retired_type_name(target_type)
     valid_types = get_linkable_artefact_types()
     for label, value in (("source_type", source_type), ("target_type", target_type)):
         if value not in valid_types:
@@ -109,7 +113,8 @@ def _same_project_only(include_cross_project: bool) -> list:
 
 
 class LinkRow(NamedTuple):
-    """The columns of an `ArtefactLink` that judging and listing links need."""
+    """The columns of an `ArtefactLink` that judging and listing links need (`review_end` is set while the link is marked for
+    review, `services.link_review`)."""
 
     source_type: str
     source_id: uuid.UUID
@@ -119,6 +124,7 @@ class LinkRow(NamedTuple):
     note: str | None
     source_project_id: uuid.UUID | None
     target_project_id: uuid.UUID | None
+    review_end: str | None = None
 
 
 def link_rows_by_record(
@@ -161,6 +167,58 @@ def link_rows_by_record(
             if row.target_type == artefact_type and row.target_id in wanted:
                 known[row.target_id].append((False, row))
     return {i: known[i] for i in record_ids}
+
+
+def first_link_rows_by_record(
+    db: Session, artefact_type: str, record_ids: Collection[uuid.UUID], *, first: int, other_types: Collection[str] | None = None,
+) -> dict[uuid.UUID, list[tuple[bool, LinkRow]]]:
+    """The first few links of each record, for a question one link can settle: reading them costs the records asked about,
+    not the links they hold.
+
+    Args:
+        db: Active session (read only).
+        artefact_type: The type of every record.
+        record_ids: The records.
+        first: The most links read per record in each direction, the oldest first.
+        other_types: Only links whose other end is one of these types; `None` for any.
+
+    Returns:
+        `{record id: entries}` as `link_rows_by_record` gives them, for the records that have such a link. Inside
+        `memoize_module_state()`, records whose links have all been read answer from those, with every link.
+    """
+    found: dict[uuid.UUID, list[tuple[bool, LinkRow]]] = {}
+    if not record_ids:
+        return found
+    memo = module_state_memo()
+    known = {} if memo is None else memo.get(("link_rows", artefact_type), {})
+    if all(i in known for i in record_ids):
+        return {i: known[i] for i in record_ids if known[i]}
+    asked = select(func.unnest(cast(sorted(record_ids), ARRAY(UUID(as_uuid=True)))).label("id")).subquery("asked")
+    columns = [getattr(ArtefactLink, name) for name in LinkRow._fields]
+    for outgoing in (True, False):
+        own_type, own_id, other_type = (
+            (ArtefactLink.source_type, ArtefactLink.source_id, ArtefactLink.target_type) if outgoing
+            else (ArtefactLink.target_type, ArtefactLink.target_id, ArtefactLink.source_type)
+        )
+        held = select(*columns, ArtefactLink.created_at, ArtefactLink.id).where(own_type == artefact_type, own_id == asked.c.id)
+        if other_types is not None:
+            held = held.where(other_type.in_(sorted(other_types)))
+        oldest = held.order_by(ArtefactLink.created_at, ArtefactLink.id).limit(first).lateral("held")
+        rows = db.execute(
+            select(asked.c.id, *(oldest.c[name] for name in LinkRow._fields)).join(oldest, true())
+            .order_by(asked.c.id, oldest.c.created_at, oldest.c.id)
+        )
+        for record_id, *values in rows:
+            found.setdefault(record_id, []).append((outgoing, LinkRow._make(values)))
+    return found
+
+
+#: The columns of a link that a bundle entry is written from.
+BUNDLE_LINK_COLUMNS = (
+    ArtefactLink.source_type, ArtefactLink.source_id, ArtefactLink.target_type, ArtefactLink.target_id,
+    ArtefactLink.link_type_id, ArtefactLink.created_by, ArtefactLink.note, ArtefactLink.review_end,
+    ArtefactLink.review_kind, ArtefactLink.review_state, ArtefactLink.review_marked_at,
+)
 
 
 def get_links_from(

@@ -5,7 +5,7 @@
  * keeps the module on in some projects) and a server-level change (which organisations actively use it).
  *
  * Responsibilities:
- * - `ModuleSwitchOffDialog`: what keeps the module on, how many projects use it and a link to them.
+ * - `ModuleSwitchOffDialog`: what keeps the module on or asks for it, how many projects use it and a link to them.
  * - `ModuleUseLosses`: one line per organisation that would lose the module, with the count and link where the viewer
  *   administers that organisation.
  * - Link to the project list filtered to the projects using a module or part.
@@ -79,7 +79,12 @@ export function ModuleSwitchOffDialog({
       onCancel={onCancel}
       message={
         <div className="stack">
-          <p style={{ margin: 0, ...WRAP }}>{strings.moduleUse.keptOn(what, use.kept_on_label ?? "", use.kept_on_by)}</p>
+          {use.kept_on_by.length > 0 && (
+            <p style={{ margin: 0, ...WRAP }}>{strings.moduleUse.keptOn(what, use.kept_on_label ?? "", use.kept_on_by)}</p>
+          )}
+          {(use.required_by?.length ?? 0) > 0 && (
+            <p style={{ margin: 0, ...WRAP }}>{strings.moduleUse.requiredBy(what, use.required_by_label ?? "", use.required_by ?? [])}</p>
+          )}
           <p style={{ margin: 0 }}>{strings.moduleUse.inUse(use.project_count)}</p>
           <ShowProjectsLink organizationId={organizationId} filterValue={filterValue} count={use.project_count} />
         </div>

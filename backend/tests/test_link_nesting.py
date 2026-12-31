@@ -771,10 +771,20 @@ _REVIEWED_LINK_READERS = {
         "reads the actor links a workflow itself keeps (its source), only to make them agree with its lanes; it names "
         "no far-end data"
     ),
+    "services/action_results.py": "same-project action-to-requirement links only (source_project_id is null); names no far-end data",
     "services/bundle_links.py": "same-project links only (source_project_id is null); a cross-level link is not exported",
     "services/link_graph.py": "authorises every end in its own project",
+    "services/link_review.py": (
+        "marks, clears and lists the review marks of a record's links whatever their level; it names no far-end data "
+        "(the notice names the dependant, which the recipient may open)"
+    ),
+    "modules/traceability/link_review_health.py": "counts marked links of the project's own records only; names no far-end data",
     "services/link_nesting.py": "counts links a type's scope would flag",
     "services/templates.py": "copies same-project requirement-to-requirement links only (source_project_id is null)",
+    "services/restart_links.py": (
+        "reads cross-level links too: each is recreated through `create_link_for_artefact`, so the scope, lock and "
+        "visibility rules apply to the other end, and a link the person may not make is skipped, never named"
+    ),
     "services/requirement_aliases.py": (
         "make independent deliberately reads cross-level links too: each is recreated through `create_link_for_artefact`, so "
         "the same scope, lock and visibility rules apply to the other end; a far record the reader may not view is named "
@@ -821,6 +831,10 @@ _REVIEWED_LINK_READERS = {
     ),
     "modules/stakeholders/groups.py": "deleting a group removes every link, cross-level included",
     "modules/stakeholders/reports.py": "same-project links only (source_project_id is null)",
+    "modules/stakeholders/rule_conditions.py": (
+        "same-project covers/represents/participant links only (source_project_id is null); answers which engagements meet a "
+        "rule's condition and names no far record"
+    ),
     "modules/stakeholders/service.py": "erasing a stakeholder removes every link, cross-level included",
     "modules/stakeholders/_research_shared.py": "deleting a finding removes every link, cross-level included",
     "modules/risk_management/treatment.py": (

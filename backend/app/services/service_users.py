@@ -112,6 +112,7 @@ def get_service_user(db: Session, organization_id: uuid.UUID, user_id: uuid.UUID
     row = db.execute(  # query-order-ok: unique key (user id)
         select(User, ServiceUserProfile).join(ServiceUserProfile, ServiceUserProfile.user_id == User.id).where(
             User.id == user_id, User.is_service_account.is_(True), ServiceUserProfile.organization_id == organization_id,
+            ServiceUserProfile.is_system.is_(False),
         )
     ).first()
     if row is None:
@@ -127,6 +128,7 @@ def _require_unused_name(db: Session, organization_id: uuid.UUID, name: str, *, 
     """
     query = select(User.id).join(ServiceUserProfile, ServiceUserProfile.user_id == User.id).where(
         ServiceUserProfile.organization_id == organization_id, func.lower(User.display_name) == name.lower(),
+        ServiceUserProfile.is_system.is_(False),
     )
     if except_user_id is not None:
         query = query.where(User.id != except_user_id)

@@ -5,7 +5,7 @@ Returns a module's exported starter records to a fresh-draft state when a projec
 (`services.template_content`). Dependency-free so every module's export file can import it without a cycle.
 
 The same reset removes imported approval state when an organisation does not allow it (`services.bundle_approval_state`),
-there inside `keeping_history()`, which keeps archived records and their authorship: only approvals, decisions, reviews
+there inside `keeping_history()`, which keeps ended records and their authorship: only approvals, decisions, reviews
 and votes are removed.
 """
 
@@ -21,7 +21,7 @@ _keep_history: ContextVar[bool] = ContextVar("template_reset_keep_history", defa
 
 @contextmanager
 def keeping_history() -> Iterator[None]:
-    """Within the block, resets keep archived records and each record's creator and creation time."""
+    """Within the block, resets keep ended records and each record's creator and creation time."""
     token = _keep_history.set(True)
     try:
         yield
@@ -35,9 +35,14 @@ def keeps_history() -> bool:
     return _keep_history.get()
 
 
+_ENDED_STATUSES = frozenset({"withdrawn", "abandoned"})
+
+
 def is_retired(entry: dict[str, Any]) -> bool:
-    """Whether a reset leaves `entry` out: an archived record, except while `keeping_history()`."""
-    return bool(entry.get("is_archived")) and not _keep_history.get()
+    """Whether a reset leaves `entry` out: a Withdrawn or Abandoned record (or one an older bundle flags archived),
+    except while `keeping_history()`."""
+    ended = bool(entry.get("is_archived")) or entry.get("status") in _ENDED_STATUSES
+    return ended and not _keep_history.get()
 
 
 def fresh_drafts(
@@ -45,7 +50,7 @@ def fresh_drafts(
 ) -> None:
     """Returns exported starter records to a fresh-draft state, in place.
 
-    Archived entries are removed (a template's retired records are not a starting point). Every
+    Withdrawn and Abandoned entries are removed (a template's ended records are not a starting point). Every
     remaining entry loses its creator and creation time (the importer becomes the creator) and, when
     `status` is given, takes it.
 

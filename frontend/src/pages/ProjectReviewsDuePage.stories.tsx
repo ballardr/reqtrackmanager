@@ -1,9 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, userEvent, within } from "storybook/test";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
 import type { Component, RequirementDueForReview } from "../api/types";
-import { withRouter, withTerminology } from "../testing/storybook-helpers";
+import { expectTableOnPage } from "../testing/listTable";
+import { expectStressStable, stressText } from "../testing/stressFixtures";
+import { TextStress } from "../testing/TextStress";
+import { buildUser, withRouter, withStatefulAuth, withTerminology } from "../testing/storybook-helpers";
 import { ProjectReviewsDuePage } from "./ProjectReviewsDuePage";
 
 const components: Component[] = [
@@ -27,7 +30,7 @@ const items: RequirementDueForReview[] = [
 const meta: Meta<typeof ProjectReviewsDuePage> = {
   title: "Pages/ProjectReviewsDuePage",
   component: ProjectReviewsDuePage,
-  decorators: [withRouter("/projects/project-1/reviews-due", "/projects/:projectId/reviews-due")],
+  decorators: [withStatefulAuth(buildUser()), withRouter("/projects/project-1/reviews-due", "/projects/:projectId/reviews-due")],
   beforeEach: () => {
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.includes("/components")) return components;
@@ -47,6 +50,22 @@ export const DueReviewsWithFilters: Story = {
     const [componentFilter] = canvas.getAllByRole("combobox");
     await userEvent.selectOptions(componentFilter, "Authentication");
     await expect(componentFilter).toHaveValue("c1");
+    await expectTableOnPage(canvasElement);
+  },
+};
+
+/** The earliest review date is first; a column heading orders the list, and a requirement with no reviewer comes last. */
+export const AHeadingOrdersTheList: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = within(await canvas.findByRole("table", { name: "Requirements due for review" }));
+    const first = () => within(table.getAllByRole("row")[1]);
+    await expect(first().getByText("AUTH-LOG-001")).toBeInTheDocument();
+    await expect(table.getByRole("columnheader", { name: /Review date/ })).toHaveAttribute("aria-sort", "ascending");
+    await userEvent.click(table.getByRole("button", { name: "Name" }));
+    await waitFor(() => expect(first().getByText("RPT-EXP-004")).toBeInTheDocument());
+    await userEvent.click(table.getByRole("button", { name: "Reviewer" }));
+    await waitFor(() => expect(first().getByText("AUTH-LOG-001")).toBeInTheDocument());
   },
 };
 
@@ -76,10 +95,30 @@ export const TerminologyOverrideAppliesToHeadingAndFilters: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Specs due for review" })).toBeInTheDocument();
-    await expect(canvas.getByText("Modules")).toBeInTheDocument();
+    await expect(canvas.getByRole("columnheader", { name: /Modules/ })).toBeInTheDocument();
     await expect(canvas.getByRole("option", { name: "All Modules" })).toBeInTheDocument();
   },
 };
 
 export const LightTheme: Story = { ...DueReviewsWithFilters, globals: { theme: "light" } };
 export const DarkTheme: Story = { ...DueReviewsWithFilters, globals: { theme: "dark" } };
+
+/** Long names, components and reviewers leave the table's shape unchanged. */
+export const LongText: Story = {
+  beforeEach: () => {
+    let reads = 0;
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.includes("/components")) return components;
+      const long = reads++ > 0;
+      return items.map((item) => ({
+        ...item, name: stressText(long, item.name), component_name: stressText(long, item.component_name),
+        reviewer: item.reviewer ? { ...item.reviewer, label: stressText(long, item.reviewer.label, "word") } : null,
+      }));
+    });
+  },
+  render: () => <TextStress width={1100} render={() => <ProjectReviewsDuePage />} />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(within(canvasElement).getAllByRole("table")).toHaveLength(2));
+    await expectStressStable(canvasElement);
+  },
+};

@@ -166,8 +166,9 @@ def test_only_the_filters_of_the_list_apply(world):
 
     assert names() == {"Live"}
     assert names(include_archived="true") == {"Live", "Archived one"}
-    body = _report(world, project, include_archived="true").json()
-    assert "Filtered by: include_archived." in body["notes"]
+    assert names(include_archived="true", open_only="true") == {"Live"}
+    body = _report(world, project, open_only="true").json()
+    assert "Filtered by: open_only." in body["notes"]
 
 
 def test_a_filter_the_type_cannot_honour_is_refused_not_ignored(world):

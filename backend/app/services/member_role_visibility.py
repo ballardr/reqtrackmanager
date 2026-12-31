@@ -51,6 +51,7 @@ from app.services.rbac import (
     can_manage_project_settings,
     get_effective_project_members_with_provenance,
     get_effective_project_roles,
+    memoize_user_lookups,
 )
 
 Visibility = Literal["managers", "members"]
@@ -245,16 +246,19 @@ def member_roles(db: Session, project: Project, *, search: str | None = None) ->
 
     Carries no email address and no source of access: only what the setting discloses.
     """
-    people = get_effective_project_members_with_provenance(db, project.id)
+    with memoize_user_lookups():
+        people = get_effective_project_members_with_provenance(db, project.id)
+        roles_of = {user_id: get_effective_project_roles(db, user_id, project.id) for user_id in people}
+    users = {user.id: user for user in db.scalars(select(User).where(User.id.in_(list(people))))}  # query-order-ok: a mapping by id
     handle_of = handles.visible_handles(db, project.organization_id, people.keys())
     module_roles = module_roles_by_user(db, project)
     needle = search.strip().lower().removeprefix("@") if search else ""
     rows: list[MemberRole] = []
     for user_id in people:
-        user = db.get(User, user_id)
+        user = users.get(user_id)
         if user is None:
             continue
-        roles = ranked_roles(get_effective_project_roles(db, user_id, project.id))
+        roles = ranked_roles(roles_of[user_id])
         if not roles:
             continue
         handle = handle_of.get(user_id)

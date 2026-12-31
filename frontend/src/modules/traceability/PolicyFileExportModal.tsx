@@ -7,6 +7,8 @@
  *
  * Responsibilities: list the profiles with a box each (all chosen), send the export request, save the file and report it.
  *
+ * A project's file can carry the policy in effect for the project (every profile that applies, whoever owns it) in place of its own profiles.
+ *
  * Design decisions: a `Modal` whose action sits in its header (`FormActions`). Nothing is exported until Export is chosen,
  * because the file can hold a person's email address.
  *
@@ -39,9 +41,10 @@ export function PolicyFileExportModal({
   const run = useMutation();
   const [chosen, setChosen] = useState<Record<string, boolean>>(() => Object.fromEntries(profiles.map((p) => [p.id, true])));
   const [ownPolicies, setOwnPolicies] = useState(true);
+  const [inEffect, setInEffect] = useState(false);
   const [busy, setBusy] = useState(false);
   const ids = profiles.filter((p) => chosen[p.id]).map((p) => p.id);
-  const nothing = ids.length === 0 && !(scope.kind === "project" && ownPolicies);
+  const nothing = !inEffect && ids.length === 0 && !(scope.kind === "project" && ownPolicies);
 
   /** Exports the chosen profiles and saves the file; the dialog stays open when the request fails. */
   async function save() {
@@ -51,7 +54,7 @@ export function PolicyFileExportModal({
         const ofAll = ids.length === profiles.length ? [] : ids;
         const file = scope.kind === "organisation"
           ? await policyFileApi.exportOrganization(scope.organizationId, ofAll)
-          : await policyFileApi.exportProject(scope.projectId, ofAll, ownPolicies);
+          : await policyFileApi.exportProject(scope.projectId, inEffect ? [] : ofAll, ownPolicies || inEffect, inEffect ? { scope: "in_effect" } : {});
         savePolicyFile(file, scope.kind === "organisation" ? "governance-profiles" : "project-governance-policy");
       },
       { success: "The policy file was exported.", failure: "Could not export the policy file." },
@@ -73,7 +76,7 @@ export function PolicyFileExportModal({
                 <FieldCaption label="Profiles" help={GOVERNANCE_HELP.policyFileProfiles} />
                 {profiles.map((profile) => (
                   <CheckboxField
-                    key={profile.id} label={profile.name} checked={!!chosen[profile.id]}
+                    key={profile.id} label={profile.name} checked={inEffect || !!chosen[profile.id]} disabled={inEffect}
                     onChange={(checked) => setChosen((current) => ({ ...current, [profile.id]: checked }))} helpNotNeeded
                   />
                 ))}
@@ -83,8 +86,12 @@ export function PolicyFileExportModal({
           {scope.kind === "project" && (
             <FormGridFull>
               <CheckboxField
-                label="Include the project's own policy" checked={ownPolicies} onChange={setOwnPolicies}
+                label="Include the project's own policy" checked={ownPolicies || inEffect} disabled={inEffect} onChange={setOwnPolicies}
                 help={GOVERNANCE_HELP.policyFileOwnPolicy}
+              />
+              <CheckboxField
+                label="Policy in effect for the project" checked={inEffect} onChange={setInEffect}
+                help={GOVERNANCE_HELP.policyFileInEffect}
               />
             </FormGridFull>
           )}

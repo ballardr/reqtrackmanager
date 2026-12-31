@@ -3,7 +3,7 @@
  *
  * Marks a request a duplicate of another ("canonical") request of the same owner. The duplicate's requesters then
  * count toward the canonical request's demand, and the merge can be undone from the duplicate. The canonical choices
- * are the other open requests of the same project (or the same inbox), so a merge into a declined, delivered or
+ * are the other open requests of the same project (or the same inbox), so a merge into a rejected, delivered or
  * already-duplicate request, or into another owner's, cannot be picked.
  */
 import { useState } from "react";

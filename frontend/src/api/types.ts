@@ -73,12 +73,13 @@ export interface StageWorkflowPhaseWrite {
 // (`Requirement.is_completed`, below), not a `RequirementStatus` value —
 // see docs/decisions.md's entry on this rework. `"completed"` deliberately
 // does not appear here any more.
-export type RequirementStatus = "draft" | "reviewed" | "approved" | "archived";
+export type RequirementStatus = "draft" | "under_review" | "approved" | "withdrawn" | "abandoned";
 export const REQUIREMENT_STATUS_LABEL: Record<RequirementStatus, string> = {
   draft: "Draft",
-  reviewed: "Reviewed",
+  under_review: "Under review",
   approved: "Approved",
-  archived: "Archived",
+  withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 export type RequirementLevel = "requirement" | "recommended" | "optional";
 export const REQUIREMENT_LEVEL_LABEL: Record<RequirementLevel, string> = {
@@ -98,24 +99,66 @@ export type ChangeRequestKind =
   | "remove_action"
   | "add_link"
   | "remove_link";
-export type ChangeRequestStatus = "draft" | "submitted" | "in_review" | "approved" | "rejected" | "withdrawn";
+export type ChangeRequestStatus = "draft" | "under_review" | "approved" | "rejected" | "withdrawn" | "abandoned";
 export const CHANGE_REQUEST_STATUS_LABEL: Record<ChangeRequestStatus, string> = {
   draft: "Draft",
-  submitted: "Submitted",
-  in_review: "In review",
+  under_review: "Under review",
   approved: "Approved",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
+/** Where an action's recorded results stand as a whole: the vocabulary of the Actions list's Results filter. */
 export type RequirementActionOutcome = "pending" | "completed" | "failed";
 export const REQUIREMENT_ACTION_OUTCOME_LABEL: Record<RequirementActionOutcome, string> = {
-  pending: "Pending",
-  completed: "Completed",
-  failed: "Failed",
+  pending: "Not recorded",
+  completed: "All passed",
+  failed: "Has a failed result",
 };
 
+/** The result an action has for one requirement it serves. */
+export type ActionResultValue = "passed" | "failed";
+export const ACTION_RESULT_LABEL: Record<ActionResultValue, string> = { passed: "Passed", failed: "Failed" };
+
+/** One recorded result: `requirement_id` is null for an action that serves no requirement. */
+export interface ActionResult {
+  requirement_id: string | null;
+  result: ActionResultValue;
+  note: string | null;
+  recorded_by: string | null;
+  recorded_at: string;
+}
+
+/** How many of the requirements an action serves have a result. */
+export interface ActionResultSummary {
+  uses: number;
+  recorded: number;
+  passed: number;
+  failed: number;
+}
+
+/**
+ * The whole-action standing of a result summary.
+ *
+ * @param summary The action's `result_summary`.
+ * @returns `failed` with any Failed result, `completed` when every requirement served (or the action alone) has a Passed
+ *   result, otherwise `pending`.
+ */
+export function actionOutcomeOf(summary: ActionResultSummary): RequirementActionOutcome {
+  if (summary.failed > 0) return "failed";
+  const needed = Math.max(summary.uses, 1);
+  return summary.passed >= needed ? "completed" : "pending";
+}
+
+/** The Results column's text: "2 of 3 recorded" with the failed count when there is one. */
+export function actionResultsText(summary: ActionResultSummary): string {
+  const total = Math.max(summary.uses, summary.recorded, 1);
+  const base = `${summary.recorded} of ${total} recorded`;
+  return summary.failed > 0 ? `${base}, ${summary.failed} failed` : base;
+}
+
 // Status colour: one of 5 tones, each backed by a `.badge--<tone>` CSS modifier (styles/theme.css). muted = not
-// yet actionable (draft/withdrawn/archived); info = awaiting a decision (in review/pending; not --color-warning,
+// yet actionable (draft/withdrawn/abandoned); info = awaiting a decision (in review/pending; not --color-warning,
 // which is reserved for things needing attention); accent = a positive terminal outcome (approved/completed);
 // danger = a negative terminal outcome (rejected/failed); warning = needs attention (scoring rating bands, e.g.
 // a "High" pain point; the backend's `SCORING_BAND_TONES` mirrors this set). Every status/outcome enum shown as
@@ -139,17 +182,18 @@ export const REPORT_RUN_STATUS_TONE: Record<ReportRunStatus, BadgeTone> = {
 };
 export const REQUIREMENT_STATUS_TONE: Record<RequirementStatus, BadgeTone> = {
   draft: "muted",
-  reviewed: "info",
+  under_review: "info",
   approved: "accent",
-  archived: "muted",
+  withdrawn: "muted",
+  abandoned: "muted",
 };
 export const CHANGE_REQUEST_STATUS_TONE: Record<ChangeRequestStatus, BadgeTone> = {
   draft: "muted",
-  submitted: "info",
-  in_review: "info",
+  under_review: "info",
   approved: "accent",
   rejected: "danger",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 /** What became of a link proposed on a change request */
 export type ProposedLinkOutcome = "pending" | "merged" | "declined" | "skipped";
@@ -170,6 +214,7 @@ export const REQUIREMENT_ACTION_OUTCOME_TONE: Record<RequirementActionOutcome, B
   completed: "accent",
   failed: "danger",
 };
+export const ACTION_RESULT_TONE: Record<ActionResultValue, BadgeTone> = { passed: "accent", failed: "danger" };
 
 // Entity-type accent: a left-border stripe (`.entity-accent-row`/`.entity-accent-card`, styles/theme.css) on
 // each list row or card of these kinds, so a mixed list (e.g. a requirement's Links card) shows the entity kind
@@ -310,6 +355,7 @@ const ACTIVITY_ACTION_LABEL: Record<string, string> = {
   deleted: "deleted",
   submitted: "submitted",
   withdrawn: "withdrew",
+  abandoned: "abandoned",
   approved: "approved",
   rejected: "rejected",
   cast: "voted",
@@ -326,6 +372,8 @@ const ACTIVITY_ACTION_LABEL: Record<string, string> = {
   link_confirmed: "confirmed a carried-over link",
   steps_skipped: "skipped steps",
   self_approved: "approved their own record",
+  stale_reminded: "sent an inactivity reminder for",
+  still_needed: "confirmed as still needed",
   review_deadline_set: "set a review deadline",
   review_recorded: "recorded a review",
   file_attached: "attached a file",
@@ -406,6 +454,10 @@ const ACTIVITY_ACTION_LABEL: Record<string, string> = {
   proposed: "proposed",
   accepted: "accepted",
   unarchived: "unarchived",
+  reinstated: "reinstated",
+  restarted: "restarted",
+  reopened: "reopened",
+  cancelled: "cancelled",
   restored: "restored",
   investigating: "started investigating",
   triaged: "triaged",
@@ -533,7 +585,15 @@ export type CoreNotificationType =
   | "compliance_evidence_expired"
   | "compliance_requirement_non_compliant"
   | "compliance_standard_update_review_needed"
-  | "compliance_assignment_created";
+  | "compliance_assignment_created"
+  | "record_approval_requested"
+  | "record_decided"
+  | "record_review_due"
+  | "record_review_overdue"
+  | "link_review_required"
+  | "link_change_requested"
+  | "record_stale_reminder"
+  | "record_abandoned_stale";
 
 /** A core type or a key a module registered (`ModuleDefinition.notification_types`);
  * the latter is labelled by the backend (`NotificationPreference.label`). */
@@ -545,6 +605,8 @@ export interface Notification {
   title: string;
   body: string;
   project_id: string | null;
+  /** Set for a notification about a record the organisation owns (it has no project). */
+  organization_id: string | null;
   entity_type: string | null;
   entity_id: string | null;
   created_at: string;
@@ -757,6 +819,8 @@ export interface OrgStorage {
   deployment_uploads_enabled: boolean;
   /** The organisation's own limit in bytes; null follows the server default. */
   storage_quota_bytes: number | null;
+  /** No limit, whatever the server default. */
+  storage_quota_unlimited: boolean;
   default_storage_quota_bytes: number | null;
   effective_quota_bytes: number | null;
   quota_source: "organization" | "server" | null;
@@ -1780,6 +1844,21 @@ export interface OrgProjectSummary {
   is_template: boolean;
 }
 
+/** An organisation's limit on large operations and what it is running (`GET /orgs/{id}/work-limit`). */
+export interface OrgWorkLimit {
+  /** The organisation's own limit; null follows the server default. */
+  work_limit: number | null;
+  /** No limit, whatever the server default. */
+  work_limit_unlimited: boolean;
+  default_work_limit: number | null;
+  effective_limit: number | null;
+  limit_source: "organization" | "server" | null;
+  running: number;
+  waiting: number;
+  refused_last_day: number;
+  can_edit: boolean;
+}
+
 /** `pages/OrgOverviewPage.tsx`'s stats header.
  * `is_full_org_total` distinguishes the two meanings the counts
  * below can have — see `OrgOverviewStatsOut`'s own backend docstring
@@ -1903,7 +1982,6 @@ export interface Requirement extends ProjectScopedRow {
   type_name: string | null;
   sort_order: number;
   creator_id: string;
-  is_archived: boolean;
   is_locked: boolean;
   // C-G-11 overlay marker, independent of `status` — see the note on
   // `RequirementStatus` above.
@@ -1998,8 +2076,12 @@ export interface RequirementLink {
  * requirement so one action can be linked from several via
  * `RequirementActionLink` (see `routers/requirements.py`'s
  * requirement<->action linking endpoints). Never hard-deleted, only
- * archived (mirrors `Requirement.is_archived`).
+ * withdrawn (a reason is kept with it).
  */
+/** The two states of a requirement action. */
+export type RequirementActionStatus = "active" | "withdrawn";
+export const REQUIREMENT_ACTION_STATUS_LABEL: Record<RequirementActionStatus, string> = { active: "Active", withdrawn: "Withdrawn" };
+
 /** A requirement an action is linked to (`GET .../actions/{id}/requirements`). */
 export interface LinkedRequirement {
   id: string;
@@ -2014,16 +2096,15 @@ export interface RequirementAction extends ProjectScopedRow {
   action_type_id: string;
   title: string;
   description: string;
-  outcome_status: RequirementActionOutcome;
+  /** The results recorded for the requirements this action serves. */
+  results: ActionResult[];
+  result_summary: ActionResultSummary;
   /** A user, an organisation group or a project group, resolved for display. */
   assignee: Principal | null;
   due_date: string | null;
-  completed_at: string | null;
-  completed_by: string | null;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
+  /** `active` (in force) or `withdrawn` (taken out of force, with a reason). */
+  status: RequirementActionStatus;
   created_at: string;
   updated_at: string;
   comment_count: number;
@@ -2034,17 +2115,22 @@ export interface LinkedRequirementAction extends RequirementAction {
   link_id: string;
   /** Why the link exists when it was not authored directly (a carried-over link). */
   link_note: string | null;
+  /** The action's result for this requirement, or null when none is recorded. */
+  result: ActionResult | null;
 }
 
 export interface Comment {
   id: string;
-  author_id: string;
+  /** Null once the author's account is removed. */
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   reaction_count: number;
   reacted_by_me: boolean;
+  /** The viewer may delete it: its author, or a project manager. */
+  can_delete: boolean;
   attachments: FileAsset[];
 }
 
@@ -2136,6 +2222,8 @@ export interface ChangeRequest extends ProjectScopedRow {
   /** REMOVE_LINK-only — the existing `RequirementLink` row to remove on
    * approval. */
   proposed_link_id: string | null;
+  /** REMOVE_LINK only (detail read): the link to remove as the viewer reads it ("Depends on DEC-003 Title"). */
+  proposed_link_label?: string | null;
 }
 
 /** One link proposed on a change request, read from the requirement's side. */
@@ -2513,6 +2601,14 @@ export interface OrgAdvancedSettings {
  * to avoid colliding with this file's own pre-existing `ModuleNavEntry`
  * interface below (a different concept: "one currently-enabled module", as
  * returned by `GET /projects/{id}/enabled-modules`). */
+/** The page group a navigation entry belongs to (backend `app.modules.registry.NavGroup`): entries that share a `key`
+ * are one rail entry labelled `label`, and their pages share a tab strip in `order`. */
+export interface ManifestNavGroup {
+  key: string;
+  label: string;
+  order: number;
+}
+
 export interface ManifestNavEntry {
   nav_label: string;
   nav_path: string;
@@ -2527,6 +2623,8 @@ export interface ManifestNavEntry {
   /** For one page serving several sub-components: the entry is hidden only while every key listed
    * here is disabled. Absent/empty: no such condition. */
   sub_components_any?: string[];
+  /** The page group the entry belongs to; absent or `null` for an entry of its own. */
+  group?: ManifestNavGroup | null;
 }
 
 export interface ModuleFrontendManifest {
@@ -2553,6 +2651,8 @@ export interface ModuleFrontendManifest {
   nav_sub_component?: string | null;
   /** `ManifestNavEntry.sub_components_any` for this manifest's own primary entry. */
   nav_sub_components_any?: string[];
+  /** `ManifestNavEntry.group` for this manifest's own primary entry. */
+  nav_group?: ManifestNavGroup | null;
 }
 
 /** `enabled` is the hard floor: `false` means no project of this organisation may use this module, and no
@@ -2761,6 +2861,27 @@ export interface ProjectModuleEnablement {
    * the project's own switch decides. `kept_on_label` says what the names are. */
   kept_on_by?: string[];
   kept_on_label?: string | null;
+  /** The names of what asks for the module to be on without keeping it on, so switching it off leaves a requirement
+   * unmet; `required_by_label` says what the names are. */
+  required_by?: string[];
+  required_by_label?: string | null;
+}
+
+/** One module as a new project would start, with its parts — a row of `POST /projects/creation-modules`. */
+export interface ProjectCreationModule extends ProjectModuleEnablement {
+  sub_components: ProjectModuleSubComponent[];
+}
+
+/** The Modules step of New project: whether the creator may choose, and the modules the organisation has on. */
+export interface ProjectCreationModules {
+  can_choose: boolean;
+  modules: ProjectCreationModule[];
+}
+
+/** What the creator chose for one module: `enabled` (absent leaves it as it starts) and the parts they switched, by key. */
+export interface ProjectCreateModuleChoice {
+  enabled?: boolean;
+  sub_components: Record<string, boolean>;
 }
 
 /** Who actively uses a module or part in an organisation — `GET /orgs/{id}/modules/{module_key}/use-summary`. */
@@ -2768,6 +2889,9 @@ export interface ModuleUse {
   project_count: number;
   kept_on_by: string[];
   kept_on_label: string | null;
+  /** What asks for the module to be on in some of those projects without keeping it on. */
+  required_by?: string[];
+  required_by_label?: string | null;
 }
 
 /** One organisation that would lose a module it uses (the `.../preview` routes of the server module settings).
@@ -2810,6 +2934,8 @@ export interface ProjectModuleSubComponent {
   /** As on `ProjectModuleEnablement`. */
   kept_on_by?: string[];
   kept_on_label?: string | null;
+  required_by?: string[];
+  required_by_label?: string | null;
 }
 
 /** One currently-enabled module, as returned by `GET /projects/{id}/enabled-
@@ -3200,6 +3326,23 @@ export interface PolicyVersion {
   effective_from: string | null;
   published_at: string;
   change_note: string;
+}
+
+/** What one stage holds and whether deleting it would be refused (`GET /projects/{id}/stages/{stage_id}/usage`). */
+export interface StagePreview {
+  stage_id: string;
+  requirements: number;
+  change_request_proposals: number;
+  component_tracks: number;
+  status_schedule_rows: number;
+  baselines: number;
+  can_delete: boolean;
+  delete_blocked_reason: string | null;
+}
+
+/** One published version with its text (`GET .../policies/{id}/versions/{version}`). */
+export interface PolicyVersionBody extends PolicyVersion {
+  body: PolicyBody;
 }
 
 /** A policy with its working copy and version history, as administrators see it. */

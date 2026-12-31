@@ -10,10 +10,12 @@
  * text alternative is the Tree tab. Colours are theme variables; direction is carried by position, lane headings
  * and arrowheads, never colour alone (`LinkTraceLegend` is the key). "Show more" is a pill on the node's bottom
  * edge with a pending state and a "No more links" note; hover or focus highlights a record's edges.
+ * The map opens with the traced record in the middle of its scrolled area, and a change that moves the drawing keeps
+ * one record where it was on screen. Text in a record is broken by its drawn width, measured on a canvas.
  * API calls are injectable (`api`) so stories need no network.
  */
 import { Info } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 
 import { artefactLinksApi, type ArtefactLinksApi, type LinkGraph } from "../api/artefactLinks";
@@ -22,9 +24,11 @@ import { getArtefactPath, getArtefactStatusLabel } from "../modules/artefactPath
 import { CHIP_H, CHIP_W, ChipFace } from "./LinkTraceChip";
 import { LinkTraceLegend } from "./LinkTraceLegend";
 import {
-  layoutLinkMap, mergeGraphs, mostLinksUndirected, nodeKey, wrapLabel, MAP_NODE_CAP, MAP_NODE_H, MAP_NODE_PAD_X, MAP_NODE_W,
+  fitLine, layoutLinkMap, mergeGraphs, mostLinksUndirected, nodeKey, scrollToCentre, wrapLabel,
+  MAP_NODE_CAP, MAP_NODE_H, MAP_NODE_PAD_X, MAP_NODE_TEXT_W, MAP_NODE_W,
   type MapLane, type MapLayout, type PlacedEdge, type PlacedNode,
 } from "./linkTrace";
+import { Notice } from "./Notice";
 import { Popover } from "./Popover";
 import { inactiveFilter } from "./linkTraceBridge";
 import { Spinner } from "./Spinner";
@@ -33,6 +37,20 @@ import { Spinner } from "./Spinner";
 const INITIAL_DEPTH = 2;
 /** Approximate width of one 10px edge-label character, for sizing its pill. */
 const EDGE_CHAR_W = 5.4;
+/** Font sizes of a record's type line and name, as drawn (`.link-trace__node-kind`, `.link-trace__node-label`). */
+const KIND_FONT_PX = 10;
+const LABEL_FONT_PX = 11.5;
+
+let measuring: CanvasRenderingContext2D | null = null;
+
+/** Whether `line` drawn at `fontPx` in the page's font stays inside a record's padding. */
+function fitsNode(line: string, fontPx: number): boolean {
+  measuring ??= document.createElement("canvas").getContext("2d");
+  if (!measuring) return true;
+  measuring.font = `${fontPx}px ${getComputedStyle(document.body).fontFamily}`;
+  return measuring.measureText(line).width <= MAP_NODE_TEXT_W;
+}
+
 function clip(text: string, width: number): string {
   // ellipsis-ok: SVG text cannot be clamped by CellText; the labels are plain record labels.
   return text.length > width ? `${text.slice(0, width - 1)}…` : text;
@@ -100,6 +118,38 @@ export function LinkTraceMap({
   );
   const layout = useMemo(() => (graph ? layoutLinkMap(graph, MAP_NODE_CAP, layoutOptions) : null), [graph, layoutOptions]);
 
+  const mapRef = useRef<HTMLDivElement>(null);
+  /** What is drawn, to tell how far the next layout moves a record. */
+  const drawnRef = useRef<{ layout: MapLayout; hideInactive: boolean; opening: boolean } | null>(null);
+  /** Where the person has scrolled the map. A smaller drawing makes the browser cut the live offset before it is read. */
+  const scrolledRef = useRef({ left: 0, top: 0 });
+  /** The record that keeps its place on screen when the drawing changes; the traced record when `null`. */
+  const anchorRef = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    const area = mapRef.current;
+    if (!area || !layout) return;
+    const focusOf = (drawn: MapLayout) => drawn.nodes.find((n) => n.branch === "focus")!;
+    const focus = focusOf(layout);
+    const drawn = drawnRef.current;
+    const opening = !drawn || drawn.opening || focusOf(drawn.layout).key !== focus.key;
+    if (opening) {
+      area.scrollLeft = scrollToCentre(focus.x, MAP_NODE_W, area.clientWidth);
+      area.scrollTop = scrollToCentre(focus.y, MAP_NODE_H, area.clientHeight);
+    } else {
+      if (drawn.hideInactive !== hideInactive) anchorRef.current = null;
+      const placeOf = (of: MapLayout) => of.nodes.find((n) => n.key === anchorRef.current);
+      const [before, after] = placeOf(drawn.layout) && placeOf(layout)
+        ? [placeOf(drawn.layout)!, placeOf(layout)!]
+        : [focusOf(drawn.layout), focus];
+      area.scrollLeft = scrolledRef.current.left + after.x - before.x;
+      area.scrollTop = scrolledRef.current.top + after.y - before.y;
+    }
+    scrolledRef.current = { left: area.scrollLeft, top: area.scrollTop };
+    // Records skipped at opening are still being read while `unread` lists any, so the drawing is not settled yet.
+    drawnRef.current = { layout, hideInactive, opening: opening && layout.unread.length > 0 };
+  }, [layout, hideInactive]);
+
   // A hidden record the layout joined through has to be read before what it links to can be drawn.
   const unreadKey = layout?.unread.join("|") ?? "";
   useEffect(() => {
@@ -134,7 +184,8 @@ export function LinkTraceMap({
       const more = await api.graph(projectId, placed.node.type, placed.node.id, 1);
       const merged = mergeGraphs(graph, more);
       const grew = layoutLinkMap(merged, MAP_NODE_CAP, { ...layoutOptions, expanded: new Set([...expanded, placed.key]) }).nodes.length > (layout?.nodes.length ?? 0);
-      setGraph(merged);
+      anchorRef.current = placed.key;
+      setGraph((prev) => (prev ? mergeGraphs(prev, more) : prev));
       setExpanded((prev) => new Set(prev).add(placed.key));
       if (!grew) setExhausted((prev) => new Set(prev).add(placed.key));
       setMoreFailed(false);
@@ -172,12 +223,16 @@ export function LinkTraceMap({
           </Popover>
         )}
       </div>
-      {mostLinksUndirected(graph) && <p className="link-trace__callout">{strings.artefactLinks.traceUnclassifiedHint}</p>}
+      {mostLinksUndirected(graph) && <Notice>{strings.artefactLinks.traceUnclassifiedHint}</Notice>}
       <div
+        ref={mapRef}
         className="link-trace__map"
         role="region"
         aria-label={strings.artefactLinks.traceMapLabel(graph.root.label)}
         tabIndex={0}
+        onScroll={(e) => {
+          scrolledRef.current = { left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop };
+        }}
       >
         <svg
           className={active ? "link-trace__svg--tracing" : undefined}
@@ -311,14 +366,14 @@ function MapNode({
   const path = getArtefactPath(node.type, node.project_id ?? projectId, node.id);
   const statusLabel = getArtefactStatusLabel(node.type, node.status);
   const elsewhere = node.project_id !== null && node.project_id !== projectId;
-  const kind = clip(statusLabel ? `${node.type_label} · ${statusLabel}` : node.type_label, 26);
+  const kind = fitLine(statusLabel ? `${node.type_label} · ${statusLabel}` : node.type_label, (line) => fitsNode(line, KIND_FONT_PX));
   const tooltip = [node.label, node.type_label, statusLabel, elsewhere ? node.project_name : null].filter(Boolean).join(" · ");
   // The name follows the order of the drawn text (type, status, label), so the visible words are part of it.
   const linkName = [node.type_label, statusLabel, node.label, elsewhere ? node.project_name : null].filter(Boolean).join(" · ");
   const classes = [
     "link-trace__node",
     `link-trace__node--${placed.branch}`,
-    node.is_archived && "link-trace__node--archived",
+    node.is_ended && "link-trace__node--archived",
     elsewhere && "link-trace__node--elsewhere",
   ].filter(Boolean).join(" ");
   const chipX = x + (MAP_NODE_W - CHIP_W) / 2;
@@ -332,7 +387,7 @@ function MapNode({
       {!focus && <path className="link-trace__node-bar" d={`M ${x + 6} ${y} A 6 6 0 0 0 ${x} ${y + 6} L ${x} ${y + MAP_NODE_H - 6} A 6 6 0 0 0 ${x + 6} ${y + MAP_NODE_H} Z`} />}
       {/* Each drawn line ends in a space, so the link's text reads as words rather than joined lines. */}
       <text className="link-trace__node-kind" x={x + MAP_NODE_PAD_X} y={y + 19}>{`${kind} `}</text>
-      {wrapLabel(node.label).map((line, i) => (
+      {wrapLabel(node.label, (line) => fitsNode(line, LABEL_FONT_PX)).map((line, i) => (
         <text key={i} className="link-trace__node-label" x={x + MAP_NODE_PAD_X} y={y + 37 + i * 14}>{`${line} `}</text>
       ))}
     </>

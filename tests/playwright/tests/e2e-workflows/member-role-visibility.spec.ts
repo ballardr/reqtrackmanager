@@ -62,6 +62,7 @@ test("the members' roles are visible to viewers only while the project and the o
     await page.goto(`/projects/${project.id}/admin`);
     await expect(page.getByRole("heading", { name: "Who can see members' roles" })).toBeVisible();
     await page.getByRole("combobox", { name: /Members' roles are visible to/ }).selectOption("members");
+    await page.getByRole("button", { name: "Save who can see members' roles" }).click();
     await expect(page.getByText("The setting was saved.")).toBeVisible();
   });
 
@@ -83,6 +84,7 @@ test("the members' roles are visible to viewers only while the project and the o
     await page.goto("/orgs");
     await selectOrgAdminGroup(page, "Projects");
     await page.getByRole("switch", { name: /Limit every project to project managers/ }).click();
+    await page.getByRole("button", { name: "Save who can see members' roles" }).click();
     await expect(page.getByText("The setting was saved.")).toBeVisible();
   });
 

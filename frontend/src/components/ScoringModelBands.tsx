@@ -22,10 +22,10 @@ import { useStrings } from "../context/TerminologyContext";
  * @param scheme The effective scheme configuration.
  * @param isCustom Whether a model's bands are this level's own override.
  * @param resetLabel Text of the reset action.
- * @param onSave Saves a model's bands (caller owns feedback; must not throw).
- * @param onReset Clears a model's override (same contract).
+ * @param onSave Saves a model's bands; rejects to report a failure beside Save.
+ * @param onReset Clears a model's override (the caller reports the outcome; must not throw).
  * @param isCellsCustom Whether a model's cell ratings are this level's own override.
- * @param onSaveCells Saves a two-axis model's cell ratings (same feedback contract).
+ * @param onSaveCells Saves a two-axis model's cell ratings (same contract as `onSave`).
  * @param onResetCells Clears a model's cell-rating override.
  */
 export function ScoringModelBands({

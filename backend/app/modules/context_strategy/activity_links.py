@@ -43,9 +43,14 @@ _OWNERS: dict[str, tuple[str, dict[str, tuple[str, str | None]]]] = {
         service.GUIDING_PRINCIPLE_ARTEFACT_TYPE,
         {kind.value: (spec[0], spec[1]) for kind, spec in service._GUIDING_PRINCIPLE_LINK_SPECS.items()},
     ),
+    # A link event naming its owner by `future_state_id` is a link of a Strategy of the type Future state.
     "future_state_id": (
-        service.FUTURE_STATE_ARTEFACT_TYPE,
-        {kind.value: (spec[0], spec[1]) for kind, spec in service._FUTURE_STATE_LINK_SPECS.items()},
+        service.STRATEGY_ARTEFACT_TYPE,
+        {
+            "related_to_pain_point": (service.PAIN_POINT_ARTEFACT_TYPE, None),
+            "related_to_requirement": ("requirement", None),
+            "related_to_guiding_principle": (service.GUIDING_PRINCIPLE_ARTEFACT_TYPE, None),
+        },
     ),
     "open_question_id": (
         service.OPEN_QUESTION_ARTEFACT_TYPE,

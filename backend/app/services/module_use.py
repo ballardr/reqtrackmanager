@@ -6,7 +6,9 @@ filter, and describes what keeps a module on in a project.
 
 Responsibilities:
 - `projects_using`: the active projects of an organisation in which a module, or one of its parts, is in effect.
-- `kept_on_by`: what holds it on in some of those projects (`ModuleDefinition.hold_provider`).
+- `kept_on_by`: what holds it on in some of those projects (`ModuleDefinition.hold_provider` and the binding
+  `ModuleDefinition.module_demands`).
+- `required_by`: what asks for it to be on in some of those projects without holding it on (the non-binding demands).
 - `organisations_losing`: which organisations a change would switch a module off for, worked out inside a savepoint that
   is rolled back.
 - `kept_on_message`: the refusal text for a switch a hold locks.
@@ -15,7 +17,7 @@ Design decisions:
 - An archived project is not active use.
 - The preview runs the change itself rather than restating the rules that decide a module's state, so it cannot disagree
   with them.
-- Core names no module: holds are read from the registry.
+- Core names no module: holds and demands are read from the registry.
 
 Dependencies: `modules.registry`.
 """
@@ -30,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.modules import registry
-from app.modules.seams import ModuleHold
+from app.modules.seams import ModuleDemand, ModuleHold
 
 
 def projects_using(db: Session, organization_id: uuid.UUID, module_key: str, subcomponent_key: str | None = None) -> list[uuid.UUID]:
@@ -60,6 +62,23 @@ def in_effect(db: Session, project_id: uuid.UUID, module_key: str, subcomponent_
     return registry.is_module_subcomponent_enabled(db, project_id, module_key, subcomponent_key)
 
 
+def _organization_demands(db: Session, organization_id: uuid.UUID) -> dict[uuid.UUID, dict[str, ModuleDemand]]:
+    """Every project's merged demands on modules, from each provider's one organisation-wide read."""
+    merged: dict[uuid.UUID, dict[str, ModuleDemand]] = {}
+    for definition in registry.get_module_registry().values():
+        for provider in definition.module_demands:
+            for project_id, demands in provider.for_organization(db, organization_id).items():
+                into = merged.setdefault(project_id, {})
+                for module_key, demand in demands.items():
+                    into[module_key] = registry.merged_demand(into.get(module_key), demand, provider.source_label)
+    return merged
+
+
+def _asked_for(demand: ModuleDemand, definition: registry.ModuleDefinition, subcomponent_key: str | None) -> bool:
+    """Whether `demand` asks for the module (`subcomponent_key` is `None`) or for that part of it."""
+    return subcomponent_key is None or subcomponent_key in registry.with_required_sub_components(definition, demand.sub_components)
+
+
 def kept_on_by(
     db: Session, organization_id: uuid.UUID, module_key: str, project_ids: Collection[uuid.UUID],
     subcomponent_key: str | None = None,
@@ -67,20 +86,74 @@ def kept_on_by(
     """The names of everything that keeps the module, or the part, on in any of the projects, in name order, and what
     those names are called (`None` when nothing does)."""
     definition = registry.get_module(module_key)
-    if definition is None or definition.hold_provider is None or not project_ids:
+    if definition is None or not project_ids:
         return [], None
     wanted = set(project_ids)
     names: set[str] = set()
     own_label: str | None = None
-    for project_id, hold in definition.hold_provider.for_organization(db, organization_id).items():
-        if project_id not in wanted:
-            continue
-        if subcomponent_key is None or subcomponent_key in registry.with_required_sub_components(definition, hold.sub_components):
-            names.update(hold.sources)
-            own_label = own_label or hold.source_label
+    if definition.hold_provider is not None:
+        for project_id, hold in definition.hold_provider.for_organization(db, organization_id).items():
+            if project_id not in wanted:
+                continue
+            if subcomponent_key is None or subcomponent_key in registry.with_required_sub_components(definition, hold.sub_components):
+                names.update(hold.sources)
+                own_label = own_label or hold.source_label
+    for project_id, demands in _organization_demands(db, organization_id).items():
+        demand = demands.get(module_key)
+        if project_id in wanted and demand is not None and demand.binding and _asked_for(demand, definition, subcomponent_key):
+            names.update(demand.sources)
+            own_label = own_label or demand.source_label
     if not names:
         return [], None
     return sorted(names, key=str.casefold), own_label or kept_on_label(module_key)
+
+
+def required_by(
+    db: Session, organization_id: uuid.UUID, module_key: str, project_ids: Collection[uuid.UUID],
+    subcomponent_key: str | None = None,
+) -> tuple[list[str], str | None]:
+    """The names of everything that asks for the module, or the part, to be on in any of the projects without keeping it
+    on (a profile that is not Enforced, a project's own requirement, a required check of the module), in name order, and
+    what those names are called (`None` when nothing does).
+
+    Args:
+        db: Active session (read only).
+        organization_id: The organisation.
+        module_key: The module's registry key.
+        project_ids: The projects to look at.
+        subcomponent_key: A part of the module, or `None` for the module itself.
+    """
+    definition = registry.get_module(module_key)
+    if definition is None or not project_ids:
+        return [], None
+    wanted = set(project_ids)
+    names: set[str] = set()
+    label: str | None = None
+    for project_id, demands in _organization_demands(db, organization_id).items():
+        demand = demands.get(module_key)
+        if project_id in wanted and demand is not None and not demand.binding and _asked_for(demand, definition, subcomponent_key):
+            names.update(demand.sources)
+            label = label or demand.source_label
+    return sorted(names, key=str.casefold), label
+
+
+def project_required_by(
+    db: Session, project_id: uuid.UUID, module_key: str, subcomponent_key: str | None = None,
+) -> tuple[list[str], str | None]:
+    """What asks for the module, or the part, to be on in one project without keeping it on, and what those names are
+    called (`None` when nothing does). A module or part that something keeps on lists nothing: the hold decides.
+
+    Args:
+        db: Active session (read only).
+        project_id: The project.
+        module_key: The module's registry key.
+        subcomponent_key: A part of the module, or `None` for the module itself.
+    """
+    definition = registry.get_module(module_key)
+    demand = registry.project_module_demands(db, project_id).get(module_key)
+    if definition is None or demand is None or demand.binding or not _asked_for(demand, definition, subcomponent_key):
+        return [], None
+    return sorted(demand.sources, key=str.casefold), demand.source_label
 
 
 def kept_on_label(module_key: str, hold: ModuleHold | None = None) -> str | None:

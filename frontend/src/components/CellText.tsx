@@ -10,7 +10,9 @@
  * keeps its size and line. It never holds controls. The text is a string so the tooltip can carry it; drawn children
  * (`MarkdownSummary`'s equations) are given with `plain`, the same words as a string, so the tooltip never holds markup. A table
  * column sized from its content never narrows below a one-line text, so a table cell uses `lines` of two or more
- * and, for a narrow column, `maxWidth`.
+ * and, for a narrow column, `maxWidth`. A clamped short label (a type's name) keeps each word whole in a table, so its
+ * column is at least as wide as the longest; a longer text, or one holding a word over `LONGEST_ORDINARY_WORD` characters, may
+ * break anywhere, so user text never widens a table.
  *
  * Dependencies: `Tooltip`, `useIsClipped`; the `.cell-text*` rules in `styles/theme.css`.
  */
@@ -18,6 +20,11 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { useIsClipped } from "../hooks/useIsClipped";
 import { Tooltip } from "./Tooltip";
+
+/** The most characters a word has that a table column makes room for; a longer one (an unbroken identifier) is broken. */
+const LONGEST_ORDINARY_WORD = 16;
+/** The most characters of a text that reads as a label; a longer one is a title or prose. */
+const LONGEST_LABEL = 40;
 
 /**
  * Text that stays inside its cell.
@@ -38,8 +45,9 @@ export function CellText({
   const [ref, clipped] = useIsClipped<HTMLSpanElement>();
 
   const clamp = lines > 1;
-  const classes = ["cell-text", clamp ? "cell-text--clamp" : "", className ?? ""].filter(Boolean).join(" ");
   const words = typeof children === "string" ? children : plain ?? "";
+  const ordinary = words !== "" && words.length <= LONGEST_LABEL && words.split(/\s+/).every((word) => word.length <= LONGEST_ORDINARY_WORD);
+  const classes = ["cell-text", clamp ? "cell-text--clamp" : "", clamp && ordinary ? "cell-text--words" : "", className ?? ""].filter(Boolean).join(" ");
   const tooltip = [clipped ? words : "", detail ?? ""].filter(Boolean).join("\n");
   return (
     <Tooltip label={tooltip} wrap disabled={tooltip === ""} className="cell-text-trigger" style={maxWidth ? { maxWidth } : undefined}>

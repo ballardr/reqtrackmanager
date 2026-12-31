@@ -19,6 +19,7 @@ import { useParams } from "react-router-dom";
 import type { OrgUser, Project } from "../../api/types";
 import { api } from "../../api/client";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
+import { toggledReaction } from "../../components/commentReactions";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { RecordActivity } from "../../components/RecordActivity";
 import { recordActivityKey } from "../../components/recordActivityKey";
@@ -37,24 +38,23 @@ import { RecordHeader } from "../../components/RecordHeader";
 import type { LifecyclePromote } from "../../components/LifecycleTrack";
 import { Spinner } from "../../components/Spinner";
 import { SupersedeAction } from "../../components/SupersedeAction";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as decisionsApi from "./api";
 import { DecisionFormModal } from "./DecisionFormModal";
 import { DECISION_STATUS_DESCRIPTION, DECISION_STATUS_LABEL } from "./types";
-import type { Decision, DecisionComment, DecisionFieldValues, DecisionTypeDefinition } from "./types";
+import type { Decision, DecisionComment, DecisionFieldValues, DecisionTypeEntry } from "./types";
 import type { FileAsset } from "../../api/types";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { DetailCard } from "../../components/DetailCard";
 import { MarkdownView } from "../../components/MarkdownView";
 import { DECISIONS_HELP } from "./help";
 
-/** The main path; a project may turn Proposed and Under review off. */
-const PATH = ["draft", "proposed", "under_review", "approved"] as const;
+/** The main path; a project may turn Under review off. */
+const PATH = ["draft", "under_review", "approved"] as const;
 
-/** Why an approved or superseded Decision cannot be edited directly. */
-const LOCKED_REASON = "Locked: approved and superseded Decisions cannot be edited.";
+/** Why an approved or withdrawn Decision cannot be edited directly. */
+const LOCKED_REASON = "Locked: approved and withdrawn Decisions cannot be edited.";
 
 export function DecisionDetailPage() {
   const { projectId, decisionId } = useParams<{ projectId: string; decisionId: string }>();
@@ -63,7 +63,7 @@ export function DecisionDetailPage() {
 
   const [project, setProject] = useState<Project | null>(null);
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
-  const [decisionTypes, setDecisionTypes] = useState<DecisionTypeDefinition[]>([]);
+  const [decisionTypes, setDecisionTypes] = useState<DecisionTypeEntry[]>([]);
   const [decision, setDecision] = useState<Decision | null>(null);
   const lifecycle = useProjectLifecycle(projectId, "decision");
   const approval = useApprovalStatus(projectId ? { projectId } : null, "decision", decision?.id, decision?.status);
@@ -138,42 +138,26 @@ export function DecisionDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Decision",
-    isArchived: decision?.is_archived ?? false,
-    hidden: !decision,
-    archiveBody: "This Decision will no longer appear in the active list. Nothing is deleted, and it remains available for historical purposes.",
-    onToggle: async () => {
-      if (!projectId || !decision) return;
-      await runTransition(
-        () => (decision.is_archived ? decisionsApi.unarchiveDecision(projectId, decision.id) : decisionsApi.archiveDecision(projectId, decision.id)),
-        decision.is_archived ? "Decision unarchived." : "Decision archived.",
-      );
-    },
-  });
-
   if (!projectId || !decisionId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (decision === null || project === null) return <Spinner />;
 
   // The next forward move; Reject is a row of the actions menu.
-  // It goes to the next step the project uses: with Proposed and Under review turned off, Draft goes to Approved
+  // It goes to the next step the project uses: with Under review turned off, Draft goes to Approved
   // through the approval dialog and the approver's permission.
   const next = lifecycle.nextOnPath(PATH, decision.status);
   const promote: LifecyclePromote | undefined =
-    next === "proposed" ? { to: "proposed", onPromote: () => void runTransition(() => decisionsApi.proposeDecision(projectId, decision.id), "Decision proposed.") }
-    : next === "under_review" ? { to: "under_review", onPromote: () => void runTransition(() => decisionsApi.submitDecisionForReview(projectId, decision.id), "Decision submitted for review.") }
+    next === "under_review" ? { to: "under_review", onPromote: () => void runTransition(() => decisionsApi.submitDecisionForReview(projectId, decision.id), "Decision submitted for review.") }
     : next === "approved" ? approval.approve("approved", () => setApproving(true))
     : undefined;
-  const offPathStep = decision.status === "rejected" || decision.status === "superseded" ? {
+  const offPathStep = decision.status === "rejected" || decision.status === "withdrawn" || decision.status === "abandoned" ? {
     key: decision.status,
     label: DECISION_STATUS_LABEL[decision.status],
     description: DECISION_STATUS_DESCRIPTION[decision.status],
-    after: lifecycle.lastOnPath(PATH, decision.status === "rejected" ? "under_review" : "approved"),
-    ...(decision.status === "superseded" ? { locked: true, lockedReason: LOCKED_REASON } : {}),
+    after: lifecycle.lastOnPath(PATH, decision.status === "rejected" || decision.status === "abandoned" ? "under_review" : "approved"),
+    ...(decision.status === "withdrawn" ? { locked: true, lockedReason: LOCKED_REASON } : {}),
   } : undefined;
 
-  const decisionType = decisionTypes.find((t) => t.id === decision.decision_type_id);
 
   /** Attaches a file to this record: the Attachments card and the Markdown fields' Picture button share it. */
   const uploadAttachment = async (file: File): Promise<FileAsset> => {
@@ -213,15 +197,20 @@ export function DecisionDetailPage() {
         recordLabel="Decision"
         title={decision.title}
         code={decision.unique_code}
+        copy={{ artefactType: "decision", code: decision.unique_code, projectId }}
         approval={approval.status}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="decision" artefactId={decision.id} /> : undefined}
         back={{ to: `/projects/${projectId}/modules/decisions`, label: "Decisions" }}
-        subtitle={decisionType?.name ?? "—"}
+        subtitle={decision.decision_type_name ?? "—"}
         onEdit={decision.is_locked ? undefined : () => setEditing(true)}
+        endState={{
+          artefactType: "decision", recordId: decision.id, projectId,
+          onChanged: () => void decisionsApi.getDecision(projectId, decision.id).then(setDecision),
+          stateLabels: DECISION_STATUS_LABEL, refreshKey: decision.status,
+        }}
         actions={[
           skipSteps.menuRow,
           lifecycle.canMove(decision.status, "rejected", decision.status === "under_review") && { label: "Reject", danger: true, onSelect: () => setRejecting(true) },
-          archive.item,
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
@@ -237,7 +226,6 @@ export function DecisionDetailPage() {
           skip: skipSteps.track,
         }}
       />
-      {archive.dialog}
         <DetailCard>
           <MarkdownView math text={decision.decision_statement} />
           <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
@@ -264,7 +252,7 @@ export function DecisionDetailPage() {
           <FileAttachmentList
             files={files}
             disabled={decision.is_locked}
-            emptyHint={decision.is_locked ? "This Decision is approved or superseded; new attachments can no longer be added." : undefined}
+            emptyHint={decision.is_locked ? "This Decision is approved or withdrawn; new attachments can no longer be added." : undefined}
             onUpload={async (file) => { await uploadAttachment(file); }}
             onRemove={async (fileId) => {
               await decisionsApi.unlinkDecisionFile(projectId, decision.id, fileId);
@@ -284,6 +272,14 @@ export function DecisionDetailPage() {
           onEdit={async (commentId, body) => {
             const updated = await decisionsApi.editDecisionComment(projectId, decision.id, commentId, body);
             setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? updated : c)));
+          }}
+          onDelete={async (commentId) => {
+            await decisionsApi.deleteDecisionComment(projectId, decision.id, commentId);
+            setComments((prev) => (prev ?? []).filter((c) => c.id !== commentId));
+          }}
+          onToggleReaction={async (commentId, reacted) => {
+            await decisionsApi.reactToDecisionComment(projectId, decision.id, commentId, reacted);
+            setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? toggledReaction(c, reacted) : c)));
           }}
           onUploadAttachment={async (commentId, file) => {
             const asset = await decisionsApi.uploadDecisionCommentAttachment(projectId, decision.id, commentId, file);

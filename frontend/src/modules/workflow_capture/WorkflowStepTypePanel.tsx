@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/WorkflowStepTypePanel
  *
- * The "Common step types" group of Workflow Settings on Project Admin and Organisation Admin: which step types the type
+ * The "Common step types" group of Workflow settings on Project Admin and Organisation Admin: which step types the type
  * chooser lists first; every other type is one level down under More types. A project follows its parent project or the
  * organisation until it sets its own list; the organisation sets the default and may stop projects choosing. A change saves
  * at once and confirms with a toast; the server enforces who may change it. The card is `WorkflowTierSettings`.
@@ -77,6 +77,7 @@ function StepTypeTable({
   ];
   return (
     <div style={{ maxWidth: TABLE_WIDTH }}>
+      {/* filter-not-needed: a fixed set of step types */}
       <DirectoryTable ariaLabel={TITLE} columns={columns} rows={ROWS as TypeRow[]} rowKey={(row) => row.type} groupHeading={(row) => row.group} emptyState={null} />
     </div>
   );
@@ -101,6 +102,7 @@ export function ProjectWorkflowStepTypePanel({
         <StepTypeTable value={value} onChange={change} disabled={locked} help={WORKFLOW_HELP.commonStepTypesProject} />
       )}
       lockedNote="The organisation does not let projects change the common step types."
+      lockKey="workflow_capture:common_step_types"
     />
   );
 }

@@ -10,8 +10,8 @@ sidebar_position: 6
 
 | Project stages |
 | --- |
-| A project's stage sequence, with review/approve actions per stage |
-| ![Workflows and statuses page of project administration, listing the organisation's workflows with their number of steps](../../static/img/screenshots/project-stages.png) |
+| The stage workflows a project can use, above its own stages and their current status |
+| ![Workflows and statuses page of project administration, listing the stage workflows with their number of steps above the project stages](../../static/img/screenshots/project-stages.png) |
 
 ## Moving a stage through review to approval
 
@@ -19,7 +19,7 @@ Each stage row has a status picker listing the statuses of its workflow (with th
 
 1. Choose a Review status (**Review** in the standard workflow). Optionally set a **review deadline**.
 2. While in review, stakeholders record an explicit approve/reject response from the **Project status** page, which lists the reviews awaiting their response. Stakeholders who have not responded and the project managers are reminded before the deadline. If the deadline passes with no rejection, the stage moves to the next Locked status — silence is treated as approval. An explicit rejection blocks it and leaves it for a manager to resolve.
-3. Choose a Locked status (**Approved**) — baselines every non-archived requirement still in draft or reviewed status (snapshotting its current version) and locks them: from this point, they can only change via a [change request](./change-requests.md).
+3. Choose a Locked status (**Approved**) — baselines every open requirement still in Draft or Under review status (snapshotting its current version) and locks them: from this point, they can only change via a [change request](./change-requests.md).
 4. Once the stage's work is delivered, choose a Closed status (**Completed**). The dialog offers to mark every approved requirement targeting the stage as completed too.
 
 Only a project manager can move a stage into or out of a Locked status; a plain member's attempt is rejected server-side even if they try it directly against the API rather than through the UI. See [Stages and baselining](../core-features/stages-and-baselining.md#workflows-and-statuses) for defining your own statuses.
@@ -37,10 +37,10 @@ Separately from a stage's own review deadline above, a single requirement can ca
 
 until someone records an outcome: met, or failed with a required comment explaining why.
 
-| Reviews due |
+| Scheduled reviews |
 | --- |
 | Requirements past their review date, filterable by component and reviewer |
-| ![Reviews due page listing overdue requirement reviews](../../static/img/screenshots/reviews-due.png) |
+| ![Scheduled reviews page listing a requirement with its component, review date and reviewer](../../static/img/screenshots/reviews-due.png) |
 
 Recording an outcome is restricted to the assigned reviewer or a project manager — a plain member attempting it is rejected, both in the UI and by the server directly.
 

@@ -29,7 +29,7 @@ test.describe("comment editing and attachments", () => {
         page.getByText("This requirement is approved — new attachments must be added via a change request.")
       ).toBeVisible();
 
-      await page.getByPlaceholder("Add comment").fill(originalBody);
+      await page.getByRole("textbox", { name: "Add a comment" }).fill(originalBody);
       const composeFileInput = page.locator('label[title="Attach a file"] input[type="file"]').last();
       await composeFileInput.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("first attachment") });
       await page.getByRole("button", { name: "Add comment", exact: true }).click();
@@ -44,7 +44,7 @@ test.describe("comment editing and attachments", () => {
       await page.getByRole("link", { name: "Requirements", exact: true }).click();
       await openRequirementByCode(page, "HW-FN-001");
       const commentRow = page.locator(".comment-row", { hasText: originalBody });
-      await expect(commentRow.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+      await expect(commentRow.getByRole("button", { name: "Edit comment", exact: true })).toHaveCount(0);
 
       const projectId = page.url().match(/projects\/([0-9a-f-]+)/)![1];
       const requirementId = page.url().match(/requirements\/([0-9a-f-]+)/)![1];
@@ -69,7 +69,7 @@ test.describe("comment editing and attachments", () => {
       await page.getByRole("link", { name: "Requirements", exact: true }).click();
       await openRequirementByCode(page, "HW-FN-001");
 
-      await page.locator(".comment-row", { hasText: originalBody }).getByRole("button", { name: "Edit", exact: true }).click();
+      await page.locator(".comment-row", { hasText: originalBody }).getByRole("button", { name: "Edit comment", exact: true }).click();
       // Once in edit mode, the original body text no longer appears as DOM
       // text content (replaced by a textarea, whose value isn't matched by
       // hasText) — re-locate the row as "the one currently being edited"
@@ -88,11 +88,17 @@ test.describe("comment editing and attachments", () => {
     });
 
     await test.step("remove one of the two attachments", async () => {
-      await page.locator(".comment-row", { hasText: editedBody }).getByRole("button", { name: "Edit", exact: true }).click();
+      await page.locator(".comment-row", { hasText: editedBody }).getByRole("button", { name: "Edit comment", exact: true }).click();
       const editingRow = page.locator(".comment-row", { has: page.locator("textarea") });
-      await editingRow.getByRole("button", { name: "Remove attachment" }).first().click();
+      await editingRow.getByRole("button", { name: /^Remove .+\.txt$/ }).first().click();
       await editingRow.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.locator(".comment-row", { hasText: editedBody }).getByText(/\.txt$/)).toHaveCount(1);
+    });
+
+    await test.step("the author deletes the comment after a confirmation", async () => {
+      await page.locator(".comment-row", { hasText: editedBody }).getByRole("button", { name: "Delete comment", exact: true }).click();
+      await page.getByRole("dialog", { name: "Delete comment" }).getByRole("button", { name: "Delete comment" }).click();
+      await expect(page.getByText(editedBody)).toHaveCount(0);
     });
   });
 });

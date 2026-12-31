@@ -95,8 +95,6 @@ test.describe("Decision Management: Markdown and the long-form Document", () => 
     });
 
     await test.step("an approved Decision locks the Document", async () => {
-      await promoteTo(page, "Proposed");
-      await expectCurrentStep(page, "Proposed");
       await promoteTo(page, "Under review");
       await expectCurrentStep(page, "Under review");
       await promoteTo(page, "Approved");

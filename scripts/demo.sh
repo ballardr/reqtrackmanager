@@ -57,7 +57,8 @@ cd "$here/../tests/container"
 
 # The demonstration generates its own secrets once and keeps them in an untracked file (mode 600): the stack's
 # compose literals are for the local test stack only, and a demonstration can be served on a public name.
-secrets_file="$PWD/.demo-secrets.env"
+# DEMO_SECRETS_FILE (an absolute path) keeps them elsewhere, for a checkout that cannot be written to.
+secrets_file="${DEMO_SECRETS_FILE:-$PWD/.demo-secrets.env}"
 if [ ! -f "$secrets_file" ]; then
   ( umask 077
     python3 - "$secrets_file" <<'PY'

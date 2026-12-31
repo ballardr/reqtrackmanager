@@ -9,7 +9,7 @@ C-U-03, C-U-11).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
@@ -21,11 +21,12 @@ from app.models.enums import (
     StagePhaseKind,
     StageReviewResponseChoice,
 )
-from app.models.project import MAX_REPORT_NAME_LENGTH
+from app.models.project import MAX_REPORT_NAME_LENGTH, Project, ProjectGroup, ProjectStage
+from app.schemas.names import name_of
 
 # The module-role grant-marker shape is defined in `schemas.org` (see `ModuleRoleGrantOut`) and imported
-# here, as `orgs.py` imports `MoveDirection` from this module.
-from app.schemas.org import ModuleRoleGrantOut
+# here, as `orgs.py` imports `OrderMove` from this module.
+from app.schemas.org import ModuleRoleGrantOut, ProjectModuleEnablementOut, ProjectModuleSubComponentOut
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.stage_workflow import UnavailablePhaseOut
 from app.services.taxonomy import clean_name, clean_prefix
@@ -77,9 +78,40 @@ def _clean_report_name(value: str | None) -> str | None:
     return value
 
 
+class ProjectCreateModuleChoice(BaseModel):
+    """What a new project's creator chose for one module: `enabled` (`None` leaves the module as it starts) and the
+    parts to switch, by part key. Only a choice that differs from the starting state is sent."""
+
+    enabled: bool | None = None
+    sub_components: dict[str, bool] = {}
+
+
+class ProjectCreationModulesRequest(BaseModel):
+    """The project the Modules step of New project is shown for: the same template and parent choices as `ProjectCreate`."""
+
+    organization_id: UUID
+    template_project_id: UUID | None = None
+    use_template: bool = True
+    parent_project_id: UUID | None = None
+
+
+class ProjectCreationModuleOut(ProjectModuleEnablementOut):
+    """One module as a new project would start, with its parts (as `ProjectModuleSubComponentOut`)."""
+
+    sub_components: list[ProjectModuleSubComponentOut] = []
+
+
+class ProjectCreationModulesOut(BaseModel):
+    """The Modules step of New project: `can_choose` is whether the creator will be allowed to switch modules in the
+    project (without it the step is not offered and `modules` is empty); `modules` are the modules the organisation has on."""
+
+    can_choose: bool
+    modules: list[ProjectCreationModuleOut]
+
+
 class ProjectCreate(BaseModel):
     organization_id: UUID
-    name: str
+    name: Annotated[str, name_of(Project.name)]
     summary: str = ""
     #: Short display name for reports (`{{project_report_name}}`); blank means "use the project name".
     report_name: str | None = None
@@ -108,6 +140,10 @@ class ProjectCreate(BaseModel):
     # Project.can_be_parent). Not in the standard "New project" form (a settings-tab decision); present for
     # API/scripted use, e.g. seeding a project meant to gain children.
     can_be_parent: bool = False
+    #: Module and part switches, by module key, applied after the template copy and the organisation defaults with the
+    #: rules of the project's Modules administration screen (`services.module_switches`); an unknown key is a 404 and a
+    #: switch the organisation or a hold refuses fails the whole create.
+    modules: dict[str, ProjectCreateModuleChoice] = {}
 
     @field_validator("report_name")
     @classmethod
@@ -213,7 +249,7 @@ class ProjectUpdate(BaseModel):
     resulting `role_inheritance_mode` is not `MIRROR_ROLE`, so a client never needs to clear it explicitly.
     """
 
-    name: str | None = None
+    name: Annotated[str, name_of(Project.name)] | None = None
     # Changing the code is allowed only under manual assignment; references pasted elsewhere stop matching
     # once the code changes (`services.codes.change_project_code`).
     code: str | None = None
@@ -417,12 +453,12 @@ class ModuleFilterOptionOut(BaseModel):
 
 
 class ProjectStageCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(ProjectStage.name)]
     workflow_id: UUID | None = None  # default: the project's default workflow
 
 
 class ProjectStageUpdate(BaseModel):
-    name: str | None = None  # absent keeps the name
+    name: Annotated[str, name_of(ProjectStage.name)] | None = None  # absent keeps the name
     workflow_id: UUID | None = None  # moves the stage to the start of another workflow while it is still open
     #: Sent (even as null) to set or clear the owner reminded about the stage's phase schedule; absent leaves it unchanged.
     owner: PrincipalRef | None = None
@@ -562,22 +598,20 @@ class StructureCountsOut(BaseModel):
     categories: dict[UUID, int]
 
 
-class MoveDirection(BaseModel):
-    direction: Literal["up", "down"]
-
-
-class StageMove(BaseModel):
-    """Moves a stage in the project's stage order: one place `up` or `down`, or to a 1-based `position`.
+class OrderMove(BaseModel):
+    """Moves one item of a person-ordered list: one place `up` or `down`, or to a 1-based `position` among its siblings.
 
     Exactly one of the two is sent. A `position` is idempotent (a retried request leaves the same order), a direction is
-    relative to the order at the time of the request.
+    relative to the order at the time of the request. The schema cannot state the rule by itself, so it carries examples.
     """
+
+    model_config = {"json_schema_extra": {"examples": [{"position": 1}, {"direction": "up"}]}}
 
     direction: Literal["up", "down"] | None = None
     position: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
-    def _exactly_one(self) -> StageMove:
+    def _exactly_one(self) -> OrderMove:
         if (self.direction is None) == (self.position is None):
             raise ValueError("Send either direction or position.")
         return self
@@ -591,7 +625,7 @@ class ProjectGroupCreate(BaseModel):
     /{project_id}/groups/{group_id}/roles`, symmetric with how `OrgGroup`
     (org groups) is already created bare."""
 
-    name: str
+    name: Annotated[str, name_of(ProjectGroup.name)]
 
 
 class ProjectGroupMemberAdd(BaseModel):

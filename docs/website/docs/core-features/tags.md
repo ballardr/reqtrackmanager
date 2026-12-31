@@ -69,7 +69,7 @@ flowchart LR
 
 | The organisation's own tags, under Organisation resources → Tags |
 | --- |
-| ![Tags section of Organisation resources with the section list on the left and the organisation's tag settings](../../static/img/screenshots/org-resources-tags.png) |
+| ![Tags section of Organisation resources with the section list on the left, who can add a tag, and the list of tags with their colour and use](../../static/img/screenshots/org-resources-tags.png) |
 
 ## Moving tags between projects
 
@@ -82,5 +82,4 @@ The tags API works on any record type through one general endpoint (`/projects/{
 ## What tags do not do
 
 - Tags have no hierarchy, no per-tag permissions and trigger nothing.
-- Reports and CSV exports other than the requirements export do not yet include a tags column.
 - A record's tags are visible to anyone who can open the record, and a tag's name is visible to the project's members: do not put anything confidential in a tag name.

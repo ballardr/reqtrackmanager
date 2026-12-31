@@ -16,6 +16,7 @@
  */
 import { useState } from "react";
 
+import { LEGACY_STATUS_PARAMS } from "../utils/legacyStatus";
 import { useUrlFlag, type UrlSetter } from "./useUrlFilter";
 
 /**
@@ -23,7 +24,7 @@ import { useUrlFlag, type UrlSetter } from "./useUrlFilter";
  *
  * @param initial The URL's search parameters when the page opened.
  * @param validStatuses The statuses the page recognises; a `status` outside them is ignored,
- *   as it is for the status filter itself.
+ *   as it is for the status filter itself (an earlier spelling of one counts as that status).
  * @param namesOtherSlice True when the link asks for a slice the type adds to `status`
  *   (for example "blockers only"), which the default would otherwise hide.
  * @returns False for `open=0`, or when the link names a status or other slice; true otherwise.
@@ -36,7 +37,9 @@ export function opensOnOpenOnly(
   const open = initial.get("open");
   if (open === "1") return true;
   if (open === "0") return false;
-  return !(validStatuses.includes(initial.get("status") ?? "") || namesOtherSlice);
+  const status = initial.get("status") ?? "";
+  const named = validStatuses.includes(status) || validStatuses.includes(LEGACY_STATUS_PARAMS[status] ?? "");
+  return !(named || namesOtherSlice);
 }
 
 /**

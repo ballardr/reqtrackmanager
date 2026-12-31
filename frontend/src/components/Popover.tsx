@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 
 import { useDialogA11y } from "./dialogA11y";
 import { DialogSlotContext } from "./dialogSlots";
+import { NoHeading } from "./headingActions";
 
 const VIEWPORT_MARGIN_PX = 8;
 const VERTICAL_GAP_PX = 6.4; // 0.4rem
@@ -220,7 +221,7 @@ export function Popover({
         visibility: "hidden",
       }}
     >
-      <DialogSlotContext.Provider value={null}>{children}</DialogSlotContext.Provider>
+      <DialogSlotContext.Provider value={null}><NoHeading>{children}</NoHeading></DialogSlotContext.Provider>
     </div>,
     document.body
   );

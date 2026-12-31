@@ -5,6 +5,8 @@
  */
 
 import { localToday } from "../utils/localDate";
+import { clearPrimedReads, registerCombinedRead, takePrimedRead, type CombinedRead } from "./primedReads";
+import { publishRefusal, refusalOf, type Refusal } from "./refusal";
 import { clearSessionCaches } from "./sessionCaches";
 
 const BASE_URL =
@@ -18,6 +20,10 @@ export class ApiError extends Error {
   detail?: unknown;
   /** Set when this refusal ended the session: the person is being returned to sign-in, so nothing more is shown for it. */
   sessionEnded = false;
+  /** The refused governance action this response carries (an approval, a status move, a baseline or a link), else `undefined`. */
+  refusal?: Refusal;
+  /** Whether the page's refusal notice took `refusal`, so a toast points to it instead of repeating it. */
+  refusalShown = false;
   constructor(status: number, message: string, detail?: unknown) {
     super(message);
     this.status = status;
@@ -32,6 +38,7 @@ let endedSessionToken: string | null = null;
 export function setAuthToken(token: string | null): void {
   authToken = token;
   endedSessionToken = null;
+  dropKeptReads();
   if (token) {
     localStorage.setItem("reqtrack_token", token);
   } else {
@@ -212,8 +219,11 @@ async function rawRequest(path: string, options: RequestInit = {}, timeoutMs?: n
     let body: unknown;
     try {
       body = await response.json();
-      const parsed = body as { detail?: unknown };
-      message = typeof parsed.detail === "string" ? parsed.detail : JSON.stringify(parsed.detail ?? body);
+      const parsed = body as { detail?: unknown; message?: unknown };
+      if (typeof parsed.detail === "string") message = parsed.detail;
+      // A refused request body has a list of errors in `detail` and the same errors as sentences in `message`.
+      else if (Array.isArray(parsed.detail) && typeof parsed.message === "string" && parsed.message) message = parsed.message;
+      else message = JSON.stringify(parsed.detail ?? body);
       if (parsed.detail && typeof parsed.detail === "object" && !Array.isArray(parsed.detail)) {
         detail = parsed.detail;
         if (typeof (parsed.detail as { message?: unknown }).message === "string") message = (parsed.detail as { message: string }).message;
@@ -224,6 +234,11 @@ async function rawRequest(path: string, options: RequestInit = {}, timeoutMs?: n
     // Checked after the body is read and against the live token: when several requests are refused together the first
     // ends the session (and clears the token), so the rest see a token that is no longer current and do nothing.
     const error = new ApiError(response.status, message, detail);
+    const refusal = response.status === 409 ? refusalOf(detail) : null;
+    if (refusal) {
+      error.refusal = refusal;
+      error.refusalShown = publishRefusal(refusal);
+    }
     if (isDeadSessionResponse(response.status, response.headers.get("www-authenticate"), body) && sentToken !== null) {
       // A refusal of an earlier session's token (sent before the current sign-in) is not this session's to end.
       error.sessionEnded = true;
@@ -237,8 +252,54 @@ async function rawRequest(path: string, options: RequestInit = {}, timeoutMs?: n
   return response;
 }
 
+/** How long after a read starts an identical one shares its answer: long enough for the components of one screen to mount. */
+const SHARED_READ_MS = 100;
+
+/** Reads that have just started, by path. A write empties it when it starts and when it ends. */
+const sharedReads = new Map<string, Promise<Response>>();
+
+/**
+ * Forgets every answer kept for a later read: the shared reads and the parts of combined reads, arrived or on their way.
+ * Writes and session changes do this themselves; a listener told of a change by other means calls it before it reads again.
+ */
+export function dropKeptReads(): void {
+  sharedReads.clear();
+  clearPrimedReads();
+}
+
+/**
+ * Sends a request, answering identical reads that start together with one round trip: several parts of a screen ask for
+ * the same project, organisation or module list as they mount.
+ *
+ * A read never shares an answer requested before a write began or ended, before the session changed, or more than
+ * `SHARED_READ_MS` earlier, so a refresh always sees what caused it. Each caller parses its own copy of the body.
+ * A read that a page's combined read carries (`startCombinedRead`) is answered from it, under the same rule for writes.
+ */
+async function sharedRequest(path: string, options: RequestInit, timeoutMs?: number | null): Promise<Response> {
+  if (!isPlainRead(options)) {
+    dropKeptReads();
+    try {
+      return await rawRequest(path, options, timeoutMs);
+    } finally {
+      dropKeptReads();
+    }
+  }
+  if (pendingSkipReason !== null || options.signal || timeoutMs !== undefined) return rawRequest(path, options, timeoutMs);
+  let read = sharedReads.get(path);
+  if (!read) {
+    const kept = takePrimedRead(path);
+    read = kept ? kept.then((answer) => answer ?? rawRequest(path, options, timeoutMs)) : rawRequest(path, options, timeoutMs);
+    const started = read;
+    sharedReads.set(path, started);
+    setTimeout(() => {
+      if (sharedReads.get(path) === started) sharedReads.delete(path);
+    }, SHARED_READ_MS);
+  }
+  return (await read).clone();
+}
+
 async function request<T>(path: string, options: RequestInit = {}, timeoutMs?: number | null): Promise<T> {
-  const response = await rawRequest(path, options, timeoutMs);
+  const response = await sharedRequest(path, options, timeoutMs);
   if (response.status === 204) {
     return undefined as T;
   }
@@ -264,7 +325,7 @@ export interface Page<T> {
 }
 
 async function requestPage<T>(path: string, options: RequestInit = {}, timeoutMs?: number): Promise<Page<T>> {
-  const response = await rawRequest(path, options, timeoutMs);
+  const response = await sharedRequest(path, options, timeoutMs);
   const items = (await response.json()) as T[];
   const totalHeader = response.headers.get("x-total-count");
   const totalUnfilteredHeader = response.headers.get("x-total-unfiltered-count");
@@ -315,6 +376,17 @@ export const api = {
   /** Downloads a file (no ceiling: a large file may take minutes); a failed response throws the same `ApiError` (message and structured `detail`) as any other call. */
   getForBlob: async (path: string): Promise<Blob> => (await rawRequest(path, {}, null)).blob(),
 };
+
+/**
+ * Starts a combined read: one request that answers the reads a page is about to make, which its components still make by
+ * their own addresses. Call it before they do (a layout effect runs before the effects that load data).
+ *
+ * @param path The combined read's address.
+ * @param expected The addresses it is expected to answer (`api/pageReads.ts`).
+ */
+export function startCombinedRead(path: string, expected: readonly string[]): void {
+  registerCombinedRead(Promise.resolve().then(() => api.get<CombinedRead>(path)), expected);
+}
 
 /**
  * The file name the server chose in a `Content-Disposition` header (the RFC 5987 `filename*` form when present, else the

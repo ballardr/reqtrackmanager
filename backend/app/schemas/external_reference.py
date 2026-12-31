@@ -145,7 +145,7 @@ class ReferencedRecordOut(BaseModel):
     id: UUID
     label: str
     status: str | None = None
-    is_archived: bool = False
+    is_ended: bool = False
     project_id: UUID | None = None
     project_name: str | None = None
     project_code: str | None = None

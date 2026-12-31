@@ -40,6 +40,9 @@ function Host({ content, editable, dirty, onExport, selection: first, requestedS
       {(editor, edited) => (
         <>
           <p>{editor.dirty ? "Unsaved changes" : "No changes"}</p>
+          <ul aria-label="Lane of each step">
+            {edited.steps.map((s) => <li key={s.id}>{`${s.name}: ${s.lane_name ?? "no lane"}`}</li>)}
+          </ul>
           <BpmnView
             content={edited} editor={editor} editable={editable} client={client} scope={SCOPE} workflow={workflow}
             codeOf={(code) => code} selection={selection} onSelect={setSelection} dirty={dirty} downloading={false}
@@ -282,14 +285,17 @@ export const ADragDoesNotOpenTheEditor: Story = {
   },
 };
 
-/** Drags a shape from its centre by an offset with a real pointer sequence. */
-async function dragShape(shape: Element, dx: number, dy: number) {
+/**
+ * Drags a shape from its centre by an offset with a real pointer sequence. The canvas starts a drag at the first move, so
+ * the shape travels the offset less that move: `first` is the share of the offset it takes.
+ */
+async function dragShape(shape: Element, dx: number, dy: number, first = 1 / 3) {
   const box = shape.getBoundingClientRect();
   const x = box.left + box.width / 2;
   const y = box.top + box.height / 2;
   await userEvent.pointer([
     { keys: "[MouseLeft>]", target: shape, coords: { clientX: x, clientY: y } },
-    { target: shape, coords: { clientX: x + dx / 3, clientY: y + dy / 3 } },
+    { target: shape, coords: { clientX: x + dx * first, clientY: y + dy * first } },
     { target: shape, coords: { clientX: x + (2 * dx) / 3, clientY: y + (2 * dy) / 3 } },
     { target: shape, coords: { clientX: x + dx, clientY: y + dy } },
     { keys: "[/MouseLeft]", target: shape, coords: { clientX: x + dx, clientY: y + dy } },
@@ -366,6 +372,60 @@ export const ADragPastThePoolEdgeGrowsThePool: Story = {
     await waitFor(() => expect(canvas.getByText("Unsaved changes")).toBeInTheDocument());
     await waitFor(() => expect(node("pool-1").style.width).not.toBe(before));
     await expect(node("step-2").getBoundingClientRect().right).toBeLessThanOrEqual(node("pool-1").getBoundingClientRect().right + 1);
+  },
+};
+
+/** Drags a step so its centre lands `offset` drawing units from an edge of a pool, whatever scale the canvas opened at. */
+async function dropByPoolEdge(canvasElement: HTMLElement, stepId: string, poolId: string, edge: "top" | "bottom", offset: number) {
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const node = (id: string) => canvasElement.querySelector(`.react-flow__node[data-id='${id}']`) as HTMLElement;
+  const scale = node(poolId).getBoundingClientRect().height / node(poolId).offsetHeight;
+  const from = node(stepId).getBoundingClientRect();
+  await dragShape(node(stepId), 0, node(poolId).getBoundingClientRect()[edge] + offset * scale - (from.top + from.height / 2), 0.02);
+}
+
+/** A step dropped just above its pool is drawn in the pool's first lane, and belongs to that lane. */
+export const ADropAboveThePoolJoinsTheFirstLane: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText(NODE("Examine the patient"));
+    await expect(canvas.getByText("Examine the patient: Doctor")).toBeInTheDocument();
+    await dropByPoolEdge(canvasElement, "step-3", "pool-1", "top", -9);
+    await waitFor(() => expect(canvas.getByText("Examine the patient: Nurse")).toBeInTheDocument());
+    const box = (id: string) => (canvasElement.querySelector(`.react-flow__node[data-id='${id}']`) as Element).getBoundingClientRect();
+    await waitFor(() => expect(box("step-3").top).toBeGreaterThanOrEqual(box("pool-1").top - 1));
+    await expect(box("step-3").top + box("step-3").height / 2).toBeLessThan(box("lane-1").bottom);
+  },
+};
+
+/** A step dropped in the gap below its pool is drawn in the pool's last lane, which grows, and belongs to that lane. */
+export const ADropBelowThePoolJoinsTheLastLane: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText(NODE("Check the record"));
+    await expect(canvas.getByText("Check the record: Nurse")).toBeInTheDocument();
+    await dropByPoolEdge(canvasElement, "step-2", "pool-1", "bottom", 10);
+    await waitFor(() => expect(canvas.getByText("Check the record: Doctor")).toBeInTheDocument());
+  },
+};
+
+/** A step dropped in the band of its pool that belongs to no lane leaves its lane. */
+export const ADropInTheBandWithNoLaneLeavesTheLane: Story = {
+  args: {
+    content: buildBpmnContent({
+      steps: [
+        buildStep({ id: "step-1", unique_code: "STP-001", name: "Patient arrives", step_type: "task", position: 0, lane_id: "pool-1" }),
+        buildStep({ id: "step-2", unique_code: "STP-002", name: "Check the record", position: 1, lane_id: "lane-1" }),
+      ],
+      flows: [],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText(NODE("Check the record"));
+    await expect(canvas.getByText("Check the record: Nurse")).toBeInTheDocument();
+    await dropByPoolEdge(canvasElement, "step-2", "pool-1", "top", 50);
+    await waitFor(() => expect(canvas.getByText("Check the record: no lane")).toBeInTheDocument());
   },
 };
 

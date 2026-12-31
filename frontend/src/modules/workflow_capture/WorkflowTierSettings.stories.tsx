@@ -22,7 +22,7 @@ const content: WorkflowContentSettingsApi = {
   setOrganization: async (_id, settings) => settings,
 };
 
-/** The Workflow Settings page as the project and organisation admin menus draw it: one headed group per setting. */
+/** The Workflow settings page as the project and organisation admin menus draw it: one headed group per setting. */
 const meta: Meta = {
   title: "Modules/WorkflowCapture/WorkflowSettingsPage",
   decorators: [withOpenSettingCards, withToast()],

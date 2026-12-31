@@ -3,14 +3,14 @@ import { expect, spyOn, within } from "storybook/test";
 
 import { api } from "../api/client";
 import { buildUsage, buildVocabulary } from "../testing/tagsFixtures";
-import { withToast } from "../testing/storybook-helpers";
+import { withRouter, withToast } from "../testing/storybook-helpers";
 import { ProjectTagsPanel } from "./ProjectTagsPanel";
 
 /** Project Admin's Tags section: the tag admin bound to one project's own vocabulary. */
 const meta: Meta<typeof ProjectTagsPanel> = {
   title: "Components/ProjectTagsPanel",
   component: ProjectTagsPanel,
-  decorators: [withToast()],
+  decorators: [withToast(), withRouter("/")],
   args: { projectId: "project-1" },
 };
 export default meta;

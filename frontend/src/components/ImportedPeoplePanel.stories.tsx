@@ -3,8 +3,9 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
 import type { ImportedPeopleList } from "../api/types";
+import { expectSearchNarrows } from "../testing/listSearch";
 import { expectHeaderSorts } from "../testing/sortHelpers";
-import { withToast } from "../testing/storybook-helpers";
+import { withRouter, withToast } from "../testing/storybook-helpers";
 import { ImportedPeoplePanel } from "./ImportedPeoplePanel";
 
 const LIST: ImportedPeopleList = {
@@ -19,7 +20,7 @@ const LIST: ImportedPeopleList = {
 const meta: Meta<typeof ImportedPeoplePanel> = {
   title: "Components/ImportedPeoplePanel",
   component: ImportedPeoplePanel,
-  decorators: [withToast()],
+  decorators: [withToast(), withRouter("/")],
   args: { orgId: "org-1" },
   beforeEach: () => {
     spyOn(api, "get").mockResolvedValue(LIST);
@@ -73,7 +74,7 @@ export const SavesTheRetentionAge: Story = {
     const canvas = within(canvasElement);
     const field = await canvas.findByLabelText(/Offer unused imported people/);
     await userEvent.clear(field);
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save retention" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/v1/orgs/org-1/advanced-settings", { imported_person_retention_days: null }));
   },
 };
@@ -94,4 +95,14 @@ export const HeadersSortThePeople: Story = {
     await expectHeaderSorts(table, "Name", ["Alex Morgan", "Former person", "Kim Ito"]);
     await expectHeaderSorts(table, "Status", ["Due for removal", "In use", "In use"]);
   },
+};
+
+/** A long list is searched by name. */
+export const SearchNarrowsALongList: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue({
+      ...LIST, people: Array.from({ length: 14 }, (_, index) => ({ ...LIST.people[0], id: `p${index + 1}`, display_name: `Person ${index + 1}` })),
+    });
+  },
+  play: async ({ canvasElement }) => expectSearchNarrows(canvasElement, "Search by name", "Imported people", "person 14", ["Person 14"]),
 };

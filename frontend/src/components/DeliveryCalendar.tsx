@@ -66,7 +66,8 @@ function dayAt(x: number, y: number): string | null {
  * @param describe The words of a bar (tooltip and accessible name).
  * @param onOpen Called when an editable bar is chosen (a click or Enter), to open its dates.
  * @param draggable Whether dragging is on; the bars the person may edit then have edge handles.
- * @param onRetime Called when a drag ends on a new range, with the bar, the part dragged and the whole range reached.
+ * @param onRetime Called when a drag ends on a new range, with the bar, the part dragged and the whole range reached; the bar stays
+ *   on that range until the promise settles, so it does not return to its old dates while they are stored.
  */
 export function DeliveryCalendar({
   groups, anchor, span, today, describe, onOpen, draggable = false, onRetime,
@@ -78,10 +79,11 @@ export function DeliveryCalendar({
   describe: (bar: CalendarBar) => BarWords;
   onOpen: (bar: CalendarBar) => void;
   draggable?: boolean;
-  onRetime?: (bar: CalendarBar, mode: DragMode, range: { from: string; to: string }) => void;
+  onRetime?: (bar: CalendarBar, mode: DragMode, range: { from: string; to: string }) => Promise<void>;
 }) {
   const t = useStrings().deliveryPlan.calendar;
   const [drag, setDrag] = useState<Drag | null>(null);
+  const [storing, setStoring] = useState<Pick<Drag, "key" | "current"> | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const barsRef = useRef<Map<string, CalendarBar>>(new Map());
@@ -93,7 +95,10 @@ export function DeliveryCalendar({
     barsRef.current = new Map(groups.flatMap((g) => [...(g.outer ? [g.outer] : []), ...g.inner].map((b): [string, CalendarBar] => [b.key, b])));
   });
 
-  const shown = useMemo(() => (drag ? withPreview(groups, drag.key, drag.current) : groups), [groups, drag]);
+  const shown = useMemo(() => {
+    const stored = storing ? withPreview(groups, storing.key, storing.current) : groups;
+    return drag ? withPreview(stored, drag.key, drag.current) : stored;
+  }, [groups, storing, drag]);
   const months = useMemo(() => layoutMonths(spanMonths(anchor, span), shown), [anchor, span, shown]);
   const activeKey = drag?.key ?? hovered;
   const active = useMemo(() => {
@@ -122,7 +127,9 @@ export function DeliveryCalendar({
       if (current?.moved && bar) {
         suppressClick.current = true;
         setTimeout(() => { suppressClick.current = false; }, 0);
-        retimeRef.current?.(bar, current.mode, current.current);
+        const reached = { key: current.key, current: current.current };
+        setStoring(reached);
+        void retimeRef.current?.(bar, current.mode, current.current).finally(() => setStoring((now) => (now === reached ? null : now)));
       }
     };
     const abandon = () => {

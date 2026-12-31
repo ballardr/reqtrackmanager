@@ -34,11 +34,11 @@ from app.modules.stakeholders.schemas import (
     OutcomeCreate,
     OutcomeOut,
     PromptCreate,
-    PromptMove,
     PromptOut,
     PromptUpdate,
 )
 from app.modules.stakeholders.service import STAKEHOLDERS_MODULE_KEY
+from app.schemas.project import OrderMove
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
@@ -103,11 +103,11 @@ def update_prompt(
 
 @router.post("/engagements/{engagement_id}/prompts/{prompt_id}/move", response_model=list[PromptOut])
 def move_prompt(
-    project_id: UUID, engagement_id: UUID, prompt_id: UUID, payload: PromptMove,
+    project_id: UUID, engagement_id: UUID, prompt_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     project, engagement = _manage(db, current_user, project_id, engagement_id)
-    return rs.move_prompt(db, engagement, prompt_id, payload.direction, current_user, project)
+    return rs.move_prompt(db, engagement, prompt_id, payload, current_user, project)
 
 
 @router.delete("/engagements/{engagement_id}/prompts/{prompt_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -1,12 +1,14 @@
 """
 Module: models.record_comment
 
-Comments on records of any registered artefact type that opts in through `ModuleDefinition.record_comments`, and the
+Comments on records of any registered artefact type: the one comment table of the product's module records, and the
 optional pins that place a thread on a drawing.
 
 Responsibilities:
 - `RecordComment`: one comment on a record. With no `pin_id` it is an ordinary comment on the record; comments
   sharing a `pin_id` are one pinned thread, in creation order.
+- `RecordCommentFile`: a file attached to one comment; the file's bytes are a `FileAsset`.
+- `RecordCommentReaction`: one user's single reaction ("like") to one comment, toggled on and off.
 - `RecordCommentPin`: a place on the record's drawing (a free spot, a box or a line) that holds one thread, and the
   thread's resolved state. Resolving belongs to the pin.
 
@@ -18,6 +20,7 @@ Design decisions:
   isolated by organisation as a project's are by project. Both cascade with their owner.
 - A pin keeps its last `x`/`y` even when its anchor is a box or a line, so a marker whose anchor leaves the drawing
   stays where it was last drawn instead of vanishing.
+- A comment's author is the only person who attaches or removes its files, and a file goes with its comment.
 - Comment text is personal-free free text but may quote anything: it is never logged, audited or traced (the audit
   events carry ids and counts), and is searchable only on request (`SearchComments`).
 
@@ -29,7 +32,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, Index, String, Text
+from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -97,7 +100,7 @@ class RecordComment(UUIDPKMixin, TimestampMixin, Base):
         artefact_type / record_id: The commented record.
         pin_id: The pinned thread it belongs to, or NULL for an ordinary comment on the record.
         author_id: The author (NULL once the user is removed, shown as an unknown user).
-        body: Plain text, never markup.
+        body: Markdown text (limit in `services.long_text_core`).
         edited_at: When the author last changed the body (UTC), or NULL.
     """
 
@@ -126,3 +129,43 @@ class RecordComment(UUIDPKMixin, TimestampMixin, Base):
     )
     body: Mapped[str] = mapped_column(Text)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RecordCommentFile(UUIDPKMixin, TimestampMixin, Base):
+    """A file attached to a `RecordComment`.
+
+    Attributes:
+        comment_id: The comment the file belongs to; the link goes with the comment.
+        file_id: The stored file (`FileAsset`); the file goes with the link through `services.record_comments`.
+        uploaded_by: The user who attached it (always the comment's author).
+    """
+
+    __tablename__ = "record_comment_files"
+
+    comment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("record_comments.id", ondelete="CASCADE"), index=True
+    )
+    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class RecordCommentReaction(UUIDPKMixin, TimestampMixin, Base):
+    """One user's reaction to a `RecordComment`.
+
+    Attributes:
+        comment_id: The comment reacted to; the reaction goes with it.
+        user_id: The user who reacted; the reaction goes with the user.
+
+    A user reacts once per comment (toggled on and off, never repeated), enforced by the unique constraint so a
+    double click cannot create two rows.
+    """
+
+    __tablename__ = "record_comment_reactions"
+    __table_args__ = (UniqueConstraint("comment_id", "user_id", name="uq_record_comment_reactions_comment_user"),)
+
+    comment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("record_comments.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"))

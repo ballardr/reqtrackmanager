@@ -23,7 +23,7 @@ from app.modules.traceability.enums import (
     TraceabilityState,
 )
 from app.modules.traceability.models import RULE_DESCRIPTION_MAX_LENGTH, RULE_NAME_MAX_LENGTH
-from app.modules.traceability.rule_tree import LinkProject
+from app.modules.traceability.rule_tree import ApprovalCondition, LinkProject, OwnerScope
 from app.schemas.project_scope import ProjectScopedRow
 
 
@@ -34,11 +34,31 @@ class RuleLinkTypesModel(BaseModel):
     ids: list[UUID] | None = None
 
 
+class RuleReferenceModel(BaseModel):
+    """A record, person or group a condition names, by type and id."""
+
+    type: str
+    id: UUID
+
+
+class RuleTargetConditionModel(BaseModel):
+    """A registered condition on the record at the other end of a link: its key (see the options' `target_conditions`) and,
+    for one that names records or people, the names, any one of which is enough."""
+
+    key: str
+    references: list[RuleReferenceModel] | None = None
+
+
 class RuleTargetModel(BaseModel):
-    """A record type, optionally narrowed to a sub-type, at the other end of a link."""
+    """A record type, optionally narrowed to a sub-type, at the other end of a link. `owner_scope` limits it to records the
+    organisation or a project owns, `approval` to records that have, or have not, passed their approval, and `conditions`
+    to records that meet every condition listed; each is omitted for no limit."""
 
     artefact_type: str
     subtype: str | None = None
+    owner_scope: OwnerScope | None = None
+    approval: ApprovalCondition | None = None
+    conditions: list[RuleTargetConditionModel] | None = None
 
 
 class RuleNodeModel(BaseModel):
@@ -77,6 +97,10 @@ class RuleCreate(BaseModel):
     enabled: bool = True
     applies_when: RuleNodeModel | None = None
     requires: RuleNodeModel
+    enforce_at: list[EnforcementPoint] | None = None
+    refuse_link: bool = True
+    refuse_move: bool = False
+    refuse_move_states: list[str] | None = None
 
 
 class RuleUpdate(BaseModel):
@@ -91,11 +115,16 @@ class RuleUpdate(BaseModel):
     sort_order: int | None = None
     applies_when: RuleNodeModel | None = None
     requires: RuleNodeModel | None = None
+    enforce_at: list[EnforcementPoint] | None = None
+    refuse_link: bool | None = None
+    refuse_move: bool | None = None
+    refuse_move_states: list[str] | None = None
 
 
 class RuleOut(BaseModel):
     """A rule. The trees are the canonical documents (`RuleNodeModel` shape); `problems` says why a rule that no longer matches
-    what exists is not evaluated."""
+    what exists is not evaluated. In `requires`, each record, person or group a target condition names carries its current name
+    (`label`) and whether it still exists (`exists`) beside its type and id."""
 
     id: UUID
     name: str
@@ -108,6 +137,10 @@ class RuleOut(BaseModel):
     sort_order: int
     applies_when: dict[str, Any] | None
     requires: dict[str, Any]
+    enforce_at: list[EnforcementPoint] | None
+    refuse_link: bool
+    refuse_move: bool
+    refuse_move_states: list[str] | None
     problems: list[str]
     created_at: datetime
     updated_at: datetime
@@ -125,8 +158,9 @@ class EffectiveRuleOut(RuleOut):
         can_hide: An optional profile gave it and the caller may hide it.
         in_effect: False for a rule of the project's own that takes no effect because the organisation does not allow the
             project to define its own; it can only be deleted.
-        enforced_at: For a Required rule, the baselines and approvals that refuse a record that does not meet it.
-        not_enforced_reason: For a Required rule that refuses nothing, why; null otherwise.
+        enforced_at: For a Blocking rule, the baselines and approvals that refuse a record that does not meet it.
+        refuses_moves: Whether a forward change of status is refused in this project for a record that does not meet the rule.
+        not_enforced_reason: For a Blocking rule that refuses nothing, why; null otherwise.
     """
 
     source: Literal["profile", "project", "parent_project"]
@@ -137,6 +171,7 @@ class EffectiveRuleOut(RuleOut):
     can_hide: bool
     enforced_at: list[EnforcementPoint]
     not_enforced_reason: NotEnforcedReason | None
+    refuses_moves: bool = False
     in_effect: bool = True
 
 
@@ -153,15 +188,30 @@ class RuleRestoreSet(BaseModel):
     rule_ids: list[UUID] | None = None
 
 
+class RuleChoiceOut(BaseModel):
+    """One value a condition may name: the stored value and its label."""
+
+    value: str
+    label: str
+
+
 class RuleFieldOptionOut(BaseModel):
-    """A record property an `applies_when` condition may test."""
+    """A record property an `applies_when` condition may test.
+
+    Attributes:
+        options: The closed set of values for every record type, or `None` when any value may be typed (or the choices
+            depend on the record type, see `options_by_type`).
+        options_by_type: For a property whose values depend on the record type (a status), the choices of each record
+            type that has any.
+    """
 
     key: str
     label: str
     value_kind: Literal["text", "number"]
     operators: list[str]
     artefact_types: list[str]
-    options: list[str] | None
+    options: list[RuleChoiceOut] | None
+    options_by_type: dict[str, list[RuleChoiceOut]] = Field(default_factory=dict)
 
 
 class RuleTypeOptionOut(BaseModel):
@@ -170,6 +220,8 @@ class RuleTypeOptionOut(BaseModel):
     Attributes:
         available: The module (and sub-component) serving the type is in effect for the owner. An editor offers an
             unavailable type only where a stored definition already names it.
+        move_states: The statuses a record of the type moves forward into, which a rule may check (`refuse_move_states`);
+            empty for a type with no forward change of status.
     """
 
     artefact_type: str
@@ -177,6 +229,7 @@ class RuleTypeOptionOut(BaseModel):
     subtypes: list[str]
     can_be_source: bool
     available: bool
+    move_states: list[RuleChoiceOut] = Field(default_factory=list)
 
 
 class RuleLinkTypeOptionOut(BaseModel):
@@ -187,11 +240,45 @@ class RuleLinkTypeOptionOut(BaseModel):
     reverse_name: str
 
 
+class RuleReferenceChoiceOut(BaseModel):
+    """One record a target condition may name."""
+
+    type: str
+    id: UUID
+    label: str
+
+
+class RuleTargetConditionOptionOut(BaseModel):
+    """A condition a rule may put on the record at the other end of a link.
+
+    Attributes:
+        label: Its name in the editor.
+        help: What counts as meeting it.
+        phrase: What a record that meets it does, before the names ("covers persona").
+        artefact_types: The record types at the other end it applies to.
+        reference_types: The types it names; empty for a condition that names nothing.
+        choices: The records it may name; `None` when it names people and groups, or nothing.
+    """
+
+    key: str
+    label: str
+    help: str
+    phrase: str
+    artefact_types: list[str]
+    reference_types: list[str]
+    choices: list[RuleReferenceChoiceOut] | None = None
+
+
 class RuleOptionsOut(BaseModel):
-    """What the rule editor may offer: record types, condition fields, link types, levels and limits."""
+    """What the rule editor may offer: record types, condition fields, conditions on a linked record, link types, levels and
+    limits, with the owner the rule belongs to (`project_id` is null for an organisation profile's rule)."""
+
+    organization_id: UUID
+    project_id: UUID | None
 
     types: list[RuleTypeOptionOut]
     fields: list[RuleFieldOptionOut]
+    target_conditions: list[RuleTargetConditionOptionOut]
     link_types: list[RuleLinkTypeOptionOut]
     levels: list[RuleLevel]
     max_depth: int
@@ -220,6 +307,8 @@ class RuleCountsOut(BaseModel):
         unsatisfied: In-scope records that do not meet it and have no such exception.
         leaves: Per requirement leaf, the in-scope records meeting it.
         problems: Why the rule could not be evaluated.
+        links_left_out: A link into a parent or child project was not counted because the caller may not open the record it
+            leads to.
     """
 
     source_total: int
@@ -230,6 +319,7 @@ class RuleCountsOut(BaseModel):
     unsatisfied: int
     leaves: list[RuleLeafCountOut]
     problems: list[str]
+    links_left_out: bool = False
 
 
 class RuleProjectCountsOut(RuleCountsOut, ProjectScopedRow):
@@ -251,6 +341,21 @@ class RuleEvaluationOut(RuleCountsOut):
     projects: list[RuleProjectCountsOut]
 
 
+class BlockingRecordOut(BaseModel):
+    """A record that stands in the way of a requirement, as a screen links it (`services.refusal_detail.RecordNamer`)."""
+
+    artefact_type: str
+    artefact_id: UUID
+    type_label: str
+    label: str
+    status: str | None
+    project_id: UUID | None
+    organization_id: UUID | None
+    project_code: str | None
+    organization_code: str | None
+    reason: str
+
+
 class LeafStatusOut(BaseModel):
     """How a record fares against one requirement of a rule.
 
@@ -258,6 +363,10 @@ class LeafStatusOut(BaseModel):
         count: Distinct records found at the other end of the links.
         confirmed: Those reached by a link a person authored or confirmed.
         state: `met`, `inherited` (met only counting carried-over links) or `unmet`.
+        set_aside: Records at the other end not counted because the link is marked for review and the link review policy
+            says a marked link is not valid.
+        blocking: For a requirement that is not met, the linked records in the way, those the caller may open, each with why.
+        hidden_blocking: How many records in the way are not named because the caller may not open them.
     """
 
     path: str
@@ -267,6 +376,9 @@ class LeafStatusOut(BaseModel):
     minimum: int
     maximum: int | None
     state: TraceabilityState
+    set_aside: int = 0
+    blocking: list[BlockingRecordOut] = []
+    hidden_blocking: int = 0
 
 
 class RuleExceptionOut(BaseModel):
@@ -288,8 +400,11 @@ class RuleStatusOut(BaseModel):
 
     Attributes:
         excepted_by: For an `excepted` rule, the covering exception; null for a caller who may not read exceptions.
-        enforced_at: For a Required rule, where a record that does not meet it is refused.
-        not_enforced_reason: For a Required rule that refuses nothing, why; null otherwise.
+        enforced_at: For a Blocking rule, where a record that does not meet it is refused.
+        not_enforced_reason: For a Blocking rule that refuses nothing, why; null otherwise.
+        refuses_links: Whether a link that would break the rule is refused when it is made (a Blocking rule with the option on).
+        refuses_moves: Whether a forward change of status is refused while the record does not meet the rule.
+        refuse_move_states: The labels of the statuses whose entry is checked; null for every forward change.
     """
 
     rule_id: UUID
@@ -300,6 +415,9 @@ class RuleStatusOut(BaseModel):
     state: TraceabilityState
     enforced_at: list[EnforcementPoint]
     not_enforced_reason: NotEnforcedReason | None
+    refuses_links: bool = False
+    refuses_moves: bool = False
+    refuse_move_states: list[str] | None = None
     leaves: list[LeafStatusOut]
     excepted_by: RuleExceptionOut | None = None
 
@@ -314,6 +432,8 @@ class RecordStatusOut(BaseModel):
         cross_project_counting: Which links into parent and child projects this status includes; null when cross-project
             traceability is off. `viewer` counts only projects the caller can open, while baseline and approval checks
             count every link.
+        links_left_out: A link into a parent or child project was not counted because the caller may not open the record it
+            leads to.
     """
 
     record_id: UUID
@@ -322,6 +442,7 @@ class RecordStatusOut(BaseModel):
     rules: list[RuleStatusOut]
     unevaluated_rules: list[str]
     cross_project_counting: CrossProjectCounting | None = None
+    links_left_out: bool = False
 
 
 class RecordStatusSummaryOut(ProjectScopedRow):
@@ -346,6 +467,8 @@ class TypeStatusOut(BaseModel):
     Attributes:
         records: The records asked for: all of them, or a page.
         total: The records matching the request, across every page.
+        links_left_out: A link of a record judged for this answer was not counted because the caller may not open the record
+            it leads to.
     """
 
     artefact_type: str
@@ -353,6 +476,7 @@ class TypeStatusOut(BaseModel):
     total: int
     unevaluated_rules: list[str]
     cross_project_counting: CrossProjectCounting | None = None
+    links_left_out: bool = False
 
 
 class HierarchyNodeOut(BaseModel):

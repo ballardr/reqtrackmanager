@@ -100,6 +100,7 @@ const sidebars: SidebarsConfig = {
         'workflows/organisations-and-projects',
         'workflows/authoring-and-reviewing-requirements',
         'workflows/creating-records',
+        'workflows/copying-a-record',
         'workflows/change-requests',
         'workflows/stages-baselining-and-reviews',
         'workflows/setting-up-stages-and-phases',
@@ -150,7 +151,6 @@ const sidebars: SidebarsConfig = {
           items: [
             'modules/context-strategy-module/overview',
             'modules/context-strategy-module/strategy',
-            'modules/context-strategy-module/future-state',
             'modules/context-strategy-module/pain-point',
             'modules/context-strategy-module/pain-point-scoring',
             'modules/context-strategy-module/guiding-principle',
@@ -208,6 +208,7 @@ const sidebars: SidebarsConfig = {
             'modules/system-architecture-module/sharing-and-visibility',
             'modules/system-architecture-module/reports-and-interchange',
             'modules/system-architecture-module/ai-assistants',
+            'modules/system-architecture-module/known-limitations',
           ],
         },
         {
@@ -252,10 +253,13 @@ const sidebars: SidebarsConfig = {
               type: 'category',
               label: 'Governance',
               items: [
+                'modules/traceability-governance-module/governance-overview',
                 'modules/traceability-governance-module/profiles',
                 'modules/traceability-governance-module/lifecycle-and-approval-policies',
                 'modules/traceability-governance-module/review-policies',
+                'modules/traceability-governance-module/link-review-policies',
                 'modules/traceability-governance-module/baseline-policies',
+                'modules/traceability-governance-module/configuration-requirements',
                 'modules/traceability-governance-module/governance-health',
               ],
             },

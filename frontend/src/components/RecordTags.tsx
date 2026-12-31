@@ -17,6 +17,8 @@
  *   answer, an empty row of the (+) button's height holds its place.
  * - A named list filter the record matches shows its badge first ("Orphan"), so what a list can be narrowed to is
  *   also visible on the record itself.
+ * - A record whose type has a review date shows it as a chip before the (+) (`RecordReviewChip`), with its own buttons
+ *   to record a review and to change the schedule.
  *
  * One form with no compact variant, so the header and a side panel cannot drift; the row wraps, keeping the (+)
  * after the last chip. `components` and `references` leave out a kind the page keeps elsewhere. `onChanged` lets a
@@ -27,10 +29,13 @@ import { useRef, useState } from "react";
 
 import { referenceLabel, recordReferencesApi, type ExternalReference, type RecordReferencesApi } from "../api/externalReferences";
 import { placementLabel, recordPlacementsApi, type RecordPlacementsApi } from "../api/placements";
+import { recordReviewApi, type RecordReviewApi } from "../api/recordReviews";
 import { recordTagsApi, type RecordTagsApi } from "../api/tags";
 import { recordExtensionsApi, type RecordExtensionsApi } from "../api/recordExtensions";
 import { useStrings } from "../context/TerminologyContext";
 import { useRecordFilterBadges } from "../hooks/useRecordFilterBadges";
+import { reviewShown } from "../hooks/reviewDraft";
+import { useRecordReview } from "../hooks/useRecordReview";
 import { useRecordPlaceSet, useRecordReferenceSet, useRecordTagSet } from "../hooks/useRecordLabels";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { Badge } from "./Badge";
@@ -41,6 +46,7 @@ import { PlacementPicker } from "./PlacementPicker";
 import { Popover } from "./Popover";
 import { ReferenceChip } from "./ReferenceChip";
 import { ReferenceFormModal } from "./ReferenceFormModal";
+import { RecordReviewChip } from "./RecordReviewChip";
 import { RemovableChip } from "./RemovableChip";
 import { TagAddBox } from "./TagAddBox";
 import { TagChip } from "./TagChip";
@@ -57,10 +63,12 @@ import { Tooltip } from "./Tooltip";
  * @param references False leaves out the external references, for a page that keeps its own (a Product Feedback request).
  * @param referencesApi The external reference calls (the live ones by default).
  * @param extensionsApi The module filter calls (the live ones by default).
+ * @param reviewApi The review date calls (the live ones by default).
  */
 export function RecordTags({
   projectId, artefactType, artefactId, onChanged, api = recordTagsApi, placementsApi = recordPlacementsApi,
   components = true, references = true, referencesApi = recordReferencesApi, extensionsApi = recordExtensionsApi,
+  reviewApi = recordReviewApi,
 }: {
   projectId: string;
   artefactType: string;
@@ -72,6 +80,7 @@ export function RecordTags({
   references?: boolean;
   referencesApi?: RecordReferencesApi;
   extensionsApi?: RecordExtensionsApi;
+  reviewApi?: RecordReviewApi;
 }) {
   const strings = useStrings();
   const matched = useRecordFilterBadges(projectId, artefactType, artefactId, extensionsApi);
@@ -79,6 +88,7 @@ export function RecordTags({
   const tagSet = useRecordTagSet(record, onChanged, api);
   const placeSet = useRecordPlaceSet(record, components, onChanged, placementsApi);
   const referenceSet = useRecordReferenceSet(record, references, onChanged, referencesApi);
+  const reviewRead = useRecordReview({ projectId }, artefactType, artefactId, reviewApi, onChanged);
   const [adding, setAdding] = useState<"tag" | "place" | null>(null);
   const [editing, setEditing] = useState<ExternalReference | "new" | null>(null);
   const [removing, setRemoving] = useState<ExternalReference | null>(null);
@@ -93,9 +103,11 @@ export function RecordTags({
   const canReference = !!refs?.can_edit && refs.systems.length > 0;
   const canChangeReferences = !!refs?.can_edit;
   const chipCount = (tags?.tags.length ?? 0) + places.length + (refs?.references.length ?? 0);
-  if (chipCount === 0 && matched.length === 0 && !canTag && !canPlace && !canReference) {
+  if (chipCount === 0 && matched.length === 0 && !canTag && !canPlace && !canReference && !reviewShown(reviewRead.data)) {
     // The row's height is held while the reads are out, so what is below it does not move when they answer.
-    return tagSet.pending || placeSet.pending || referenceSet.pending ? <div className="record-tags--pending" aria-hidden="true" /> : null;
+    return tagSet.pending || placeSet.pending || referenceSet.pending || reviewRead.pending
+      ? <div className="record-tags--pending" aria-hidden="true" />
+      : null;
   }
 
   const text = strings.tags;
@@ -155,6 +167,7 @@ export function RecordTags({
             onRemove={canChangeReferences ? () => setRemoving(reference) : undefined}
           />
         ))}
+        <RecordReviewChip review={reviewRead} scope={{ projectId }} />
         {items.length > 0 && (
           <span ref={addRef} style={{ display: "inline-flex" }}>
             <ActionMenu triggerLabel={menuLabel} icon={<Plus size={14} aria-hidden="true" />} size="sm" items={items} />

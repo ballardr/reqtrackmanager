@@ -27,15 +27,18 @@ from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.labels import DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decision_status_label
-from app.modules.decisions.models import Decision, DecisionTypeDefinition
+from app.modules.decisions.models import Decision
+from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, decision_type_names
 from app.modules.registry import (
     ReportDefinition,
     ReportParamDefinition,
     ReportPartDefinition,
     get_artefact_summary,
     is_module_enabled_for_project,
+    summary_is_dropped,
 )
 from app.services import relationships
+from app.services.ended_filter import live_flat
 from app.services.markdown_text import plain_text
 from app.services.principals import PrincipalRef, principal_labels, principal_text
 from app.services.report_framework import (
@@ -46,6 +49,7 @@ from app.services.report_framework import (
     build_report_routers,
     tones_by_label,
 )
+from app.services.requirement_state import live_requirement
 
 MODULE_KEY = "decisions"
 DECISION_TYPE = "decision"
@@ -53,12 +57,12 @@ SUPERSEDES_FORWARD_NAME = "Supersedes"
 
 # Decisions still expected to be justified by something: not history.
 LIVE_STATUSES = frozenset(
-    {DecisionStatus.DRAFT, DecisionStatus.PROPOSED, DecisionStatus.UNDER_REVIEW, DecisionStatus.APPROVED}
+    {DecisionStatus.DRAFT, DecisionStatus.UNDER_REVIEW, DecisionStatus.APPROVED}
 )
-AWAITING_STATUSES = frozenset({DecisionStatus.PROPOSED, DecisionStatus.UNDER_REVIEW})
-MADE_STATUSES = frozenset({DecisionStatus.APPROVED, DecisionStatus.SUPERSEDED})
+AWAITING_STATUSES = frozenset({DecisionStatus.UNDER_REVIEW})
+MADE_STATUSES = frozenset({DecisionStatus.APPROVED, DecisionStatus.WITHDRAWN})
 # The audit action recorded when a Decision entered each awaiting status.
-_ENTERED_ACTION = {DecisionStatus.PROPOSED: "proposed", DecisionStatus.UNDER_REVIEW: "submitted_for_review"}
+_ENTERED_ACTION = {DecisionStatus.UNDER_REVIEW: "submitted_for_review"}
 DEFAULT_LOG_DAYS = 90
 _CLIP = 400
 
@@ -115,13 +119,8 @@ def _result(req: ReportContext, key: str, title: str, *, eligible: int, notes: l
 
 
 def _type_names(db: Session, decisions: list[Decision]) -> dict[uuid.UUID, str]:
-    """Maps the decisions' type ids to type names in one query."""
-    ids = {d.decision_type_id for d in decisions}
-    if not ids:
-        return {}
-    return dict(db.execute(
-        select(DecisionTypeDefinition.id, DecisionTypeDefinition.name).where(DecisionTypeDefinition.id.in_(ids))
-    ).tuples().all())
+    """Maps the decisions' type row ids to type names in one statement."""
+    return decision_type_names(db, [d.decision_type_id for d in decisions])
 
 
 def _supersession(db: Session, req: ReportContext, decisions: list[Decision]) -> tuple[dict, dict, dict]:
@@ -165,7 +164,7 @@ def _load(db: Session, projects: list[Project], *statuses: DecisionStatus, inclu
         return []
     query = select(Decision).where(Decision.project_id.in_([p.id for p in projects]))
     if not include_archived:
-        query = query.where(Decision.is_archived.is_(False))
+        query = query.where(live_flat(DECISION_ARTEFACT_TYPE, Decision.status))
     if statuses:
         query = query.where(Decision.status.in_(statuses))
     # query-order-ok: each report orders the rows it lists
@@ -259,7 +258,7 @@ def collect_decision_register(db: Session, req: ReportContext) -> ReportResult:
         ReportMetric("Decisions", len(decisions)),
         ReportMetric("Approved", by_status[DecisionStatus.APPROVED.value]),
         ReportMetric("Awaiting a verdict", sum(by_status[s.value] for s in AWAITING_STATUSES)),
-        ReportMetric("Superseded", by_status[DecisionStatus.SUPERSEDED.value]),
+        ReportMetric("Withdrawn", by_status[DecisionStatus.WITHDRAWN.value]),
         ReportMetric("Rejected", by_status[DecisionStatus.REJECTED.value]),
     ]
     result.data = {"items": [RegisterRow(d.id, d.project_id, req.code(d.unique_code, d.project_id), d.title) for d in decisions]}
@@ -293,7 +292,7 @@ def _waiting_since(db: Session, decisions: list[Decision]) -> dict[uuid.UUID, da
 
 
 def collect_approval_ageing(db: Session, req: ReportContext) -> ReportResult:
-    """D2 — Proposed and Under review Decisions by days waiting, longest first.
+    """D2 — Under review Decisions by days waiting, longest first.
 
     Args:
         db: Database session.
@@ -384,7 +383,7 @@ def collect_decision_log(db: Session, req: ReportContext) -> ReportResult:
     type_names = _type_names(db, decisions)
     people = _people(db, decisions, owner=False)
     result = _result(req, "d3", "Decision log", eligible=len(projects), notes=[
-        f"Approved and Superseded Decisions with a decision date from {date_from.isoformat()} to {date_to.isoformat()}. "
+        f"Approved and Withdrawn Decisions with a decision date from {date_from.isoformat()} to {date_to.isoformat()}. "
         f"Free-text fields are cut to {_CLIP} characters; open the Decision for the full text.",
     ])
     columns = [
@@ -428,7 +427,7 @@ def collect_rationale_coverage(db: Session, req: ReportContext) -> ReportResult:
     project_ids = {p.id for p in projects}
     result = _result(req, "d4", "Rationale coverage", eligible=len(projects), notes=[
         "A Decision counts as having rationale when it links to at least one artefact other than a Decision. "
-        "Rejected and Superseded Decisions are history and are not listed. Links to records you cannot read count as absent.",
+        "Rejected and Withdrawn Decisions are history and are not listed. Links to records you cannot read count as absent.",
     ])
     decisions = _load(db, projects)
     live = [d for d in decisions if d.status in LIVE_STATUSES]
@@ -497,9 +496,11 @@ def _readable_artefact(db: Session, artefact_type: str, artefact_id: uuid.UUID, 
     """
     if artefact_type == ArtefactType.REQUIREMENT.value:
         requirement = db.get(Requirement, artefact_id)
-        return requirement is not None and requirement.project_id in project_ids and not requirement.is_archived
+        return requirement is not None and requirement.project_id in project_ids and bool(
+            db.scalar(select(Requirement.id).where(Requirement.id == requirement.id, live_requirement()))
+        )
     summary = get_artefact_summary(db, artefact_type, artefact_id)
-    return summary is not None and summary.project_id in project_ids and not summary.is_archived
+    return summary is not None and summary.project_id in project_ids and not summary_is_dropped(artefact_type, summary)
 
 
 def _requirements(db: Session, project_ids: set[uuid.UUID]) -> list[tuple[Requirement, RequirementVersion]]:
@@ -511,7 +512,7 @@ def _requirements(db: Session, project_ids: set[uuid.UUID]) -> list[tuple[Requir
         select(Requirement, RequirementVersion)
         .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
         .where(
-            Requirement.project_id.in_(project_ids), Requirement.is_archived.is_(False),
+            Requirement.project_id.in_(project_ids), live_requirement(),
             RequirementVersion.valid_to.is_(None),
         )
     ).all()
@@ -539,7 +540,7 @@ _LOG_DATE_FROM = ReportParamDefinition(
     description=f"Earliest decision date to include (default: {DEFAULT_LOG_DAYS} days before the end of the period).",
 )
 _INCLUDE_ARCHIVED = ReportParamDefinition(
-    "include_archived", "boolean", default=False, label="Include archived", description="Also list archived Decisions.",
+    "include_archived", "boolean", default=False, label="Include ended", description="Also list withdrawn, abandoned and rejected Decisions.",
 )
 _OVERDUE_DAYS = ReportParamDefinition(
     "overdue_days", "integer", default=14, minimum=1, maximum=365, label="Overdue after (days)",
@@ -564,7 +565,7 @@ _REPORTS: tuple[ReportDefinition, ...] = (
     ),
     ReportDefinition(
         "d2", "approval-ageing", "Approval ageing",
-        "Proposed and Under review Decisions by days waiting, with overdue and decision-maker-less ones flagged.",
+        "Under review Decisions by days waiting, with overdue and decision-maker-less ones flagged.",
         collect_approval_ageing, params=(_OVERDUE_DAYS,),
         usual_widths={"Code": "9%", "Status": "9%", "Days waiting": "8%", "Overdue": "8%"},
         parts=(

@@ -3,7 +3,8 @@
  *
  * The "Tags" field of a create form: choose the tags the new record starts with. Nothing is written here; the form
  * applies them with `useCommitTags` once the record exists, the same contract as `QuickLinkField`. It also renders
- * `ComponentField`, so a create form with tags offers components too, and `useCommitTags` applies both.
+ * `ComponentField`, `ReferenceField` and `ReviewField`, so a create form with tags offers those too, and `useCommitTags`
+ * applies all of them.
  *
  * It asks the server about a record that does not exist yet (`DRAFT_ARTEFACT_ID`), so the vocabulary, mode and caller's
  * authority are those that will apply, and renders nothing when the caller may not tag this kind of record or the read
@@ -16,6 +17,7 @@ import { recordTagsApi, type RecordTags, type RecordTagsApi } from "../api/tags"
 import { useStrings } from "../context/TerminologyContext";
 import { ComponentField } from "./ComponentField";
 import { ReferenceField } from "./ReferenceField";
+import { ReviewField } from "./ReviewField";
 import { TagInput } from "./TagInput";
 
 /**
@@ -26,9 +28,10 @@ import { TagInput } from "./TagInput";
  * @param api Injectable calls (stories pass a fake).
  * @param components False leaves out the component picker, for a type that cannot be placed in the component tree.
  * @param references False leaves out the external references, for a form that collects its own (Product Feedback).
+ * @param reviews False leaves out the review date.
  */
 export function TagField({
-  projectId, artefactType, value, onChange, api = recordTagsApi, components = true, references = true,
+  projectId, artefactType, value, onChange, api = recordTagsApi, components = true, references = true, reviews = true,
 }: {
   projectId: string;
   artefactType: string;
@@ -37,6 +40,7 @@ export function TagField({
   api?: RecordTagsApi;
   components?: boolean;
   references?: boolean;
+  reviews?: boolean;
 }) {
   const strings = useStrings();
   const [data, setData] = useState<RecordTags | null>(null);
@@ -62,6 +66,7 @@ export function TagField({
       )}
       {components && <ComponentField projectId={projectId} artefactType={artefactType} />}
       {references && <ReferenceField projectId={projectId} artefactType={artefactType} />}
+      {reviews && <ReviewField projectId={projectId} artefactType={artefactType} />}
     </>
   );
 }

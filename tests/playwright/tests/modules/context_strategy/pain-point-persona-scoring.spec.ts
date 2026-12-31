@@ -81,7 +81,7 @@ async function choose(page: Page, group: string, axis: string, level: string) {
  * flag. Rating maths: S×F is 4×4 for the heavy persona and 5×1 for the light
  * one on a 5×4 scale, so the weighted average is (3×16 + 1×5) / 4.
  */
-test.describe("Context & Strategy: per-persona Pain Point scoring", () => {
+test.describe("Context & Strategy: per-persona Pain point scoring", () => {
   installCleanupHook();
 
   test("scores per persona, shows the roll-up and Blocker, and re-ranks the list by model", async ({ page, request }) => {
@@ -132,7 +132,7 @@ test.describe("Context & Strategy: per-persona Pain Point scoring", () => {
 
     await test.step("the list ranks by score and re-ranks when the model changes", async () => {
       await page.goto(base);
-      const order = async () => (await page.getByRole("table", { name: "Pain Points" }).locator("tbody").getByRole("button").allTextContents())
+      const order = async () => (await page.getByRole("table", { name: "Pain points" }).locator("tbody").getByRole("button").allTextContents())
         .map((text) => text.replace("Intentional", "").replace("Blocker", "").trim());
 
       // The scoring model and roll-up are settings of the Score column, behind its gear.

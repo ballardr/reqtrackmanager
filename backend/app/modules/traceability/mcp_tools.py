@@ -10,7 +10,7 @@ and exception requests.
 Design decisions:
 - Writes need `MCP_WRITES_ENABLED` and the caller's own right (`manage_project_governance` or `manage_org_governance`).
 - No tool can approve, reject or finalise a blocked transition or baseline: none of this module's routes does either.
-  Approving, rejecting and revoking an exception are marked as human decisions on their routes; a tool only requests one.
+  Approving, rejecting and withdrawing an exception are marked as human decisions on their routes; a tool only requests one.
 - Rules and matrices can be listed and created, not changed or deleted: each change to an existing rule can lift what it
   enforces, so it stays a person's act in the application.
 - Required groups are listed and never changed by a tool: requiring a group grants project access, which a personal
@@ -28,6 +28,9 @@ from __future__ import annotations
 
 from app.modules.registry import McpToolDefinition
 from app.modules.traceability._shared import TRACEABILITY_MODULE_KEY
+from app.modules.traceability.reports_definitions import REPORT_DEFINITIONS
+from app.services.mcp_comment_tools import comment_tools
+from app.services.report_framework import report_mcp_tools
 
 _ORG = f"/api/v1/orgs/{{organization_id}}/modules/{TRACEABILITY_MODULE_KEY}"
 _PROJECT = f"/api/v1/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}"
@@ -48,10 +51,46 @@ def _query(name: str, type_: str, description: str, *, required: bool = False) -
     return {"name": name, "type": type_, "required": required, "in": "query", "description": description}
 
 
+_LINK_REVIEW_RULES = [
+    _body(
+        "rules", "array",
+        "Rows `{artefact_type, link_type_id, review_required, not_valid, notify}`. `artefact_type` is the record that holds "
+        "the link (null for every type) and `link_type_id` the link type (null for every type). `review_required` refuses "
+        "the record's approval, baselines and forward moves while a marked link is unhandled; `not_valid` stops a marked "
+        "link counting towards traceability rules; `notify` false stops the notice to the owner and project managers.",
+        nullable=True,
+    ),
+]
+
+_CONFIGURATION_ROWS = [
+    _body(
+        "rows", "array",
+        "Rows `{kind, key, sub_component, level, enforcement, value}`. `kind` is `module` (`key` is the module key and "
+        "`sub_component` an optional part of it), `type` (`key` is a record type from the `types` the read lists and "
+        "`sub_component` the name its list of types must offer, an existing one or a new one), `check` (`key` is the "
+        "namespaced check key the policy read lists, such as `compliance:standard_assigned`) or `setting` (`key` is a "
+        "namespaced setting key from the `settings` the read lists, such as `workflow_capture:content_rule`; a profile's rows "
+        "only). `sub_component` is null for a check and a setting. "
+        "`level` is `informational` (shown as Note), `warning` (Warning) or `required` (Blocking); `required` refuses a stage or manual baseline "
+        "while the requirement is not met. `enforcement` is `check` (report only, the default), `apply` (write the value once; the "
+        "project may change it later and the check then reports the drift) or `lock` (write it and refuse the project's own "
+        "change; on a module row it keeps the module on, on a type row it adds or restores the name and refuses its rename, hiding "
+        "and deletion). A check takes `check` only and so does a setting the read marks "
+        "check only. `value` is for a setting: text for a choice, a list of text for a set, an object of text for a mapping, "
+        "as the setting's `value_type` says.",
+        nullable=True,
+    ),
+]
+
 _ORG_ID = _path("organization_id", "uuid", "The organisation.")
 _PROJECT_ID = _path("project_id", "uuid", "The project.")
 _PROFILE_ID = _path("profile_id", "uuid", "The governance profile (`list_governance_profiles`).")
 _TYPE = _path("artefact_type", "string", "The registered record type, as the policy read lists it (for example `requirement`).")
+_POLICY_TYPE = _path(
+    "artefact_type", "string",
+    "The registered record type, as the policy read lists it (for example `requirement`), or `*` for the general row that "
+    "every type without a row of its own takes.",
+)
 _MODE = (
     "`on_demand` (computed for each viewer), `snapshot_interval` (a stored snapshot refreshed every interval) or "
     "`snapshot_on_change` (a stored snapshot recomputed on the next read after a change)."
@@ -126,7 +165,9 @@ _BASELINE_SETTINGS = [
 
 def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
     """The module's MCP tools: project health and policy, the organisation's profiles and policy, then traceability."""
-    return (*_governance_tools(), *_traceability_tools())
+    return (
+        *_governance_tools(), *_traceability_tools(), *report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT),
+    )
 
 
 def _governance_tools() -> tuple[McpToolDefinition, ...]:
@@ -181,6 +222,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             description=(
                 "Which kinds of policy the organisation lets its projects define for themselves (lifecycle settings, stage "
                 "workflows, approval, review and baseline policy, traceability rules and matrices), and the exempt projects. "
+                "`general` is the rule for every kind with `own: false`; each entry of `settings` states what applies to its kind. "
                 "Read only: a signed-in person changes it in the application."
             ),
             method="GET", path_template=f"{_ORG}/definition-control", params=[_ORG_ID],
@@ -214,12 +256,16 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             name="export_governance_policy_file",
             description=(
                 "The organisation's governance profiles as one versioned policy file (profile mode, reach by project code, "
-                "exemptions and every kind of policy row). Pass `profile_id` for one profile, none for all. Read only; the "
+                "exemptions and every kind of policy row). Pass `profile_id` for one profile, none for all, and `kind` "
+                "(`traceability:review`, ...) for one kind of policy row. Read only; the "
                 "file can hold a person's email address (a review policy's default owner), so do not paste it into a "
                 "shared place."
             ),
             method="GET", path_template=f"{_ORG}/policy-files/export",
-            params=[_ORG_ID, _query("profile_id", "uuid", "One profile to export; all when omitted.")],
+            params=[
+                _ORG_ID, _query("profile_id", "uuid", "One profile to export; all when omitted."),
+                _query("kind", "string", "One kind of policy row (`traceability:review`); every kind when omitted."),
+            ],
         ),
         McpToolDefinition(
             name="preview_governance_policy_import",
@@ -243,13 +289,16 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             name="export_project_governance_policy_file",
             description=(
                 "A project's own governance profiles and its own policy rows as one versioned policy file. Pass `profile_id` "
-                "for one profile and `include_own_policies` false to leave the project's own policy out. Read only; the "
-                "file can hold a person's email address."
+                "for one profile, `include_own_policies` false to leave the project's own policy out, `kind` for one kind of "
+                "policy row and `scope` `in_effect` for every profile that applies to the project, not only its own. Read "
+                "only; the file can hold a person's email address."
             ),
             method="GET", path_template=f"{_PROJECT}/policy-files/export",
             params=[
                 _PROJECT_ID, _query("profile_id", "uuid", "One of the project's profiles; all when omitted."),
                 _query("include_own_policies", "boolean", "Carry the project's own policy rows (default true)."),
+                _query("kind", "string", "One kind of policy row (`traceability:review`); every kind when omitted."),
+                _query("scope", "string", "`own` (default) or `in_effect`."),
             ],
         ),
         McpToolDefinition(
@@ -354,7 +403,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         ),
         McpToolDefinition(
             name="set_project_governance_profile_choice",
-            description="Opts the project out of a Default profile or in to an Opt-in profile (an Enforced profile cannot be chosen away).",
+            description="Opts the project out of a Default profile or in to an Opt-in profile (a project cannot opt out of an Enforced profile).",
             method="PUT", replaces=True, path_template=f"{_PROJECT}/profiles/{{profile_id}}/choice",
             params=[_PROJECT_ID, _PROFILE_ID, _body("opted_in", "boolean", "true opts in, false opts out, null clears the choice.", nullable=True)],
         ),
@@ -373,7 +422,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                 "these. Sends the whole policy, so read it first and repeat what must stay. Never performs an approval."
             ),
             method="PUT", replaces=True, path_template=f"{_PROJECT}/approval-policies/{{artefact_type}}",
-            params=[_PROJECT_ID, _TYPE, _PROJECT_POLICY_ROLES, *_APPROVAL_EXTRA],
+            params=[_PROJECT_ID, _POLICY_TYPE, _PROJECT_POLICY_ROLES, *_APPROVAL_EXTRA],
         ),
         McpToolDefinition(
             name="get_project_review_policies",
@@ -384,6 +433,42 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             method="GET", path_template=f"{_PROJECT}/review-policies", params=[_PROJECT_ID],
         ),
         McpToolDefinition(
+            name="get_project_link_review_policy",
+            description=(
+                "What the project does with a link whose other record left force (withdrawn, rejected, cancelled or "
+                "archived): its own rows, the ancestor project it follows, every row in effect with its source, and the "
+                "record types and link types a row may name."
+            ),
+            method="GET", path_template=f"{_PROJECT}/link-review-policies", params=[_PROJECT_ID],
+        ),
+        McpToolDefinition(
+            name="set_project_link_review_policy",
+            description="Replaces the project's own link review rows; `rules` null or empty follows the nearest ancestor project.",
+            method="PUT", replaces=True, path_template=f"{_PROJECT}/link-review-policies",
+            params=[_PROJECT_ID, *_LINK_REVIEW_RULES],
+        ),
+        McpToolDefinition(
+            name="get_project_configuration_requirements",
+            description=(
+                "The modules, type names and configuration checks the project must have in place: its own rows, the ancestor project it "
+                "follows, every requirement in effect with its source and, for a person who manages the project's governance, how "
+                "each stands now (met, not met, module not enabled or check not available) with what is missing, what the "
+                "traceability rules ask for (`rule_demands`: `required` is in effect and locked by a Blocking rule, `recommended` "
+                "is not) and the modules, types and checks a row may name."
+            ),
+            method="GET", path_template=f"{_PROJECT}/configuration-requirements", params=[_PROJECT_ID],
+        ),
+        McpToolDefinition(
+            name="set_project_configuration_requirements",
+            description=(
+                "Replaces the project's own configuration requirements; `rows` null follows the nearest ancestor project. "
+                "The rows also reach the projects nested in it that have none of their own. A row set to `apply` or `lock` changes "
+                "those projects at once. A setting row is refused: a project sets its own settings directly."
+            ),
+            method="PUT", replaces=True, path_template=f"{_PROJECT}/configuration-requirements",
+            params=[_PROJECT_ID, *_CONFIGURATION_ROWS],
+        ),
+        McpToolDefinition(
             name="set_project_review_policy",
             description=(
                 "Sets the review settings the project gives one record type (`settings` null follows the nearest ancestor "
@@ -391,7 +476,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             ),
             method="PUT", replaces=True, path_template=f"{_PROJECT}/review-policies/{{artefact_type}}",
             params=[
-                _PROJECT_ID, _TYPE,
+                _PROJECT_ID, _POLICY_TYPE,
                 _body("settings", "object", "`{interval_days, lead_days, default_owner}`, each optional; null follows the ancestor.", nullable=True),
             ],
         ),
@@ -506,6 +591,25 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             params=[_ORG_ID, _PROFILE_ID, _body("forbidden", "boolean", "true forbids skipping.", required=True)],
         ),
         McpToolDefinition(
+            name="set_profile_stale_policy",
+            description=(
+                "Sets the stale record thresholds a profile requires of one record type (or `*`): whole days without activity "
+                "before a reminder and, optionally, before an automatic abandon. `get_profile_lifecycle_policy` reads them."
+            ),
+            method="POST", path_template=f"{_ORG}/profiles/{{profile_id}}/lifecycle-stale",
+            params=[
+                _ORG_ID, _PROFILE_ID,
+                _body("artefact_type", "string", "The registered record type, or `*` for every type with a working state.", required=True),
+                _body("remind_after_days", "integer", "Days without activity before the reminder (1 to 3650).", required=True),
+                _body("abandon_after_days", "integer", "Days before the automatic abandon, more than the reminder; null for none.", nullable=True),
+                _body("post_comment", "boolean", "Whether the reminder is also posted as a comment by the System user."),
+                _body(
+                    "abandon_reason_id", "uuid", "An organisation Abandoned reason to record instead of Inactive; null for Inactive.",
+                    nullable=True,
+                ),
+            ],
+        ),
+        McpToolDefinition(
             name="get_profile_stage_workflow_policy",
             description=(
                 "The organisation stage workflow a profile requires of its projects, how it binds them and the workflows it may "
@@ -538,7 +642,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                 "or only these. Sends the whole policy. Never performs an approval."
             ),
             method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/approval/{{artefact_type}}",
-            params=[_ORG_ID, _PROFILE_ID, _TYPE, _POLICY_ROLES, *_APPROVAL_EXTRA],
+            params=[_ORG_ID, _PROFILE_ID, _POLICY_TYPE, _POLICY_ROLES, *_APPROVAL_EXTRA],
         ),
         McpToolDefinition(
             name="get_profile_review_policy",
@@ -549,7 +653,58 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             name="set_profile_review_policy",
             description="Sets the review settings a profile gives one record type (nothing set removes them).",
             method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/review/{{artefact_type}}",
-            params=[_ORG_ID, _PROFILE_ID, _TYPE, *_REVIEW_SETTINGS],
+            params=[_ORG_ID, _PROFILE_ID, _POLICY_TYPE, *_REVIEW_SETTINGS],
+        ),
+        McpToolDefinition(
+            name="get_profile_link_review_policy",
+            description=(
+                "What a profile does with a link whose other record left force (withdrawn, rejected, cancelled or archived): "
+                "one row per dependant record type and link type, with the record types and link types a row may name."
+            ),
+            method="GET", path_template=f"{_ORG}/profiles/{{profile_id}}/link-review", params=[_ORG_ID, _PROFILE_ID],
+        ),
+        McpToolDefinition(
+            name="set_profile_link_review_policy",
+            description="Replaces the link review rows a profile gives (none removes them).",
+            method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/link-review",
+            params=[_ORG_ID, _PROFILE_ID, *_LINK_REVIEW_RULES],
+        ),
+        McpToolDefinition(
+            name="get_profile_configuration_requirements",
+            description=(
+                "The modules, type names, configuration checks and setting values a profile requires of its projects, each with a "
+                "level, what its traceability rules ask for (`rule_demands`) and what a row may name."
+            ),
+            method="GET", path_template=f"{_ORG}/profiles/{{profile_id}}/configuration", params=[_ORG_ID, _PROFILE_ID],
+        ),
+        McpToolDefinition(
+            name="apply_project_configuration_requirements",
+            description=(
+                "Applies the project's `apply` and `lock` configuration requirements again, including a value the project has "
+                "changed since it was applied. Needs the right to manage the project's settings. Returns what was applied, left "
+                "unchanged, skipped or refused for each requirement."
+            ),
+            method="POST", path_template=f"{_PROJECT}/configuration-requirements/apply", params=[_PROJECT_ID],
+        ),
+        McpToolDefinition(
+            name="apply_profile_configuration_requirements",
+            description=(
+                "Applies the profile's `apply` and `lock` configuration requirements again to every project it reaches, "
+                "including a value a project has changed since it was applied. A project whose settings the caller may not "
+                "manage is skipped. Returns what was applied, left unchanged, skipped or refused for each requirement."
+            ),
+            method="POST", path_template=f"{_ORG}/profiles/{{profile_id}}/configuration/apply", params=[_ORG_ID, _PROFILE_ID],
+        ),
+        McpToolDefinition(
+            name="set_profile_configuration_requirements",
+            description=(
+                "Replaces the configuration requirements a profile gives (none removes them). A module row of an Enforced "
+                "profile, or set to `lock`, keeps that module on in the projects it binds; a `setting` row can require, apply or "
+                "lock a value, and applies to the projects at once. Where several profiles require one setting the stricter "
+                "value wins, a set takes the union and a mapping takes each entry from the first source."
+            ),
+            method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/configuration",
+            params=[_ORG_ID, _PROFILE_ID, *_CONFIGURATION_ROWS],
         ),
         McpToolDefinition(
             name="get_profile_baseline_policy",
@@ -580,12 +735,18 @@ _RULE_BODY = [
     _body(
         "requires", "object",
         'What an in-scope record must have: a tree of `{"op": "all"|"any", "children": [...]}` and link leaves '
-        '`{"op": "link", "targets": [{"artefact_type": ..., "subtype": ...}], "direction": "outgoing"|"incoming", '
-        '"link_types": {"mode": "any"|"untyped"|"types", "ids": [...]}, "min": 1, "max": null}`.',
+        '`{"op": "link", "targets": [{"artefact_type": ..., "subtype": ..., "owner_scope": "any"|"organisation"|"project", '
+        '"approval": "any"|"approved"|"not_approved", "conditions": [{"key": ..., "references": [{"type": ..., "id": ...}]}]}], '
+        '"direction": "outgoing"|"incoming" (outgoing: the record is the link\'s source and points at the target; '
+        'incoming: the record is the target), "link_types": {"mode": "any"|"untyped"|"types", "ids": [...]}, "min": 1, "max": null}`. '
+        'A target\'s `owner_scope` and `approval` limit the count to records the organisation or a project owns and to records that have, '
+        "or have not, passed their approval (a type with no approval is never counted by `approval`); leave them out for no limit. A target's "
+        "`conditions` count only a record that meets every one of them (an Engagement that covers a persona); take each key, "
+        "the types it applies to and the `references` it may name (any one is enough) from the options' `target_conditions`.",
         required=True,
     ),
     _body("source_subtype", "string", "Limit the rule to one sub-type of the source type."),
-    _body("level", "string", "`informational` (default), `warning` or `required`."),
+    _body("level", "string", "`informational` (Note, default), `warning` (Warning) or `required` (Blocking)."),
     _body(
         "applies_when", "object",
         'Which records are in scope: `all`, `any`, `not` and `{"op": "condition", "field": ..., "operator": ..., "value": ...}`. '
@@ -593,6 +754,28 @@ _RULE_BODY = [
     ),
     _body("description", "string", "A short summary."),
     _body("enabled", "boolean", "Whether the rule is evaluated (default true)."),
+    _body(
+        "enforce_at", "array",
+        "Where a Blocking rule refuses: any of `stage_baseline`, `manual_baseline`, `manual_approval`, `automated_approval`. "
+        "Leave it out to enforce the rule at every point the baseline policy enables.",
+    ),
+    _body(
+        "refuse_link", "boolean",
+        "Whether a Blocking rule also refuses a link that would take a requirement past its maximum when the link is made "
+        "(default true; the refusal is a 409 that names the rule). An approved exception for the record lifts it.",
+    ),
+    _body(
+        "refuse_move", "boolean",
+        "Whether a Blocking rule also refuses a record's forward change of status while the record does not meet it (default "
+        "false; the refusal is a 409 that names the rule). It needs no baseline policy. The record is judged as if it already "
+        "held the new status, so an `applies_when` status condition is checked before the change. A backward change, a "
+        "withdrawal and an archive are never refused, and an approved exception lifts it.",
+    ),
+    _body(
+        "refuse_move_states", "array",
+        "With `refuse_move`, the status keys whose entry is checked (for example `[\"completed\"]`), from the type's "
+        "`move_states` in the rule options; leave it out for every forward change.",
+    ),
 ]
 _MATRIX_DEFINITION = _body(
     "definition", "object",
@@ -629,15 +812,26 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
         ),
         McpToolDefinition(
             name="get_traceability_rule_options",
-            description="What a rule may name: record types and sub-types, condition fields, link types and levels.",
+            description=(
+                "What a rule may name: record types and sub-types, condition fields, conditions on a linked record "
+                "(`target_conditions`), link types and levels."
+            ),
             method="GET", path_template=f"{_PROJECT}/rules/options", params=[_PROJECT_ID],
         ),
         McpToolDefinition(
             name="create_traceability_rule",
             description=(
                 "Creates a rule the project owns. A project with a rule of its own stops following its ancestor's rules. "
-                "A Required rule can refuse baselines and approvals only while the project's baseline policy runs the traceability "
-                "check; the answer's `enforced` and `not_enforced_reason` say whether it does."
+                "A Blocking rule can refuse baselines and approvals only while the project's baseline policy runs the traceability "
+                "check; the answer's `enforced` and `not_enforced_reason` say whether it does ("
+                "`baseline_policies_off`: the module's baseline policies part is off; `check_not_enabled`: no baseline or approval "
+                "of the project runs the `traceability:traceability_rules` check; `type_not_covered`: the rule's record type has no "
+                "baseline or approval that runs it; `rule_points_not_running`: its `enforce_at` names only points that do not run it; "
+                "`rule_not_active`: the rule is disabled or not in effect; `cross_project_off`: it needs the cross-project part, which "
+                "is off). "
+                "With `refuse_link` (default true) a Required "
+                "rule also refuses a link that would exceed a requirement's maximum when the link is made. "
+                "With `refuse_move` (default false) it also refuses a forward change of status, without a baseline policy."
             ),
             method="POST", path_template=f"{_PROJECT}/rules", params=[_PROJECT_ID, *_RULE_BODY],
         ),
@@ -645,7 +839,8 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
             name="get_traceability_status",
             description=(
                 "Each record of one type against the rules: `complete`, `inherited` (only carried-over links), `excepted` "
-                "(an approved exception), `incomplete` or `not_applicable`, with counts."
+                "(an approved exception), `incomplete` or `not_applicable`, with counts. "
+                "`links_left_out` true: some links lead to records in related projects you may not open and are not counted."
             ),
             method="GET", path_template=f"{_PROJECT}/status/{{artefact_type}}", params=[
                 _PROJECT_ID, _TYPE,
@@ -690,7 +885,8 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
             name="get_traceability_coverage",
             description=(
                 "Coverage of the project: per record type its orphans (no link at all) and standing against the rules "
-                "(excepted counted apart from complete), and per matrix how many first-column records reach each column."
+                "(excepted counted apart from complete), and per matrix how many first-column records reach each column. "
+                "`links_left_out` true: some links lead to records in related projects you may not open and are not counted."
             ),
             method="GET", path_template=f"{_PROJECT}/coverage",
             params=[
@@ -698,6 +894,10 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
                 _query("matrix_id", "array", "Only these matrices."),
                 _query("include", "array", "Only these parts, `types` or `matrices`; default both. One part is quicker on a large project."),
             ],
+        ),
+        *comment_tools(
+            noun="traceability_exception", label="traceability exception", record_path=f"{_PROJECT}/exceptions/{{exception_id}}",
+            id_param="exception_id",
         ),
         McpToolDefinition(
             name="list_traceability_exceptions",

@@ -6,48 +6,61 @@
  * about 30 endpoints, inline `api.get(...)` calls would repeat the path-building logic at every call site.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import type { FileAsset, PrincipalType } from "../../api/types";
+import type { HiddenDefinition } from "../../components/RestoreOrgDefaultsButton";
+import type { OrgTypeRow } from "../../components/TypeVocabularyPanels";
 import type {
   Decision,
   DecisionComment,
-  DecisionDecisionLinkKind,
   DecisionFieldValues,
   DecisionLink,
-  DecisionRequirementLinkKind,
   DecisionStatus,
   DecisionTemplate,
   DecisionTemplateFieldValues,
-  DecisionTypeDefinition,
+  DecisionTypeEntry,
 } from "./types";
 
 const projectBase = (projectId: string) => `/api/v1/projects/${projectId}/modules/decisions`;
 const orgBase = (organizationId: string) => `/api/v1/orgs/${organizationId}/modules/decisions`;
 
-// --- Decision Types (project-scoped) ------------------------------------------
+// --- Decision types ---------------------------------------------------------------
 
+/** The project's effective Decision type list (organisation types with the project's overrides, plus its own). */
 export function listDecisionTypes(projectId: string) {
-  return api.get<DecisionTypeDefinition[]>(`${projectBase(projectId)}/decision-types`);
+  return api.get<DecisionTypeEntry[]>(`${projectBase(projectId)}/decision-types`);
 }
 
-export function createDecisionType(projectId: string, name: string) {
-  return api.post<DecisionTypeDefinition>(`${projectBase(projectId)}/decision-types`, { name });
-}
+/** Project tier of the type vocabulary (shape expected by `ProjectTypeVocabularyPanel`). */
+export const projectDecisionTypeApi = {
+  list: listDecisionTypes,
+  createLocal: (projectId: string, name: string, displayOrder?: number) =>
+    api.post<unknown>(`${projectBase(projectId)}/decision-types`, { name, display_order: displayOrder ?? null }),
+  override: (
+    projectId: string, typeRefId: string,
+    values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null },
+  ) => api.put<unknown>(`${projectBase(projectId)}/decision-types/${typeRefId}`, values),
+  move: (projectId: string, typeRefId: string, position: number) =>
+    api.post<unknown>(`${projectBase(projectId)}/decision-types/${typeRefId}/move`, { position }),
+  delete: (projectId: string, typeRefId: string) =>
+    api.delete<void>(`${projectBase(projectId)}/decision-types/${typeRefId}`),
+  listHidden: (projectId: string) => api.get<HiddenDefinition[]>(`${projectBase(projectId)}/decision-types/hidden`),
+  restore: (projectId: string, orgTypeIds?: string[]) =>
+    api.post<unknown>(`${projectBase(projectId)}/decision-types/restore`, { org_type_ids: orgTypeIds ?? null }),
+};
 
-export function renameDecisionType(projectId: string, decisionTypeId: string, name: string) {
-  return api.patch<DecisionTypeDefinition>(`${projectBase(projectId)}/decision-types/${decisionTypeId}`, { name });
-}
-
-export function moveDecisionType(projectId: string, decisionTypeId: string, direction: "up" | "down") {
-  return api.post<DecisionTypeDefinition>(`${projectBase(projectId)}/decision-types/${decisionTypeId}/move`, { direction });
-}
-
-export function deleteDecisionType(projectId: string, decisionTypeId: string, reassignToId?: string) {
-  return api.delete<void>(
-    `${projectBase(projectId)}/decision-types/${decisionTypeId}${reassignToId ? `?reassign_to_id=${reassignToId}` : ""}`
-  );
-}
+/** Organisation tier of the type vocabulary (shape expected by `OrgTypeVocabularyPanel`); `orgId` is the organisation. */
+export const orgDecisionTypeApi = {
+  list: (orgId: string) => api.get<OrgTypeRow[]>(`${orgBase(orgId)}/decision-types`),
+  create: (orgId: string, name: string) => api.post<OrgTypeRow>(`${orgBase(orgId)}/decision-types`, { name }),
+  move: (orgId: string, typeId: string, position: number) =>
+    api.post<OrgTypeRow>(`${orgBase(orgId)}/decision-types/${typeId}/move`, { position }),
+  update: (orgId: string, typeId: string, values: { name?: string; is_active?: boolean }) =>
+    api.patch<OrgTypeRow>(`${orgBase(orgId)}/decision-types/${typeId}`, values),
+  delete: (orgId: string, typeId: string) => api.delete<void>(`${orgBase(orgId)}/decision-types/${typeId}`),
+};
 
 // --- Decisions: CRUD -----------------------------------------------------------
 
@@ -100,19 +113,7 @@ export function updateDecision(projectId: string, decisionId: string, values: De
   return api.put<Decision>(`${projectBase(projectId)}/${decisionId}`, values);
 }
 
-export function archiveDecision(projectId: string, decisionId: string) {
-  return api.post<Decision>(`${projectBase(projectId)}/${decisionId}/archive`);
-}
-
-export function unarchiveDecision(projectId: string, decisionId: string) {
-  return api.post<Decision>(`${projectBase(projectId)}/${decisionId}/unarchive`);
-}
-
 // --- Lifecycle transitions ------------------------------------------------------
-
-export function proposeDecision(projectId: string, decisionId: string) {
-  return api.post<Decision>(`${projectBase(projectId)}/${decisionId}/propose`);
-}
 
 export function submitDecisionForReview(projectId: string, decisionId: string) {
   return api.post<Decision>(`${projectBase(projectId)}/${decisionId}/submit-for-review`);
@@ -138,22 +139,6 @@ export function createSupersession(projectId: string, newDecisionId: string, old
   });
 }
 
-export function createDecisionRequirementLink(
-  projectId: string, decisionId: string, requirementId: string, kind: DecisionRequirementLinkKind
-) {
-  return api.post<DecisionLink>(`${projectBase(projectId)}/${decisionId}/requirement-links`, {
-    requirement_id: requirementId, kind,
-  });
-}
-
-export function createDecisionDecisionLink(
-  projectId: string, decisionId: string, targetDecisionId: string, kind: DecisionDecisionLinkKind
-) {
-  return api.post<DecisionLink>(`${projectBase(projectId)}/${decisionId}/decision-links`, {
-    target_decision_id: targetDecisionId, kind,
-  });
-}
-
 // --- Comments ----------------------------------------------------------------
 
 export function listDecisionComments(projectId: string, decisionId: string) {
@@ -176,6 +161,16 @@ export function removeDecisionCommentAttachment(projectId: string, decisionId: s
   return api.delete<void>(`${projectBase(projectId)}/${decisionId}/comments/${commentId}/files/${fileId}`);
 }
 
+export function deleteDecisionComment(projectId: string, decisionId: string, commentId: string) {
+  return api.delete<void>(`${projectBase(projectId)}/${decisionId}/comments/${commentId}`);
+}
+
+/** Adds (`reacted` false) or removes (`reacted` true) the viewer's heart on a comment. */
+export function reactToDecisionComment(projectId: string, decisionId: string, commentId: string, reacted: boolean) {
+  const url = `${projectBase(projectId)}/${decisionId}/comments/${commentId}/reaction`;
+  return setCommentReaction(url, reacted);
+}
+
 // --- Direct file attachments -----------------------------------------------------
 
 export function listDecisionFiles(projectId: string, decisionId: string) {
@@ -190,7 +185,7 @@ export function unlinkDecisionFile(projectId: string, decisionId: string, fileId
   return api.delete<void>(`${projectBase(projectId)}/${decisionId}/files/${fileId}`);
 }
 
-// --- Decision Templates (org-scoped) ----------------------------------------------
+// --- Decision templates (org-scoped) ----------------------------------------------
 
 export function listDecisionTemplates(organizationId: string) {
   return api.get<DecisionTemplate[]>(`${orgBase(organizationId)}/templates`);

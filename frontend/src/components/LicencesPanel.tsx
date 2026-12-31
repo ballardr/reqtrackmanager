@@ -28,7 +28,9 @@ import { useOptionalColumns } from "../hooks/useOptionalColumns";
 import { useSortState, useTableSort } from "../hooks/useTableSort";
 import type { LicenceSection } from "../utils/policiesPath";
 import { sortRows } from "../utils/sortRows";
+import { DEFAULT_LIST_CAP } from "./CappedList";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
+import { FilteredRows } from "./FilteredRows";
 import { DisclosureRow } from "./DisclosureRow";
 import { InlineTextInput } from "./FormFields";
 import { Modal } from "./Modal";
@@ -148,7 +150,7 @@ function LibrariesTable({ notices }: { notices: ThirdPartyNotices }) {
     { key: "kind", label: text.kind, optional: true, sortable: true, render: kindLabel },
     { key: "usedIn", label: text.usedIn, optional: true, sortable: true, render: (p) => componentTitles(notices, p.components) },
   ];
-  const chosen = useOptionalColumns("licences_libraries", columns);
+  const chosen = useOptionalColumns("licences_libraries", columns, { empty: notices.packages.length === 0 });
   const { user } = useAuth();
   return (
     <section className="stack" aria-labelledby="licences-libraries">
@@ -162,6 +164,7 @@ function LibrariesTable({ notices }: { notices: ThirdPartyNotices }) {
         </div>
         {user && chosen.chooser}
       </div>
+      {/* filter-not-needed: the field above the table searches it */}
       <DirectoryTable
         ariaLabel={text.librariesTable} columns={chosen.columns} rows={rows.slice(0, shown)} rowKey={(p) => `${p.ecosystem}:${p.name}@${p.version}`}
         sort={sort} onSort={onSort} total={rows.length} onLoadMore={() => setShown((n) => n + LIBRARY_PAGE)}
@@ -176,6 +179,7 @@ function LibrariesTable({ notices }: { notices: ThirdPartyNotices }) {
 function ProgramsTable({ notices }: { notices: ThirdPartyNotices }) {
   const text = useStrings().licences;
   const [selected, setSelected] = useState<LicenceSystemComponent | null>(null);
+  const [search, setSearch] = useState("");
   const useLabel: Record<LicenceSystemComponent["use"], string> = {
     program: text.useProgram, "separate-program": text.useSeparateProgram, library: text.useLibrary, "build-tool": text.useBuildTool,
   };
@@ -191,10 +195,17 @@ function ProgramsTable({ notices }: { notices: ThirdPartyNotices }) {
   return (
     <section className="stack" aria-labelledby="licences-programs">
       <h3 id="licences-programs" style={{ margin: 0 }}>{text.programsHeading}</h3>
-      <DirectoryTable
-        ariaLabel={text.programsTable} columns={columns} rows={rows} rowKey={(c) => c.name} sort={sort} onSort={onSort}
-        onRowClick={setSelected} emptyState={null}
-      />
+      <FilteredRows
+        sectionKey="licences.programs" rows={rows} noun="programs" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+        searchPlaceholder={text.programsSearch} searchText={(c) => [c.name, c.licence, c.role]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel={text.programsTable} columns={columns} rows={matching} rowKey={(c) => c.name} sort={sort} onSort={onSort}
+            onRowClick={setSelected} emptyState={null}
+          />
+        )}
+      </FilteredRows>
       {selected && (
         <Modal title={text.detailTitle(selected.name)} onClose={() => setSelected(null)}>
           <div className="stack">
@@ -225,6 +236,7 @@ function BaseImagesTable({ notices }: { notices: ThirdPartyNotices }) {
   return (
     <section className="stack" aria-labelledby="licences-base-images">
       <h3 id="licences-base-images" style={{ margin: 0 }}>{text.baseImagesHeading}</h3>
+      {/* filter-not-needed: one row for each base image the product builds on */}
       <DirectoryTable ariaLabel={text.baseImagesTable} columns={columns} rows={rows} rowKey={(e) => e.image} sort={sort} onSort={onSort} emptyState={null} />
     </section>
   );

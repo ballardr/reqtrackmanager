@@ -4,10 +4,12 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../api/client";
 import type { ActionTypeDefinition, OrgUser, RequirementAction } from "../api/types";
 import { buildRecordColumns } from "../testing/recordTablesFixtures";
-import { expectStressStable, stressText } from "../testing/stressFixtures";
+import { expectStressStable, STRESS_TEXT, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { buildActionType, buildRequirementAction, buildUser, withRouter, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { ProjectActionsPage } from "./ProjectActionsPage";
+import { expectOneLine, expectTableOnPage } from "../testing/listTable";
+import { expectTilesShowTheRows } from "../testing/tileView";
 import { openListMenu, chooseExport } from "../testing/listActionsMenu";
 
 const PROJECT_ID = "project-1";
@@ -24,17 +26,17 @@ const orgGroups = [
   { id: "group-2", name: "Test Group", member_user_ids: ["user-1"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 const actions: RequirementAction[] = [
-  buildRequirementAction({ id: "act1", unique_code: "ACT-001", title: "Review password reset flow", action_type_id: "at1", outcome_status: "pending",
+  buildRequirementAction({ id: "act1", unique_code: "ACT-001", title: "Review password reset flow", action_type_id: "at1",
     assignee: { type: "org_group", id: "group-1", label: "QA Team", member_count: 3, exists: true },
   }),
-  buildRequirementAction({ id: "act2", unique_code: "ACT-002", title: "Test 2FA enrolment", action_type_id: "at2", outcome_status: "completed", assignee: null }),
+  buildRequirementAction({ id: "act2", unique_code: "ACT-002", title: "Test 2FA enrolment", action_type_id: "at2", result_summary: { uses: 1, recorded: 1, passed: 1, failed: 0 }, assignee: null }),
 ];
 
-function mockProjectActionsApis() {
+function mockProjectActionsApis(rows: RequirementAction[] = actions) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.endsWith("/records/requirement_action/columns")) return buildRecordColumns({ label: "Actions" });
     if (path.includes("/action-types")) return actionTypes;
-    if (path.includes("/actions")) return actions;
+    if (path.includes("/actions")) return rows;
     if (path.endsWith(`/projects/${PROJECT_ID}`)) return { organization_id: "org-1" };
     if (path.endsWith("/orgs/org-1/groups")) return orgGroups as never;
     if (path.endsWith(`/projects/${PROJECT_ID}/groups`)) return [] as never;
@@ -58,15 +60,34 @@ export const ListWithFilters: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Review password reset flow")).toBeInTheDocument());
     await expect(canvas.getByText("Test 2FA enrolment")).toBeInTheDocument();
-    // "Pending"/"Completed" also appear as <option>s in the Outcome filter
-    // select, so these assertions are scoped to the results table.
+    // The summary text is scoped to the results table.
     const table = within(canvas.getByRole("table"));
-    await expect(table.getByText("Pending")).toBeInTheDocument();
-    await expect(table.getByText("Completed")).toBeInTheDocument();
+    await expect(table.getByText("0 of 1 recorded")).toBeInTheDocument();
+    await expect(table.getByText("1 of 1 recorded")).toBeInTheDocument();
     // A group assignee shows its name, kind and member count rather than a person's name.
     await expect(table.getByText("QA Team")).toBeInTheDocument();
     await expect(table.getByText("Organisation group, 3 members")).toBeInTheDocument();
+    await expectTableOnPage(canvasElement);
   },
+};
+
+/** In a narrow list with long titles, a type name and a due date each stay on one line. */
+export const ATypeAndADateStayOnOneLine: Story = {
+  beforeEach: () => {
+    mockProjectActionsApis(actions.map((action) => ({ ...action, title: STRESS_TEXT.name })));
+  },
+  decorators: [(Story) => <div style={{ width: 760 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const table = within(await within(canvasElement).findByRole("table", { name: "Actions" }));
+    await expectOneLine(await table.findByText("Review", { exact: true }));
+    for (const date of table.getAllByText("2026-04-01")) await expectOneLine(date);
+  },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListWithFilters,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Actions"),
 };
 
 /** The shared list actions: Export downloads the list with the page's filters, Import opens a file picker. */
@@ -85,23 +106,23 @@ export const ExportAndImportAreOnTheTitleRow: Story = {
   },
 };
 
-/** The outcome badge is a `FilterBadge` (style guide: a badge naming a filterable value); clicking it sets the Outcome filter. */
+/** The results badge is a `FilterBadge` (style guide: a badge naming a filterable value); clicking it sets the Results filter. */
 export const FilterByOutcomeBadge: Story = {
   beforeEach: () => mockProjectActionsApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Review password reset flow")).toBeInTheDocument());
     const table = within(canvas.getByRole("table"));
-    await userEvent.click(table.getByText("Pending"));
-    const outcomeSelect = canvas.getByLabelText("Outcome");
+    await userEvent.click(table.getByText("0 of 1 recorded"));
+    const outcomeSelect = canvas.getByLabelText("Results");
     await expect(outcomeSelect).toHaveValue("pending");
   },
 };
 
-/** A stale response must not overwrite a newer one: the initial load resolves after the "Include archived" reload and the archived row stays. */
+/** A stale response must not overwrite a newer one: the initial load resolves after the "Include ended" reload and the archived row stays. */
 export const StaleResponseIsIgnored: Story = {
   beforeEach: () => {
-    const archived = buildRequirementAction({ id: "act3", unique_code: "ACT-003", title: "Archived action", is_archived: true });
+    const archived = buildRequirementAction({ id: "act3", unique_code: "ACT-003", title: "Withdrawn action", status: "withdrawn" });
     let releaseFirst: () => void = () => {};
     const firstLoad = new Promise<void>((resolve) => { releaseFirst = resolve; });
     let actionLoads = 0;
@@ -124,11 +145,11 @@ export const StaleResponseIsIgnored: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByLabelText("Include archived"));
-    await waitFor(() => expect(canvas.getByText("Archived action")).toBeInTheDocument());
+    await userEvent.click(await canvas.findByLabelText("Include ended"));
+    await waitFor(() => expect(canvas.getByText("Withdrawn action")).toBeInTheDocument());
     // Give the stale response time to land; the newer result must survive it.
     await new Promise((resolve) => setTimeout(resolve, 200));
-    await expect(canvas.getByText("Archived action")).toBeInTheDocument();
+    await expect(canvas.getByText("Withdrawn action")).toBeInTheDocument();
   },
 };
 

@@ -40,6 +40,8 @@ Where two lines still cross, switch on **Line hops** in the settings button so t
 
 **Undo** and **Redo** act on the unsaved layout. The keys are Cmd+Z and Cmd+Shift+Z on a Mac, and Ctrl+Z with Ctrl+Shift+Z or Ctrl+Y elsewhere. They work when the cursor is not in a text box and no dialog is open; in a text box the key undoes the typing. An element or connection added from the diagram is created at once, so Undo does not remove it.
 
+**Save** stores the layout. **Auto-save** (a personal setting that applies to every diagram, workflow and overview editor, on until you turn it off) saves a few seconds after editing stops, and the status line beside the toolbar says where the work is. With it off, changes stay as a draft in this browser, restored when you open the diagram again, until you choose **Save** or press Cmd+S (Mac) or Ctrl+S. If someone else saved the diagram first, the editor says so and offers **Reload diagram**, which discards your unsaved changes.
+
 **Delete** (or Backspace, which is the key labelled Delete on a Mac) takes the selected box, note or note line off the drawing at once, as **Remove from diagram** does; the element stays in the model, and **Undo** puts it back. It works wherever the cursor is except in a text box or while a dialog is open. After adding an element or typing a name, press **Escape** to leave the text box with the item still selected, then Delete. To delete the element itself use **Delete element** in the Selection card, which asks for its code. A connection is not removed from a drawing by the key: open the connection to delete it.
 
 **Text** shows the diagram as lines of text that can be edited, previewed and applied, and can convert pasted Mermaid; see [Text view and Mermaid import](text-view.md).
@@ -101,6 +103,22 @@ A box whose element has an open diagram of its inside, or a state machine diagra
 - **What is shown.** Only diagrams you can read are offered, and a diagram you cannot read shows as not found. Switches are at their defaults and a state machine diagram is drawn without its validation marks.
 
 The badge for a state machine diagram still opens that diagram's page and is reached with Tab first; the preview badge follows it.
+
+## Approving a diagram with its parts
+
+A diagram is made of elements and connections that each have their own state. **Activate directly** (or approving from Under review) on a diagram that has parts still in Draft or Under review opens **Approve this diagram**, which lists each part with the state it moves to.
+
+- **Approve with N parts** moves the diagram and every listed part to Active in one action. If any part cannot be moved, nothing changes; a part that you do not have the right to approve is named on the list and the action is unavailable.
+- **Approve diagram only** approves the diagram and leaves the parts as they are.
+- A part another diagram also draws is approved too and shows the codes of the other diagrams that use it.
+- The parts are the elements the diagram places and the connections it draws; elements that belong to the organisation or to another project are never moved.
+- **Withdraw** on a diagram offers, under **Also withdraw these parts**, the Active parts that no other live diagram uses (all ticked). The reason and note apply to each; parts another diagram still uses are listed as kept in force.
+
+Each part keeps its own audit event, and the diagram's history records how many parts moved with it.
+
+## Copying a diagram
+
+**Copy** in the diagram's **actions** menu makes a new draft diagram with the same layout, connections, boundaries, notes and toggles, named with *(copy)* after the original's title. See [Copying a record](../../workflows/copying-a-record.md) for what a copy carries.
 
 ## Notes, comments and export
 

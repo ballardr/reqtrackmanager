@@ -1,7 +1,7 @@
 """
 Module: lookup_cache
 
-Request-scoped reuse of lookup reads during a write request: a write asks the same questions (the project's
+Request-scoped reuse of lookup reads during a request: a write asks the same questions (the project's
 organisation, the module switches, the caller's roles, the configuration of the record type) many times, and each answer
 is one database round trip plus the cost of building and loading it.
 
@@ -10,7 +10,7 @@ Responsibilities:
   costs nothing.
 - `RequestCached` marks a model whose rows a request may read once and reuse: configuration, module state, membership and
   role tables. A module marks its own models, so no list of tables lives here.
-- `reuse_lookups()` turns reuse on for a block; `LookupReuseMiddleware` opens it around every write request.
+- `reuse_lookups()` turns reuse on for a block; `LookupReuseMiddleware` opens it around every HTTP request.
 - A SELECT through any ORM session in the block is answered from the cache when the same statement with the same values
   has already run and every table it read is marked.
 
@@ -20,11 +20,13 @@ Design decisions:
   the results that read a table it names; a delete drops those that read a table it names or one its foreign keys cascade
   to or clear; a row or advisory lock (taken so that later reads see the latest rows), a savepoint rollback, any other
   statement and the end of a transaction drop everything. `KEEPS_LOOKUPS` exempts a lock that guards no marked table.
+- A read's key holds the values of an `IN` list as a set, so the same ids listed in another order (a Python `set` iterates in
+  an order that differs between runs) are the same lookup and a request's statement count does not depend on it.
 - A function's answer is kept only when everything it read was a marked table, it is dropped by a write to any marked
   table, and it is neither used nor kept while the session holds an unsaved change to a marked object.
 - A read that locks, refreshes or populates existing objects, loads a column or a relationship, streams, or returns a
   mutable value (a list or a dictionary) is never kept.
-- Off outside a block, so reads, background jobs and scripts are unaffected. Within one request, a change committed by
+- Off outside a block, so background jobs and scripts are unaffected. Within one request, a change committed by
   another transaction after a result was read is not seen again until a write, a lock or the end of the transaction.
 - Memory is bounded per request (`Settings.lookup_cache_max_entries` results and `lookup_cache_max_rows` rows, the least
   recently used dropped first; a result with more than a fifth of the row limit is never kept) and per process (the
@@ -48,6 +50,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from sqlalchemy.engine.result import FrozenResult, Result
 from sqlalchemy.orm import DeclarativeBase, ORMExecuteState, Session
+from sqlalchemy.sql.elements import BindParameter
 from sqlalchemy.sql.selectable import Select
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -56,10 +59,8 @@ from app.config import get_settings
 #: Execution options for a lock that guards no marked table (a sequence counter), so taking it keeps the cache.
 KEEPS_LOOKUPS: dict[str, Any] = {"keeps_lookups": True}
 
-#: The HTTP methods `LookupReuseMiddleware` turns reuse on for.
-WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
-
-_WORD = re.compile(r"[a-z_][a-z0-9_]*")
+#: A name that can be a table: one after a dot is a column of the table before it, and a column may share a table's name.
+_WORD = re.compile(r"(?<![a-z0-9_.])[a-z_][a-z0-9_]*")
 _LOCK = re.compile(r"\bFOR\s+(?:NO\s+KEY\s+UPDATE|UPDATE|KEY\s+SHARE|SHARE)\b|\bpg_(?:try_)?advisory", re.IGNORECASE)
 _DML = re.compile(r"\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE)\b", re.IGNORECASE)
 
@@ -193,17 +194,28 @@ def reuse_lookups() -> Iterator[LookupCache]:
         _ACTIVE.reset(token)
 
 
+@contextmanager
+def suspended() -> Iterator[None]:
+    """Turns reuse off for the block, as it is in a background thread: work started from a request reads the database
+    itself, and its statements are not the request's."""
+    token = _ACTIVE.set(None)
+    try:
+        yield
+    finally:
+        _ACTIVE.reset(token)
+
+
 class LookupReuseMiddleware:
-    """Opens `reuse_lookups()` around each write request. A pure ASGI middleware, so the endpoint's thread inherits the
-    block; a read request keeps reading the database."""
+    """Opens `reuse_lookups()` around each HTTP request. A pure ASGI middleware, so the endpoint's thread inherits the
+    block."""
 
     def __init__(self, app: ASGIApp) -> None:
         """Wraps `app`."""
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        """Runs the request, inside a block when its method writes."""
-        if scope["type"] != "http" or scope["method"] not in WRITE_METHODS:
+        """Runs the request inside a block."""
+        if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
         with reuse_lookups():
@@ -320,6 +332,19 @@ def _hashable(value: Any) -> Any:
     return (type(value), value)
 
 
+def _bind_key(bind: BindParameter) -> Any:
+    """A bound value as part of a cache key; the values of an `IN` list are a set, because the order they are listed in
+    (a Python `set` iterates in an order that differs between runs) does not change the rows returned.
+
+    Raises:
+        TypeError: If the value cannot be made hashable.
+    """
+    value = bind.effective_value
+    if bind.expanding and isinstance(value, list | tuple | set | frozenset):
+        return frozenset(_hashable(item) for item in value)
+    return _hashable(value)
+
+
 def _keepable(frozen: FrozenResult) -> bool:
     """Whether no row holds a mutable value a caller could change for the next reader."""
     for row in frozen.data:
@@ -395,7 +420,7 @@ def _do_orm_execute(state: ORMExecuteState) -> Result | None:
     try:
         key = (
             id(state.session), shape.key,
-            tuple(_hashable(bind.effective_value) for bind in shape.bindparams),
+            tuple(_bind_key(bind) for bind in shape.bindparams),
             _hashable(state.parameters or {}),
         )
     except TypeError:

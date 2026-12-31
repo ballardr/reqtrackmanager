@@ -44,16 +44,15 @@ from app.modules.stakeholders.schemas import (
 from app.modules.stakeholders.service import (
     PERSONA_ARTEFACT_TYPE,
     PERSONA_TYPES,
-    archive_persona,
     clear_project_persona_visibility,
     clear_project_persona_weight,
     get_current_persona_version,
     project_personas,
     set_project_persona_visibility,
     set_project_persona_weight,
-    unarchive_persona,
 )
 from app.schemas.file import FileAssetOut
+from app.schemas.project import OrderMove
 from app.schemas.type_vocabulary import (
     EffectiveTypeOut,
     HiddenTypeOut,
@@ -64,11 +63,17 @@ from app.schemas.type_vocabulary import (
     RestoreTypesRequest,
 )
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
 from app.services.tags import TagFilter
-from app.services.type_vocabulary_routes import list_hidden_types, remove_project_type, restore_hidden_types
+from app.services.type_vocabulary_routes import (
+    list_hidden_types,
+    move_project_type,
+    remove_project_type,
+    restore_hidden_types,
+)
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/modules/stakeholders", tags=["stakeholders-project"])
 
@@ -156,6 +161,19 @@ def override_project_persona_type(
     db.commit()
     db.refresh(row)
     return row
+
+
+@router.post("/persona-types/{type_ref_id}/move", response_model=list[EffectiveTypeOut])
+def move_project_persona_type(
+    project_id: UUID, type_ref_id: UUID, payload: OrderMove, current_user: User = Depends(_require_view),
+    db: Session = Depends(get_db),
+):
+    """Moves a type in this project's list, one place up or down or to a position, and returns the list. The
+    organisation's order is unchanged."""
+    project = _project(db, project_id)
+    _require_manage(db, current_user, project)
+    move_project_type(db, PERSONA_TYPES, project, type_ref_id, payload, current_user, "project_persona_type")
+    return PERSONA_TYPES.resolve_effective(db, project_id, project.organization_id)
 
 
 @router.delete("/persona-types/{type_ref_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -263,40 +281,12 @@ def list_project_persona_versions(
     )
 
 
-@router.post("/personas/{persona_id}/archive", response_model=PersonaOut)
-def archive_project_persona(
-    project_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    project = _project(db, project_id)
-    persona = _get(db, project_id, persona_id)
-    _require_manage(db, current_user, project)
-    archive_persona(db, persona, current_user)
-    log_event(db, entity_type=PERSONA_ARTEFACT_TYPE, entity_id=persona.id, action="archived",
-              actor_id=current_user.id, project_id=project_id)
-    db.commit()
-    return _out(db, persona, project_id)
-
-
-@router.post("/personas/{persona_id}/unarchive", response_model=PersonaOut)
-def unarchive_project_persona(
-    project_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    project = _project(db, project_id)
-    persona = _get(db, project_id, persona_id)
-    _require_manage(db, current_user, project)
-    unarchive_persona(db, persona)
-    log_event(db, entity_type=PERSONA_ARTEFACT_TYPE, entity_id=persona.id, action="unarchived",
-              actor_id=current_user.id, project_id=project_id)
-    db.commit()
-    return _out(db, persona, project_id)
-
-
 @router.post("/personas/{persona_id}/activate", response_model=PersonaOut)
 def activate_project_persona(
     project_id: UUID, persona_id: UUID, payload: PersonaTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`RETIRED` -> `ACTIVE`."""
+    """`DRAFT` -> `ACTIVE`, or Reinstate for a withdrawn record."""
     project = _project(db, project_id)
     persona = _get(db, project_id, persona_id)
     _require_manage(db, current_user, project)
@@ -311,12 +301,12 @@ def retire_project_persona(
     project_id: UUID, persona_id: UUID, payload: PersonaTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`ACTIVE` -> `RETIRED`."""
+    """`ACTIVE` -> `WITHDRAWN` with the reason Retired."""
     project = _project(db, project_id)
     persona = _get(db, project_id, persona_id)
     _require_manage(db, current_user, project)
     return sh.transition_persona_endpoint(
-        db, persona, PersonaStatus.RETIRED, current_user, action="retired",
+        db, persona, PersonaStatus.WITHDRAWN, current_user, action="withdrawn",
         comment=payload.comment if payload else None, project_id=project_id,
     )
 
@@ -409,7 +399,7 @@ def add_project_persona_comment(
 def list_project_persona_comments(
     project_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    return sh.list_comments(db, _get_visible(db, _project(db, project_id), persona_id))
+    return sh.list_comments(db, _get_visible(db, _project(db, project_id), persona_id), current_user)
 
 
 @router.patch("/personas/{persona_id}/comments/{comment_id}", response_model=PersonaCommentOut)
@@ -419,6 +409,22 @@ def edit_project_persona_comment(
 ):
     persona = _get_visible(db, _project(db, project_id), persona_id)
     return sh.edit_comment(db, persona, comment_id, current_user, payload.body, project_id=project_id)
+
+
+@router.delete("/personas/{persona_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project_persona_comment(
+    project_id: UUID, persona_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    persona = _get_visible(db, _project(db, project_id), persona_id)
+    sh.delete_comment(db, persona, comment_id, current_user, project_id=project_id)
+
+
+add_reaction_routes(
+    router, sh.PERSONA_ATTACHMENTS, collection="/personas", record_param="persona_id", view=_require_view,
+    get_record=lambda db, ids, user: _get_visible(db, _project(db, ids["project_id"]), ids["persona_id"]),
+)
 
 
 @router.post("/personas/{persona_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

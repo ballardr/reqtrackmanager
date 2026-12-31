@@ -62,7 +62,7 @@ export const OverdueAndCompletedPhases: Story = {
   },
 };
 
-/** Changing the lead time saves it; a null follows the parent project. */
+/** The group's Save stores the lead time; a null follows the parent project. */
 export const LeadTimeSaves: Story = {
   beforeEach: () => {
     mockReads(buildPhasePlans());
@@ -71,6 +71,8 @@ export const LeadTimeSaves: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: /Reminder lead time/ }), "14");
+    await expect(api.put).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save reminder lead time" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/v1/projects/project-1/phase-reminder-settings", { lead_days: 14 }));
   },
 };

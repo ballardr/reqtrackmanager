@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within, type Mock } from "storybook/test";
 
 import type { ArtefactLinkFinderParams } from "../api/artefactLinks";
+import { notifyRecordRelationsChanged } from "../api/recordChanges";
 import { ProjectContext } from "../context/ProjectContextValue";
 import {
   buildBrowseStep, buildCandidate, buildGraph, buildGraphNode, buildLinksApi, buildOption, buildRelatedProject,
@@ -61,6 +62,18 @@ export const GroupsLinksByRecordType: Story = {
     await expect(canvas.getByRole("link", { name: "In Software module" })).toHaveAttribute("href", "/projects/project-child");
     await expect(canvas.getByText(/2 linked records are not shown/)).toBeInTheDocument();
     await expect(canvas.getByText(/1 linked record cannot be displayed/)).toBeInTheDocument();
+  },
+};
+
+/** A link made elsewhere on the page (a withdrawal that names a successor) appears without a reload of the page. */
+export const ReadsAgainWhenRecordRelationsChange: Story = {
+  args: { api: buildLinksApi({ graph: fn(async () => buildGraph()) }) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("No links yet.")).toBeInTheDocument());
+    (args.api?.graph as Mock).mockImplementation(async () => buildGraph([[DECISION, { phrase: "Is superseded by" }]]));
+    notifyRecordRelationsChanged();
+    await waitFor(() => expect(canvas.getByRole("link", { name: "DEC-001 Use Postgres" })).toBeInTheDocument());
   },
 };
 
@@ -278,6 +291,82 @@ export const ConfirmsACarriedOverLinkThatCannotBeRemovedHere: Story = {
   },
 };
 
+const REVIEW_MARK = {
+  kind: "withdrawn" as const, state: "withdrawn", marked_at: "2026-12-01T09:00:00Z", ended_side: "to" as const,
+};
+
+export const MarksALinkWhoseRecordLeftForce: Story = {
+  args: { api: buildLinksApi({ graph: fn(async () => buildGraph([[DECISION, { review: REVIEW_MARK }]], { review_count: 1 })) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Review required")).toBeInTheDocument());
+    await expect(canvas.getByText("Review required")).toHaveAttribute(
+      "title", "The linked record is withdrawn and no longer in force. Confirm the link, replace it or remove it.",
+    );
+  },
+};
+
+export const ConfirmsAMarkedLinkFromTheRowMenu: Story = {
+  args: { api: buildLinksApi({ graph: fn(async () => buildGraph([[DECISION, { review: REVIEW_MARK }]])) }) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Confirm link" }));
+    await waitFor(() => expect(args.api!.confirm).toHaveBeenCalledWith(LINKS_PROJECT_ID, "requirement", LINKS_ARTEFACT_ID, "link-dec-1"));
+  },
+};
+
+export const OffersTheSuccessorOfASupersededRecordInOneStep: Story = {
+  args: {
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION, {
+        review: { ...REVIEW_MARK, successor_type: "decision", successor_id: "dec-9", successor_label: "DEC-009 Use Aurora" },
+      }]])),
+    }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Replace with DEC-009 Use Aurora" }));
+    await waitFor(() => expect(args.api!.replace).toHaveBeenCalledWith(
+      LINKS_PROJECT_ID, "requirement", LINKS_ARTEFACT_ID, "link-dec-1", { other_type: "decision", other_id: "dec-9" },
+    ));
+  },
+};
+
+export const ReplacesAMarkedLinkWithAnotherRecord: Story = {
+  args: {
+    onChanged: fn(),
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION, { review: REVIEW_MARK }]])),
+      options: fn(async () => [buildOption({
+        link_type_id: "lt-1", forward_name: "Implements", reverse_name: "Is implemented by", direction: "incoming",
+        phrase: "Is implemented by", other_types: [{ type: "decision", label: "Decision", can_create: false }],
+      })]),
+    }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Replace link…" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Replace a link" }));
+    await userEvent.selectOptions(await dialog.findByLabelText("Record"), "dec-2");
+    await expect(dialog.queryByLabelText("Relationship")).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Replace link" }));
+    await waitFor(() => expect(args.api!.replace).toHaveBeenCalledWith(
+      LINKS_PROJECT_ID, "requirement", LINKS_ARTEFACT_ID, "link-dec-1", { other_type: "decision", other_id: "dec-2", other_project_id: undefined },
+    ));
+    await waitFor(() => expect(args.onChanged).toHaveBeenCalled());
+  },
+};
+
+export const CountsMarkedLinksTheViewerCannotOpen: Story = {
+  args: { api: buildLinksApi({ graph: fn(async () => buildGraph([[DECISION]], { hidden_count: 2, hidden_review_count: 2, review_count: 2 })) }) },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText("2 of the links you cannot open point to a record that is no longer in force.")).toBeInTheDocument();
+  },
+};
+
 export const FlagsALinkItsTypeNoLongerPermitsAndKeepsDedicatedLinksUnremovable: Story = {
   args: {
     api: buildLinksApi({
@@ -303,6 +392,113 @@ export const ReadOnlyWithoutManagePermission: Story = {
     await waitFor(() => expect(canvas.getByRole("link", { name: "DEC-001 Use Postgres" })).toBeInTheDocument());
     await expect(canvas.queryByRole("button", { name: "Add link" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: /Remove link/ })).not.toBeInTheDocument();
+  },
+};
+
+/** A person without the Link permission cannot remove a link, so the row offers a request to the people who hold it and
+ * says why in the menu. */
+export const AsksTheLinkHoldersToRemoveALink: Story = {
+  args: {
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION]], { can_link: false, can_propose: true, link_blocked_by: "approved" })),
+    }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    const body = within(document.body);
+    await expect(await body.findByText(/Links of an approved requirement can be changed directly only with the Link permission/)).toBeVisible();
+    await expect(body.queryByRole("menuitem", { name: "Request confirmation" })).not.toBeInTheDocument();
+    await userEvent.click(await body.findByRole("menuitem", { name: "Request removal" }));
+    const dialog = within(await body.findByRole("dialog"));
+    const send = dialog.getByRole("button", { name: "Send request" });
+    await expect(send).toBeDisabled();
+    await expect(dialog.getByRole("textbox", { name: "Reason" })).toBeRequired();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Reason" }), "  Created in error ");
+    await userEvent.click(send);
+    await waitFor(() => expect(args.api!.requestChange).toHaveBeenCalledWith(
+      LINKS_PROJECT_ID, "requirement", LINKS_ARTEFACT_ID, "link-dec-1", { action: "remove", reason: "Created in error" },
+    ));
+    await expect(await body.findByText("Request sent to the people who hold the Link permission.")).toBeVisible();
+    await expect(args.api!.remove).not.toHaveBeenCalled();
+    await expect(args.api!.confirm).not.toHaveBeenCalled();
+  },
+};
+
+export const KeepsTheRequestDialogOpenWhenItFails: Story = {
+  args: {
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION]], { can_link: false, link_blocked_by: "permission" })),
+      requestChange: fn(async () => { throw new Error("You can change this link yourself, so there is no one to ask."); }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    const body = within(document.body);
+    await expect(await body.findByText("Changing links needs the Link permission. Ask the people who hold it.")).toBeVisible();
+    await userEvent.click(await body.findByRole("menuitem", { name: "Request removal" }));
+    const dialog = within(await body.findByRole("dialog"));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Reason" }), "Wrong record");
+    await userEvent.click(dialog.getByRole("button", { name: "Send request" }));
+    await expect(await body.findByText(/there is no one to ask/)).toBeVisible();
+    await expect(body.getByRole("dialog")).toBeInTheDocument();
+  },
+};
+
+/** A carried-over link may be confirmed only by a Link holder, so the row offers asking for it beside asking for removal. */
+export const AsksTheLinkHoldersToConfirmACarriedOverLink: Story = {
+  args: {
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION, { note: "Copied from SW-PERF-001" }]], { can_link: false, link_blocked_by: "permission" })),
+    }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole("menuitem", { name: "Request confirmation" }));
+    const dialog = within(await body.findByRole("dialog"));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Reason" }), "Still needed");
+    await userEvent.click(dialog.getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(args.api!.requestChange).toHaveBeenCalledWith(
+      LINKS_PROJECT_ID, "requirement", LINKS_ARTEFACT_ID, "link-dec-1", { action: "confirm", reason: "Still needed" },
+    ));
+  },
+};
+
+/** A project that sends link removals through a change request still cannot confirm one that way, so confirming is asked
+ * of the Link holders and the removal stays a change request. */
+export const AsksForConfirmationWhereAChangeRequestCarriesTheRemoval: Story = {
+  args: {
+    changeRequest: { onPropose: fn(async () => undefined), onProposeRemove: fn(async () => undefined) },
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION, { note: "Copied from SW-PERF-001" }]], {
+        can_link: false, can_propose: true, link_blocked_by: "approved",
+      })),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    const body = within(document.body);
+    await expect(await body.findByRole("menuitem", { name: "Request confirmation" })).toBeVisible();
+    await expect(body.getByRole("menuitem", { name: "Remove link" })).toBeVisible();
+    await expect(body.queryByRole("menuitem", { name: "Request removal" })).not.toBeInTheDocument();
+  },
+};
+
+/** A link that belongs to its own action cannot be removed here, so nothing is offered to remove it. */
+export const OffersNoRemovalRequestForADedicatedLink: Story = {
+  args: {
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION, { dedicated: true }]], { can_link: false, link_blocked_by: "permission" })),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("link", { name: "DEC-001 Use Postgres" })).toBeInTheDocument());
+    await expect(canvas.queryByRole("button", { name: /Actions for link:/ })).not.toBeInTheDocument();
   },
 };
 

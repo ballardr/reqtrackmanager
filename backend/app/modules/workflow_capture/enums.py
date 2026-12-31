@@ -22,12 +22,20 @@ import enum
 
 
 class WorkflowStatus(str, enum.Enum):
-    """Where a workflow is in its life."""
+    """Where a workflow is in its life. `WITHDRAWN` is an approved workflow that left use and `ABANDONED` one dropped before it was
+    approved, each with a reason (`services.withdrawal`). The values `in_review` and `archived` are accepted on input as
+    `UNDER_REVIEW` and `WITHDRAWN`."""
 
     DRAFT = "draft"
-    IN_REVIEW = "in_review"
+    UNDER_REVIEW = "under_review"
     APPROVED = "approved"
-    ARCHIVED = "archived"
+    WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
+
+    @classmethod
+    def _missing_(cls, value: object) -> WorkflowStatus | None:
+        """Accepts the values an earlier release stored or exported."""
+        return {"in_review": cls.UNDER_REVIEW, "archived": cls.WITHDRAWN}.get(str(value))
 
 
 class ViewKind(str, enum.Enum):
@@ -144,7 +152,8 @@ class VersionEvent(str, enum.Enum):
     WITHDRAWN = "withdrawn"
     RETURNED = "returned"
     APPROVED = "approved"
-    ARCHIVED = "archived"
+    ABANDONED = "abandoned"
+    LEFT_USE = "left_use"
     REINSTATED = "reinstated"
     BEFORE_RESTORE = "before_restore"
     IMPORTED = "imported"
@@ -170,7 +179,8 @@ TYPE_RULE_LABEL: dict[str, str] = {
 APPROVAL_EVENTS: tuple[VersionEvent, ...] = (VersionEvent.APPROVED,)
 VERSION_EVENT_LABEL: dict[str, str] = {
     "saved": "Saved", "submitted": "Submitted for review", "withdrawn": "Withdrawn", "returned": "Returned to draft",
-    "approved": "Approved", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
+    "approved": "Approved", "abandoned": "Abandoned", "left_use": "Withdrawn from use", "reinstated": "Reinstated",
+    "before_restore": "Before a restore",
     "imported": "Imported from a BPMN file", "discarded": "Discarded revision",
     "published": "Published to organisation", "published_from_project": "Published from a project",
     "before_republish": "Before publishing again", "copied": "Copied from a workflow",
@@ -199,8 +209,10 @@ class BoundaryPosition(str, enum.Enum):
     OUTSIDE = "outside"
 
 
+#: The statuses of a workflow that left use or was dropped.
+ENDED_STATUSES: frozenset[str] = frozenset({"withdrawn", "abandoned"})
 WORKFLOW_STATUS_LABEL: dict[str, str] = {
-    "draft": "Draft", "in_review": "In review", "approved": "Approved", "archived": "Archived",
+    "draft": "Draft", "under_review": "Under review", "approved": "Approved", "withdrawn": "Withdrawn", "abandoned": "Abandoned",
 }
 LANE_LABEL_LABEL: dict[str, str] = {"name": "Lane name", "name_and_actor": "Lane name and actor", "actor": "Actor"}
 LINE_NAMES_LABEL: dict[str, str] = {"header": "Header column", "right": "Right edge", "hidden": "Hidden"}

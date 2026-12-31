@@ -26,7 +26,7 @@ export function ScoringSection({
 }) {
   return (
     <section>
-      <CollapsibleSection sectionKey={`sc:${sectionKey}`} title={title} defaultCollapsed={defaultCollapsed}>
+      <CollapsibleSection sectionKey={`sc:${sectionKey}`} title={title} defaultCollapsed={defaultCollapsed} headingActions>
         {children}
       </CollapsibleSection>
     </section>

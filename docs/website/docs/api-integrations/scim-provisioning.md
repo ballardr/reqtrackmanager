@@ -33,7 +33,7 @@ against `https://{host}/scim/v2/...`.
 ## Pointing a real IdP at it
 
 - **Microsoft Entra ID** and **Authentik** both have first-party SCIM provisioning connectors — point them at `https://{host}/scim/v2` with the bearer token above and they handle the rest.
-- **Keycloak** doesn't ship SCIM support out of the box (as of Keycloak 26) — it needs the community `keycloak-scim` extension, which isn't exercised by this project's own automated tests. The token generate → authenticated request → revoke cycle is still tested directly against this app's own SCIM endpoint, just not through a real Keycloak-mediated round trip the way the OIDC login flow is.
+- **Keycloak** doesn't include SCIM support by default (as of Keycloak 26) — it needs the community `keycloak-scim` extension, which isn't exercised by this project's own automated tests. The token generate → authenticated request → revoke cycle is still tested directly against this app's own SCIM endpoint, just not through a real Keycloak-mediated round trip the way the OIDC login flow is.
 
 ## Where this fits
 

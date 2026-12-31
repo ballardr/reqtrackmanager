@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { addRecordType } from "../testing/addRecordType";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { buildApprovalSeparationApi } from "../testing/approvalSeparationFixtures";
@@ -7,9 +8,13 @@ import { buildDefinitionsApi, buildProjectDefinitions, buildRefusedStatus } from
 import {
   buildDecisionLifecycle, buildLifecyclesApi, buildPainPointLifecycle, buildProjectLifecycles, buildProjectSkip,
 } from "../testing/lifecycleFixtures";
+import { buildStalePolicyApi } from "../testing/stalePolicyFixtures";
+import { withRouter } from "../testing/storybook-helpers";
 import { ProjectLifecyclesPanel } from "./ProjectLifecyclesPanel";
 
-const fakes = freshArgs({ api: () => buildLifecyclesApi(), separationApi: () => buildApprovalSeparationApi() });
+const fakes = freshArgs({
+  api: () => buildLifecyclesApi(), separationApi: () => buildApprovalSeparationApi(), staleApi: () => buildStalePolicyApi(),
+});
 
 /**
  * Project Administration, Lifecycles: a checkbox per optional state of each record type, a required state shown locked,
@@ -18,6 +23,7 @@ const fakes = freshArgs({ api: () => buildLifecyclesApi(), separationApi: () => 
 const meta: Meta<typeof ProjectLifecyclesPanel> = {
   title: "Components/ProjectLifecyclesPanel",
   component: ProjectLifecyclesPanel,
+  decorators: [withRouter("/")],
   beforeEach: fakes.beforeEach,
   args: { projectId: "project-1", ...fakes.args },
 };
@@ -28,18 +34,34 @@ type Story = StoryObj<typeof ProjectLifecyclesPanel>;
 export const EveryOptionalStateIsOffered: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await addRecordType(canvas, "Pain Point (Context & Strategy)");
+    await addRecordType(canvas, "Decision (Decision Management)");
     await expect(await canvas.findByRole("checkbox", { name: "Use Triaged" })).toBeChecked();
-    await expect(canvas.getByRole("checkbox", { name: "Use Proposed" })).toBeChecked();
     await expect(canvas.getByRole("checkbox", { name: "Use Under review" })).toBeChecked();
     // An approval state is never offered.
     await expect(canvas.queryByRole("checkbox", { name: "Use Approved" })).not.toBeInTheDocument();
   },
 };
 
+/** A type added with no rule yet is marked "Not saved" and can be discarded. */
+export const AnAddedTypeWithNoRuleIsMarkedAndCanBeDiscarded: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await addRecordType(canvas, "Pain Point (Context & Strategy)");
+    await expect(await canvas.findByText("Not saved")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Remove record type row" }));
+    await waitFor(() => expect(canvas.queryByRole("checkbox", { name: "Use Triaged" })).not.toBeInTheDocument());
+    await expect(canvas.queryByText("Not saved")).not.toBeInTheDocument();
+  },
+};
+
 export const TurningAStateOffSavesTheChoice: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
+    await addRecordType(canvas, "Pain Point (Context & Strategy)");
     await userEvent.click(await canvas.findByRole("checkbox", { name: "Use Triaged" }));
+    await expect(args.api!.setProject).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save lifecycle rules" }));
     await waitFor(() => expect(args.api!.setProject).toHaveBeenCalledWith("project-1", "pain_point", ["triaged"]));
     await expect(await canvas.findByRole("checkbox", { name: "Use Triaged" })).not.toBeChecked();
   },
@@ -106,18 +128,18 @@ export const ANestedProjectNamesTheInheritedChoice: Story = {
     await expect(await canvas.findByText("Inherited from parent project")).toBeInTheDocument();
     await expect(canvas.getByRole("checkbox", { name: "Use Triaged" })).not.toBeChecked();
     await userEvent.click(canvas.getByRole("checkbox", { name: "Use Triaged" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save lifecycle rules" }));
     await waitFor(() => expect(args.api!.setProject).toHaveBeenCalledWith("project-1", "pain_point", []));
   },
 };
 
 export const WithoutPermissionTheChoiceIsReadOnly: Story = {
   args: {
-    api: buildLifecyclesApi(buildProjectLifecycles([buildDecisionLifecycle({ disabled: ["proposed"] })], { can_manage: false })),
+    api: buildLifecyclesApi(buildProjectLifecycles([buildDecisionLifecycle({ disabled: ["under_review"] })], { can_manage: false })),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("checkbox", { name: "Use Proposed" })).toBeDisabled();
-    await expect(canvas.getByRole("checkbox", { name: "Use Under review" })).toBeDisabled();
+    await expect(await canvas.findByRole("checkbox", { name: "Use Under review" })).toBeDisabled();
   },
 };
 
@@ -148,6 +170,7 @@ export const SkippingStepsIsOffByDefaultAndSavedWhenAllowed: Story = {
     await expect(canvas.queryByText("Custom")).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: /inherited|Turn skipping/ })).not.toBeInTheDocument();
     await userEvent.click(box);
+    await userEvent.click(canvas.getByRole("button", { name: "Save lifecycle rules" }));
     await waitFor(() => expect(args.api!.setProjectSkip).toHaveBeenCalledWith("project-1", true));
     await expect(await canvas.findByRole("checkbox", { name: "Allow skipping steps" })).toBeChecked();
   },
@@ -190,6 +213,7 @@ export const ANestedProjectNamesTheInheritedSkipChoice: Story = {
     const section = within(await canvas.findByRole("region", { name: "Skipping steps" }));
     await expect(section.getByText("Inherited from parent project")).toBeInTheDocument();
     await userEvent.click(section.getByRole("checkbox", { name: "Allow skipping steps" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save lifecycle rules" }));
     await waitFor(() => expect(args.api!.setProjectSkip).toHaveBeenCalledWith("project-1", false));
   },
 };

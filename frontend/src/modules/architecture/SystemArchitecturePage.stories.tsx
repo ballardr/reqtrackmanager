@@ -3,7 +3,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { Route, Routes, useLocation } from "react-router-dom";
 
 import { buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
-import { buildConnection, buildDiagram, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
+import { buildConnection, buildDiagram, buildState, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { ArchitectureListRedirect, SystemArchitecturePage } from "./SystemArchitecturePage";
 
 const PATH = "/projects/:projectId/modules/architecture";
@@ -45,6 +45,57 @@ export const OpensOnDiagramsAndNamesTheTabInTheAddress: Story = {
     await expect(await canvas.findByRole("heading", { level: 1, name: "System Architecture" })).toBeInTheDocument();
     await expect(canvas.getByRole("tab", { name: "Diagrams", selected: true })).toBeInTheDocument();
     await waitFor(() => expect(canvas.getByTestId("address")).toHaveTextContent(`${PATH.replace(":projectId", PROJECT_ID)}?tab=diagrams`));
+  },
+};
+
+/** Every list of the module is on one strip, the first being the one the page opens on. */
+export const TabsStandInOrderOfUse: Story = {
+  decorators: [withRouter(`/projects/${PROJECT_ID}/modules/architecture`, "*")],
+  beforeEach: () => { mockArchitectureReads(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("tab", { name: "Diagrams", selected: true });
+    await expect(canvas.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Diagrams", "Elements", "Connections", "States", "Baselines"]);
+  },
+};
+
+/** The published address of the State list as a view of the Diagrams tab opens the States tab, and keeps its filters. */
+export const TheEarlierStateListAddressOpensTheStatesTab: Story = {
+  decorators: [withRouter(`/projects/${PROJECT_ID}/modules/architecture?tab=diagrams&view=states&kind=initial`, "*")],
+  beforeEach: () => { mockArchitectureReads({ diagrams: [buildDiagram()], states: [buildState({ id: "ste-0", unique_code: "STE-000", name: "Start", kind: "initial" })] }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "States" });
+    await expect(canvas.getByRole("tab", { name: "States", selected: true })).toBeInTheDocument();
+    await expect(canvas.getByRole("combobox", { name: "Kind" })).toHaveValue("initial");
+    await expect(canvas.getByTestId("address")).toHaveTextContent("?tab=states&kind=initial");
+    await userEvent.click(canvas.getByRole("tab", { name: "Diagrams" }));
+    await expect(await canvas.findByRole("table", { name: "Diagrams" })).toBeInTheDocument();
+  },
+};
+
+/** Diagram filters a browser session saved for the State list as a view of the tab do not redirect the Diagrams tab. */
+export const SavedStateListFiltersDoNotRedirectTheDiagramsTab: Story = {
+  decorators: [withRouter(`/projects/${PROJECT_ID}/modules/architecture?tab=elements`, "*")],
+  beforeEach: () => {
+    sessionStorage.setItem(`architecture-tab-filters:${PROJECT_ID}:diagrams`, "view=states&kind=initial");
+    mockArchitectureReads({ diagrams: [buildDiagram()] });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("tab", { name: "Diagrams" }));
+    await expect(await canvas.findByRole("table", { name: "Diagrams" })).toBeInTheDocument();
+    await expect(canvas.getByRole("tab", { name: "Diagrams", selected: true })).toBeInTheDocument();
+  },
+};
+
+export const StatesTabIsHiddenWithoutStateMachineDiagrams: Story = {
+  decorators: [withRouter(`/projects/${PROJECT_ID}/modules/architecture?tab=states`, "*")],
+  beforeEach: () => { mockArchitectureReads({ disabledSubComponents: ["architecture_state_machine"] }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.queryByRole("tab", { name: "States" })).not.toBeInTheDocument());
+    await expect(await canvas.findByRole("tab", { name: "Diagrams", selected: true })).toBeInTheDocument();
   },
 };
 

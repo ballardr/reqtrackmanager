@@ -4,7 +4,10 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../../api/client";
 import type { OverviewCatalogue, OverviewLayout, OverviewMetricSpec, OverviewWidget } from "../../api/types";
 import { projectScopeApi } from "../../api/projectScope";
-import { withRouter, withTerminology } from "../../testing/storybook-helpers";
+import { withEditorChoices, withRouter, withTerminology } from "../../testing/storybook-helpers";
+import { keptDraft } from "../../testing/draftHelpers";
+import { pressSaveKey } from "../../testing/saveShortcut";
+import { clearEditorDrafts, draftFingerprint, writeEditorDraft } from "../../utils/editorDrafts";
 import { OverviewEditor } from "./OverviewEditor";
 
 const widget = (id: string, type: string, config: Record<string, unknown>, extra: Partial<OverviewWidget> = {}): OverviewWidget => ({
@@ -48,10 +51,15 @@ function mockServer(current: OverviewLayout, relatives = { has_parents: true, ha
   return spyOn(api, "put").mockImplementation(async (_path: string, body?: unknown) => ({ ...current, ...(body as object) }));
 }
 
+const DRAFT_KEY = "overview.project.project-1";
+const storedText = JSON.stringify({ scope: "this", widgets: two });
+const hiddenFiles = [{ ...two[0], visible: false }, two[1]];
+
 const meta: Meta<typeof OverviewEditor> = {
   title: "Components/Overview/OverviewEditor",
   component: OverviewEditor,
-  decorators: [withTerminology(), withRouter("/projects/project-1", "*")],
+  decorators: [withTerminology(), withRouter("/projects/project-1", "*"), withEditorChoices(false)],
+  beforeEach: () => { clearEditorDrafts(); },
   args: { target: { kind: "project", projectId: "project-1" }, onSaved: fn(), onCancel: fn() },
 };
 export default meta;
@@ -203,6 +211,7 @@ export const CancelAsksBeforeDiscardingChanges: Story = {
     await expect(args.onCancel).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Discard changes" }));
     await waitFor(() => expect(args.onCancel).toHaveBeenCalled());
+    await expect(keptDraft(DRAFT_KEY)).toBeNull();
   },
 };
 
@@ -263,5 +272,93 @@ export const DashboardTargetUsesTheDashboardEndpoints: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/v1/orgs/org-1/dashboards/page-1/layout", expect.objectContaining({ scope: "this" })));
     await expect(args.onSaved).toHaveBeenCalled();
+  },
+};
+
+/** With Auto-save on the layout is stored once editing pauses, the status line says so, and Done leaves the editor. */
+export const AutoSaveStoresTheLayoutAfterAPauseAndDoneLeaves: Story = {
+  decorators: [withEditorChoices(true)],
+  args: { autoSaveDelayMs: 50 },
+  beforeEach: () => { mockServer(layout("own", two)); },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    await userEvent.click(await canvas.findByRole("button", { name: "Hide Files" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent(/^Saved /));
+    await expect(args.onSaved).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(args.onSaved).toHaveBeenCalled());
+    await expect(api.put).toHaveBeenCalledTimes(1);
+  },
+};
+
+/** With Auto-save off the changes stay a browser draft; the status line says so and nothing is stored. */
+export const ChangesStayADraftWithAutoSaveOff: Story = {
+  beforeEach: () => { mockServer(layout("own", two)); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Hide Files" }));
+    await expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent("Unsaved changes kept in this browser");
+    await waitFor(() => expect(keptDraft(DRAFT_KEY)).not.toBeNull());
+    await expect(api.put).not.toHaveBeenCalled();
+  },
+};
+
+/** A draft kept from an earlier visit is put back when it was made against the layout that is stored now. */
+export const AKeptDraftIsRestored: Story = {
+  beforeEach: () => {
+    mockServer(layout("own", two));
+    writeEditorDraft("user-1", DRAFT_KEY, { baseVersion: draftFingerprint(storedText), value: { scope: "this", widgets: hiddenFiles } });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Show Files" })).toBeInTheDocument();
+    await expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent("Unsaved changes kept in this browser");
+    await expect(api.put).not.toHaveBeenCalled();
+  },
+};
+
+/** A draft made against a layout that has since changed is shown with the conflict notice and never stored; Reload drops it. */
+export const ADraftOfAnOlderLayoutIsHeldBack: Story = {
+  decorators: [withEditorChoices(true)],
+  args: { autoSaveDelayMs: 50 },
+  beforeEach: () => {
+    mockServer(layout("own", two));
+    writeEditorDraft("user-1", DRAFT_KEY, { baseVersion: 1, value: { scope: "this", widgets: hiddenFiles } });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/This overview was changed by someone else/)).toBeInTheDocument();
+    await expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent("Not saved: the overview was changed by someone else");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect(api.put).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Reload overview" }));
+    await expect(await canvas.findByRole("button", { name: "Hide Files" })).toBeInTheDocument();
+    await expect(canvas.queryByText(/changed by someone else/)).not.toBeInTheDocument();
+    await expect(keptDraft(DRAFT_KEY)).toBeNull();
+  },
+};
+
+/** The Save key stores the layout like the Save button. */
+export const TheSaveKeyStoresTheLayout: Story = {
+  beforeEach: () => { mockServer(layout("own", two)); },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Hide Files" }));
+    await pressSaveKey();
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(args.onSaved).toHaveBeenCalled());
+  },
+};
+
+/** After a store the page around the editor is told, so a summary of the layout can refresh. */
+export const EveryStoreIsReported: Story = {
+  decorators: [withEditorChoices(true)],
+  args: { autoSaveDelayMs: 50, onStored: fn() },
+  beforeEach: () => { mockServer(layout("own", two)); },
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Hide Files" }));
+    await waitFor(() => expect(args.onStored).toHaveBeenCalledTimes(1));
   },
 };

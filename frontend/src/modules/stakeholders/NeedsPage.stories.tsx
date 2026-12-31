@@ -49,7 +49,7 @@ export const ListsNeedsUnderTheNeedsTab: Story = {
     await waitFor(() => expect(canvas.getByText("Diagnose faults quickly")).toBeInTheDocument());
     await expect(canvas.getByRole("tab", { name: "Needs" })).toHaveAttribute("aria-selected", "true");
     await expect(canvas.getByRole("tab", { name: "People" })).toHaveAttribute("aria-selected", "false");
-    const table = within(canvas.getByRole("table", { name: "Stakeholder Needs" }));
+    const table = within(canvas.getByRole("table", { name: "Stakeholder needs" }));
     await expect(table.getAllByText(/NEED-001/).length).toBeGreaterThan(0);
     await expect(table.queryByRole("columnheader", { name: "Type" })).not.toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "New Stakeholder Need" })).toBeInTheDocument();

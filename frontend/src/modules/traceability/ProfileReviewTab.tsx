@@ -11,6 +11,7 @@
  *
  * Dependencies: `profileApi`, `PolicyTable`, `ReviewSettingsModal`.
  */
+import { useStrings } from "../../context/TerminologyContext";
 import { useCallback, useState } from "react";
 
 import { LoadFailed } from "../../components/LoadFailed";
@@ -20,21 +21,25 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { profileApi } from "./api";
 import { reviewValuesOf } from "./policyText";
-import { PolicyTable } from "./PolicyTable";
+import { PolicyTable } from "../../components/PolicyTable";
 import { ReviewSettingsModal } from "./ReviewSettingsModal";
 import type { ProfileReview, ProfileReviewType, ReviewSettingsValues } from "./types";
 import { useOrgMembers } from "./useOrgMembers";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 /**
  * @param orgId The organisation that owns the profile.
  * @param profileId The profile whose review policy is shown.
  */
 export function ProfileReviewTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.review], "review policy");
   const { showToast } = useToast();
   const [data, setData] = useState<ProfileReview | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [editing, setEditing] = useState<ProfileReviewType | null>(null);
   const orgUsers = useOrgMembers(orgId);
+  const strings = useStrings();
 
   const load = useCallback(async () => {
     try {
@@ -52,6 +57,14 @@ export function ProfileReviewTab({ orgId, profileId }: { orgId: string; profileI
     showToast(`Review settings for ${row.label} saved.`);
   }
 
+  async function remove(row: ProfileReviewType) {
+    try {
+      await save(row, null);
+    } catch (err) {
+      showToast(toErrorMessage(err, "The review settings could not be removed."), "error");
+    }
+  }
+
   if (failure && !data) return <LoadFailed message={failure} onRetry={() => void load()} />;
   if (!data) return <Spinner />;
   const none = <span className="text-muted">Not set</span>;
@@ -60,7 +73,9 @@ export function ProfileReviewTab({ orgId, profileId }: { orgId: string; profileI
   return (
     <div className="stack">
       <PolicyTable
+        menu={<ListMenuItems items={exportItems} />}
         ariaLabel="Review policy by record type" rows={data.types} emptyText="No record type has a review schedule."
+        given={(row) => Object.values(row.settings).some((value) => value !== null)} onAdd={setEditing}
         columns={[
           { key: "interval", label: "Interval (days)", width: "9rem", render: (row) => days(row.settings.interval_days), sortValue: (row) => row.settings.interval_days },
           { key: "lead", label: "Reminder lead (days)", width: "10rem", render: (row) => days(row.settings.lead_days), sortValue: (row) => row.settings.lead_days },
@@ -69,7 +84,12 @@ export function ProfileReviewTab({ orgId, profileId }: { orgId: string; profileI
             render: (row) => <div style={{ maxWidth: "16rem" }}><PrincipalBadge principal={row.settings.default_owner} placeholder="Not set" /></div>,
           },
         ]}
-        rowMenu={(row) => [{ label: "Edit review settings", onSelect: () => setEditing(row) }]}
+        rowMenu={(row) => [
+          { label: "Edit review settings", onSelect: () => setEditing(row) },
+          ...(Object.values(row.settings).some((value) => value !== null)
+            ? [{ label: strings.policyTable.remove, danger: true, onSelect: () => void remove(row) }]
+            : []),
+        ]}
         rowMenuLabel={(row) => `Actions for ${row.label}`}
       />
       {editing && (

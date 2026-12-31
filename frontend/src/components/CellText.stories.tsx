@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import { expectOneLine } from "../testing/listTable";
 import { STRESS_TEXT } from "../testing/stressFixtures";
 import { CellText } from "./CellText";
 
@@ -101,3 +102,21 @@ export const InATableCell: Story = {
 };
 
 export const DarkTheme: Story = { ...LongTextIsCutAndShownInFullOnHover, globals: { theme: "dark" } };
+
+/** In a squeezed table column a text of ordinary words keeps each word whole, and one with a very long word still breaks it. */
+export const AnOrdinaryWordStaysWholeInANarrowColumn: Story = {
+  render: () => (
+    <table style={{ width: 120, tableLayout: "auto" }}>
+      <tbody>
+        <tr>
+          <td style={{ width: "100%" }}><CellText lines={2}>{STRESS_TEXT.word}</CellText></td>
+          <td style={{ width: 1 }}><CellText lines={2}>Verification</CellText></td>
+        </tr>
+      </tbody>
+    </table>
+  ),
+  play: async ({ canvasElement }) => {
+    await expectOneLine(within(canvasElement).getByText("Verification"));
+    await expect(canvasElement.querySelector("table")!.getBoundingClientRect().width).toBeLessThan(240);
+  },
+};

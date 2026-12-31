@@ -30,10 +30,6 @@ from app.modules.registry import (
     is_module_enabled_for_project,
     is_module_subcomponent_enabled,
     list_enabled_module_roles,
-    project_module_hold,
-    resolve_default_project_enabled,
-    resolve_org_subcomponent_state,
-    unmet_subcomponent_requirements,
 )
 from app.schemas.org import (
     ManifestNavEntryOut,
@@ -42,15 +38,17 @@ from app.schemas.org import (
     ModuleNavEntryOut,
     ModuleRoleAssign,
     ModuleRoleDefinitionOut,
+    NavGroupOut,
     ProjectModuleEnablementOut,
     ProjectModuleEnablementUpdate,
     ProjectModuleSubComponentEnablementUpdate,
     ProjectModuleSubComponentOut,
 )
 from app.security import create_module_frame_token
-from app.services import managed_grants, module_switches, module_use
+from app.services import managed_grants, module_switches
 from app.services.audit import log_event
 from app.services.notifications import notify
+from app.services.project_module_listing import listed_subcomponents, project_module_out, project_subcomponent_out
 from app.services.rbac import (
     require_project_manage,
     require_project_manage_or_grant_roles,
@@ -142,12 +140,14 @@ def list_project_enabled_modules(
                         nav_icon=entry.nav_icon,
                         sub_component=entry.sub_component,
                         sub_components_any=list(entry.sub_components_any),
+                        group=NavGroupOut.model_validate(entry.group) if entry.group else None,
                     )
                     for entry in manifest.additional_nav_entries
                 ],
                 nav_icon=manifest.nav_icon,
                 nav_sub_component=manifest.nav_sub_component,
                 nav_sub_components_any=list(manifest.nav_sub_components_any),
+                nav_group=NavGroupOut.model_validate(manifest.nav_group) if manifest.nav_group else None,
             )
         disabled_sub_components = [
             sub.key for sub in definition.sub_components
@@ -160,37 +160,6 @@ def list_project_enabled_modules(
             )
         )
     return result
-
-
-def _project_module_out(
-    db: Session, project: Project, definition, project_row: ProjectModuleEnablement | None,
-) -> ProjectModuleEnablementOut:
-    """Builds one `ProjectModuleEnablementOut`. `effective_enabled` and `org_default_enabled` come from the real
-    resolution functions, not the raw rows, so a read matches what `require_project_module_enabled` enforces
-    (entitlement is a ceiling both `is_module_enabled_for_project` and `is_module_enabled` apply; a stale override
-    row would misreport "enabled" for a de-entitled module).
-
-    Args:
-        db: An active database session.
-        project: The project being viewed.
-        definition: The registered `ModuleDefinition`.
-        project_row: This project's own row for the module, if any.
-
-    Returns:
-        The response model.
-    """
-    org_hard_enabled = is_module_enabled(db, project.organization_id, definition.key)
-    hold = project_module_hold(db, project.id, definition.key) if org_hard_enabled else None
-    return ProjectModuleEnablementOut(
-        module_key=definition.key, name=definition.name,
-        effective_enabled=is_module_enabled_for_project(db, project.id, definition.key),
-        org_default_enabled=resolve_default_project_enabled(db, project.organization_id, definition.key),
-        org_hard_enabled=org_hard_enabled,
-        has_project_override=project_row is not None,
-        project_override_enabled=project_row.enabled if project_row is not None else None,
-        kept_on_by=list(hold.sources) if hold is not None else [],
-        kept_on_label=module_use.kept_on_label(definition.key, hold) if hold is not None else None,
-    )
 
 
 @router.get("/{project_id}/modules", response_model=list[ProjectModuleEnablementOut])
@@ -221,7 +190,7 @@ def list_project_modules(
         )
     }
     return [
-        _project_module_out(db, project, definition, project_rows.get(definition.key))
+        project_module_out(db, project, definition, project_rows.get(definition.key))
         for definition in get_module_registry().values()
         if is_module_enabled(db, project.organization_id, definition.key)
     ]
@@ -283,7 +252,7 @@ def get_project_module_enablement(
             ProjectModuleEnablement.module_key == module_key,
         )
     )
-    return _project_module_out(db, project, definition, project_row)
+    return project_module_out(db, project, definition, project_row)
 
 
 @router.put("/{project_id}/modules/{module_key}/enablement", response_model=ProjectModuleEnablementOut)
@@ -318,40 +287,7 @@ def update_project_module_enablement(
     db.commit()
     db.refresh(row)
 
-    return _project_module_out(db, project, definition, row)
-
-
-def _project_subcomponent_out(
-    db: Session, project: Project, module_key: str, sub, project_row: ProjectModuleSubComponentEnablement | None,
-) -> ProjectModuleSubComponentOut:
-    """Builds one `ProjectModuleSubComponentOut`. `effective_enabled` comes
-    from `is_module_subcomponent_enabled` itself so this read can't drift
-    from what `require_project_subcomponent_enabled` enforces.
-
-    Args:
-        db: An active database session.
-        project: The project being viewed.
-        module_key: The declaring module's registry key.
-        sub: The `ModuleSubComponentDefinition`.
-        project_row: This project's own row for `sub`, if any.
-
-    Returns:
-        The response model.
-    """
-    org_enabled, org_default_project_enabled = resolve_org_subcomponent_state(
-        db, project.organization_id, module_key, sub.key,
-    ) or (False, False)
-    hold_sources, hold_label = module_switches.subcomponent_hold(db, project, module_key, sub.key)
-    return ProjectModuleSubComponentOut(
-        module_key=module_key, subcomponent_key=sub.key, name=sub.name,
-        effective_enabled=is_module_subcomponent_enabled(db, project.id, module_key, sub.key),
-        org_default_enabled=org_default_project_enabled,
-        org_hard_enabled=org_enabled and is_module_enabled(db, project.organization_id, module_key),
-        has_project_override=project_row is not None,
-        project_override_enabled=project_row.enabled if project_row is not None else None,
-        blocked_by=[needed.name for needed in unmet_subcomponent_requirements(db, project.id, module_key, sub.key)],
-        kept_on_by=hold_sources, kept_on_label=hold_label,
-    )
+    return project_module_out(db, project, definition, row)
 
 
 @router.get("/{project_id}/modules/{module_key}/subcomponents", response_model=list[ProjectModuleSubComponentOut])
@@ -386,11 +322,7 @@ def list_project_module_subcomponents(
             )
         )
     }
-    return [
-        out for sub in definition.sub_components
-        if not sub.organization_only
-        if (out := _project_subcomponent_out(db, project, module_key, sub, project_rows.get(sub.key))).org_hard_enabled
-    ]
+    return listed_subcomponents(db, project, definition, project_rows)
 
 
 @router.put(
@@ -424,7 +356,7 @@ def update_project_module_subcomponent_enablement(
     db.commit()
     db.refresh(row)
 
-    return _project_subcomponent_out(db, project, module_key, subcomponent, row)
+    return project_subcomponent_out(db, project, module_key, subcomponent, row)
 
 
 @router.post(

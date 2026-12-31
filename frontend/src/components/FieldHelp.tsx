@@ -45,7 +45,8 @@ export function RequiredMark() {
 }
 
 /**
- * The `(?)` button and the text it reveals.
+ * The `(?)` button and the text it reveals. A popover or dialog that opens starts at its first field, not at that field's help:
+ * the focused button would show its tooltip, and the first Escape would close the tooltip instead of the popover.
  *
  * @param label The field's visible caption; names the button ("Help: {label}").
  * @param help The help text.
@@ -56,7 +57,7 @@ export function FieldHelp({ label, help }: { label: string; help: string }) {
 
   return (
     <Tooltip label={help} pinnable wrap bubbleId={textId}>
-      <button type="button" className="field-help__button" aria-describedby={textId}>
+      <button type="button" className="field-help__button" aria-describedby={textId} data-skip-initial-focus>
         <CircleHelp aria-hidden="true" />
         <span className="sr-only">{strings.common.fieldHelp(label)}</span>
       </button>

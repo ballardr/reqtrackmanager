@@ -63,6 +63,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
+from app.models.column_info import OPTIONAL_NAME
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.workflow_capture.constants import NAME_MAX
 
@@ -166,8 +167,20 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     @hybrid_property
     def served_status(self) -> str:
         """The status readers see: `approved` while an approved version is still served beside a pending revision (whose
-        own stage, draft or in review, is `status`), otherwise `status`. In a query it is the matching SQL expression."""
+        own stage, draft or under review, is `status`), otherwise `status`. In a query it is the matching SQL expression."""
         return "approved" if self.approved_version_id is not None else self.status
+
+    @hybrid_property
+    def in_use(self) -> bool:
+        """Whether the workflow is neither withdrawn nor abandoned: the workflows the default lists, reports and pickers offer.
+        In a query it is the matching SQL expression."""
+        return self.status not in ("withdrawn", "abandoned")
+
+    @in_use.inplace.expression
+    @classmethod
+    def _in_use_expression(cls) -> ColumnElement[bool]:
+        """The SQL form of `in_use`."""
+        return cls.status.not_in(("withdrawn", "abandoned"))
 
     @served_status.inplace.expression
     @classmethod
@@ -406,7 +419,7 @@ class WorkflowFlow(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("workflow_steps.id", ondelete="CASCADE"), index=True
     )
     flow_kind: Mapped[str] = mapped_column(String(16), default="sequence", server_default="sequence")
-    label: Mapped[str] = mapped_column(String(NAME_MAX), default="", server_default="")
+    label: Mapped[str] = mapped_column(String(NAME_MAX), default="", server_default="", info=OPTIONAL_NAME)
 
 
 class WorkflowFile(UUIDPKMixin, Base):

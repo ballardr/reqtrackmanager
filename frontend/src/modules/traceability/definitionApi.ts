@@ -12,12 +12,22 @@ export interface DefinitionSetting {
   kind: string;
   /** The kind's name, lower case. */
   label: string;
+  /** Whether the kind has a setting of its own; otherwise `allowed` and `inherit` are the general setting's. */
+  own: boolean;
   allowed: boolean;
   /** When not allowed, whether a project still takes a parent project's. */
   inherit: boolean;
   can_change: boolean;
   /** Whether a project that may not define the kind can take a parent's; `false` for a kind with no such choice. */
   inheritable: boolean;
+}
+
+/** The setting of every kind that has none of its own. */
+export interface DefinitionGeneralSetting {
+  allowed: boolean;
+  inherit: boolean;
+  /** Whether the caller holds the right over every kind. */
+  can_change: boolean;
 }
 
 /** A project the setting does not decide, as it is sent. */
@@ -32,15 +42,18 @@ export interface DefinitionExemptionValues {
 
 export interface DefinitionExemption extends DefinitionExemptionValues {
   project_name: string;
+  project_code: string;
 }
 
 export interface DefinitionControl {
+  general: DefinitionGeneralSetting;
   settings: DefinitionSetting[];
   exemptions: DefinitionExemption[];
 }
 
 /** The whole control, saved together. */
 export interface DefinitionControlValues {
+  general: { allowed: boolean; inherit: boolean };
   settings: { kind: string; allowed: boolean; inherit: boolean }[];
   exemptions: DefinitionExemptionValues[];
 }
@@ -66,6 +79,9 @@ export const DEFINITION_EFFECT_LABEL: Record<"allows" | "disallows", string> = {
   disallows: "Not allowed",
 };
 
+/** @param label A kind's name in lower case. @returns It with an initial capital, as a cell or option shows it. */
+export const capitalised = (label: string) => `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+
 const base = (organizationId: string) => `/api/v1/orgs/${organizationId}/modules/traceability/definition-control`;
 
 export const definitionControlApi = {
@@ -75,10 +91,11 @@ export const definitionControlApi = {
   set: (organizationId: string, values: DefinitionControlValues) => api.put<DefinitionControl>(base(organizationId), values),
 };
 
-/** @param control The control as read. @returns It as it is sent back. */
+/** @param control The control as read. @returns It as it is sent back: a kind with no setting of its own is left out. */
 export function definitionValues(control: DefinitionControl): DefinitionControlValues {
   return {
-    settings: control.settings.map(({ kind, allowed, inherit }) => ({ kind, allowed, inherit: !allowed && inherit })),
+    general: { allowed: control.general.allowed, inherit: !control.general.allowed && control.general.inherit },
+    settings: control.settings.filter((setting) => setting.own).map(({ kind, allowed, inherit }) => ({ kind, allowed, inherit: !allowed && inherit })),
     exemptions: control.exemptions.map(({ project_id, allows, include_children, inherit, kinds, reason }) => ({
       project_id, allows, include_children, inherit, kinds, reason,
     })),

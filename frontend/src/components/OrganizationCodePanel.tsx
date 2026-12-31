@@ -12,11 +12,10 @@ import { useState } from "react";
 import { api } from "../api/client";
 import type { Organization } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
-import { toErrorMessage, useToast } from "../context/ToastContext";
 import { rememberOrganizationCode } from "../hooks/useOrganizationCode";
 import { normaliseProjectCode } from "../utils/codePolicy";
-import { ConfirmDialog } from "./ConfirmDialog";
 import { TextField } from "./FormFields";
+import { SettingsForm } from "./SettingsForm";
 
 /** The most characters an organisation code may have (matches the server's `ABSOLUTE_MAX_CODE_LENGTH`). */
 const MAX_LENGTH = 10;
@@ -27,53 +26,33 @@ const MAX_LENGTH = 10;
  */
 export function OrganizationCodePanel({ org, onSaved }: { org: Organization; onSaved: (org: Organization) => void }) {
   const strings = useStrings();
-  const { showToast } = useToast();
   const [code, setCode] = useState(org.code);
-  const [confirming, setConfirming] = useState(false);
-  const [saving, setSaving] = useState(false);
 
   const next = normaliseProjectCode(code);
   const valid = /^[A-Z0-9]+$/.test(next) && next.length <= MAX_LENGTH;
   const changed = next !== org.code;
 
   async function save() {
-    setConfirming(false);
-    setSaving(true);
-    try {
-      const saved = await api.put<Organization>(`/api/v1/orgs/${org.id}/code`, { code: next });
-      rememberOrganizationCode(saved.id, saved.code);
-      showToast(strings.orgAdmin.organizationCodeSaved);
-      setCode(saved.code);
-      onSaved(saved);
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    } finally {
-      setSaving(false);
-    }
+    const saved = await api.put<Organization>(`/api/v1/orgs/${org.id}/code`, { code: next });
+    rememberOrganizationCode(saved.id, saved.code);
+    setCode(saved.code);
+    onSaved(saved);
   }
 
   return (
-    <div className="stack">
-      <div className="row" style={{ gap: "var(--space-5)", alignItems: "flex-end" }}>
-        <TextField help={strings.help.orgCode}
-          label={strings.orgAdmin.organizationCodeLabel}
-          value={code}
-          onChange={setCode}
-          inputProps={{ style: { width: "8rem" }, maxLength: MAX_LENGTH }}
-        />
-        <button type="button" className="btn btn-primary" onClick={() => setConfirming(true)} disabled={!valid || !changed || saving}>
-          {strings.common.save}
-        </button>
-      </div>
-      {confirming && (
-        <ConfirmDialog
-          title={strings.orgAdmin.organizationCodeConfirmTitle}
-          message={strings.orgAdmin.organizationCodeConfirmBody(org.code, next)}
-          confirmLabel={strings.orgAdmin.organizationCodeConfirm}
-          onConfirm={save}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
-    </div>
+    <SettingsForm
+      dirty={valid && changed} onSave={save} successMessage={strings.orgAdmin.organizationCodeSaved} saveName={strings.orgAdmin.saveOrganizationCode}
+      confirm={{
+        when: true, title: strings.orgAdmin.organizationCodeConfirmTitle,
+        message: strings.orgAdmin.organizationCodeConfirmBody(org.code, next), confirmLabel: strings.orgAdmin.organizationCodeConfirm,
+      }}
+    >
+      <TextField help={strings.help.orgCode}
+        label={strings.orgAdmin.organizationCodeLabel}
+        value={code}
+        onChange={setCode}
+        inputProps={{ style: { width: "8rem" }, maxLength: MAX_LENGTH }}
+      />
+    </SettingsForm>
   );
 }

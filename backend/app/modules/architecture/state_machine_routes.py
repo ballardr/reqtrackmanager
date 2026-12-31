@@ -33,6 +33,7 @@ from app.modules.architecture.export_audit import audit_export
 from app.modules.architecture.models import ArchitectureState, ArchitectureStateMachineDiagram
 from app.modules.architecture.record_routes import _matches, as_http
 from app.modules.architecture.schemas import (
+    DiagramStatusChange,
     StateCreate,
     StateMachineDiagramCreate,
     StateMachineDiagramOut,
@@ -41,7 +42,6 @@ from app.modules.architecture.schemas import (
     StateMachineModel,
     StateOut,
     StateUpdate,
-    StatusChange,
     TransitionIn,
     TransitionOut,
 )
@@ -55,7 +55,8 @@ from app.modules.architecture.state_machine_mermaid import render_state_machine_
 from app.modules.architecture.state_machine_svg import render_state_machine
 from app.modules.architecture.symbol_routes import SVG_HEADERS
 from app.modules.architecture.visibility import Viewer
-from app.services import report_images
+from app.services import lifecycle_parts, report_images
+from app.services.ended_filter import shows_ended
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
@@ -118,14 +119,18 @@ def add_state_machine_routes(router: APIRouter) -> None:
         tag_filter: TagFilter = Depends(), current_user: User = Depends(view), db: Session = Depends(get_db),
         project_scope: ProjectScope = Depends(),
     ):
-        """The project's state machine diagrams (whose element the caller may read); archived ones only with
-        `include_archived`."""
+        """The project's state machine diagrams (whose element the caller may read); ended ones only with
+        `include_archived` or a status filter naming an ended state."""
         request_project = project_or_404(db, project_id)
         viewer = Viewer.of_user(current_user, request_project)
 
         def rows_for(pid: uuid.UUID) -> list[StateMachineDiagramOut]:
             found = machines.filter_state_machines(
-                machines.list_state_machines(db, viewer, pid, include_archived=include_archived),
+                machines.list_state_machines(
+                    db, viewer, pid, include_archived=shows_ended(
+                        STATE_MACHINE_ARTEFACT_TYPE, include_archived, status_filter.value if status_filter else None,
+                    ),
+                ),
                 status_=status_filter.value if status_filter else None, open_only=open_only, search=search, element_id=element_id,
             )
             return machines.state_machine_outs(db, tag_filter.keep(db, pid, STATE_MACHINE_ARTEFACT_TYPE, found), viewer)
@@ -205,30 +210,17 @@ def add_state_machine_routes(router: APIRouter) -> None:
 
     @router.post("/state-machine-diagrams/{diagram_id}/status", response_model=StateMachineDiagramOut)
     def change_status(
-        project_id: uuid.UUID, diagram_id: uuid.UUID, payload: StatusChange,
+        project_id: uuid.UUID, diagram_id: uuid.UUID, payload: DiagramStatusChange,
         current_user: User = Depends(view), db: Session = Depends(get_db),
     ):
-        """Moves a diagram to another status; the move to `active` is refused (409) while the checks find an error."""
+        """Moves a diagram to another status; the move to `active` is refused (409) while the checks find an error. With
+        `cascade_parts` the move to Active also approves the element the diagram describes and that element's connections."""
         project = manage(db, current_user, project_id)
         diagram = as_http(lambda: machines.change_state_machine_status(
             db, project, current_user, diagram_id, payload.version, payload.status,
         ))
-        db.commit()
-        return out(db, diagram, current_user, project_id)
-
-    @router.post("/state-machine-diagrams/{diagram_id}/archive", response_model=StateMachineDiagramOut)
-    def archive(project_id: uuid.UUID, diagram_id: uuid.UUID, current_user: User = Depends(view), db: Session = Depends(get_db)):
-        """Archives a state machine diagram."""
-        project = manage(db, current_user, project_id)
-        diagram = as_http(lambda: machines.set_state_machine_archived(db, project, current_user, diagram_id, True))
-        db.commit()
-        return out(db, diagram, current_user, project_id)
-
-    @router.post("/state-machine-diagrams/{diagram_id}/unarchive", response_model=StateMachineDiagramOut)
-    def unarchive(project_id: uuid.UUID, diagram_id: uuid.UUID, current_user: User = Depends(view), db: Session = Depends(get_db)):
-        """Restores an archived state machine diagram."""
-        project = manage(db, current_user, project_id)
-        diagram = as_http(lambda: machines.set_state_machine_archived(db, project, current_user, diagram_id, False))
+        if payload.cascade_parts:
+            lifecycle_parts.approve_with_record(db, current_user, project, STATE_MACHINE_ARTEFACT_TYPE, diagram_id, payload.status.value)
         db.commit()
         return out(db, diagram, current_user, project_id)
 

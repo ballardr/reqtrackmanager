@@ -51,6 +51,7 @@ from app.modules.registry import (
     WriteCeilings,
     WriteStep,
     markdown_columns,
+    summary_is_dropped,
 )
 from app.modules.traceability import exception_views, exceptions
 from app.modules.traceability._shared import (
@@ -62,11 +63,11 @@ from app.modules.traceability.enums import ExceptionStatus
 from app.modules.traceability.labels import EXCEPTION_STATUS_LABEL, EXCEPTION_STATUS_TONE
 from app.modules.traceability.models import (
     TraceabilityException,
-    TraceabilityExceptionComment,
     TraceabilityExceptionFile,
 )
 from app.services import record_summaries
 from app.services import tags as tag_service
+from app.services.ended_filter import live_flat
 from app.services.long_text_core import NOTE_LIMIT
 from app.services.principals import principal_ref
 from app.services.rbac import get_effective_permissions
@@ -76,13 +77,14 @@ from app.services.record_tables_core import (
     count_rows,
     date_parser,
     enum_filter,
+    includes_ended,
     list_cell,
     person_parser,
     text_parser,
     uuid_filter,
 )
 from app.services.report_fields import date_field, from_search, principal_field, text_field
-from app.services.search_core import comments_of
+from app.services.search_core import record_comments_of
 from app.services.summary_facets import status_facet
 
 # --- summary and search -----------------------------------------------------------------------------
@@ -92,7 +94,7 @@ def _summaries(rows: Sequence[TraceabilityException]) -> list[ArtefactSummary]:
     return [
         ArtefactSummary(
             id=r.id, project_id=r.project_id, label=f"{r.unique_code} {r.title}", status=r.status.value,
-            is_archived=r.is_archived, facets={"status": status_facet(r.status.value, EXCEPTION_STATUS_LABEL)},
+            facets={"status": status_facet(r.status.value, EXCEPTION_STATUS_LABEL)},
         )
         for r in rows
     ]
@@ -106,7 +108,7 @@ def _get(db: Session, record_id: uuid.UUID) -> ArtefactSummary | None:
 def _list_for_project(db: Session, project_id: uuid.UUID) -> list[ArtefactSummary]:
     return _summaries(list(db.scalars(
         select(TraceabilityException)
-        .where(TraceabilityException.project_id == project_id, TraceabilityException.is_archived.is_(False))
+        .where(TraceabilityException.project_id == project_id, live_flat(EXCEPTION_ARTEFACT_TYPE, TraceabilityException.status))
         .order_by(TraceabilityException.unique_code)
     )))
 
@@ -132,12 +134,12 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
         columns=SearchColumns(
             id=TraceabilityException.id, project_id=TraceabilityException.project_id,
             code=TraceabilityException.unique_code, title=TraceabilityException.title,
-            status=TraceabilityException.status, is_archived=TraceabilityException.is_archived,
+            status=TraceabilityException.status,
             updated_at=TraceabilityException.updated_at,
         ),
         fields=(SearchField("reason", "Reason", TraceabilityException.reason, markdown=True),),
         status_labels=EXCEPTION_STATUS_LABEL,
-        comments=comments_of(TraceabilityExceptionComment, TraceabilityExceptionComment.exception_id),
+        comments=record_comments_of(EXCEPTION_ARTEFACT_TYPE),
     ),
 }
 
@@ -159,7 +161,6 @@ RECORD_ATTACHMENTS: dict[str, RecordAttachmentProvider] = {
 
 MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
     *markdown_columns(TraceabilityException, "reason", "decision_comment", limit=NOTE_LIMIT),
-    *markdown_columns(TraceabilityExceptionComment, "body", limit=NOTE_LIMIT),
 )
 
 
@@ -171,8 +172,8 @@ IMPORT_FILTERS = frozenset({"include_archived", "status", "artefact_type", "reco
 def _list_exceptions(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Any]:
     """The rows the list page's filters keep."""
     query = select(TraceabilityException).where(TraceabilityException.project_id == project_id)
-    if not filters.flag("include_archived"):
-        query = query.where(TraceabilityException.is_archived.is_(False))
+    if not includes_ended(EXCEPTION_ARTEFACT_TYPE, filters):
+        query = query.where(live_flat(EXCEPTION_ARTEFACT_TYPE, TraceabilityException.status))
     state = enum_filter(filters, "status", ExceptionStatus)
     if state is not None:
         query = query.where(TraceabilityException.status == state)
@@ -239,7 +240,7 @@ def _record_by_code(ctx: RecordImportContext, artefact_type: str, code: str) -> 
         found: dict[str, uuid.UUID] = {}
         for summary in record_summaries.list_summaries(ctx.db, ctx.project.id, artefact_type):
             own = leading_code(summary.label)
-            if own and not summary.is_archived:
+            if own and not summary_is_dropped(artefact_type, summary):
                 found[own.upper()] = summary.id
         return found
 
@@ -342,7 +343,9 @@ RECORD_TABLES: dict[str, RecordTableProvider] = {
         can_create=_may_write,
         can_update=_may_write,
         approval_gated=True,
-        count=lambda db, user, project_id: count_rows(db, TraceabilityException, project_id, live_only=True),
+        count=lambda db, user, project_id: count_rows(
+            db, TraceabilityException, project_id, live=live_flat(EXCEPTION_ARTEFACT_TYPE, TraceabilityException.status),
+        ),
     ),
 }
 
@@ -354,15 +357,16 @@ _PROBE_RULE = "Probe rule"
 
 
 def _probe_place(api: Any, project_id: str) -> tuple[str, str]:
+    """A category of the project with the component it belongs to, created when the project has none."""
     base = f"/projects/{project_id}"
+    categories = api.get(f"{base}/categories")
+    if categories:
+        return categories[0]["component_id"], categories[0]["id"]
     components = api.get(f"{base}/components")
     component_id = components[0]["id"] if components else api.post(
         f"{base}/components", {"name": "Software", "prefix": "SW"}
     )["id"]
-    categories = api.get(f"{base}/categories")
-    category_id = categories[0]["id"] if categories else api.post(
-        f"{base}/categories", {"name": "Performance", "prefix": "PERF", "component_id": component_id}
-    )["id"]
+    category_id = api.post(f"{base}/categories", {"name": "Performance", "prefix": "PERF", "component_id": component_id})["id"]
     return component_id, category_id
 
 
@@ -392,6 +396,6 @@ def _probe_create(api: Any, project_id: str, start: int, count: int) -> list[str
 SCALING_PROBES: dict[str, ScalingProbe] = {
     EXCEPTION_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/exceptions", create=_probe_create,
-        writes=WriteCeilings(create=84, tags=46, steps=(WriteStep("approve", 114, {"comment": "Write guard"}),)),
+        writes=WriteCeilings(create=80, tags=46, steps=(WriteStep("approve", 109, {"comment": "Write guard"}),)),
     ),
 }

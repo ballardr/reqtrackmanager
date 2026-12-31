@@ -17,6 +17,7 @@ import { useHasReviewsDue } from "../hooks/useHasReviewsDue";
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { useServerAccess } from "../hooks/useServerAccess";
 import { ProjectTrail } from "./ProjectTrail";
+import { RefusalNoticeHost } from "./RefusalNoticeHost";
 import { useProjectEnabledModules } from "../hooks/useProjectEnabledModules";
 import { useProjectSettingsAccess } from "../hooks/useProjectSettingsAccess";
 import { useProjectStageUsage } from "../hooks/useProjectStageUsage";
@@ -24,6 +25,7 @@ import { useUiPreference } from "../hooks/useUiPreference";
 import { resolveNavIcon } from "../modules/navIcons";
 import { projectPageTabs } from "../modules/projectPageTabs";
 import type { ProjectNavItem } from "../navigation/projectNav";
+import { moduleRailEntries } from "../modules/navGroups";
 import { installedModules } from "../modules/registry";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { AppFooter } from "./AppFooter";
@@ -47,7 +49,7 @@ const MOBILE_BREAKPOINT_PX = 860;
  * once a project is selected (path contains /projects/:id). The rail uses the theme's surface colours, with a
  * project-context group above a global group, is `position: fixed` against the left edge below the header and
  * stays on screen while the content scrolls. `railCollapsed` shrinks it to icons, toggled from a small circular
- * button (`btn btn-icon btn-sm btn-round`) fixed to the viewport and centred on the rail/content divider, so it
+ * button (`btn btn-icon btn-sm btn-round btn-floating`) fixed to the viewport and centred on the rail/content divider, so it
  * stays put whatever the rail scroll or content length. Its `left` is set inline from `railCollapsed`
  * (`var(--nav-rail-width)` / `var(--nav-rail-width-collapsed)`, the tokens `.app-content`'s margin uses) because
  * the button renders inside `Tooltip`'s wrapping span and is not a DOM sibling of `.nav-rail`. The choice persists
@@ -148,32 +150,16 @@ function LayoutShell({ children }: { children: ReactNode }) {
         { key: "actions", to: `/projects/${projectId}/actions`, label: navLabel(`/projects/${projectId}/actions`, strings.nav.actions), icon: <CheckSquare size={16} /> },
         { key: "files", to: `/projects/${projectId}/files`, label: navLabel(`/projects/${projectId}/files`, strings.files.title), icon: <Files size={16} /> },
         { key: "reviews-due", to: `/projects/${projectId}/reviews-due`, label: navLabel(`/projects/${projectId}/reviews-due`, strings.reviews.projectTitle), icon: <Clock size={16} /> },
-        ...enabledModules.flatMap((moduleEntry) => {
-          const manifest = moduleEntry.frontend_manifest;
-          if (!manifest) return [];
-          const entries = [
-            {
-              nav_label: manifest.nav_label, nav_path: manifest.nav_path, nav_icon: manifest.nav_icon,
-              sub_component: manifest.nav_sub_component, sub_components_any: manifest.nav_sub_components_any,
-            },
-            ...(manifest.additional_nav_entries ?? []),
-          ];
-          // An entry whose sub-component is off for this project is hidden: its API routes 404, so the
-          // link would lead to a page that cannot load. A page serving several sub-components
-          // (`sub_components_any`) goes only when all of them are off. Generic; no module is named here.
-          const disabled = moduleEntry.disabled_sub_components ?? [];
-          const visible = (entry: (typeof entries)[number]) =>
-            (!entry.sub_component || !disabled.includes(entry.sub_component)) &&
-            (!entry.sub_components_any?.length || entry.sub_components_any.some((key) => !disabled.includes(key)));
-          return entries.filter(visible).map((entry) => {
-            const EntryIcon = resolveNavIcon(entry.nav_icon);
-            return {
-              key: `${moduleEntry.module_key}:${entry.nav_path}`,
-              to: entry.nav_path,
-              label: navLabel(entry.nav_path, entry.nav_label),
-              icon: <EntryIcon size={16} />,
-            };
-          });
+        // A page group (`modules/navGroups.ts`) is one entry that opens its first member in effect.
+        ...moduleRailEntries(enabledModules).map((entry) => {
+          const EntryIcon = resolveNavIcon(entry.icon);
+          return {
+            key: entry.key,
+            to: entry.to,
+            label: navLabel(entry.nameKey, entry.label),
+            icon: <EntryIcon size={16} />,
+            alsoActiveOnPaths: entry.memberPaths,
+          };
         }),
         ...(showProjectStatus
           ? [{ key: "stage-phases", to: `/projects/${projectId}/stage-phases`, label: navLabel(`/projects/${projectId}/stage-phases`, strings.stagePhases.title), icon: <Layers size={16} />, help: statusHelp }]
@@ -210,7 +196,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
                   href={clientConfig.help_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn"
+                  className="btn btn-quiet btn-icon"
                   aria-label={strings.nav.helpNewTab}
                 >
                   <HelpCircle />
@@ -231,7 +217,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
               </Link>
             </Tooltip>
             <Tooltip label={strings.nav.signOut}>
-              <button className="btn" onClick={logout} aria-label={strings.nav.signOut}>
+              <button className="btn btn-quiet btn-icon" onClick={logout} aria-label={strings.nav.signOut}>
                 <LogOut />
               </button>
             </Tooltip>
@@ -309,7 +295,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
           style={{ left: `var(${railCollapsed ? "--nav-rail-width-collapsed" : "--nav-rail-width"})` }}
         >
           <button
-            className="btn btn-icon btn-sm btn-round"
+            className="btn btn-icon btn-sm btn-round btn-floating"
             onClick={() => setRailCollapsed(!railCollapsed)}
             aria-label={railCollapsed ? strings.nav.expandNav : strings.nav.collapseNav}
           >
@@ -319,7 +305,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
       )}
       <main className={`app-content${contentBoxed ? " boxed" : ""}`}>
         <div className="app-content-body">
-          {contentBoxed ? <div className="content-inner">{trail}{children}</div> : <>{trail}{children}</>}
+          {contentBoxed ? <div className="content-inner">{trail}<RefusalNoticeHost />{children}</div> : <>{trail}<RefusalNoticeHost />{children}</>}
         </div>
         <AppFooter />
       </main>

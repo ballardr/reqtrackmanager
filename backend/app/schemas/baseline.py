@@ -8,11 +8,14 @@ records of each type it captured; a module's own routes read the captured conten
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, field_validator
 
 from app.models.enums import BaselineKind
+from app.models.requirement import Baseline
+from app.schemas.names import name_of
 
 
 class BaselineOut(BaseModel):
@@ -51,7 +54,7 @@ class ManualBaselineCreate(BaseModel):
         item_types: The types to capture; omitted, every type the caller may snapshot.
     """
 
-    label: str = Field(min_length=1, max_length=255)
+    label: Annotated[str, name_of(Baseline.label)]
     item_types: list[str] | None = None
 
     @field_validator("label")

@@ -40,6 +40,7 @@ from app.schemas.principal import PrincipalRef
 from app.services import org_dashboard_metrics
 from app.services.audit import log_event
 from app.services.bundle_common import BundleImportWarnings
+from app.services.import_names import fit_name
 from app.services.overview_widgets import CORE_WIDGET_TYPES, WidgetRules, WidgetTypeInfo, validate_layout
 from app.services.principals import is_principal_member, principal_from_bundle, principal_to_bundle, validate_principal
 from app.services.rbac import get_effective_org_roles
@@ -466,8 +467,9 @@ def import_org(
         except HTTPException:
             warnings.add(f"The layout of dashboard '{entry['name']}' is not valid here and was not imported.")
             layout = {} if is_default else {"scope": "this", "widgets": []}
+        name = OVERVIEW_NAME if is_default else fit_name(" ".join(entry["name"].split()), OrganizationDashboard.name)
         row = OrganizationDashboard(
-            organization_id=organization_id, name=OVERVIEW_NAME if is_default else " ".join(entry["name"].split())[:MAX_DASHBOARD_NAME_LENGTH],
+            organization_id=organization_id, name=name,
             position=-1 if is_default else int(entry.get("position") or count + 1), is_default=is_default, layout=layout,
         )
         db.add(row)

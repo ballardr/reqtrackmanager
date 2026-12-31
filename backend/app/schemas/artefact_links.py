@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.models.enums import LinkFlow, LinkNestingScope
 from app.schemas.link_type import ArtefactTypeOut
+from app.services.link_requests import LinkChange
 
 
 class LinkOrientation(str, enum.Enum):
@@ -56,6 +57,23 @@ class ArtefactLinkCreate(BaseModel):
     other_project_id: UUID | None = None
 
 
+class ArtefactLinkReplace(BaseModel):
+    """Payload to replace a link marked for review: the record the new link points to (same link type and direction),
+    which may belong to an ancestor or descendant project."""
+
+    other_type: str
+    other_id: UUID
+    other_project_id: UUID | None = None
+
+
+class ArtefactLinkChangeRequest(BaseModel):
+    """Payload to ask the holders of the Link permission to remove or confirm a link the caller may not change: `action`
+    (`remove` or `confirm`) and the caller's `reason`."""
+
+    action: LinkChange
+    reason: str
+
+
 #: Most links one bulk request may create (a create form's quick-link chips).
 MAX_BULK_LINKS = 25
 
@@ -74,7 +92,7 @@ class ArtefactLinkOtherEnd(BaseModel):
     type_label: str
     label: str
     status: str | None
-    is_archived: bool
+    is_ended: bool
     project_id: UUID | None = None
 
 

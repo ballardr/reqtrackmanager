@@ -37,7 +37,7 @@ from app.schemas.link_type import (
     ProjectCustomisationOut,
     ProjectCustomisationSet,
 )
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.schemas.project_status import ProjectStatusCreate, ProjectStatusOut, ProjectStatusUpdate
 from app.services.audit import log_event
 from app.services.definitions import delete_definition_with_reassignment
@@ -100,23 +100,25 @@ def list_project_statuses(
     (only create/rename/move/delete are)."""
     return db.scalars(
         select(ProjectStatusDefinition).where(ProjectStatusDefinition.organization_id == organization_id)
-        .order_by(ProjectStatusDefinition.sort_order)
+        .order_by(ProjectStatusDefinition.sort_order, ProjectStatusDefinition.id)
     ).all()
 
 
 @router.post("/{organization_id}/project-statuses/{status_id}/move", response_model=ProjectStatusOut)
 def move_project_status(
-    organization_id: UUID, status_id: UUID, payload: MoveDirection,
+    organization_id: UUID, status_id: UUID, payload: OrderMove,
     current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)), db: Session = Depends(get_db),
 ):
-    """Moves a project status up/down in display order."""
+    """Changes a project status's place in display order, by one place or to a position."""
     result = move_ordered(
-        db, ProjectStatusDefinition, [ProjectStatusDefinition.organization_id == organization_id], status_id, payload.direction
+        db, ProjectStatusDefinition, [ProjectStatusDefinition.organization_id == organization_id], status_id, payload
     )
-    log_event(db, entity_type="project_status_definition", entity_id=status_id, action="reordered",
-              actor_id=current_user.id, organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="project_status_definition", entity_id=status_id, action="reordered",
+                  actor_id=current_user.id, organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.patch("/{organization_id}/project-statuses/{status_id}", response_model=ProjectStatusOut)
@@ -234,31 +236,33 @@ def list_link_types(
     from `GET /projects/{id}/link-types`. Module-seeded link types
     the organisation lacks are created first (`services.link_types.ensure_org_seeds`),
     so the list is complete before anything has used them."""
-    ensure_org_seeds(db, organization_id)
-    db.commit()
+    if ensure_org_seeds(db, organization_id):
+        db.commit()
     return db.scalars(
         select(RequirementLinkTypeDefinition).where(
             RequirementLinkTypeDefinition.organization_id == organization_id,
             RequirementLinkTypeDefinition.project_id.is_(None),
-        ).order_by(RequirementLinkTypeDefinition.sort_order)
+        ).order_by(RequirementLinkTypeDefinition.sort_order, RequirementLinkTypeDefinition.id)
     ).all()
 
 
 @router.post("/{organization_id}/link-types/{link_type_id}/move", response_model=LinkTypeOut)
 def move_link_type(
-    organization_id: UUID, link_type_id: UUID, payload: MoveDirection,
+    organization_id: UUID, link_type_id: UUID, payload: OrderMove,
     current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)), db: Session = Depends(get_db),
 ):
-    """Moves a link type up/down in display order."""
+    """Changes a link type's place in display order, by one place or to a position."""
     result = move_ordered(
         db, RequirementLinkTypeDefinition,
         [RequirementLinkTypeDefinition.organization_id == organization_id, RequirementLinkTypeDefinition.project_id.is_(None)],
-        link_type_id, payload.direction,
+        link_type_id, payload,
     )
-    log_event(db, entity_type="requirement_link_type_definition", entity_id=link_type_id, action="reordered",
-              actor_id=current_user.id, organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="requirement_link_type_definition", entity_id=link_type_id, action="reordered",
+                  actor_id=current_user.id, organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.patch("/{organization_id}/link-types/{link_type_id}", response_model=LinkTypeOut)
@@ -295,6 +299,7 @@ def rename_link_type(
         source_types, target_types = validated_restrictions(
             payload.allowed_source_types if "allowed_source_types" in payload.model_fields_set else link_type.allowed_source_types,
             payload.allowed_target_types if "allowed_target_types" in payload.model_fields_set else link_type.allowed_target_types,
+            link_type,
         )
         link_type.allowed_source_types = source_types
         link_type.allowed_target_types = target_types

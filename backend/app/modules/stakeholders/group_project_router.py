@@ -33,7 +33,7 @@ from app.modules.stakeholders.schemas import (
     StakeholderGroupRefOut,
     StakeholderGroupUpdate,
 )
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
@@ -122,13 +122,13 @@ def update_group(
 
 @router.post("/stakeholder-groups/{group_id}/move", response_model=StakeholderGroupOut)
 def move_group(
-    project_id: UUID, group_id: UUID, payload: MoveDirection,
+    project_id: UUID, group_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Moves a group up or down among its siblings."""
+    """Moves a group among its siblings: one place up or down, or to a position."""
     ctx = _ctx(db, project_id)
     _require_manage(db, current_user, ctx)
-    return gsh.move_group(db, ctx, group_id, payload.direction, current_user)
+    return gsh.move_group(db, ctx, group_id, payload, current_user)
 
 
 @router.delete("/stakeholder-groups/{group_id}", status_code=status.HTTP_204_NO_CONTENT)

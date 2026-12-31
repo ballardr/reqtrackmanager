@@ -7,6 +7,7 @@
  * change what covers a record, so each notifies `api/recordChanges`.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import { notifyRecordRelationsChanged } from "../../api/recordChanges";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
@@ -35,7 +36,7 @@ export interface ExceptionRequest extends Omit<ExceptionValues, "title"> {
 }
 
 /** An action on an exception, each its own route. */
-export type ExceptionAction = "approve" | "reject" | "revoke" | "withdraw" | "resubmit" | "archive" | "unarchive";
+export type ExceptionAction = "approve" | "reject" | "cancel" | "resubmit";
 
 /** Optional filters of the exception list. */
 export interface ExceptionListFilters extends TagListFilters, ScopeListFilters {
@@ -70,7 +71,7 @@ export const exceptionApi = {
   /** Takes one of the actions; only the approval actions use the comment, which rejecting and revoking require. */
   act: (projectId: string, exceptionId: string, action: ExceptionAction, comment = "") =>
     api.post<ExceptionDetail>(
-      `${one(projectId, exceptionId)}/${action}`, action === "archive" || action === "unarchive" ? undefined : { comment },
+      `${one(projectId, exceptionId)}/${action}`, { comment },
     ).then(changed),
   review: (projectId: string, exceptionId: string, nextReviewDate: string | null, notes: string) =>
     api.post<ExceptionDetail>(`${one(projectId, exceptionId)}/reviews`, { next_review_date: nextReviewDate, notes }).then(changed),
@@ -84,6 +85,10 @@ export const exceptionApi = {
     api.postFile<FileAsset>(`${one(projectId, exceptionId)}/comments/${commentId}/files`, file),
   removeCommentAttachment: (projectId: string, exceptionId: string, commentId: string, fileId: string) =>
     api.delete<void>(`${one(projectId, exceptionId)}/comments/${commentId}/files/${fileId}`),
+  deleteComment: (projectId: string, exceptionId: string, commentId: string) =>
+    api.delete<void>(`${one(projectId, exceptionId)}/comments/${commentId}`),
+  reactToComment: (projectId: string, exceptionId: string, commentId: string, reacted: boolean) =>
+    setCommentReaction(`${one(projectId, exceptionId)}/comments/${commentId}/reaction`, reacted),
   listFiles: (projectId: string, exceptionId: string) => api.get<FileAsset[]>(`${one(projectId, exceptionId)}/files`),
   uploadFile: (projectId: string, exceptionId: string, file: File) =>
     api.postFile<FileAsset>(`${one(projectId, exceptionId)}/files`, file),

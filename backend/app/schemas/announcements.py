@@ -10,12 +10,14 @@ organisation's id or any send bookkeeping.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from app.models.announcement import AnnouncementSeverity
-from app.services.announcements import MAX_BODY_LENGTH, MAX_TITLE_LENGTH, Scope, Status
+from app.models.announcement import Announcement, AnnouncementSeverity
+from app.schemas.names import name_of
+from app.services.announcements import MAX_BODY_LENGTH, Scope, Status
 
 
 class AnnouncementIn(BaseModel):
@@ -31,7 +33,7 @@ class AnnouncementIn(BaseModel):
         dismissible: Whether the banner offers a close control; false keeps the message showing until it ends.
     """
 
-    title: str = Field(min_length=1, max_length=MAX_TITLE_LENGTH)
+    title: Annotated[str, name_of(Announcement.title)]
     body: str = Field(default="", max_length=MAX_BODY_LENGTH)
     severity: AnnouncementSeverity = AnnouncementSeverity.INFORMATION
     starts_at: AwareDatetime | None = None

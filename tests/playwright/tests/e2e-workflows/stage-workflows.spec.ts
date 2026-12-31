@@ -77,7 +77,7 @@ test.describe("stage workflows", () => {
       await expect(page.getByText("In use", { exact: true })).toHaveCount(0);
     });
 
-    await test.step("the edit dialog shows one line per status, and reorders and removes a status from its row menu", async () => {
+    await test.step("the edit dialog shows one line per status, reorders a status from its drag handle and removes one from its row menu", async () => {
       await page.getByRole("button", { name: `Edit workflow ${workflowName}` }).click();
       const dialog = page.getByRole("dialog", { name: "Edit workflow" });
       const lineOf = async (n: number) => {
@@ -97,7 +97,7 @@ test.describe("stage workflows", () => {
       // Add a spare phase, move it up above the last one, then remove it again: the saved workflow is unchanged.
       await dialog.getByRole("button", { name: "Add status" }).click();
       await dialog.getByRole("textbox", { name: "Status name 4" }).fill("Spare");
-      await dialog.getByRole("button", { name: "Actions for status Spare" }).click();
+      await dialog.getByRole("button", { name: "Move Spare" }).click();
       await page.getByRole("menuitem", { name: "Move up" }).click();
       await expect(dialog.getByRole("textbox", { name: "Status name 3" })).toHaveValue("Spare");
       await expect(dialog.getByRole("textbox", { name: "Status name 4" })).toHaveValue("Contract awarded");

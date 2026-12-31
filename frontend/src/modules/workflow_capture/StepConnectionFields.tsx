@@ -29,6 +29,7 @@ import { FormGrid } from "../../components/FormGrid";
 import { IconAction } from "../../components/IconAction";
 import { ItemRow } from "../../components/ItemRow";
 import { LabeledSelect } from "../../components/LabeledSelect";
+import { Notice } from "../../components/Notice";
 import { CommitField } from "./CommitFields";
 import { addFlow, connectionProblem, removeFlow, updateFlow } from "./contentModel";
 import { connectionsOf } from "./connectionsOf";
@@ -141,9 +142,7 @@ export function ConnectionFields({
               ))}
             </ul>
           )}
-          <div role="status">
-            {plan.warnings.map((warning) => <div key={warning} style={{ color: "var(--color-warning)" }}>{warning}</div>)}
-          </div>
+          {plan.warnings.map((warning) => <Notice key={warning} tone="warning">{warning}</Notice>)}
         </div>
       )}
     </div>

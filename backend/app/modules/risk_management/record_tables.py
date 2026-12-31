@@ -30,7 +30,7 @@ from app.modules.registry import (
     RecordTableProvider,
 )
 from app.modules.risk_management import _shared as sh
-from app.modules.risk_management.enums import RiskStatus, TreatmentStrategy
+from app.modules.risk_management.enums import ENDED_STATUSES, RiskStatus, TreatmentStrategy
 from app.modules.risk_management.labels import RISK_STATUS_LABEL, RISK_STATUS_TONE
 from app.modules.risk_management.models import Risk, RiskVersion
 from app.modules.risk_management.ratings import load_rating_context, rate_version
@@ -46,6 +46,7 @@ from app.modules.risk_management.service import (
 from app.modules.risk_management.treatment import effective_treatment_counts
 from app.services import tags as tag_service
 from app.services.client_date import effective_today
+from app.services.ended_filter import live_versioned
 from app.services.lookups import project_or_404
 from app.services.principals import principal_ref
 from app.services.record_tables import PrincipalCells, find_many_by_code
@@ -55,6 +56,7 @@ from app.services.record_tables_core import (
     date_parser,
     enum_filter,
     enum_parser,
+    includes_ended,
     label_map,
     list_cell,
     person_parser,
@@ -125,7 +127,7 @@ def _parse_cell_filter(text: str | None) -> tuple[str, uuid.UUID, uuid.UUID] | N
 
 def _list_risks(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Any]:
     """The project's risks the register's filters keep, oldest first (the register page applies the same rules)."""
-    risks = list_project_risks(db, project_id, include_archived=bool(filters.flag("include_archived")))
+    risks = list_project_risks(db, project_id, include_archived=includes_ended(RISK_ARTEFACT_TYPE, filters))
     if not risks:
         return risks
     status = enum_filter(filters, "status", RiskStatus)
@@ -148,7 +150,7 @@ def _list_risks(db: Session, user: User, project_id: uuid.UUID, filters: RecordF
             continue
         if filters.flag("review_overdue") and not (
             version.review_date is not None and version.review_date < today
-            and version.status != RiskStatus.CLOSED and not risk.is_archived
+            and version.status not in ENDED_STATUSES
         ):
             continue
         if filters.flag("untreated") and counts.get(risk.id, 0) > 0:
@@ -302,8 +304,23 @@ def _find(db: Session, project: Project, code: str) -> Risk | None:
     return db.scalar(select(Risk).where(Risk.project_id == project.id, Risk.unique_code == code.upper()))
 
 
+def _rating_value(*basis: int) -> Any:
+    """A sort reader for the first of the ratings at `basis` (0 inherent, 1 residual) a risk has, by its strength."""
+
+    def read(t: _Prepared, r: Any) -> float | None:
+        found = next((rating for index in basis if (rating := t.ratings[r.id][index]) is not None), None)
+        return float(found.normalised) if found is not None else None
+
+    return read
+
+
 RISK_TABLE = RecordTableProvider(
     label="Risks",
+    sort_keys={
+        "inherent": _rating_value(0), "inherent_rating": _rating_value(0), "residual": _rating_value(1),
+        "residual_rating": _rating_value(1), "rating": _rating_value(1, 0),
+    },
+    sort_aliases={"review": "review_date"},
     columns=_risk_columns,
     list_records=_list_risks,
     find=_find,
@@ -316,7 +333,8 @@ RISK_TABLE = RecordTableProvider(
     can_create=_may_create,
     can_update=_may_manage,
     approval_gated=True,
-    count=lambda db, user, project_id: count_rows(db, Risk, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, Risk, project_id,
+        live=live_versioned(RISK_ARTEFACT_TYPE, Risk, RiskVersion, RiskVersion.risk_id)),
 )
 
 RECORD_TABLES: dict[str, RecordTableProvider] = {RISK_ARTEFACT_TYPE: RISK_TABLE}

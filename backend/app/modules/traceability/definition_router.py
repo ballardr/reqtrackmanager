@@ -30,13 +30,14 @@ from app.database import get_db
 from app.deps import refuse_personal_access_token
 from app.models.organization import Organization
 from app.models.user import User
-from app.modules.traceability import definition_control
+from app.modules.traceability import definition_control, profile_resolution
 from app.modules.traceability._shared import MANAGE_ORG_GOVERNANCE, MANAGE_ORG_TRACEABILITY
 from app.modules.traceability.schemas import (
     DefinitionControlIn,
     DefinitionControlOut,
     DefinitionEffectOut,
     DefinitionExemptionOut,
+    DefinitionGeneralSettingOut,
     DefinitionKindSettingOut,
     DefinitionPreviewOut,
     DefinitionSwitchedOnOut,
@@ -83,7 +84,8 @@ def _control_of(payload: DefinitionControlIn) -> definition_control.Control:
     if len(kinds) != len(set(kinds)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A kind of project policy is given twice.")
     return definition_control.Control(
-        restricted={entry.kind: entry.inherit for entry in payload.settings if not entry.allowed},
+        general=definition_control.KindRule(payload.general.allowed, payload.general.inherit).stored,
+        rules={entry.kind: definition_control.KindRule(entry.allowed, entry.inherit).stored for entry in payload.settings},
         exemptions=tuple(
             definition_control.ExemptionSpec(
                 e.project_id, e.allows, e.include_children, e.inherit, frozenset(e.kinds), e.reason,
@@ -98,12 +100,16 @@ def _response(db: Session, organization_id: UUID, user: User) -> DefinitionContr
     control = definition_control.read(db, organization_id)
     held = _held(db, user, organization_id)
     labels = project_definitions.labels()
-    names = definition_control.project_names(db, [e.project_id for e in control.exemptions])
+    projects = profile_resolution.project_labels(db, [e.project_id for e in control.exemptions])
     order = [kind.key for kind in definition_control.CONTROLLED_KINDS]
     return DefinitionControlOut(
+        general=DefinitionGeneralSettingOut(
+            allowed=control.general.allowed, inherit=control.general.inherit,
+            can_change=all(kind.permission in held for kind in definition_control.CONTROLLED_KINDS),
+        ),
         settings=[
             DefinitionKindSettingOut(
-                kind=kind.key, label=labels[kind.key], allowed=kind.key not in control.restricted,
+                kind=kind.key, own=kind.key in control.rules, label=labels[kind.key], allowed=kind.key not in control.restricted,
                 inherit=control.restricted.get(kind.key, False), can_change=kind.permission in held,
                 inheritable=kind.key not in definition_control.NOT_INHERITABLE,
             )
@@ -112,7 +118,8 @@ def _response(db: Session, organization_id: UUID, user: User) -> DefinitionContr
         exemptions=sorted(
             (
                 DefinitionExemptionOut(
-                    project_id=e.project_id, project_name=names.get(e.project_id, ""), allows=e.allows,
+                    project_id=e.project_id, project_name=projects.get(e.project_id, ("", ""))[0],
+                    project_code=projects.get(e.project_id, ("", ""))[1], allows=e.allows,
                     include_children=e.include_children, inherit=e.inherit,
                     kinds=sorted(e.kinds, key=order.index), reason=e.reason,
                 )

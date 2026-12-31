@@ -61,8 +61,6 @@ _MAX_NAME = 200
 _MAX_PEOPLE = 5000
 _MAX_NODES = 5_000_000
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-_EMAIL_KEY = re.compile(r"(^|_)email$")
-
 
 def normalise_email(value: str) -> str:
     """The address as compared everywhere: trimmed and lower-case."""
@@ -162,8 +160,8 @@ def bundle_emails(data: Any) -> set[str]:
             break
         if isinstance(node, dict):
             for key, value in node.items():
-                if isinstance(value, str) and _EMAIL_KEY.search(key):
-                    if normalise_email(value) and "@" in value:
+                if isinstance(value, str):
+                    if (key == "email" or key.endswith("_email")) and "@" in value:
                         found.add(normalise_email(value))
                 elif isinstance(value, dict | list):
                     stack.append(value)

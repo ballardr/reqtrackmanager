@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import HTTPException, status
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
@@ -54,6 +55,7 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
     artefact_type_enabled_for_project,
     artefact_type_module,
     get_not_importable_types,
@@ -61,7 +63,7 @@ from app.modules.registry import (
     is_org_module_subcomponent_enabled,
 )
 from app.schemas.principal import PrincipalRef
-from app.services import handles, pubsub, record_extensions
+from app.services import handles, pubsub, record_extensions, validation_messages
 from app.services.audit import log_event
 from app.services.codes import display_code
 from app.services.csv_safety import csv_safe
@@ -80,6 +82,7 @@ from app.services.principals import group_ref_from_text, principal_labels, princ
 from app.services.project_scope import ProjectScope, gate_open
 from app.services.rbac import can_manage_project_settings, get_effective_org_roles, get_effective_permissions, permission_satisfied
 from app.services.record_policy import REASON_PERMISSION, tag_decisions
+from app.services.record_reviews import REVIEW_COLUMN_KEY, ReviewCells, apply_imported_review, review_column
 from app.services.tags import TagFilter, can_tag
 
 logger = logging.getLogger(__name__)
@@ -501,19 +504,21 @@ def _qualified(
 
 
 def sort_value_reader(
-    provider: RecordTableProvider, columns: Sequence[RecordColumn], key: str | None,
+    provider: RecordTableProvider, columns: Sequence[RecordColumn], key: str | None, request: SortRequest | None = None,
 ) -> Callable[[Any, Any], Any] | None:
     """How to read the value a list is ordered by for `key`, or `None` when the list does not offer that key.
 
-    The type's own `sort_keys` win; otherwise `code` is the record's code, `created` and `modified` its `created_at` and
-    `updated_at`, `title` the provider's title column, and any other key a column of the table by its cell text (a
-    status by the label a person sees). A column the personal-data policy left out of `columns` cannot be sorted by,
-    so the order never reveals what the file omits.
+    The type's own `sort_keys` win, then its `sort_lookups`; otherwise `code` is the record's code, `created` and
+    `modified` its `created_at` and `updated_at`, `title` the provider's title column, and any other key a column of the
+    table (named through `sort_aliases` when the screen calls it something else) by its cell text (a status by the label
+    a person sees, a number by its value). A column the personal-data policy left out of `columns` cannot be sorted by, so the order never
+    reveals what the file omits.
 
     Args:
         provider: The type's table.
         columns: The columns the caller may read.
         key: The requested key (canonical; see `services.list_sort.canonical_key`).
+        request: What a `sort_lookups` entry reads from; without it those keys are not offered.
 
     Returns:
         `(prepared, record) -> text, number or None`.
@@ -522,39 +527,60 @@ def sort_value_reader(
         return None
     if key in provider.sort_keys:
         return provider.sort_keys[key]
+    if key in provider.sort_lookups and request is not None:
+        values = provider.sort_lookups[key](request)
+        return lambda _prepared, record: values.get(provider.id_of(record))
     if key == CODE_KEY:
         return lambda _prepared, record: provider.code_of(record)
     if key == CREATED_KEY:
         return lambda _prepared, record: instant(getattr(record, "created_at", None))
     if key == MODIFIED_KEY:
         return lambda _prepared, record: instant(getattr(record, "updated_at", None))
-    column_key = provider.title_column if key == TITLE_KEY else key
+    column_key = provider.title_column if key == TITLE_KEY else provider.sort_aliases.get(key, key)
     column = next((c for c in columns if c.key == column_key), None)
-    return (lambda prepared, record: column.get(prepared, record)) if column is not None else None
+    if column is None:
+        return None
+    if column.kind == "number":
+        return lambda prepared, record: number_of(column.get(prepared, record))
+    return lambda prepared, record: column.get(prepared, record)
+
+
+def number_of(cell: str) -> float | None:
+    """A number cell's value (`None` for a blank one), so 7.5 orders after 7.25, which its text does not."""
+    return float(cell) if cell else None
 
 
 def sorted_records(
-    provider: RecordTableProvider, columns: Sequence[RecordColumn], prepared: Any, records: list[Any], sort: ListSort | None,
+    provider: RecordTableProvider, columns: Sequence[RecordColumn], sort: ListSort | None, request: SortRequest,
 ) -> list[Any]:
-    """`records` in the order the list was asked for: the requested key, or **code ascending** when none is requested or
-    the type does not offer the key. A missing value sorts last ascending; equal values read by code, then record id.
+    """The request's records in the order the list was asked for: the requested key, or **code ascending** when none is
+    requested or the type does not offer the key. A missing value sorts last ascending; equal values read by code, then
+    record id.
 
     Args:
         provider: The type's table.
         columns: The columns the caller may read.
-        prepared: The provider's `prepare` result handed to every column's `get`.
-        records: The rows, in any order.
         sort: The requested sort, or `None`.
+        request: The records, in any order, with what their values are read from.
     """
-    reader = sort_value_reader(provider, columns, sort.key if sort else None)
+    reader = sort_value_reader(provider, columns, sort.key if sort else None, request)
     descending = bool(sort and sort.descending and reader is not None)
     if reader is None:
-        reader = sort_value_reader(provider, columns, CODE_KEY)
+        reader = sort_value_reader(provider, columns, CODE_KEY, request)
     assert reader is not None
     return order_records(
-        records, lambda record: reader(prepared, record), descending=descending, id_of=provider.id_of,
+        request.records, lambda record: reader(request.prepared, record), descending=descending, id_of=provider.id_of,
         tie_of=lambda record: natural_key(provider.code_of(record)),
     )
+
+
+def _shared_review(
+    artefact_type: str, own_columns: Sequence[RecordColumn], *, may_set: bool, id_of: Callable[[Any], Any], db: Session,
+) -> tuple[RecordColumn, ReviewCells] | None:
+    """The shared `review_date` column, `None` for a type with no review date or one whose table already has the column."""
+    if any(c.key == REVIEW_COLUMN_KEY for c in own_columns):
+        return None
+    return review_column(db, artefact_type, may_set=may_set, id_of=id_of)
 
 
 def build_table(
@@ -583,8 +609,13 @@ def build_table(
     shared = placement_column(db, project, artefact_type, may_place=False, id_of=provider.id_of)
     organization = get_or_404(db, Organization, project.organization_id, "Organisation")
     refs_shared = reference_column(db, organization, project, artefact_type, may_edit=False, id_of=provider.id_of)
+    own_columns = provider.columns(db, project)
+    review_shared = _shared_review(artefact_type, own_columns, may_set=False, id_of=provider.id_of, db=db)
     columns, omitted = resolve_export_columns(
-        db, user, [*provider.columns(db, project), *([shared[0]] if shared else []), *([refs_shared[0]] if refs_shared else [])],
+        db, user, [
+            *own_columns, *([shared[0]] if shared else []), *([refs_shared[0]] if refs_shared else []),
+            *([review_shared[0]] if review_shared else []),
+        ],
         organization_id=project.organization_id, project_id=project.id, purpose="export",
     )
 
@@ -596,11 +627,14 @@ def build_table(
     prepared = provider.prepare(db, project, records) if provider.prepare is not None else None
     if contributed:
         columns += record_extensions.table_columns(db, project, artefact_type, records, provider.id_of, user.id)
-    records = sorted_records(provider, columns, prepared, records, sort)
+    # The shared cells load together once their records are registered, so this comes before a sort that reads them.
     if shared:
         shared[1].expect(provider.id_of(record) for record in records)
     if refs_shared:
         refs_shared[1].expect(provider.id_of(record) for record in records)
+    if review_shared:
+        review_shared[1].expect(provider.id_of(record) for record in records)
+    records = sorted_records(provider, columns, sort, SortRequest(db, project, records, prepared, filters))
     owners: dict[uuid.UUID, Project] = {project.id: project}
     header = [(CODE_COLUMN, "Code"), *((c.key, c.label) for c in columns)]
     if project_scope.widened:
@@ -690,15 +724,19 @@ def build_org_table(
     """
     tier = org_tier(provider)
     refs_shared = reference_column(db, organization, None, artefact_type, may_edit=False, id_of=provider.id_of)
+    own_columns = tier.columns(db, organization)
+    review_shared = _shared_review(artefact_type, own_columns, may_set=False, id_of=provider.id_of, db=db)
     columns, omitted = resolve_export_columns(
-        db, user, [*tier.columns(db, organization), *([refs_shared[0]] if refs_shared else [])],
+        db, user, [*own_columns, *([refs_shared[0]] if refs_shared else []), *([review_shared[0]] if review_shared else [])],
         organization_id=organization.id, purpose="export",
     )
     records = tier.list_records(db, user, organization, filters)
     prepared = tier.prepare(db, organization, records) if tier.prepare is not None else None
-    records = sorted_records(provider, columns, prepared, records, sort)
     if refs_shared:
         refs_shared[1].expect(provider.id_of(record) for record in records)
+    if review_shared:
+        review_shared[1].expect(provider.id_of(record) for record in records)
+    records = sorted_records(provider, columns, sort, SortRequest(db, organization, records, prepared, filters))
     header = [(CODE_COLUMN, "Code"), *((c.key, c.label) for c in columns)]
     rows = [
         [display_code(provider.code_of(record), organization.code, organization_owned=True), *(c.get(prepared, record) for c in columns)]
@@ -882,7 +920,7 @@ def update_row(
         column = by_key.get(key)
         if column is None or not grid_editable(column):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "That column cannot be edited here.")
-    record = _find_record(db, project, provider, code)
+    record = find_record(db, project, provider, code)
     if record is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"No record with the code {code} in this project.")
     prepared = provider.prepare(db, project, [record]) if provider.prepare is not None else None
@@ -925,6 +963,11 @@ def update_row(
     except HTTPException:
         db.rollback()
         raise
+    except ValidationError as exc:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, validation_messages.summary([dict(e) for e in exc.errors()]),
+        ) from None
     except DataError:
         db.rollback()
         logger.warning("Grid edit of %s has a value the database cannot store", artefact_type)
@@ -1042,7 +1085,7 @@ def _read_rows(data: bytes) -> tuple[list[str], list[dict[str, str]]]:
     return header, rows
 
 
-def _find_record(db: Session, project: Project, provider: RecordTableProvider, code: str) -> Any | None:
+def find_record(db: Session, project: Project, provider: RecordTableProvider, code: str) -> Any | None:
     """The record in **this project** for a code as exported: bare, or qualified with this project's code."""
     found = provider.find(db, project, code)
     if found is None and project.code and code.upper().startswith(f"{project.code.upper()}-"):
@@ -1078,7 +1121,7 @@ def find_many_by_code(model: Any, owner_column: str, *conditions: Any) -> Callab
 def _find_many_exported(
     find_many: Callable[[Session, Any, Sequence[str]], dict[str, Any]], db: Session, owner: Project | Organization, codes: Sequence[str]
 ) -> dict[str, Any]:
-    """`_find_record` / `_find_org_record` for many codes: each as exported (bare, or qualified with the owner's code) in one lookup.
+    """`find_record` / `find_org_record` for many codes: each as exported (bare, or qualified with the owner's code) in one lookup.
 
     Args:
         find_many: The provider's (or organisation tier's) `find_many`.
@@ -1095,7 +1138,7 @@ def _find_many_exported(
     return {up: record for up, stripped in variants.items() if (record := found.get(up) or (found.get(stripped) if stripped else None)) is not None}
 
 
-def _find_org_record(db: Session, organization: Organization, tier: OrganizationRecordTable, code: str) -> Any | None:
+def find_org_record(db: Session, organization: Organization, tier: OrganizationRecordTable, code: str) -> Any | None:
     """The record among **this organisation's own** for a code as exported: qualified with the organisation code, or bare."""
     found = tier.find(db, organization, code)
     if found is None and organization.code and code.upper().startswith(f"{organization.code.upper()}-"):
@@ -1130,6 +1173,7 @@ class _ImportTarget:
         code_of / id_of: Read a record's code and id.
         place: How the tier reads in a message ("project" / "organisation").
         references: The shared external references column's reader, or `None` while the type has none.
+        reviews: The shared review date column's reader, or `None` while the type has none.
     """
 
     organization: Organization
@@ -1144,6 +1188,7 @@ class _ImportTarget:
     id_of: Callable[[Any], Any]
     place: str
     references: ReferenceCells | None = None
+    reviews: ReviewCells | None = None
 
     @property
     def owner(self) -> Project | Organization:
@@ -1193,25 +1238,32 @@ def run_import(
         db, organization, project, artefact_type, id_of=provider.id_of,
         may_edit=can_tag(ArtefactResolver(db, project, user.id), artefact_type),
     )
+    own_columns = provider.columns(db, project)
+    review_shared = _shared_review(
+        artefact_type, own_columns, id_of=provider.id_of, db=db,
+        may_set=can_tag(ArtefactResolver(db, project, user.id), artefact_type),
+    )
 
     def prepare(records: list[Any]) -> Any:
-        """The provider's lookups, with the shared placement and reference cells of the same records loaded together."""
+        """The provider's lookups, with the shared placement, reference and review cells of the same records loaded together."""
         if shared:
             shared[1].expect(provider.id_of(record) for record in records)
         if refs_shared:
             refs_shared[1].expect(provider.id_of(record) for record in records)
+        if review_shared:
+            review_shared[1].expect(provider.id_of(record) for record in records)
         return provider_prepare(db, project, records) if provider_prepare is not None else None
 
     target = _ImportTarget(
         organization=organization, project=project,
         columns=[
-            *provider.columns(db, project), *([shared[0]] if shared else []), *([refs_shared[0]] if refs_shared else []),
-            *record_extensions.import_columns(db, project, artefact_type),
+            *own_columns, *([shared[0]] if shared else []), *([refs_shared[0]] if refs_shared else []),
+            *([review_shared[0]] if review_shared else []), *record_extensions.import_columns(db, project, artefact_type),
         ],
-        find=lambda code: _find_record(db, project, provider, code),
+        find=lambda code: find_record(db, project, provider, code),
         find_many=(lambda codes: _find_many_exported(provider_find_many, db, project, codes)) if provider_find_many is not None else None,
-        prepare=prepare if shared or refs_shared or provider_prepare is not None else None,
-        references=refs_shared[1] if refs_shared else None,
+        prepare=prepare if shared or refs_shared or review_shared or provider_prepare is not None else None,
+        references=refs_shared[1] if refs_shared else None, reviews=review_shared[1] if review_shared else None,
         create=provider.create if may_create else None, update=provider.update if may_update else None,
         code_of=provider.code_of, id_of=provider.id_of, place="project",
     )
@@ -1241,22 +1293,26 @@ def run_org_import(
     tier_prepare = tier.prepare
     # Whoever may create or update the organisation's records of this type may also change their references.
     refs_shared = reference_column(db, organization, None, artefact_type, id_of=provider.id_of, may_edit=may_create or may_update)
+    own_columns = tier.columns(db, organization)
+    review_shared = _shared_review(artefact_type, own_columns, id_of=provider.id_of, db=db, may_set=may_create or may_update)
 
     def prepare(records: list[Any]) -> Any:
-        """The tier's lookups, with the shared reference cells of the same records loaded together."""
+        """The tier's lookups, with the shared reference and review cells of the same records loaded together."""
         if refs_shared:
             refs_shared[1].expect(provider.id_of(record) for record in records)
+        if review_shared:
+            review_shared[1].expect(provider.id_of(record) for record in records)
         return tier_prepare(db, organization, records) if tier_prepare is not None else None
 
     target = _ImportTarget(
         organization=organization, project=None,
-        columns=[*tier.columns(db, organization), *([refs_shared[0]] if refs_shared else [])],
-        find=lambda code: _find_org_record(db, organization, tier, code),
+        columns=[*own_columns, *([refs_shared[0]] if refs_shared else []), *([review_shared[0]] if review_shared else [])],
+        find=lambda code: find_org_record(db, organization, tier, code),
         find_many=(lambda codes: _find_many_exported(tier_find_many, db, organization, codes)) if tier_find_many is not None else None,
-        prepare=prepare if refs_shared or tier_prepare is not None else None,
+        prepare=prepare if refs_shared or review_shared or tier_prepare is not None else None,
         create=tier.create if may_create else None, update=tier.update if may_update else None,
         code_of=provider.code_of, id_of=provider.id_of, place="organisation",
-        references=refs_shared[1] if refs_shared else None,
+        references=refs_shared[1] if refs_shared else None, reviews=review_shared[1] if review_shared else None,
     )
     return _import_rows(db, user, target, artefact_type, data, apply=apply)
 
@@ -1357,6 +1413,7 @@ def _import_rows(
                 values = {key: parse(ctx, cells[key]) for key, parse in parsers.items()}
                 placed = values.pop(PLACEMENT_COLUMN_KEY, None)
                 referenced = values.pop(REFERENCES_COLUMN_KEY, None)
+                reviewed = values.pop(REVIEW_COLUMN_KEY, None) if target.reviews is not None else None
                 with db.begin_nested():
                     created = create_fn(ctx, values)
                     db.flush()
@@ -1364,6 +1421,8 @@ def _import_rows(
                         apply_imported_placements(ctx, artefact_type, created, placed)
                     if referenced and target.references is not None:
                         apply_imported_references(ctx, artefact_type, created, referenced, target.references)
+                    if reviewed is not None and reviewed.review_date is not None:
+                        apply_imported_review(ctx, artefact_type, created, reviewed)
                 result.action = "create"
                 result.code = ""
             else:
@@ -1381,6 +1440,7 @@ def _import_rows(
                     values = {c.column: parsers[c.column](ctx, c.after) for c in changes}
                     placed = values.pop(PLACEMENT_COLUMN_KEY, None)
                     referenced = values.pop(REFERENCES_COLUMN_KEY, None)
+                    reviewed = values.pop(REVIEW_COLUMN_KEY, None) if target.reviews is not None else None
                     with db.begin_nested():
                         if values:
                             update_fn(ctx, record, values)
@@ -1388,6 +1448,8 @@ def _import_rows(
                             apply_imported_placements(ctx, artefact_type, record, placed)
                         if referenced is not None and target.references is not None:
                             apply_imported_references(ctx, artefact_type, record, referenced, target.references)
+                        if reviewed is not None:
+                            apply_imported_review(ctx, artefact_type, record, reviewed)
                         db.flush()
                     result.action = "update"
                     result.changes = changes
@@ -1395,6 +1457,8 @@ def _import_rows(
             fail(str(exc))
         except HTTPException as exc:
             fail(str(exc.detail))
+        except ValidationError as exc:
+            fail(validation_messages.summary([dict(e) for e in exc.errors()]))
         except DataError:
             # A value the column cannot hold (too long); the message would quote it, so it is not logged.
             logger.warning("Import row %s of %s has a value the database cannot store", line, artefact_type)

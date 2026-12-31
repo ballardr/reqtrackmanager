@@ -16,6 +16,7 @@
  * `api/externalSystems`.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { orgVocabularyApi, projectVocabularyApi } from "../../api/typeVocabulary";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
@@ -77,11 +78,9 @@ function buildRequestApi(base: (id: string) => string) {
     update: (id: string, requestId: string, values: EnhancementRequestUpdate) =>
       api.put<EnhancementRequest>(url(id, requestId), values),
     listVersions: (id: string, requestId: string) => api.get<RequestVersion[]>(`${url(id, requestId)}/versions`),
-    /** A lifecycle move; `comment` is the decline reason when declining. */
+    /** A lifecycle move; `comment` is the rejection reason when rejecting. */
     transition: (id: string, requestId: string, status: RequestStatus, comment = "") =>
       api.post<EnhancementRequest>(`${url(id, requestId)}/transition`, { status, comment }),
-    archive: (id: string, requestId: string) => api.post<EnhancementRequest>(`${url(id, requestId)}/archive`),
-    unarchive: (id: string, requestId: string) => api.post<EnhancementRequest>(`${url(id, requestId)}/unarchive`),
 
     merge: (id: string, requestId: string, canonicalId: string, note = "") =>
       api.post<EnhancementRequest>(`${url(id, requestId)}/merge`, { canonical_id: canonicalId, note }),
@@ -97,6 +96,10 @@ function buildRequestApi(base: (id: string) => string) {
       api.postFile<FileAsset>(`${url(id, requestId)}/comments/${commentId}/files`, file),
     removeCommentAttachment: (id: string, requestId: string, commentId: string, fileId: string) =>
       api.delete<void>(`${url(id, requestId)}/comments/${commentId}/files/${fileId}`),
+    deleteComment: (id: string, requestId: string, commentId: string) =>
+      api.delete<void>(`${url(id, requestId)}/comments/${commentId}`),
+    reactToComment: (id: string, requestId: string, commentId: string, reacted: boolean) =>
+      setCommentReaction(`${url(id, requestId)}/comments/${commentId}/reaction`, reacted),
 
     listReferences: (id: string, requestId: string) => api.get<ExternalRef[]>(`${url(id, requestId)}/references`),
     addReference: (id: string, requestId: string, body: ExternalRefInput) =>

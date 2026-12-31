@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { recordCommentsApi, type AnchoredThread, type RecordCommentsApi } from "../api/recordComments";
+import { recordCommentsApi, type AnchoredThread, type RecordComment, type RecordCommentsApi } from "../api/recordComments";
 import { useStrings } from "../context/TerminologyContext";
 import { useRecordComments } from "../hooks/useRecordComments";
 import { getArtefactPath } from "../modules/artefactPaths";
@@ -58,10 +58,14 @@ export function RecordCommentsCards({
   return (
     <>
       {comments.error && <p role="alert" style={{ color: "var(--color-danger)" }}>{comments.error}</p>}
-      <ArtefactCommentsSection
+      <ArtefactCommentsSection<RecordComment>
         comments={ordinary} currentUserId={currentUserId}
-        onPost={async (body) => { await comments.add({ body }); }}
+        onPost={async (body) => (await comments.post({ body })) ?? undefined}
         onEdit={async (commentId, body) => { await comments.edit(commentId, body); }}
+        onDelete={async (commentId) => { await comments.remove(commentId); }}
+        onToggleReaction={async (commentId, reacted) => { await comments.react(commentId, reacted); }}
+        onUploadAttachment={async (commentId, file) => { await comments.attach(commentId, file); }}
+        onRemoveAttachment={async (commentId, fileId) => { await comments.removeFile(commentId, fileId); }}
       />
       {anchored.length > 0 && (
         <DetailCard heading={text.pinnedHeading}>

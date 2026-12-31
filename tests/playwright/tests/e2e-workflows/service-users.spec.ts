@@ -32,6 +32,10 @@ test("an administrator creates a service user, issues a token that works, revoke
     await dialog.getByRole("textbox", { name: "Description" }).fill("Created by the end-to-end suite.");
     await dialog.getByRole("button", { name: "Create" }).click();
     await expect(page.getByText("Service user created.")).toBeVisible();
+    // Its dialog opens at once, on the tokens with the prompt to issue the first one.
+    await expect(page.getByRole("dialog", { name: `Service user: ${name}` }).getByText(/has no tokens yet/)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: `Service user: ${name}` })).toHaveCount(0);
     // The one Users list holds it, beside the people, marked Service.
     const row = usersTable.getByRole("row", { name: new RegExp(name) });
     await expect(row.getByText("Service", { exact: true })).toBeVisible();
@@ -43,8 +47,9 @@ test("an administrator creates a service user, issues a token that works, revoke
   const detail = page.getByRole("dialog", { name: `Service user: ${name}` });
   let token = "";
   await test.step("issue a token and see its secret once", async () => {
-    await page.getByRole("button", { name, exact: true }).click();
-    await detail.getByRole("button", { name: "Issue token" }).click();
+    // The row's own actions menu leads with Issue token and opens the token form.
+    await page.getByRole("button", { name: `${name}'s actions` }).click();
+    await page.getByRole("menuitem", { name: "Issue token" }).click();
     const form = page.getByRole("dialog", { name: "Issue token" });
     await form.getByRole("textbox", { name: "Token name" }).fill("Playwright token");
     await form.getByRole("button", { name: "Issue token" }).click();
@@ -96,4 +101,14 @@ test("an administrator creates a service user, issues a token that works, revoke
     await expect(usersTable.getByRole("row", { name: new RegExp(name) })).toContainText("Archived");
     await withFilters(page, () => page.getByRole("checkbox", { name: "Include archived" }).uncheck());
   });
+});
+
+test("an organisation administrator is pointed from Preferences to where a service user's token is issued", async ({ page }) => {
+  await loginAs(page, PERSONAS.orgAdminGamma.email);
+  await page.goto("/preferences/pats");
+  const note = page.getByText(/belongs to a service user/);
+  await expect(note).toBeVisible();
+  await note.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/orgs\/[^/]+\/admin\/users$/);
+  await expect(page.getByRole("button", { name: "Add user" })).toBeVisible();
 });

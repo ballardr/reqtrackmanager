@@ -1,45 +1,25 @@
 /**
  * Module: modules/traceability/CountingNotice
  *
- * The notice a status view shows when its figures count only the parent and child projects the viewer can open: a
- * baseline or an approval counts every link, so the two can differ and the person needs to know before relying on them.
+ * What a status view says when its figures leave out a link into a parent or child project because the viewer may not open
+ * the record at its other end, and the help text that explains the counting where nothing is left out.
  *
- * Design decisions: a project that has no parent and cannot be a parent has no linked project for the two to differ on,
- * so it shows nothing. Which related projects exist is not asked of the viewer's own access, since the notice matters
- * most for a project they cannot open. A project that cannot be read keeps the notice.
+ * Design decisions:
+ * - The notice says that links are left out, not how many or where: a number would tell the viewer how far records they may
+ *   not open reach into this project.
+ * - The rule itself is help on the figures (`withCountingHelp`), so the page carries no permanent explanation.
  *
- * Dependencies: `api/client`.
+ * Dependencies: `components/Notice`.
  */
-import { useEffect, useState } from "react";
+import { Notice } from "../../components/Notice";
 
-import { api } from "../../api/client";
-import type { Project } from "../../api/types";
-import { InlineMessage } from "../../components/InlineMessage";
-import type { StatusCounting } from "./ruleTypes";
-
-/**
- * @param projectId The project whose figures are shown.
- * @param counting The response's `cross_project_counting`; only `viewer` is worth a notice.
- */
-export function CountingNotice({ projectId, counting }: { projectId: string; counting: StatusCounting | null | undefined }) {
-  const [related, setRelated] = useState<{ projectId: string; possible: boolean } | null>(null);
-  const wanted = counting === "viewer";
-
-  useEffect(() => {
-    if (!wanted) return;
-    let active = true;
-    api.get<Project>(`/api/v1/projects/${projectId}`)
-      .then((project) => active && setRelated({ projectId, possible: !!project.parent_project_id || project.can_be_parent }))
-      .catch(() => active && setRelated({ projectId, possible: true }));
-    return () => {
-      active = false;
-    };
-  }, [projectId, wanted]);
-
-  if (!wanted || related?.projectId !== projectId || !related.possible) return null;
+/** @param leftOut The response's `links_left_out`. */
+export function CountingNotice({ leftOut }: { leftOut: boolean | undefined }) {
+  if (!leftOut) return null;
   return (
-    <InlineMessage tone="warning">
-      Links into parent and child projects are counted only for projects you can open. Baseline and approval checks count every link.
-    </InlineMessage>
+    <Notice tone="warning">
+      Some links to records in parent or child projects are not counted, because you cannot open those records. Baseline and
+      approval checks count every link.
+    </Notice>
   );
 }

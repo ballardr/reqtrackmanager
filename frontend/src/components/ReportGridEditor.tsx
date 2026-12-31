@@ -258,6 +258,7 @@ export function ReportGridEditor({
         <div
           role="grid" aria-label={text.gridLabel} aria-rowcount={rowCount} aria-colcount={columnCount} aria-multiselectable="true"
           aria-activedescendant={cellId(ownerOf(shape, f))} tabIndex={0} className="grid-editor__grid" onKeyDown={onKeyDown}
+          data-table-ground-ok="a preview of the printed page: black on white in both themes, whatever is behind it"
           style={{ gridTemplateColumns: gridTemplate }} onMouseUp={() => { dragging.current = false; }}
         >
           {placed.map(({ r, c, cell, rowspan, colspan }) => {

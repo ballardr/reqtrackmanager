@@ -47,7 +47,6 @@ from app.modules.stakeholders.schemas import (
 from app.modules.stakeholders.service import (
     STAKEHOLDER_ARTEFACT_TYPE,
     STAKEHOLDER_TYPES,
-    archive_record,
     delete_represents_link,
     get_current_stakeholder_version,
     grid_quadrant,
@@ -55,12 +54,12 @@ from app.modules.stakeholders.service import (
     list_representing_stakeholders,
     organization_stakeholders,
     suggest_cadence,
-    unarchive_record,
 )
 from app.schemas.file import FileAssetOut
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.schemas.type_vocabulary import OrgTypeCreate, OrgTypeOut, OrgTypeUpdate
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.ordering import move_ordered
 from app.services.rbac import require_org_subcomponent_enabled
 
@@ -103,7 +102,7 @@ def list_stakeholder_types(organization_id: UUID, current_user: User = Depends(_
     admin needs to see and re-activate them)."""
     return db.scalars(
         select(StakeholderTypeDefinition).where(StakeholderTypeDefinition.organization_id == organization_id)
-        .order_by(StakeholderTypeDefinition.sort_order)
+        .order_by(StakeholderTypeDefinition.sort_order, StakeholderTypeDefinition.id)
     ).all()
 
 
@@ -126,19 +125,21 @@ def create_stakeholder_type(
 
 @router.post("/stakeholder-types/{type_id}/move", response_model=OrgTypeOut)
 def move_stakeholder_type(
-    organization_id: UUID, type_id: UUID, payload: MoveDirection,
+    organization_id: UUID, type_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     sh.require_stakeholder_type_admin(db, current_user, organization_id=organization_id)
     _get_type(db, organization_id, type_id)
     result = move_ordered(
         db, StakeholderTypeDefinition, [StakeholderTypeDefinition.organization_id == organization_id], type_id,
-        payload.direction,
+        payload,
     )
-    log_event(db, entity_type="stakeholder_type_definition", entity_id=type_id, action="reordered",
-              actor_id=current_user.id, organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="stakeholder_type_definition", entity_id=type_id, action="reordered",
+                  actor_id=current_user.id, organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.patch("/stakeholder-types/{type_id}", response_model=OrgTypeOut)
@@ -288,38 +289,12 @@ def erase_org_stakeholder(
     sh.erase_stakeholder_endpoint(db, stakeholder, current_user)
 
 
-@router.post("/stakeholders/{stakeholder_id}/archive", response_model=StakeholderOut)
-def archive_org_stakeholder(
-    organization_id: UUID, stakeholder_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    stakeholder = _get(db, organization_id, stakeholder_id)
-    _require_manage(db, current_user, organization_id)
-    archive_record(db, stakeholder, current_user)
-    log_event(db, entity_type=STAKEHOLDER_ARTEFACT_TYPE, entity_id=stakeholder.id, action="archived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return _out(db, stakeholder)
-
-
-@router.post("/stakeholders/{stakeholder_id}/unarchive", response_model=StakeholderOut)
-def unarchive_org_stakeholder(
-    organization_id: UUID, stakeholder_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    stakeholder = _get(db, organization_id, stakeholder_id)
-    _require_manage(db, current_user, organization_id)
-    unarchive_record(db, stakeholder)
-    log_event(db, entity_type=STAKEHOLDER_ARTEFACT_TYPE, entity_id=stakeholder.id, action="unarchived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return _out(db, stakeholder)
-
-
 @router.post("/stakeholders/{stakeholder_id}/activate", response_model=StakeholderOut)
 def activate_org_stakeholder(
     organization_id: UUID, stakeholder_id: UUID, payload: StakeholderTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`RETIRED` -> `ACTIVE`."""
+    """`DRAFT` -> `ACTIVE`, or Reinstate for a withdrawn record."""
     stakeholder = _get(db, organization_id, stakeholder_id)
     _require_manage(db, current_user, organization_id)
     return sh.transition_stakeholder_endpoint(
@@ -333,11 +308,11 @@ def retire_org_stakeholder(
     organization_id: UUID, stakeholder_id: UUID, payload: StakeholderTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`ACTIVE` -> `RETIRED`."""
+    """`ACTIVE` -> `WITHDRAWN` with the reason Retired."""
     stakeholder = _get(db, organization_id, stakeholder_id)
     _require_manage(db, current_user, organization_id)
     return sh.transition_stakeholder_endpoint(
-        db, stakeholder, StakeholderStatus.RETIRED, current_user, action="retired",
+        db, stakeholder, StakeholderStatus.WITHDRAWN, current_user, action="withdrawn",
         comment=payload.comment if payload else None,
     )
 
@@ -416,7 +391,7 @@ def add_org_stakeholder_comment(
 def list_org_stakeholder_comments(
     organization_id: UUID, stakeholder_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    return sh.list_comments(db, _get(db, organization_id, stakeholder_id))
+    return sh.list_comments(db, _get(db, organization_id, stakeholder_id), current_user)
 
 
 @router.patch("/stakeholders/{stakeholder_id}/comments/{comment_id}", response_model=StakeholderCommentOut)
@@ -426,6 +401,22 @@ def edit_org_stakeholder_comment(
 ):
     stakeholder = _get(db, organization_id, stakeholder_id)
     return sh.edit_comment(db, stakeholder, comment_id, current_user, payload.body, organization_id=organization_id)
+
+
+@router.delete("/stakeholders/{stakeholder_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_org_stakeholder_comment(
+    organization_id: UUID, stakeholder_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    stakeholder = _get(db, organization_id, stakeholder_id)
+    sh.delete_comment(db, stakeholder, comment_id, current_user, organization_id=organization_id)
+
+
+add_reaction_routes(
+    router, sh.STAKEHOLDER_ATTACHMENTS, collection="/stakeholders", record_param="stakeholder_id", view=_require_view,
+    get_record=lambda db, ids, user: _get(db, ids["organization_id"], ids["stakeholder_id"]),
+)
 
 
 @router.post("/stakeholders/{stakeholder_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

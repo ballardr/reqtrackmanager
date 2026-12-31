@@ -12,13 +12,15 @@ group or one of the project's groups): requests send a `PrincipalRef`
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from app.models.enums import RequirementLevel, RequirementReviewOutcome, RequirementStatus, StagePhaseKind
+from app.models.requirement import RequirementVersion
 from app.schemas.file import FileAssetOut
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
@@ -39,7 +41,7 @@ class RequirementAliasOut(RequirementAliasIn):
 
 
 class RequirementCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(RequirementVersion.name)]
     reasoning: str = ""
     clarification: str = ""
     description: str = ""
@@ -65,7 +67,7 @@ class RequirementCreate(BaseModel):
 class RequirementUpdate(BaseModel):
     """Direct edit payload. Rejected once the requirement is locked (C-G-12)."""
 
-    name: str
+    name: Annotated[str, name_of(RequirementVersion.name)]
     reasoning: str = ""
     clarification: str = ""
     description: str = ""
@@ -114,7 +116,6 @@ class RequirementOut(ProjectScopedRow):
     type_name: str | None = None
     sort_order: int
     creator_id: UUID
-    is_archived: bool
     is_locked: bool
     # C-G-11 overlay marker, independent of `status` — see
     # `models.requirement.Requirement.is_completed`'s docstring.
@@ -194,12 +195,16 @@ class CommentUpdate(BaseModel):
 
 
 class CommentOut(BaseModel):
+    """One discussion comment on a requirement, change request or action; `can_delete` is whether the reader is its author
+    or a manager of the project."""
+
     id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
+    can_delete: bool = False
     reaction_count: int = 0
     reacted_by_me: bool = False
     attachments: list[FileAssetOut] = []

@@ -30,14 +30,19 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
+    with_mcp_parts,
 )
 from app.modules.risk_management import export as risk_export
 from app.modules.risk_management._shared import RISK_ACCEPT_PERMISSION, RISK_MANAGE_PERMISSION
 from app.modules.risk_management.alerts import NOTIFICATION_TYPES
 from app.modules.risk_management.configuration import CONFIGURATION_SECTIONS
 from app.modules.risk_management.health import HEALTH_PROVIDERS
+from app.modules.risk_management.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.risk_management.lifecycles import LIFECYCLES
 from app.modules.risk_management.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.risk_management.mcp_families import MCP_PARTS, MCP_SETTINGS, MCP_VOCABULARIES
+from app.modules.risk_management.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.risk_management.mcp_tools import build_mcp_tools
 from app.modules.risk_management.models import RiskVersion
 from app.modules.risk_management.perf_dataset import generate_risks
@@ -68,8 +73,8 @@ from app.modules.risk_management.treatment import (
 # Hand-written agent usage guidance, embedded in the MCP skill (see ModuleDefinition.mcp_guidance).
 _MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="utf-8")
 
-# "Design" and "System Element" are listed so the link types accept them
-# the day those modules register; until then they are simply not offered.
+# `design` is a reserved name, listed so the link type accepts it once a module registers it; until then it is not
+# offered.
 LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
     LinkTypeSeed(
         TREATED_BY_FORWARD, TREATED_BY_REVERSE, LinkFlow.NONE,
@@ -77,7 +82,7 @@ LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
     ),
     LinkTypeSeed(
         IMPACTS_FORWARD, IMPACTS_REVERSE, LinkFlow.NONE,
-        allowed_source_types=(RISK_ARTEFACT_TYPE,), allowed_target_types=("requirement", "design", "system_element"),
+        allowed_source_types=(RISK_ARTEFACT_TYPE,), allowed_target_types=("requirement", "design", "architecture_element"),
     ),
     # Merges into Decision Management's "Addresses" (decision -> pain point): a Decision may address a Risk.
     LinkTypeSeed(
@@ -148,6 +153,8 @@ def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUI
 
 MODULE_DEFINITION = ModuleDefinition(
     key=RISK_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     activity_metadata_types={"project_risk_type": "structure"},
     name="Risk Management",
     description=(
@@ -180,6 +187,15 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    approved_change={RISK_ARTEFACT_TYPE: "reassessment"},
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.risk_management.seed_demo:seed_records", 60),
+        SeedHook("demo", "links", "app.modules.risk_management.seed_demo:seed_links", 60),
+        SeedHook("demo", "decorations", "app.modules.risk_management.seed_demo:seed_decorations", 60),
+        SeedHook("demo", "summary", "app.modules.risk_management.seed_demo:seed_summary", 60),
+        SeedHook("repo_demo", "prepare", "app.modules.risk_management.seed_demo:seed_repo_prepare", 30),
+        SeedHook("repo_demo", "records", "app.modules.risk_management.seed_demo:seed_repo_records", 30),
+    ),
     perf_generators={RISK_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_risks, order=100)},
     link_type_seeds=LINK_TYPE_SEEDS,
     sub_components=(ModuleSubComponentDefinition(key=RISK_SUBCOMPONENT_KEY, name="Risks", default_enabled=True),),
@@ -205,6 +221,10 @@ MODULE_DEFINITION = ModuleDefinition(
     principal_references=_principal_references(),
     mcp_tools=build_mcp_tools(),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_settings=MCP_SETTINGS,
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_retire_report_tools=True,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={"review_id": "list_risk_reviews"},
     health_providers=HEALTH_PROVIDERS,

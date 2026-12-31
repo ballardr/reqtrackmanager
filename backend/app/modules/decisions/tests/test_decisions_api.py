@@ -5,7 +5,7 @@ Tests for Decision Management's API through the real HTTP endpoints
 Covers Decision CRUD and list/filter, the content lock once `APPROVED`/
 `SUPERSEDED` (409), lifecycle endpoints (mandatory reject comment, illegal
 transition 409), RBAC (owner/approver roles, disabled module 404 vs wrong role
-403), relationships, comments, files, Decision Type CRUD with reassignment,
+403), relationships, comments, files, the project's view of the Decision types,
 cross-project 404s and org-scoped Decision Template CRUD.
 """
 
@@ -16,10 +16,12 @@ import uuid
 from app.database import SessionLocal
 from app.models.custom_role import CustomRoleDefinition, CustomRolePermission, UserCustomRoleGrant
 from app.models.enums import PermissionLevel
+from app.models.file import FileAsset
 from app.modules.decisions.models import Decision
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_component_and_category, create_org_admin_in, create_project
 from tests.db_helpers import must_get
+from tests.record_urls import end_record, restore_record
 
 MODULE_KEY = "decisions"
 
@@ -103,8 +105,6 @@ def _create_decision(client, token, project_id, decision_type_id, **extra) -> di
 
 
 def _advance_to_under_review(client, token, project_id, decision_id) -> dict:
-    resp = client.post(f"{_base(project_id)}/{decision_id}/propose", headers=auth_headers(token))
-    assert resp.status_code == 200, resp.text
     resp = client.post(f"{_base(project_id)}/{decision_id}/submit-for-review", headers=auth_headers(token))
     assert resp.status_code == 200, resp.text
     return resp.json()
@@ -163,18 +163,18 @@ def test_create_get_list_update_and_lock_after_approval(client, admin_token):
     locked_update = client.put(f"{_base(project['id'])}/{created['id']}", json=update_payload, headers=auth_headers(token))
     assert locked_update.status_code == 409
 
-    archived = client.post(f"{_base(project['id'])}/{created['id']}/archive", headers=auth_headers(token))
+    archived = end_record(client, f"{_base(project['id'])}/{created['id']}", auth_headers(token))
     assert archived.status_code == 200
-    assert archived.json()["is_archived"] is True
+    assert archived.json()["kind"] == "withdrawn"
 
     default_listing = client.get(_base(project["id"]), headers=auth_headers(token))
     assert all(d["id"] != created["id"] for d in default_listing.json())
     with_archived = client.get(_base(project["id"]), params={"include_archived": True}, headers=auth_headers(token))
     assert any(d["id"] == created["id"] for d in with_archived.json())
 
-    unarchived = client.post(f"{_base(project['id'])}/{created['id']}/unarchive", headers=auth_headers(token))
+    unarchived = restore_record(client, f"{_base(project['id'])}/{created['id']}", auth_headers(token))
     assert unarchived.status_code == 200
-    assert unarchived.json()["is_archived"] is False
+    assert unarchived.json()["kind"] not in ("withdrawn", "abandoned")
 
 
 def test_creating_a_decision_404s_when_the_module_is_disabled(client, admin_token):
@@ -234,10 +234,10 @@ def test_cross_project_access_is_404(client, admin_token):
     assert resp.status_code == 404
 
 
-# --- RBAC: ordinary member propose-own vs. decision_owner/decision_approver --
+# --- RBAC: ordinary member submit-own vs. decision_owner/decision_approver --
 
 
-def test_ordinary_member_can_propose_own_decision_but_not_edit_it(client, admin_token):
+def test_ordinary_member_can_submit_own_decision_but_not_edit_it(client, admin_token):
     org, project, org_admin_token = _setup(client, admin_token, "Decision API Member RBAC Co")
     decision_type_id = _first_decision_type_id(client, org_admin_token, project["id"])
     _member_id, member_token = _add_plain_member(
@@ -247,18 +247,18 @@ def test_ordinary_member_can_propose_own_decision_but_not_edit_it(client, admin_
     own_decision = _create_decision(client, member_token, project["id"], decision_type_id)
     assert own_decision["status"] == "draft"
 
-    proposed = client.post(f"{_base(project['id'])}/{own_decision['id']}/propose", headers=auth_headers(member_token))
-    assert proposed.status_code == 200, proposed.text
-    assert proposed.json()["status"] == "proposed"
+    submitted = client.post(f"{_base(project['id'])}/{own_decision['id']}/submit-for-review", headers=auth_headers(member_token))
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["status"] == "under_review"
 
     edit_attempt = client.put(
-        f"{_base(project['id'])}/{own_decision['id']}", json={**proposed.json(), "title": "New title"},
+        f"{_base(project['id'])}/{own_decision['id']}", json={**submitted.json(), "title": "New title"},
         headers=auth_headers(member_token),
     )
     assert edit_attempt.status_code == 403
 
 
-def test_ordinary_member_cannot_propose_someone_elses_decision(client, admin_token):
+def test_ordinary_member_cannot_submit_someone_elses_decision(client, admin_token):
     org, project, org_admin_token = _setup(client, admin_token, "Decision API Member Propose Others Co")
     decision_type_id = _first_decision_type_id(client, org_admin_token, project["id"])
     _member_id, member_token = _add_plain_member(
@@ -267,7 +267,7 @@ def test_ordinary_member_cannot_propose_someone_elses_decision(client, admin_tok
     pm_owned_decision = _create_decision(client, org_admin_token, project["id"], decision_type_id)
 
     resp = client.post(
-        f"{_base(project['id'])}/{pm_owned_decision['id']}/propose", headers=auth_headers(member_token)
+        f"{_base(project['id'])}/{pm_owned_decision['id']}/submit-for-review", headers=auth_headers(member_token)
     )
     assert resp.status_code == 403
 
@@ -476,55 +476,44 @@ def test_decision_type_management_requires_decision_owner_role(client, admin_tok
 # --- Decision Type CRUD + delete-with-reassignment ---------------------------
 
 
-def test_decision_type_crud_and_delete_with_reassignment(client, admin_token):
+def test_decision_type_management_in_a_project(client, admin_token):
+    """A project lists the organisation's types, adds one of its own, renames and reorders any of them, deletes its
+    own (409 while a Decision uses it) and hides an organisation type, which a Decision already using it keeps."""
     _org, project, token = _setup(client, admin_token, "Decision API Types Co")
-    listed = client.get(f"{_base(project['id'])}/decision-types", headers=auth_headers(token))
-    assert listed.status_code == 200
-    default_types = listed.json()
-    assert len(default_types) == 5
+    base = f"{_base(project['id'])}/decision-types"
+    headers = auth_headers(token)
+    default_types = client.get(base, headers=headers).json()
+    assert [t["name"] for t in default_types] == ["Architecture", "Design", "Engineering", "Strategy", "Operational"]
+    assert {t["source"] for t in default_types} == {"org"}
 
-    created = client.post(
-        f"{_base(project['id'])}/decision-types", json={"name": "Custom Type"}, headers=auth_headers(token)
-    )
-    assert created.status_code == 201
+    created = client.post(base, json={"name": "Custom Type"}, headers=headers)
+    assert created.status_code == 201, created.text
     new_type_id = created.json()["id"]
+    renamed = client.put(f"{base}/{new_type_id}", json={"name": "Renamed Type"}, headers=headers)
+    assert renamed.status_code == 200, renamed.text
+    listed = {t["id"]: t for t in client.get(base, headers=headers).json()}
+    assert listed[new_type_id]["name"] == "Renamed Type" and listed[new_type_id]["source"] == "project_local"
 
-    renamed = client.patch(
-        f"{_base(project['id'])}/decision-types/{new_type_id}", json={"name": "Renamed Type"},
-        headers=auth_headers(token),
-    )
-    assert renamed.status_code == 200
-    assert renamed.json()["name"] == "Renamed Type"
+    # Unused: a project's own type deletes outright.
+    assert client.delete(f"{base}/{new_type_id}", headers=headers).status_code == 204
 
-    moved = client.post(
-        f"{_base(project['id'])}/decision-types/{new_type_id}/move", json={"direction": "up"},
-        headers=auth_headers(token),
-    )
-    assert moved.status_code == 200
+    # In use: a project's own type is refused (409); an organisation type is hidden here instead.
+    local = client.post(base, json={"name": "Used Type"}, headers=headers).json()
+    decision = _create_decision(client, token, project["id"], local["id"])
+    assert client.delete(f"{base}/{local['id']}", headers=headers).status_code == 409
+    architecture = default_types[0]["id"]
+    assert client.delete(f"{base}/{architecture}", headers=headers).status_code == 204
+    assert "Architecture" not in [t["name"] for t in client.get(base, headers=headers).json()]
+    hidden = client.get(f"{base}/hidden", headers=headers).json()
+    assert [t["name"] for t in hidden] == ["Architecture"]
+    restored = client.post(f"{base}/restore", json={}, headers=headers)
+    assert restored.status_code == 200 and [t["name"] for t in restored.json()["restored"]] == ["Architecture"]
+    assert "Architecture" in [t["name"] for t in client.get(base, headers=headers).json()]
 
-    # Unused: deletes outright.
-    deleted = client.delete(f"{_base(project['id'])}/decision-types/{new_type_id}", headers=auth_headers(token))
-    assert deleted.status_code == 204
-
-    # In use: 409 without reassign_to_id, 204 with it, and the referencing
-    # Decision is reassigned.
-    in_use_type_id = default_types[0]["id"]
-    other_type_id = default_types[1]["id"]
-    decision = _create_decision(client, token, project["id"], in_use_type_id)
-
-    blocked = client.delete(f"{_base(project['id'])}/decision-types/{in_use_type_id}", headers=auth_headers(token))
-    assert blocked.status_code == 409
-
-    reassigned = client.delete(
-        f"{_base(project['id'])}/decision-types/{in_use_type_id}", params={"reassign_to_id": other_type_id},
-        headers=auth_headers(token),
-    )
-    assert reassigned.status_code == 204
-
+    # The Decision keeps pointing at the same row, which is the project's own type.
     db = SessionLocal()
     try:
-        refreshed = must_get(db, Decision, uuid.UUID(decision["id"]))
-        assert str(refreshed.decision_type_id) == other_type_id
+        assert str(must_get(db, Decision, uuid.UUID(decision["id"])).decision_type_id) == local["id"]
     finally:
         db.close()
 
@@ -559,7 +548,7 @@ def test_supersession_via_api(client, admin_token):
     assert duplicate.status_code == 409
 
     old_after = client.get(f"{_base(project['id'])}/{old_decision['id']}", headers=auth_headers(token))
-    assert old_after.json()["status"] == "superseded"
+    assert old_after.json()["status"] == "withdrawn"
 
     relationships = client.get(
         f"{_base(project['id'])}/{old_decision['id']}/relationships", headers=auth_headers(token)
@@ -568,8 +557,8 @@ def test_supersession_via_api(client, admin_token):
     assert any(r["direction"] == "incoming" and r["other_id"] == new_decision["id"] for r in relationships.json())
 
 
-def test_decision_requirement_and_decision_decision_links_via_api(client, admin_token):
-    _org, project, token = _setup(client, admin_token, "Decision API Links Co")
+def test_decision_requirement_and_decision_decision_links_use_the_shared_link_route(client, admin_token):
+    org, project, token = _setup(client, admin_token, "Decision API Links Co")
     decision_type_id = _first_decision_type_id(client, token, project["id"])
     decision_a = _create_decision(client, token, project["id"], decision_type_id)
     decision_b = _create_decision(client, token, project["id"], decision_type_id, title="Second decision")
@@ -580,34 +569,28 @@ def test_decision_requirement_and_decision_decision_links_via_api(client, admin_
         json={"name": "Must use durable storage", "component_id": component_id, "category_id": category_id},
         headers=auth_headers(token),
     ).json()
+    link_types = {
+        row["forward_name"]: row["id"]
+        for row in client.get(f"/api/v1/orgs/{org['id']}/link-types", headers=auth_headers(token)).json()
+    }
 
-    req_link = client.post(
-        f"{_base(project['id'])}/{decision_a['id']}/requirement-links",
-        json={"requirement_id": requirement["id"], "kind": "implements"}, headers=auth_headers(token),
-    )
-    assert req_link.status_code == 201, req_link.text
-    assert req_link.json()["display_name"] == "Implements"
-    assert req_link.json()["other_display_code"] == requirement["unique_code"]
+    def link(other_type: str, other_id: str, link_type: str, source: dict = decision_a):
+        return client.post(
+            f"/api/v1/projects/{project['id']}/artefacts/decision/{source['id']}/links",
+            json={"link_type_id": link_types[link_type], "direction": "outgoing", "other_type": other_type, "other_id": other_id},
+            headers=auth_headers(token),
+        )
 
-    duplicate_req_link = client.post(
-        f"{_base(project['id'])}/{decision_a['id']}/requirement-links",
-        json={"requirement_id": requirement["id"], "kind": "implements"}, headers=auth_headers(token),
-    )
-    assert duplicate_req_link.status_code == 409
+    assert link("requirement", requirement["id"], "Implements").status_code == 201
+    assert link("requirement", requirement["id"], "Implements").status_code == 409
+    assert link("decision", decision_b["id"], "Depends on").status_code == 201
+    assert link("decision", decision_a["id"], "Depends on").status_code == 400
 
-    dec_link = client.post(
-        f"{_base(project['id'])}/{decision_a['id']}/decision-links",
-        json={"target_decision_id": decision_b["id"], "kind": "depends_on"}, headers=auth_headers(token),
-    )
-    assert dec_link.status_code == 201, dec_link.text
-    assert dec_link.json()["display_name"] == "Depends on"
-    assert dec_link.json()["other_display_code"] == decision_b["unique_code"]
-
-    self_link = client.post(
-        f"{_base(project['id'])}/{decision_a['id']}/decision-links",
-        json={"target_decision_id": decision_a["id"], "kind": "depends_on"}, headers=auth_headers(token),
-    )
-    assert self_link.status_code == 409
+    relationships = client.get(f"{_base(project['id'])}/{decision_a['id']}/relationships", headers=auth_headers(token))
+    assert relationships.status_code == 200
+    by_name = {row["display_name"]: row for row in relationships.json()}
+    assert by_name["Implements"]["other_display_code"] == requirement["unique_code"]
+    assert by_name["Depends on"]["other_display_code"] == decision_b["unique_code"]
 
 
 # --- Comments and files -------------------------------------------------------
@@ -663,6 +646,40 @@ def test_comments_and_comment_files(client, admin_token):
         headers=auth_headers(member_token),
     )
     assert removed.status_code == 204
+
+
+def test_a_comment_is_deleted_by_its_author_or_a_manager_with_its_files(client, admin_token):
+    org, project, org_admin_token = _setup(client, admin_token, "Decision API Comment Delete Co")
+    decision_type_id = _first_decision_type_id(client, org_admin_token, project["id"])
+    decision = _create_decision(client, org_admin_token, project["id"], decision_type_id)
+    _id_a, author_token = _add_plain_member(client, org_admin_token, org["id"], project["id"], "dec_cmt_author@example.com")
+    _id_b, other_token = _add_plain_member(client, org_admin_token, org["id"], project["id"], "dec_cmt_other@example.com")
+    base = f"{_base(project['id'])}/{decision['id']}/comments"
+
+    def _comment_with_file(text: str) -> tuple[str, str]:
+        made = client.post(base, json={"body": text}, headers=auth_headers(author_token)).json()
+        uploaded = client.post(
+            f"{base}/{made['id']}/files", files={"file": ("n.txt", b"x", "text/plain")}, headers=auth_headers(author_token),
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        return made["id"], uploaded.json()["id"]
+
+    first, first_file = _comment_with_file("Author removes this")
+    flags = {
+        who: client.get(base, headers=auth_headers(token)).json()[0]["can_delete"]
+        for who, token in (("author", author_token), ("other", other_token), ("manager", org_admin_token))
+    }
+    assert flags == {"author": True, "other": False, "manager": True}
+    assert client.get(f"/api/v1/files/{first_file}", headers=auth_headers(other_token)).status_code == 200
+    assert client.delete(f"{base}/{first}", headers=auth_headers(other_token)).status_code == 403
+    assert client.delete(f"{base}/{first}", headers=auth_headers(author_token)).status_code == 204
+    assert client.delete(f"{base}/{first}", headers=auth_headers(author_token)).status_code == 404
+
+    second, second_file = _comment_with_file("A manager removes this")
+    assert client.delete(f"{base}/{second}", headers=auth_headers(org_admin_token)).status_code == 204
+    assert client.get(base, headers=auth_headers(org_admin_token)).json() == []
+    with SessionLocal() as db:
+        assert db.get(FileAsset, uuid.UUID(first_file)) is None and db.get(FileAsset, uuid.UUID(second_file)) is None
 
 
 def test_decision_file_attachment_and_lock(client, admin_token):

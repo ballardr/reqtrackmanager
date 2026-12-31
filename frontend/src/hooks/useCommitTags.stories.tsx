@@ -3,16 +3,21 @@ import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import type { RecordReferencesApi } from "../api/externalReferences";
+import type { RecordReviewApi } from "../api/recordReviews";
 import type { RecordTagsApi } from "../api/tags";
 import { buildReferencesApi } from "../testing/referencesFixtures";
+import { buildReviewApi, reviewDay } from "../testing/reviewFixtures";
 import { withToast } from "../testing/storybook-helpers";
 import { buildRecordTagsApi, TAGS_PROJECT_ID } from "../testing/tagsFixtures";
 import { setPendingReferences } from "./pendingReferences";
+import { setPendingReview } from "./pendingReviews";
 import { useCommitTags } from "./useCommitTags";
 
 /** Commits the given tags against a new record and shows the outcome the caller sees. */
-function Harness({ api, names, referencesApi }: { api: RecordTagsApi; names: string[]; referencesApi?: RecordReferencesApi }) {
-  const commit = useCommitTags(TAGS_PROJECT_ID, "pain_point", api, undefined, referencesApi);
+function Harness({ api, names, referencesApi, reviewApi }: {
+  api: RecordTagsApi; names: string[]; referencesApi?: RecordReferencesApi; reviewApi?: RecordReviewApi;
+}) {
+  const commit = useCommitTags(TAGS_PROJECT_ID, "pain_point", api, undefined, referencesApi, reviewApi);
   const [outcome, setOutcome] = useState("");
   return (
     <div>
@@ -22,7 +27,7 @@ function Harness({ api, names, referencesApi }: { api: RecordTagsApi; names: str
   );
 }
 
-/** Applies the tags, components and external references a create form collected, after the record exists; a refusal never undoes the record. */
+/** Applies the tags, components, external references and review date a create form collected, after the record exists; a refusal never undoes the record. */
 const meta: Meta<typeof Harness> = {
   title: "Hooks/useCommitTags",
   component: Harness,
@@ -89,5 +94,33 @@ export const ARefusedReferenceIsReportedAndNeverThrows: Story = {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Commit" }));
     await waitFor(() => expect(canvasElement.querySelector("output")).toHaveTextContent("failed"));
     await expect(await within(document.body).findByText(/The record was saved, but a reference was not added: A record can have at most 50 references\./)).toBeInTheDocument();
+  },
+};
+
+/** The review date the create form collected is set once the record exists. */
+export const SetsTheCollectedReviewDate: Story = {
+  args: { api: buildRecordTagsApi(), names: [], reviewApi: buildReviewApi() },
+  play: async ({ canvasElement, args }) => {
+    const due = reviewDay(40);
+    setPendingReview(TAGS_PROJECT_ID, "pain_point", { review_date: due, reviewer: null });
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Commit" }));
+    await waitFor(() => expect(canvasElement.querySelector("output")).toHaveTextContent("tagged"));
+    await expect(args.reviewApi!.set).toHaveBeenCalledWith(
+      { projectId: TAGS_PROJECT_ID }, "pain_point", "pain-new", { review_date: due, reviewer: null },
+    );
+  },
+};
+
+/** A refused review date is reported in a toast; the record stays. */
+export const ARefusedReviewDateIsReportedAndNeverThrows: Story = {
+  args: {
+    api: buildRecordTagsApi(), names: [],
+    reviewApi: buildReviewApi(undefined, { set: fn(async () => { throw new Error("The review date must be in the future."); }) }),
+  },
+  play: async ({ canvasElement }) => {
+    setPendingReview(TAGS_PROJECT_ID, "pain_point", { review_date: reviewDay(-2), reviewer: null });
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Commit" }));
+    await waitFor(() => expect(canvasElement.querySelector("output")).toHaveTextContent("failed"));
+    await expect(await within(document.body).findByText(/The record was saved, but its review date was not set: The review date must be in the future\./)).toBeInTheDocument();
   },
 };

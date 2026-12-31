@@ -30,9 +30,9 @@ type Story = StoryObj<typeof OrganizationCodePanel>;
 export const SaveNeedsAChange: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Save organisation code" })).toBeDisabled();
     await userEvent.type(canvas.getByLabelText("Code"), "X");
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Save organisation code" })).toBeEnabled();
   },
 };
 
@@ -43,7 +43,7 @@ export const RejectsAHyphen: Story = {
     const field = canvas.getByLabelText("Code");
     await userEvent.clear(field);
     await userEvent.type(field, "AC-ME");
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Save organisation code" })).toBeDisabled();
   },
 };
 
@@ -55,7 +55,7 @@ export const ConfirmsThenSaves: Story = {
     const field = canvas.getByLabelText("Code");
     await userEvent.clear(field);
     await userEvent.type(field, "zulu");
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save organisation code" }));
     const dialog = within(document.body);
     await expect(dialog.getByText(/ACME becomes ZULU/)).toBeInTheDocument();
     await expect(put).not.toHaveBeenCalled();
@@ -71,7 +71,7 @@ export const CancelLeavesTheCode: Story = {
     const put = spyOn(api, "put");
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Code"), "Z");
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save organisation code" }));
     await userEvent.click(within(document.body).getByRole("button", { name: "Cancel" }));
     await expect(put).not.toHaveBeenCalled();
   },

@@ -18,6 +18,8 @@ A standard itself, or a project's assignment to one, can have one or more schedu
 - An **owner** — who's responsible for actually carrying it out: a user, or a group (see [Groups as owners and assignees](./overview.md#groups-as-owners-and-assignees)). A recurring review's next cycle keeps the same owner.
 - Once completed, a retained **outcome**.
 
+A standard's own reviews are on its **Reviews** section (left navigation of the standard); an assignment's reviews are on the **Reviews** tab of the assignment. Both lists work the same way: **Schedule review** adds one, the title of a row opens its detail, and the row's menu offers **Edit**, **Complete** and **Delete** while the review is scheduled (a completed review is retained history). The detail of an assignment's review also lists the project's **evidence** linked to it; link evidence from the picker and unlink it with **Unlink**. A standard's own review has no evidence, because evidence belongs to a project.
+
 Completing a recurring review creates the next cycle as a new row rather than reopening the old one, so review history is never overwritten. For example, a quarterly review of "Customer Security Addendum" completed on the 15th of the month, with its outcome recorded, immediately produces a new row due roughly three months out — the completed review stays exactly as it was recorded, and a later audit can see the full sequence of past outcomes rather than just the most recent one.
 
 ## Notification triggers

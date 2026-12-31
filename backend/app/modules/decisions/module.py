@@ -4,8 +4,8 @@ Module: modules.decisions.module
 Registers Decision Management through `MODULE_DEFINITION`: module roles
 (`decision_owner`, `decision_approver`), org and project routers, file-owner
 resolution, the nav entry, four reports and subtype providers (approval per
-Decision type). Default types are seeded for root projects only; the ADR
-packs are an org-creation choice. MCP: read tools plus `approve_decision`/
+Decision type). The default Decision types are seeded for each new organisation (a project hides, renames, reorders
+or adds to them); the ADR packs are an org-creation choice. MCP: read tools plus `approve_decision`/
 `reject_decision`, gated by `require_ai_approvals_enabled`. `default_enabled` is `False`.
 """
 
@@ -24,8 +24,11 @@ from app.modules.decisions import activity_links as _activity_links
 from app.modules.decisions import export as bundle_export
 from app.modules.decisions.configuration import CONFIGURATION_SECTIONS
 from app.modules.decisions.health import HEALTH_PROVIDERS
+from app.modules.decisions.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.decisions.lifecycles import LIFECYCLES
 from app.modules.decisions.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.decisions.mcp_families import MCP_PARTS, MCP_VOCABULARIES
+from app.modules.decisions.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.decisions.mcp_tools import AUTHORING_TOOLS
 from app.modules.decisions.models import Decision
 from app.modules.decisions.perf_dataset import generate_decisions
@@ -40,6 +43,7 @@ from app.modules.decisions.service import (
     DECISION_APPROVE_PERMISSION,
     DECISION_ARTEFACT_TYPE,
     DECISION_CODE_PREFIX,
+    DECISION_LINK_PERMISSION,
     DECISION_TEMPLATE_PACKS,
     LINK_TYPE_SEEDS,
 )
@@ -53,10 +57,15 @@ from app.modules.registry import (
     ModuleOrgBundleHooks,
     ModuleProjectBundleHooks,
     ModuleRoleDefinition,
+    NavGroup,
     OrgCreationChoiceOption,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
+    with_mcp_parts,
 )
+from app.modules.seams import ReviewDateSchedule
+from app.services.ended_filter import live_flat
 from app.services.report_framework import report_mcp_tools
 
 DECISIONS_MODULE_KEY = "decisions"
@@ -116,16 +125,11 @@ def _decision_subtype_options(db: Session, organization_id: uuid.UUID, project_i
     return decision_subtype_options(db, organization_id, project_id)
 
 
-def _seed_new_project(db: Session, project: Project, actor_id: uuid.UUID) -> None:
-    """This module's `ModuleDefinition.on_project_created` hook, imported lazily
-    to avoid an import cycle. Seeds only a root project
-    (`parent_project_id is None`): a child starts empty so it falls back to its
-    ancestor's types (`service.resolve_effective_decision_types`)."""
-    if project.parent_project_id is not None:
-        return
-    from app.modules.decisions.service import seed_decision_types
+def _seed_org_defaults(db: Session, organization_id: UUID) -> None:
+    """This module's `ModuleDefinition.on_org_created` hook, imported lazily to avoid an import cycle."""
+    from app.modules.decisions.service import seed_org_defaults
 
-    seed_decision_types(db, project.id)
+    seed_org_defaults(db, organization_id)
 
 
 def _seed_org_templates(db: Session, organization_id: uuid.UUID, selected_keys: frozenset[str]) -> None:
@@ -139,7 +143,7 @@ def _seed_org_templates(db: Session, organization_id: uuid.UUID, selected_keys: 
 _ORG_CREATION_CHOICES = tuple(
     OrgCreationChoiceOption(
         key=pack.choice_key,
-        group_label="Decision Templates",
+        group_label="Decision templates",
         label=pack.name,
         description=pack.description,
         default_selected=True,
@@ -163,22 +167,13 @@ def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUI
 
 def _decision_summaries(db: Session, decisions) -> list[ArtefactSummary]:
     """Summaries for `decisions`, resolving each one's decision type name (the finder's
-    `decision_type` facet) in one query."""
-    from sqlalchemy import select
+    `decision_type` facet) in one statement."""
+    from app.modules.decisions.service import decision_type_names
 
-    from app.modules.decisions.models import DecisionTypeDefinition
-
-    type_ids = {d.decision_type_id for d in decisions}
-    names = (
-        dict(db.execute(select(DecisionTypeDefinition.id, DecisionTypeDefinition.name).where(
-            DecisionTypeDefinition.id.in_(type_ids)
-        )).tuples().all())
-        if type_ids else {}
-    )
+    names = decision_type_names(db, [d.decision_type_id for d in decisions])
     return [
         ArtefactSummary(
             id=d.id, project_id=d.project_id, label=f"{d.unique_code} {d.title}", status=d.status.value,
-            is_archived=d.is_archived,
             facets={"decision_type": (str(d.decision_type_id), names.get(d.decision_type_id, ""))},
         )
         for d in decisions
@@ -214,7 +209,7 @@ def _list_decision_summaries(db: Session, project_id: UUID) -> list[ArtefactSumm
     from app.modules.decisions.models import Decision
 
     rows = db.scalars(
-        select(Decision).where(Decision.project_id == project_id, Decision.is_archived.is_(False))
+        select(Decision).where(Decision.project_id == project_id, live_flat(DECISION_ARTEFACT_TYPE, Decision.status))
         .order_by(Decision.unique_code)
     ).all()
     return _decision_summaries(db, rows)
@@ -226,6 +221,8 @@ _MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="
 
 MODULE_DEFINITION = ModuleDefinition(
     key=DECISIONS_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     name="Decision Management",
     description=(
         "Record, approve, and supersede formal decisions made during a project's lifecycle — architecture, "
@@ -242,7 +239,7 @@ MODULE_DEFINITION = ModuleDefinition(
     record_subtype_options={DECISION_ARTEFACT_TYPE: _decision_subtype_options},
     models_import_path="app.modules.decisions.models",
     migrations_dir="app/modules/decisions/migrations",
-    on_project_created=_seed_new_project,
+    on_org_created=_seed_org_defaults,
     org_bundle_hooks=ModuleOrgBundleHooks(export=bundle_export.export_org_data, import_=bundle_export.import_org_data),
     project_bundle_hooks=ModuleProjectBundleHooks(
         export=bundle_export.export_project_data, import_=bundle_export.import_project_data,
@@ -257,6 +254,7 @@ MODULE_DEFINITION = ModuleDefinition(
         nav_label="Decisions",
         nav_path=f"/projects/{{project_id}}/modules/{DECISIONS_MODULE_KEY}",
         nav_icon="scale",
+        nav_group=NavGroup(key="decisions", label="Decisions", order=0),
     ),
     artefact_types=(DECISION_ARTEFACT_TYPE,),
     artefact_ids_in_organization=_artefact_ids_in_organization,
@@ -269,6 +267,7 @@ MODULE_DEFINITION = ModuleDefinition(
     },
     activity_link_ends={_activity_links.LINK_EVENT_TYPE: _activity_links.link_ends},
     search_providers=SEARCH_PROVIDERS,
+    review_dates={DECISION_ARTEFACT_TYPE: ReviewDateSchedule()},
     markdown_fields=MARKDOWN_FIELDS,
     plain_text_fields=PLAIN_TEXT_FIELDS,
     report_fields=REPORT_FIELDS,
@@ -278,6 +277,14 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    approved_change={DECISION_ARTEFACT_TYPE: "lock_and_supersede"},
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.decisions.seed_demo:seed_records", 30),
+        SeedHook("demo", "links", "app.modules.decisions.seed_demo:seed_links", 30),
+        SeedHook("demo", "summary", "app.modules.decisions.seed_demo:seed_summary", 30),
+        SeedHook("repo_demo", "prepare", "app.modules.decisions.seed_demo:seed_repo_prepare", 10),
+        SeedHook("repo_demo", "records", "app.modules.decisions.seed_demo:seed_repo_records", 10),
+    ),
     perf_generators={DECISION_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_decisions, order=110)},
     default_code_prefixes={DECISION_ARTEFACT_TYPE: DECISION_CODE_PREFIX},
     artefact_type_labels={DECISION_ARTEFACT_TYPE: "Decision"},
@@ -287,19 +294,16 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key="decision_owner",
             name="Decision Owner",
             description=(
-                "Creates and manages Decision records and this project's Decision Types — the module's "
+                "Creates, manages and links Decision records and this project's Decision types — the module's "
                 "management-level role."
             ),
             scope="project",
+            permissions=(DECISION_LINK_PERMISSION,),
         ),
         ModuleRoleDefinition(
             role_key="decision_approver",
             name="Decision Approver",
-            description=(
-                "May approve, reject, and supersede Decisions in this project — the "
-                "'simple placeholder role' for approval authority, expected to be superseded by a future "
-                "Governance-module policy mechanism rather than this module building its own."
-            ),
+            description="May approve, reject and supersede Decisions in this project.",
             scope="project",
             # A holder of this flat module role gets the unscoped
             # `(decision, approve_baseline)` permission via `get_effective_permissions`.
@@ -318,18 +322,24 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_retire_report_tools=True,
     configuration_sections=CONFIGURATION_SECTIONS,
     health_providers=HEALTH_PROVIDERS,
     reports=REPORT_DEFINITIONS,
     mcp_tools=(
         McpToolDefinition(
             name="list_decision_types",
-            description="Lists the Decision Types configured for a project (e.g. Architecture, Design, Strategy).",
+            description=(
+                "Lists the Decision types a project can use (e.g. Architecture, Design, Strategy): its organisation's "
+                "types, minus those it hides, plus its own. Each entry has `is_enabled`; offer only enabled types."
+            ),
             method="GET",
             path_template=f"{_PROJECT_ROUTER_PREFIX}/decision-types",
             params=[
                 {"name": "project_id", "type": "uuid", "required": True, "in": "path",
-                 "description": "The project whose Decision Types to list."},
+                 "description": "The project whose Decision types to list."},
             ],
         ),
         McpToolDefinition(
@@ -382,6 +392,19 @@ MODULE_DEFINITION = ModuleDefinition(
             ],
         ),
         McpToolDefinition(
+            name="add_decision_comment",
+            description="Adds a comment to a Decision's discussion.",
+            method="POST",
+            path_template=f"{_PROJECT_ROUTER_PREFIX}/{{decision_id}}/comments",
+            params=[
+                {"name": "project_id", "type": "uuid", "required": True, "in": "path",
+                 "description": "The project that owns the Decision."},
+                {"name": "decision_id", "type": "uuid", "required": True, "in": "path",
+                 "description": "The Decision to comment on."},
+                {"name": "body", "type": "string", "required": True, "in": "body", "description": "The comment text, in Markdown."},
+            ],
+        ),
+        McpToolDefinition(
             name="list_decision_files",
             description="Lists the files directly attached to a Decision (not comment attachments).",
             method="GET",
@@ -396,14 +419,14 @@ MODULE_DEFINITION = ModuleDefinition(
         McpToolDefinition(
             name="list_decision_templates",
             description=(
-                "Lists an organisation's Decision Templates (e.g. Nygard/MADR/Y-Statement ADR packs) "
+                "Lists an organisation's Decision templates (e.g. Nygard/MADR/Y-Statement ADR packs) "
                 "available for use when creating a Decision."
             ),
             method="GET",
             path_template=f"{_ROUTER_PREFIX}/templates",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path",
-                 "description": "The organisation whose Decision Templates to list."},
+                 "description": "The organisation whose Decision templates to list."},
             ],
         ),
         # Approve/reject reach routes gated by `require_ai_approvals_enabled`;

@@ -9,15 +9,16 @@
 import type { BadgeTone, FileAsset, Principal, PrincipalRef } from "../../api/types";
 import type { ProjectScopedRow } from "../../api/projectScope";
 
-export type RequestStatus = "new" | "under_review" | "accepted" | "delivered" | "declined" | "duplicate";
+export type RequestStatus = "new" | "under_review" | "accepted" | "completed" | "rejected" | "withdrawn" | "abandoned";
 
 export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
   new: "New",
   under_review: "Under review",
   accepted: "Accepted",
-  delivered: "Delivered",
-  declined: "Declined",
-  duplicate: "Duplicate",
+  completed: "Completed",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 /** What each status means, the tooltip of its step in the lifecycle track. */
@@ -25,22 +26,24 @@ export const REQUEST_STATUS_DESCRIPTION: Record<RequestStatus, string> = {
   new: "Submitted and awaiting triage.",
   under_review: "Being assessed by a triager.",
   accepted: "Accepted for delivery and awaiting delivery.",
-  delivered: "Delivered; the requesters can be informed.",
-  declined: "Not taken forward. The reason is recorded with the request.",
-  duplicate: "Merged into another request, whose demand now includes this one.",
+  completed: "Delivered; the requesters can be informed.",
+  rejected: "Not taken forward, or merged into another request whose demand now includes this one. The reason is recorded with the request.",
+  withdrawn: "Taken out of force with a reason after it was accepted.",
+  abandoned: "Dropped before it was accepted, with a reason. It can be restarted.",
 };
 
 /** The statuses of a request's main path, in order. */
-export const REQUEST_MAIN_PATH: readonly RequestStatus[] = ["new", "under_review", "accepted", "delivered"];
+export const REQUEST_MAIN_PATH: readonly RequestStatus[] = ["new", "under_review", "accepted", "completed"];
 
 /** Tone of a status badge: working states informational, the favourable outcomes green, the closed-out rest muted. */
 export const REQUEST_STATUS_TONE: Record<RequestStatus, BadgeTone> = {
   new: "info",
   under_review: "info",
   accepted: "accent",
-  delivered: "accent",
-  declined: "muted",
-  duplicate: "muted",
+  completed: "accent",
+  rejected: "muted",
+  withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** Statuses the list's "Open only" view keeps (mirrors `REQUEST_OPEN_STATUSES` in the backend `service.py`). */
@@ -101,9 +104,8 @@ export interface EnhancementRequest extends ProjectScopedRow {
   project_id: string | null;
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
+  /** Withdrawn, abandoned or rejected: read-only. */
+  is_ended: boolean;
   title: string;
   description: string;
   status: RequestStatus;
@@ -130,7 +132,7 @@ export interface EnhancementRequest extends ProjectScopedRow {
   requirement_count: number;
   /** Requesters recorded as told the outcome. */
   informed_count: number;
-  /** Requesters still to be informed; 0 unless the request is delivered or declined. */
+  /** Requesters still to be informed; 0 unless the request is delivered or rejected. */
   loop_open_count: number;
   /** The canonical request this one was merged into (status `duplicate`), else null. */
   merged_into: RequestRef | null;
@@ -222,7 +224,7 @@ export interface CloseTheLoop {
   request_id: string;
   status: RequestStatus;
   decline_reason: string;
-  /** True when the request is delivered or declined, so telling requesters can be recorded. */
+  /** True when the request is delivered or rejected, so telling requesters can be recorded. */
   can_record: boolean;
   requesters: LoopRequester[];
   informed_count: number;
@@ -334,15 +336,20 @@ export interface RequestVersion {
 export interface RequestComment {
   id: string;
   request_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
-/** A delivered or declined request with requesters still to be informed (`GET .../close-the-loop`). */
+/** A delivered or rejected request with requesters still to be informed (`GET .../close-the-loop`). */
 export interface OpenLoop {
   request: RequestRef;
   status: RequestStatus;

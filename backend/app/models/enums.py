@@ -161,13 +161,35 @@ class RequirementStatus(str, enum.Enum):
 
     There is no `COMPLETED` member: C-G-11 makes completion independent of lifecycle state, so it is an
     overlay marker on `Requirement.is_completed`/`completed_at`/`completed_by`, layered on `APPROVED`
-    (docs/decisions.md).
+    (docs/decisions.md). `WITHDRAWN` is the standard end state of an approved requirement that left force and `ABANDONED`
+    that of a requirement dropped before approval; the reason of either (Superseded, Retired, Revoked, Not needed, Replaced,
+    Inactive, Other) is the `RecordOutcome` overlay (`services.withdrawal`).
     """
 
     DRAFT = "draft"
-    REVIEWED = "reviewed"
+    UNDER_REVIEW = "under_review"
     APPROVED = "approved"
-    ARCHIVED = "archived"
+    WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
+
+    @classmethod
+    def _missing_(cls, value: object) -> "RequirementStatus | None":
+        """Accepts the pre-standard values `reviewed` (as `under_review`) and `archived` (as `abandoned`: only a requirement
+        not yet approved could be given that status) on input."""
+        return {"reviewed": cls.UNDER_REVIEW, "archived": cls.ABANDONED}.get(str(value))
+
+
+class ActionStatus(str, enum.Enum):
+    """Lifecycle states of a requirement action: `ACTIVE` (in force, kind `approved`, no approval step) and `WITHDRAWN` (taken
+    out of force, with a reason overlay). The pre-standard archive of an action is accepted as `WITHDRAWN`."""
+
+    ACTIVE = "active"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> "ActionStatus | None":
+        """Accepts the pre-standard value `archived` on input as `withdrawn`."""
+        return cls.WITHDRAWN if value == "archived" else None
 
 
 class ChangeRequestKind(str, enum.Enum):
@@ -199,26 +221,24 @@ class ProposedLinkOutcome(str, enum.Enum):
 
 
 class ChangeRequestStatus(str, enum.Enum):
-    """Lifecycle states for a change request (introduction, C-G-03)."""
+    """Lifecycle states for a change request (introduction, C-G-03).
 
-    DRAFT = "draft"
-    SUBMITTED = "submitted"
-    IN_REVIEW = "in_review"
-    APPROVED = "approved"
-    REJECTED = "rejected"
-    WITHDRAWN = "withdrawn"
-
-
-class ReviewTargetType(str, enum.Enum):
-    """What a discussion thread comment is attached to (C-R-01).
-
-    ACTION: a `RequirementAction`'s discussion thread, sharing the `ReviewComment`/`CommentFile`
-    machinery of requirements and change requests (see `models.requirement_action`).
+    `UNDER_REVIEW` is a request submitted for a decision; `ABANDONED` is a request dropped before a decision; `WITHDRAWN` is an
+    approved request that was taken out of force afterwards (the standard end states, with a reason overlay). The
+    pre-standard values `submitted` and `in_review` are accepted on input as `under_review`.
     """
 
-    REQUIREMENT = "requirement"
-    CHANGE_REQUEST = "change_request"
-    ACTION = "action"
+    DRAFT = "draft"
+    UNDER_REVIEW = "under_review"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    ABANDONED = "abandoned"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> "ChangeRequestStatus | None":
+        """Accepts the pre-standard values `submitted` and `in_review` on input as `under_review`."""
+        return cls.UNDER_REVIEW if value in ("submitted", "in_review") else None
 
 
 class ArtefactType(str, enum.Enum):
@@ -303,15 +323,22 @@ class PermissionLevel(str, enum.Enum):
 
 
 class RequirementActionOutcome(str, enum.Enum):
-    """Lifecycle/outcome state of a `RequirementAction`.
+    """The legacy outcome of an action, accepted on input only.
 
-    A fixed enum, not an org/project-configurable definition table (unlike `ProjectStatusDefinition`,
-    `RequirementLinkTypeDefinition`, `ActionTypeDefinition`): like `RequirementReviewOutcome` and
-    `ChangeRequestStatus`, this lifecycle vocabulary does not vary per organisation or project.
+    An action has no outcome of its own; a result is recorded per requirement it serves (`ActionResultValue`,
+    `services.action_results`). Imports, bundles and API or MCP callers that send `outcome_status` have it applied as
+    a result on every use of the action: `completed` records Passed, `failed` records Failed and `pending` clears them.
     """
 
     PENDING = "pending"
     COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class ActionResultValue(str, enum.Enum):
+    """The result of an action for one requirement it serves."""
+
+    PASSED = "passed"
     FAILED = "failed"
 
 

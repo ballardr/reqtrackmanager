@@ -36,7 +36,6 @@ Dependencies: `services.review_engine` (vocabulary), `profile_resolution`, `serv
 from __future__ import annotations
 
 import uuid
-from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -46,6 +45,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
+from app.models.stale_policy import ALL_TYPES
 from app.modules import registry
 from app.modules.seams import ReviewPolicy
 from app.modules.traceability._shared import REVIEW_DEFINITION_KIND, removal_actor_id
@@ -133,12 +133,14 @@ class ProjectTypePolicy:
         inherited_from: Name of the ancestor project whose row applies, `None` when the project has its own row or no
             ancestor has one.
         effective: What applies, with its sources.
+        specific: Whether an applicable profile or project of the chain gives the type a row of its own.
     """
 
     review_type: ReviewType
     own: ReviewSettings | None
     inherited_from: str | None
     effective: EffectiveReview
+    specific: bool
 
 
 def _settings(row: GovernanceReviewPolicy) -> ReviewSettings:
@@ -157,12 +159,19 @@ def review_types(db: Session, organization_id: uuid.UUID) -> list[ReviewType]:
     ]
 
 
+def _general_type() -> ReviewType:
+    """The entry of the general row, which every type without a row of its own takes."""
+    return ReviewType(ALL_TYPES, registry.get_artefact_type_label(ALL_TYPES), "")
+
+
 def _review_type(artefact_type: str) -> ReviewType:
     """The review type of `artefact_type`.
 
     Raises:
         HTTPException: 404 for a type without a review schedule.
     """
+    if artefact_type == ALL_TYPES:
+        return _general_type()
     entry = registry.get_review_adapters().get(artefact_type)
     if entry is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That record type has no review schedule.")
@@ -312,16 +321,18 @@ def set_project_settings(
 
 
 def profile_policy(db: Session, profile: GovernanceProfile) -> list[tuple[ReviewType, ReviewSettings]]:
-    """The profile's settings for every type with a review schedule that is in effect for its organisation.
+    """The profile's general settings and its settings for every type with a review schedule that is in effect for its
+    organisation.
 
     Returns:
-        `(type, settings)` in type-name order; a type the profile sets nothing for has empty settings.
+        `(type, settings)`, the general entry (`ALL_TYPES`) first and then in type-name order; a type the profile gives no
+        row of its own has empty settings.
     """
     by_type = {
         row.artefact_type: _settings(row)
         for row in db.scalars(select(GovernanceReviewPolicy).where(GovernanceReviewPolicy.profile_id == profile.id))
     }
-    return [(t, by_type.get(t.artefact_type, ReviewSettings())) for t in review_types(db, profile.organization_id)]
+    return [(t, by_type.get(t.artefact_type, ReviewSettings())) for t in [_general_type(), *review_types(db, profile.organization_id)]]
 
 
 def _project_rows(
@@ -338,7 +349,7 @@ def _project_rows(
         return {}, {}
     query = select(GovernanceReviewPolicy).where(or_(*owner_filters))
     if artefact_type is not None:
-        query = query.where(GovernanceReviewPolicy.artefact_type == artefact_type)
+        query = query.where(GovernanceReviewPolicy.artefact_type.in_([artefact_type, ALL_TYPES]))
     rows = list(db.scalars(query))
     by_profile = {(r.profile_id, r.artefact_type): _settings(r) for r in rows if r.profile_id is not None}
     by_project = {(r.project_id, r.artefact_type): _settings(r) for r in rows if r.project_id is not None}
@@ -360,31 +371,56 @@ def _combine(given: Sequence[tuple[str, ReviewSettings]]) -> EffectiveReview:
     return EffectiveReview(interval, interval_source, lead, lead_source, owner, owner_source)
 
 
+@dataclass(frozen=True)
+class _Merged:
+    """What applies to a project for one record type.
+
+    Attributes:
+        effective: The combined settings, `None` when no source has a row for the type.
+        own: The project's own row for exactly this type, `None` when it has none.
+        ancestor: The ancestor whose row applies, `None` when the project's own row or none does.
+        specific: Whether some applicable source gives the type a row of its own.
+    """
+
+    effective: EffectiveReview | None
+    own: ReviewSettings | None
+    ancestor: uuid.UUID | None
+    specific: bool
+
+
 def _merge(
-    db: Session, project_id: uuid.UUID, chain: Sequence[uuid.UUID], artefact_type: str | None,
-) -> tuple[dict[str, EffectiveReview], dict[str, ReviewSettings], dict[str, uuid.UUID]]:
-    """What applies to the project per type, the project's own settings, and the ancestor whose row applies. `chain` is the
-    project's chain, nearest first, starting with the project itself."""
+    db: Session, project_id: uuid.UUID, chain: Sequence[uuid.UUID], artefact_type: str | None, types: Sequence[str],
+) -> dict[str, _Merged]:
+    """What applies to the project for each of `types`. Each source (an applicable profile; the project, else its nearest
+    ancestor) gives its row for the type, else its general row. `chain` is the project's chain, nearest first, starting with
+    the project itself; `artefact_type` limits the rows read."""
     applied = applicable_profiles(db, project_id)
     by_profile, by_project = _project_rows(db, [a.profile_id for a in applied], chain, artefact_type)
-    sources: dict[str, list[tuple[str, ReviewSettings]]] = defaultdict(list)
-    own: dict[str, ReviewSettings] = {}
-    ancestor: dict[str, uuid.UUID] = {}
-    for profile in applied:
-        for (profile_id, type_key), settings in sorted(by_profile.items(), key=lambda item: item[0][1]):
-            if profile_id == profile.profile_id:
-                sources[type_key].append((profile.name, settings))
-    effective = project_definitions.effective_chain(db, project_id, REVIEW_DEFINITION_KIND)
-    for type_key in sorted({t for _, t in by_project}):
-        if (project_id, type_key) in by_project:
-            own[type_key] = by_project[(project_id, type_key)]
-        for owner in effective:
-            if (owner, type_key) in by_project:
-                if owner != project_id:
-                    ancestor[type_key] = owner
-                sources[type_key].append(("project" if owner == project_id else "parent_project", by_project[(owner, type_key)]))
+    owners = project_definitions.effective_chain(db, project_id, REVIEW_DEFINITION_KIND)
+    out: dict[str, _Merged] = {}
+    for type_key in types:
+        given: list[tuple[str, ReviewSettings]] = []
+        specific = False
+        for profile in applied:
+            settings = by_profile.get((profile.profile_id, type_key))
+            specific = specific or settings is not None
+            settings = settings or by_profile.get((profile.profile_id, ALL_TYPES))
+            if settings is not None:
+                given.append((profile.name, settings))
+        ancestor = None
+        for owner in owners:
+            settings = by_project.get((owner, type_key))
+            specific = specific or settings is not None
+            settings = settings or by_project.get((owner, ALL_TYPES))
+            if settings is not None:
+                ancestor = None if owner == project_id else owner
+                given.append(("project" if owner == project_id else "parent_project", settings))
                 break
-    return {t: _combine(given) for t, given in sources.items()}, own, ancestor
+        out[type_key] = _Merged(
+            effective=_combine(given) if given else None, own=by_project.get((project_id, type_key)), ancestor=ancestor,
+            specific=specific,
+        )
+    return out
 
 
 def resolve_policy(
@@ -402,8 +438,8 @@ def resolve_policy(
         The combined settings of the profiles that apply and of the project's own row (else the nearest ancestor's); `None`
         when there are none, so the type keeps its own schedule.
     """
-    merged, _, _ = _merge(db, project_id, get_project_chain_ids(db, project_id), artefact_type)
-    effective = merged.get(artefact_type)
+    chain = get_project_chain_ids(db, project_id)
+    effective = _merge(db, project_id, chain, artefact_type, [artefact_type])[artefact_type].effective
     if effective is None:
         return None
     policy = ReviewPolicy(
@@ -413,27 +449,29 @@ def resolve_policy(
 
 
 def project_policy(db: Session, project: Project) -> list[ProjectTypePolicy]:
-    """A project's review policy for every type with a review schedule that is in effect for its organisation.
+    """A project's general review policy and its policy for every type with a review schedule that is in effect for its
+    organisation.
 
     Args:
         db: Active session (read only).
         project: The project.
 
     Returns:
-        One entry per type in type-name order, with the project's own settings, the ancestor whose row applies and what
-        applies, with its sources.
+        The general entry (`ALL_TYPES`) first and then one entry per type in type-name order, with the project's own
+        settings, the ancestor whose row applies, what applies with its sources and whether a source names the type itself.
     """
     chain = get_project_chain_ids(db, project.id)
-    merged, own, ancestor = _merge(db, project.id, chain, None)
-    ancestor_names = project_names(db, list(ancestor.values()))
+    types = [_general_type(), *review_types(db, project.organization_id)]
+    merged = _merge(db, project.id, chain, None, [t.artefact_type for t in types])
+    ancestor_names = project_names(db, [m.ancestor for m in merged.values() if m.ancestor is not None])
     empty = EffectiveReview(None, None, None, None, None, None)
     return [
         ProjectTypePolicy(
-            review_type=t, own=own.get(t.artefact_type),
-            inherited_from=None if (owner := ancestor.get(t.artefact_type)) is None else ancestor_names.get(owner),
-            effective=merged.get(t.artefact_type, empty),
+            review_type=t, own=(m := merged[t.artefact_type]).own,
+            inherited_from=None if m.ancestor is None else ancestor_names.get(m.ancestor),
+            effective=m.effective or empty, specific=m.specific,
         )
-        for t in review_types(db, project.organization_id)
+        for t in types
     ]
 
 
@@ -527,7 +565,7 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
             warn("A review policy entry of an unknown kind was not imported.")
             continue
         artefact_type = str(entry.get("artefact_type", ""))
-        if artefact_type not in known:
+        if artefact_type not in known and artefact_type != ALL_TYPES:
             warn(f"The review policy for {artefact_type or 'an unnamed type'} was not imported: the type has no review schedule here.")
             continue
         settings = _import_settings(
@@ -554,7 +592,7 @@ def import_project_rows(db: Session, project: Project, rows: Sequence[dict[str, 
     known = registry.get_review_adapters()
     for entry in rows:
         artefact_type = str(entry.get("artefact_type", ""))
-        if artefact_type not in known:
+        if artefact_type not in known and artefact_type != ALL_TYPES:
             warn(f"The review policy for {artefact_type or 'an unnamed type'} was not imported: the type has no review schedule here.")
             continue
         settings = _import_settings(

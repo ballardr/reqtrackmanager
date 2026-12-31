@@ -1,3 +1,5 @@
+import { lockedEntryKeys } from "../api/configurationLocks";
+import { useConfigurationLocks } from "../hooks/useConfigurationLocks";
 import { useGroupMembers } from "../hooks/useGroupMembers";
 import { useMutation } from "../hooks/useMutation";
 import { useProjectSettingsAccess } from "../hooks/useProjectSettingsAccess";
@@ -43,7 +45,6 @@ import { AddMembersModal } from "../components/AddMembersModal";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { LinkTypesPanel } from "../components/LinkTypesPanel";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { HeadedSection } from "../components/HeadedSection";
 import { ListMenuItems } from "../components/ListActions";
 import { Tooltip } from "../components/Tooltip";
 import { StageWorkflowEditor, type StageWorkflowValues } from "../components/StageWorkflowEditor";
@@ -53,6 +54,7 @@ import { ComponentPhasesPanel } from "../components/ComponentPhasesPanel";
 import { NavLabelsPanel } from "../components/NavLabelsPanel";
 import { ProjectExternalSystemsPanel } from "../components/ExternalSystemsPanels";
 import { ProjectRequirementTypesPanel } from "../components/RequirementTypesPanels";
+import { ProjectEndReasonsPanel, ReinstateWindowPanel } from "../components/EndSettingsPanels";
 import { RecordCodePrefixPanel } from "../components/RecordCodePrefixPanel";
 import { StructurePanel } from "../components/StructurePanel";
 import { ProjectLifecyclesPanel } from "../components/ProjectLifecyclesPanel";
@@ -65,7 +67,7 @@ import { ModuleSettingsList } from "../components/ModuleSettingsList";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import { DefinitionList } from "../components/DefinitionList";
 import { ProjectTagsPanel } from "../components/ProjectTagsPanel";
-import { DeleteInUseDialog } from "../components/DeleteInUseDialog";
+import { StageDeleteDialog } from "../components/StageDeleteDialog";
 import { EntitySwitcher } from "../components/EntitySwitcher";
 import { PageTitle } from "../components/PageTitle";
 import { CustomFieldCreateModal, type CustomFieldDraft } from "../components/CustomFieldCreateModal";
@@ -78,6 +80,8 @@ import { ProjectMembersTable } from "../components/ProjectMembersTable";
 import { GroupAccessSource } from "../components/AccessSource";
 import { BackLink } from "../components/BackLink";
 import { RecordHeader } from "../components/RecordHeader";
+import { flatRows } from "../components/reorderSlots";
+import { ReorderGrip, RowReorder, type RowMove } from "../components/RowReorder";
 import { ProjectGroupsTable, type ProjectGroupSortKey } from "../components/ProjectGroupsTable";
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
@@ -86,17 +90,21 @@ import { GroupManagersSection } from "../components/GroupManagersSection";
 import { GroupMembersEditor } from "../components/GroupMembersEditor";
 import { ManagedGroupNotice } from "../components/ManagedGroupNotice";
 import { cycleSort, type SortState } from "../components/sortState";
+import { SettingLockNote } from "../components/SettingLockNote";
+import { SettingsForm } from "../components/SettingsForm";
 import { Spinner } from "../components/Spinner";
 import { useOrgLabel } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
+import { useBundleExport } from "../hooks/useBundleExport";
+import { RecentExports } from "../components/RecentExports";
 import { refreshProjectEnabledModules, useProjectEnabledModules } from "../hooks/useProjectEnabledModules";
 import type { ProjectAdminSectionDef } from "../modules/types";
-import { buildAdminMenuEntries, resolveAdminSection } from "../modules/adminMenu";
+import { resolveAdminSection, withModuleEntries } from "../modules/adminMenu";
 import { installedModules } from "../modules/registry";
 import { loadProjectSwitcherOptions } from "../utils/entitySwitcherLoaders";
+import { anyChanged } from "../utils/anyChanged";
 import { describeCodePolicy, normaliseProjectCode } from "../utils/codePolicy";
-import { downloadBlob } from "../utils/download";
 import { phaseOptions } from "../utils/phaseOptions";
 import { reportLayoutApi } from "../api/reportLayouts";
 import { reportPackApi } from "../api/reportPacks";
@@ -107,7 +115,7 @@ import { ReportSnippetsPanel } from "../components/ReportSnippetsPanel";
 import { CheckboxField, InlineTextInput, TextAreaField, TextField, ToggleField } from "../components/FormFields";
 import { InlineSelect, LabeledSelect } from "../components/LabeledSelect";
 import { FormActions } from "../components/FormActions";
-import { FormDivider, FormGrid, FormGridFull } from "../components/FormGrid";
+import { FormGrid, FormGridFull } from "../components/FormGrid";
 import { RecordFieldGroup } from "../components/RecordDetailParts";
 import { ProjectNestingFields } from "../components/ProjectNestingFields";
 import { MODES_NEEDING_CONFIRMATION } from "../utils/projectInheritance";
@@ -251,7 +259,6 @@ function ProjectAdminSettings() {
   const [canBeParent, setCanBeParent] = useState(false);
   const [pendingInheritMode, setPendingInheritMode] = useState<ProjectRoleInheritanceMode | null>(null);
   const [orgProjects, setOrgProjects] = useState<ProjectListItem[]>([]);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [memberSources, setMemberSources] = useState<ProjectMemberSource[]>([]);
   const [addSourceId, setAddSourceId] = useState("");
   // Member sources may be any same-organisation project and can mirror more than baseline MEMBER: the same
@@ -295,12 +302,15 @@ function ProjectAdminSettings() {
   // An id, not a boolean, so at most one group's panel is open at a time.
   const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null);
   const [inUseGroup, setInUseGroup] = useState<{ id: string; usage: PrincipalUsage } | null>(null);
-  // Guards the two field groups above against `reload()`, which runs after every unrelated mutation (33 call sites) and is not
+  // Guards the two field groups above against `reload()`, which runs after membership and settings changes and is not
   // awaited: a still-running `reload()` could overwrite the user's edit with the last-saved value before Save (the race
   // OrgAdminPage.tsx's advancedDirtyRef guards; docs/decisions.md). Separate refs because `saveSettings()` and
   // `saveTerminology()` are independent saves.
   const settingsDirtyRef = useRef(false);
   const terminologyDirtyRef = useRef(false);
+  const configurationLocks = useConfigurationLocks(projectId ?? null);
+  const terminologyLock = configurationLocks.lockOf("core:terminology");
+  const lockedTerms = lockedEntryKeys(terminologyLock);
 
   // --- Action types (project-scoped, docs/decisions.md) ------------
   const [actionTypes, setActionTypes] = useState<ActionTypeDefinition[]>([]);
@@ -373,7 +383,7 @@ function ProjectAdminSettings() {
     setActionTypes(at);
 
     // The page's other data sources are independent GETs (keyed on `projectId`/`p.organization_id`), batched into one
-    // `Promise.all` so `reload()`, which runs after nearly every mutation, is not a serial network waterfall (docs/decisions.md).
+    // `Promise.all` so `reload()` is not a serial network waterfall (docs/decisions.md).
     const [
       orgUsers, orgGroups, orgForOrgSettings, orgProjectStatuses,
       orgProjects, memberSources, memberTableGroups, effectiveMembers, groupRoles,
@@ -431,9 +441,27 @@ function ProjectAdminSettings() {
     setAvailableModuleRoles(availableModuleRoles);
   }
 
+  /** Reads the stages and the workflows they follow again: all a change to either can alter on this page. */
+  async function reloadStages() {
+    const [loadedStages, loadedWorkflows] = await Promise.all([
+      api.get<ProjectStage[]>(`/api/v1/projects/${projectId}/stages`),
+      api.get<StageWorkflow[]>(`/api/v1/projects/${projectId}/stage-workflows`),
+    ]);
+    setStages(loadedStages);
+    setStageWorkflows(loadedWorkflows);
+  }
+
+  async function reloadCustomFields() {
+    setCustomFields(await api.get<CustomFieldDefinition[]>(`/api/v1/projects/${projectId}/custom-fields`));
+  }
+
+  async function reloadActionTypes() {
+    setActionTypes(await api.get<ActionTypeDefinition[]>(`/api/v1/projects/${projectId}/action-types`));
+  }
+
   const stageMove = usePhaseMove(
     { title: strings.admin.completeStage, cascade: strings.admin.cascadeToRequirements, cascadeHelp: strings.help.cascadeToRequirementsStage },
-    "move", () => void reload(),
+    "move", () => void reloadStages(),
   );
 
   // A whole-module enablement change cascades into the sub-components' effective state (whole-module-disabled always wins,
@@ -519,42 +547,49 @@ function ProjectAdminSettings() {
       options: draft.fieldType === "list" ? draft.options.split(",").map((s) => s.trim()).filter(Boolean) : null,
       required: draft.required,
     }), "add", "custom field"))) return false;
-    reload();
+    void reloadCustomFields();
     return true;
   }
 
   async function deleteCustomField(fieldId: string) {
     if (!(await run(() => api.delete(`/api/v1/projects/${projectId}/custom-fields/${fieldId}`), "delete", "custom field"))) return;
-    reload();
+    void reloadCustomFields();
   }
 
+  /** Whether the project's settings on screen differ from the stored ones. */
+  const settingsChanged = project !== null && anyChanged([
+    [settingsName, project.name], [settingsCode, project.code], [settingsSummary, project.summary],
+    [settingsReportName.trim(), project.report_name ?? ""], [allowMemberCr, project.allow_member_change_requests],
+    [requireCrForLinks, project.require_change_request_for_approved_links], [exemptFromOrgLinkLock, project.exempt_from_org_link_lock],
+    [allowAiApprovals, project.allow_ai_approvals], [isTemplate, project.is_template], [visibility, project.visibility],
+    [statusId, project.status_id], [parentProjectId, project.parent_project_id ?? ""], [roleInheritanceMode, project.role_inheritance_mode],
+    [
+      roleInheritanceMode === "mirror_role" ? roleInheritanceFilterRole : null,
+      project.role_inheritance_mode === "mirror_role" ? project.role_inheritance_filter_role : null,
+    ],
+    [canBeParent, project.can_be_parent],
+  ]);
+
+  /** Stores the project's settings; rejects with the server's message, such as the refusal of a project whose only manager is inherited. */
   async function saveSettings() {
-    setSettingsError(null);
-    try {
-      await api.patch(`/api/v1/projects/${projectId}`, {
-        name: settingsName, summary: settingsSummary, report_name: settingsReportName.trim() || null,
-        ...(codeEditable && settingsCode !== project?.code ? { code: normaliseProjectCode(settingsCode) } : {}),
-        allow_member_change_requests: allowMemberCr,
-        // `requireCrForLinks` always carries the project's stored opt-in, even while the organisation force renders the checkbox
-        // checked and disabled; the stored value stays what it was if the organisation later lifts the force.
-        require_change_request_for_approved_links: requireCrForLinks,
-        exempt_from_org_link_lock: exemptFromOrgLinkLock,
-        allow_ai_approvals: allowAiApprovals,
-        is_template: isTemplate,
-        visibility, status_id: statusId || null,
-        parent_project_id: parentProjectId || null,
-        role_inheritance_mode: roleInheritanceMode,
-        role_inheritance_filter_role: roleInheritanceMode === "mirror_role" ? roleInheritanceFilterRole : null,
-        can_be_parent: canBeParent,
-      });
-      settingsDirtyRef.current = false;
-      showToast(strings.mutation.success("{project} settings", strings.mutation.past.save));
-      reload();
-    } catch (err) {
-      // Surfaces the C-U-08 ("only manager is inherited") and parent_required ("must remain nested under a parent") 400s from
-      // update_project inline, like the form's other save-time validation.
-      setSettingsError(err instanceof Error ? err.message : strings.common.error);
-    }
+    await api.patch(`/api/v1/projects/${projectId}`, {
+      name: settingsName, summary: settingsSummary, report_name: settingsReportName.trim() || null,
+      ...(codeEditable && settingsCode !== project?.code ? { code: normaliseProjectCode(settingsCode) } : {}),
+      allow_member_change_requests: allowMemberCr,
+      // `requireCrForLinks` always carries the project's stored opt-in, even while the organisation force renders the checkbox
+      // checked and disabled; the stored value stays what it was if the organisation later lifts the force.
+      require_change_request_for_approved_links: requireCrForLinks,
+      exempt_from_org_link_lock: exemptFromOrgLinkLock,
+      allow_ai_approvals: allowAiApprovals,
+      is_template: isTemplate,
+      visibility, status_id: statusId || null,
+      parent_project_id: parentProjectId || null,
+      role_inheritance_mode: roleInheritanceMode,
+      role_inheritance_filter_role: roleInheritanceMode === "mirror_role" ? roleInheritanceFilterRole : null,
+      can_be_parent: canBeParent,
+    });
+    settingsDirtyRef.current = false;
+    await reload();
   }
 
   function requestInheritModeChange(mode: ProjectRoleInheritanceMode) {
@@ -611,9 +646,9 @@ function ProjectAdminSettings() {
   }
 
   async function saveTerminology() {
-    if (!(await run(() => api.put(`/api/v1/projects/${projectId}/terminology`, { terminology }), "save", "terminology"))) return;
+    await api.put(`/api/v1/projects/${projectId}/terminology`, { terminology });
     terminologyDirtyRef.current = false;
-    reload();
+    await reload();
   }
 
   async function toggleArchive() {
@@ -625,19 +660,7 @@ function ProjectAdminSettings() {
     reload();
   }
 
-  const [exporting, setExporting] = useState(false);
-
-  async function exportProject() {
-    if (!projectId || !project) return;
-    setExporting(true);
-    try {
-      const blob = await api.getForBlob(`/api/v1/projects/${projectId}/export`);
-      const safeName = project.name.replace(/[\\/"\r\n\t]/g, "") || "project";
-      downloadBlob(blob, `${safeName}-export.zip`);
-    } finally {
-      setExporting(false);
-    }
-  }
+  const bundleExport = useBundleExport(projectId && project ? { kind: "project", id: projectId, name: project.name } : null);
 
   useEffect(() => {
     // Documented false positive: every setState in `reload()` runs after its first `await`, so none is synchronous in this effect.
@@ -657,7 +680,7 @@ function ProjectAdminSettings() {
       return;
     }
     setCreatingWorkflow(false);
-    reload();
+    void reloadStages();
   }
 
   /** Creates a stage from the dialog; resolves true when it exists (failure is toasted by `run`). */
@@ -665,13 +688,22 @@ function ProjectAdminSettings() {
     if (!name.trim()) return false;
     const body = { name, workflow_id: workflowId || undefined };
     if (!(await run(() => api.post(`/api/v1/projects/${projectId}/stages`, body), "add", "{stage}"))) return false;
-    reload();
+    void reloadStages();
     return true;
   }
 
-  /** Moves a stage one place earlier or later in the project's stage order (failure is toasted by `run`). */
-  async function moveStageOrder(stageId: string, direction: "up" | "down") {
-    if (await run(() => api.post(`/api/v1/projects/${projectId}/stages/${stageId}/move`, { direction }), "move", "{stage}")) reload();
+  const stageName = (id: string) => stages?.find((s) => s.id === id)?.name ?? "";
+
+  /** Puts a stage at another place of the project's stage order. */
+  async function moveStageOrder(move: RowMove) {
+    const position = move.position + 1;
+    try {
+      await api.post(`/api/v1/projects/${projectId}/stages/${move.id}/move`, { position });
+      showToast(strings.reorder.moved(stageName(move.id), position));
+      void reloadStages();
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.reorder.failed(stageName(move.id))), "error");
+    }
   }
 
   /** Moves a stage to a phase of its workflow; a closed phase first asks whether to complete its requirements. */
@@ -684,19 +716,19 @@ function ProjectAdminSettings() {
   async function changeStageWorkflow(stage: ProjectStage, workflowId: string) {
     if (!workflowId || workflowId === stage.workflow_id) return;
     if (!(await run(() => api.patch(`/api/v1/projects/${projectId}/stages/${stage.id}`, { name: stage.name, workflow_id: workflowId }), "change", "{stage} workflow"))) return;
-    reload();
+    void reloadStages();
   }
 
   async function setReviewDeadline(stageId: string, isoDeadline: string) {
     if (!(await run(() => api.post(`/api/v1/projects/${projectId}/stages/${stageId}/review-deadline`, {
       review_deadline: isoDeadline || null,
     }), "set", "review deadline"))) return;
-    reload();
+    void reloadStages();
   }
 
   async function respondToStageReview(stageId: string, response: "approved" | "rejected") {
     if (!(await run(() => api.post(`/api/v1/projects/${projectId}/stages/${stageId}/review-response`, { response }), "respond", "{stage} review"))) return;
-    reload();
+    void reloadStages();
   }
 
   async function renameStage(stageId: string, name: string) {
@@ -709,35 +741,35 @@ function ProjectAdminSettings() {
         return next;
       });
       showToast(strings.mutation.success("{stage}", strings.mutation.past.rename));
-      reload();
+      void reloadStages();
     } catch (err) {
       setStructureError(err instanceof Error ? err.message : strings.common.error);
     }
   }
 
   /** Deletes a stage, moving everything targeting it to `reassignTo`. Throws on failure so
-   * `DeleteInUseDialog` can show the error in place. */
+   * `StageDeleteDialog` can show the error in place. */
   async function deleteStage(stageId: string, reassignTo: string) {
     await api.delete(`/api/v1/projects/${projectId}/stages/${stageId}?reassign_to=${reassignTo}`);
     showToast(strings.mutation.success("{stage}", strings.mutation.past.delete));
-    reload();
+    void reloadStages();
   }
 
   async function addActionType(name: string) {
     await api.post(`/api/v1/projects/${projectId}/action-types`, { name });
     showToast(strings.mutation.success("action type", strings.mutation.past.add));
-    reload();
+    void reloadActionTypes();
   }
 
-  async function moveActionType(id: string, direction: "up" | "down") {
-    await api.post(`/api/v1/projects/${projectId}/action-types/${id}/move`, { direction });
-    reload();
+  async function moveActionType(id: string, position: number) {
+    await api.post(`/api/v1/projects/${projectId}/action-types/${id}/move`, { position });
+    void reloadActionTypes();
   }
 
   async function renameActionType(id: string, name: string) {
     await api.patch(`/api/v1/projects/${projectId}/action-types/${id}`, { name });
     showToast(strings.mutation.success("action type", strings.mutation.past.rename));
-    reload();
+    void reloadActionTypes();
   }
 
   /** Plain delete first (no `reassign_to_id`, §4.0's shared contract); a 409 means it is in use and `DefinitionList` opens the
@@ -745,7 +777,7 @@ function ProjectAdminSettings() {
   async function deleteActionType(id: string, reassignToId?: string) {
     await api.delete(`/api/v1/projects/${projectId}/action-types/${id}${reassignToId ? `?reassign_to_id=${reassignToId}` : ""}`);
     showToast(strings.mutation.success("action type", strings.mutation.past.delete));
-    reload();
+    void reloadActionTypes();
   }
 
   /** Creates a project group named `newGroupName` (`POST /projects/{id}/groups`); a group is created with no role. */
@@ -1079,7 +1111,7 @@ function ProjectAdminSettings() {
 
   // The title is rendered by the header row below, not `ResourceMenu`'s `title` prop: this page has other chrome beside the h1
   // (the "Add sub-project" button), so passing `project.name` to `ResourceMenu` too would duplicate it.
-  const projectAdminGroups: ResourceMenuGroupDef<ProjectAdminGroupKey>[] = [
+  const projectAdminGroups: ResourceMenuGroupDef<ProjectAdminGroupKey>[] = withModuleEntries<ProjectAdminGroupKey>([
     { key: "overview", label: strings.admin.settings, href: `/projects/${projectId}/admin/overview` },
     { key: "structure", label: strings.admin.structure, href: `/projects/${projectId}/admin/structure` },
     { key: "stagesPhases", label: strings.admin.stagesPhases, href: `/projects/${projectId}/admin/stagesPhases` },
@@ -1090,8 +1122,7 @@ function ProjectAdminSettings() {
     { key: "reportSetup", label: strings.admin.reportSetup, href: `/projects/${projectId}/admin/reportSetup` },
     { key: "tags", label: strings.admin.tagsNav, href: `/projects/${projectId}/admin/tags` },
     { key: "modules", label: strings.admin.modulesNav, href: `/projects/${projectId}/admin/modules` },
-    ...buildAdminMenuEntries(moduleAdminSections, adminBasePath),
-  ];
+  ], moduleAdminSections, adminBasePath);
 
   // An earlier or partial module address (`/admin/<section>`, `/admin/<group>`) is replaced by the current one.
   if (moduleRoute.redirectTo) return <Navigate to={moduleRoute.redirectTo} replace />;
@@ -1122,276 +1153,288 @@ function ProjectAdminSettings() {
       <ResourceMenu ariaLabel={strings.admin.sectionsNav} groups={projectAdminGroups} active={activeGroup}>
 
       {activeGroup === "overview" && (
-      <div className="card stack">
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.settings}</h2>
-        <FormGrid minColumn="18rem">
-          <TextField helpNotNeeded
-            label={strings.admin.name}
-            value={settingsName}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setSettingsName(next);
-            }}
-          />
-          <TextField help={strings.help.projectCode}
-            label={strings.projects.code}
-            value={settingsCode}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setSettingsCode(next.toUpperCase());
-            }}
-            inputProps={{ readOnly: !codeEditable, maxLength: codePolicy?.max_length, "aria-describedby": "project-code-hint" }}
-          />
-          <FormGridFull>
-            <p id="project-code-hint" className="text-muted" style={{ margin: 0, fontSize: "0.8rem" }}>
-            {codeEditable && codePolicy
-              ? strings.projects.codeEditHint(describeCodePolicy(codePolicy))
-              : codePolicy?.assignment === "manual" ? strings.projects.codeLockedHint : strings.projects.codeFixedHint}
-            </p>
-          </FormGridFull>
-          <TextField help={strings.help.projectReportName}
-            label={strings.projects.reportName}
-            value={settingsReportName}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setSettingsReportName(next);
-            }}
-            inputProps={{ maxLength: MAX_PROJECT_REPORT_NAME_LENGTH }}
-          />
-          <FormGridFull>
-          <TextAreaField plainText="Shown in project cards and pickers, which are one-line plain-text surfaces" helpNotNeeded
-            label={strings.admin.summary}
-            value={settingsSummary}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setSettingsSummary(next);
-            }}
-            rows={2}
-          />
-          </FormGridFull>
-        </FormGrid>
-        <CheckboxField help={strings.help.projectAllowMemberChangeRequests}
-          label={strings.admin.allowMemberChangeRequests}
-          checked={allowMemberCr}
-          onChange={(next) => {
-            settingsDirtyRef.current = true;
-            setAllowMemberCr(next);
-          }}
-        />
-        {/* Checked and disabled (as in `ProjectMembersTable.tsx`) once the organisation's force is active and this project is not
-            exempt; see `exemptFromOrgLinkLock` below for the exemption. */}
-        <CheckboxField help={strings.help.requireChangeRequestForApprovedLinks}
-          label={strings.admin.requireChangeRequestForApprovedLinks}
-          checked={requireCrForLinks || (orgForceLinksLocked && !exemptFromOrgLinkLock)}
-          onChange={(next) => {
-            settingsDirtyRef.current = true;
-            setRequireCrForLinks(next);
-          }}
-          disabled={orgForceLinksLocked && !exemptFromOrgLinkLock}
-          title={orgForceLinksLocked && !exemptFromOrgLinkLock ? strings.admin.requireChangeRequestForApprovedLinksForcedByOrg : undefined}
-        />
-        {orgForceLinksLocked && !exemptFromOrgLinkLock && (
-          <p className="text-muted" style={{ margin: 0, fontSize: "0.8rem" }}>
-            {strings.admin.requireChangeRequestForApprovedLinksForcedByOrg}
-          </p>
-        )}
-        {orgForceLinksLocked && (
-          <>
-            <CheckboxField help={strings.help.exemptFromOrgLinkLock}
-              label={strings.admin.exemptFromOrgLinkLock}
-              checked={exemptFromOrgLinkLock}
+      <div className="stack">
+        <CollapsibleSection sectionKey="projectAdmin.overview.settings" title={strings.admin.settings} collapsible={false}>
+          <SettingsForm
+            dirty={settingsChanged} onSave={saveSettings} saveName={strings.admin.saveSettings}
+            successMessage={strings.mutation.success("{project} settings", strings.mutation.past.save)}
+          >
+            <FormGrid minColumn="18rem">
+              <TextField helpNotNeeded
+                label={strings.admin.name}
+                value={settingsName}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setSettingsName(next);
+                }}
+              />
+              <TextField help={strings.help.projectCode}
+                label={strings.projects.code}
+                value={settingsCode}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setSettingsCode(next.toUpperCase());
+                }}
+                inputProps={{ readOnly: !codeEditable, maxLength: codePolicy?.max_length, "aria-describedby": "project-code-hint" }}
+              />
+              <FormGridFull>
+                <p id="project-code-hint" className="text-muted" style={{ margin: 0, fontSize: "0.8rem" }}>
+                {codeEditable && codePolicy
+                  ? strings.projects.codeEditHint(describeCodePolicy(codePolicy))
+                  : codePolicy?.assignment === "manual" ? strings.projects.codeLockedHint : strings.projects.codeFixedHint}
+                </p>
+              </FormGridFull>
+              <TextField help={strings.help.projectReportName}
+                label={strings.projects.reportName}
+                value={settingsReportName}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setSettingsReportName(next);
+                }}
+                inputProps={{ maxLength: MAX_PROJECT_REPORT_NAME_LENGTH }}
+              />
+              <FormGridFull>
+              <TextAreaField plainText="Shown in project cards and pickers, which are one-line plain-text surfaces" helpNotNeeded
+                label={strings.admin.summary}
+                value={settingsSummary}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setSettingsSummary(next);
+                }}
+                rows={2}
+              />
+              </FormGridFull>
+            </FormGrid>
+            <CheckboxField help={strings.help.projectAllowMemberChangeRequests}
+              label={strings.admin.allowMemberChangeRequests}
+              checked={allowMemberCr}
               onChange={(next) => {
                 settingsDirtyRef.current = true;
-                setExemptFromOrgLinkLock(next);
+                setAllowMemberCr(next);
               }}
             />
-          </>
-        )}
-        {/* AI approval via MCP (docs/decisions.md): the shared ToggleSwitch, as OrgAdminPage's counterpart, not this page's
-            plain-checkbox convention above (component reuse, UX style guide). */}
-        <ToggleField help={strings.help.projectAllowAiApprovals}
-          label={strings.admin.allowAiApprovals}
-          checked={allowAiApprovals}
-          onChange={(next) => {
-            if (next) {
-              setAiApprovalsAckChecked(false);
-              setAiApprovalsAckPending(true);
-            } else {
-              settingsDirtyRef.current = true;
-              setAllowAiApprovals(false);
-            }
-          }}
-        />
-        <CheckboxField help={strings.help.projectUsableAsTemplate}
-          label={strings.admin.isTemplate}
-          checked={isTemplate}
-          onChange={(next) => {
-            settingsDirtyRef.current = true;
-            setIsTemplate(next);
-          }}
-        />
-        <FormGrid minColumn="18rem">
-          <LabeledSelect help={strings.help.projectVisibility(orgLabel)}
-            label={strings.admin.visibility}
-            value={visibility}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setVisibility(next as "only_specified" | "org_wide");
-            }}
-            options={[{ value: "only_specified", label: strings.admin.visibilityOnlySpecified }, { value: "org_wide", label: strings.admin.visibilityOrgWide }]}
-            placeholder={null}
-          />
-          <LabeledSelect help={strings.help.projectStatus}
-            label={strings.admin.projectStatus}
-            value={statusId}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setStatusId(next);
-            }}
-            options={orgProjectStatuses.map((s) => ({ value: s.id, label: s.name }))}
-            placeholder={null}
-          />
-        </FormGrid>
-
-        {/* Hierarchical projects (docs/decisions.md). Always visible: it is the opt-in other projects' managers need before this
-            project appears in their "Parent project" picker. */}
-        <CheckboxField help={strings.help.canBeParent}
-          label={strings.admin.canBeParent}
-          checked={canBeParent}
-          onChange={(next) => {
-            settingsDirtyRef.current = true;
-            setCanBeParent(next);
-          }}
-        />
-        {/* The current parent's name is shown plainly (ProjectListPage's "Child of:" label redacts a parent the viewer cannot see)
-            because a project's manager manages this relationship and holds the highest authority over it. Cycles are rejected by the
-            server check, not by excluding descendants client-side. Hidden when there is nothing eligible and no parent set. */}
-        {showParentField && (
-          <ProjectNestingFields
-            parentProjectId={parentProjectId}
-            parentOptions={parentOptions}
-            onParentChange={(next) => {
-              settingsDirtyRef.current = true;
-              setParentProjectId(next);
-            }}
-            mode={roleInheritanceMode}
-            onModeChange={requestInheritModeChange}
-            filterRole={roleInheritanceFilterRole}
-            onFilterRoleChange={(next) => {
-              settingsDirtyRef.current = true;
-              setRoleInheritanceFilterRole(next);
-            }}
-          />
-        )}
-        {settingsError && <div style={{ color: "var(--color-danger)" }}>{settingsError}</div>}
-        {pendingInheritMode && selectedParent && (
-          <ConfirmDialog
-            title={strings.projects.inheritConfirmTitle}
-            message={
-              pendingInheritMode === "mirror_role"
-                ? strings.projects.inheritConfirmMirrorRole(selectedParent.name, PROJECT_ROLE_LABEL[roleInheritanceFilterRole])
-                : strings.projects.inheritConfirmMirrorAll(selectedParent.name)
-            }
-            confirmLabel={strings.projects.inheritConfirmButton}
-            onCancel={() => setPendingInheritMode(null)}
-            onConfirm={() => {
-              setRoleInheritanceMode(pendingInheritMode);
-              setPendingInheritMode(null);
-            }}
-          />
-        )}
-        {aiApprovalsAckPending && (
-          <ConfirmDialog
-            title={strings.admin.allowAiApprovalsAckTitle}
-            message={
-              <span className="stack" style={{ gap: "var(--space-3)" }}>
-                <span>{strings.admin.allowAiApprovalsAckBody}</span>
-                <CheckboxField helpNotNeeded
-                  label={strings.admin.allowAiApprovalsAckCheckbox}
-                  checked={aiApprovalsAckChecked}
-                  onChange={setAiApprovalsAckChecked}
+            {/* Checked and disabled (as in `ProjectMembersTable.tsx`) once the organisation's force is active and this project is not
+                exempt; see `exemptFromOrgLinkLock` below for the exemption. */}
+            <CheckboxField help={strings.help.requireChangeRequestForApprovedLinks}
+              label={strings.admin.requireChangeRequestForApprovedLinks}
+              checked={requireCrForLinks || (orgForceLinksLocked && !exemptFromOrgLinkLock)}
+              onChange={(next) => {
+                settingsDirtyRef.current = true;
+                setRequireCrForLinks(next);
+              }}
+              disabled={orgForceLinksLocked && !exemptFromOrgLinkLock}
+              title={orgForceLinksLocked && !exemptFromOrgLinkLock ? strings.admin.requireChangeRequestForApprovedLinksForcedByOrg : undefined}
+            />
+            {orgForceLinksLocked && !exemptFromOrgLinkLock && (
+              <p className="text-muted" style={{ margin: 0, fontSize: "0.8rem" }}>
+                {strings.admin.requireChangeRequestForApprovedLinksForcedByOrg}
+              </p>
+            )}
+            {orgForceLinksLocked && (
+              <>
+                <CheckboxField help={strings.help.exemptFromOrgLinkLock}
+                  label={strings.admin.exemptFromOrgLinkLock}
+                  checked={exemptFromOrgLinkLock}
+                  onChange={(next) => {
+                    settingsDirtyRef.current = true;
+                    setExemptFromOrgLinkLock(next);
+                  }}
                 />
-              </span>
-            }
-            confirmLabel={strings.admin.allowAiApprovalsAckConfirm}
-            confirmDisabled={!aiApprovalsAckChecked}
-            onConfirm={() => {
-              settingsDirtyRef.current = true;
-              setAllowAiApprovals(true);
-              setAiApprovalsAckPending(false);
-            }}
-            onCancel={() => setAiApprovalsAckPending(false)}
-          />
-        )}
+              </>
+            )}
+            {/* AI approval via MCP (docs/decisions.md): the shared ToggleSwitch, as OrgAdminPage's counterpart, not this page's
+                plain-checkbox convention above (component reuse, UX style guide). */}
+            <ToggleField help={strings.help.projectAllowAiApprovals}
+              label={strings.admin.allowAiApprovals}
+              checked={allowAiApprovals}
+              onChange={(next) => {
+                if (next) {
+                  setAiApprovalsAckChecked(false);
+                  setAiApprovalsAckPending(true);
+                } else {
+                  settingsDirtyRef.current = true;
+                  setAllowAiApprovals(false);
+                }
+              }}
+            />
+            <CheckboxField help={strings.help.projectUsableAsTemplate}
+              label={strings.admin.isTemplate}
+              checked={isTemplate}
+              onChange={(next) => {
+                settingsDirtyRef.current = true;
+                setIsTemplate(next);
+              }}
+            />
+            <FormGrid minColumn="18rem">
+              <LabeledSelect help={strings.help.projectVisibility(orgLabel)}
+                label={strings.admin.visibility}
+                value={visibility}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setVisibility(next as "only_specified" | "org_wide");
+                }}
+                options={[{ value: "only_specified", label: strings.admin.visibilityOnlySpecified }, { value: "org_wide", label: strings.admin.visibilityOrgWide }]}
+                placeholder={null}
+              />
+              <LabeledSelect help={strings.help.projectStatus}
+                label={strings.admin.projectStatus}
+                value={statusId}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setStatusId(next);
+                }}
+                options={orgProjectStatuses.map((s) => ({ value: s.id, label: s.name }))}
+                placeholder={null}
+              />
+            </FormGrid>
 
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <div className="row">
-            <button className="btn btn-primary" onClick={saveSettings}>
-              {strings.admin.saveSettings}
-            </button>
+            {/* Hierarchical projects (docs/decisions.md). Always visible: it is the opt-in other projects' managers need before this
+                project appears in their "Parent project" picker. */}
+            <CheckboxField help={strings.help.canBeParent}
+              label={strings.admin.canBeParent}
+              checked={canBeParent}
+              onChange={(next) => {
+                settingsDirtyRef.current = true;
+                setCanBeParent(next);
+              }}
+            />
+            {/* The current parent's name is shown plainly (ProjectListPage's "Child of:" label redacts a parent the viewer cannot see)
+                because a project's manager manages this relationship and holds the highest authority over it. Cycles are rejected by the
+                server check, not by excluding descendants client-side. Hidden when there is nothing eligible and no parent set. */}
+            {showParentField && (
+              <ProjectNestingFields
+                parentProjectId={parentProjectId}
+                parentOptions={parentOptions}
+                onParentChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setParentProjectId(next);
+                }}
+                mode={roleInheritanceMode}
+                onModeChange={requestInheritModeChange}
+                filterRole={roleInheritanceFilterRole}
+                onFilterRoleChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setRoleInheritanceFilterRole(next);
+                }}
+              />
+            )}
+          </SettingsForm>
+          {pendingInheritMode && selectedParent && (
+            <ConfirmDialog
+              title={strings.projects.inheritConfirmTitle}
+              message={
+                pendingInheritMode === "mirror_role"
+                  ? strings.projects.inheritConfirmMirrorRole(selectedParent.name, PROJECT_ROLE_LABEL[roleInheritanceFilterRole])
+                  : strings.projects.inheritConfirmMirrorAll(selectedParent.name)
+              }
+              confirmLabel={strings.projects.inheritConfirmButton}
+              onCancel={() => setPendingInheritMode(null)}
+              onConfirm={() => {
+                setRoleInheritanceMode(pendingInheritMode);
+                setPendingInheritMode(null);
+              }}
+            />
+          )}
+          {aiApprovalsAckPending && (
+            <ConfirmDialog
+              title={strings.admin.allowAiApprovalsAckTitle}
+              message={
+                <span className="stack" style={{ gap: "var(--space-3)" }}>
+                  <span>{strings.admin.allowAiApprovalsAckBody}</span>
+                  <CheckboxField helpNotNeeded
+                    label={strings.admin.allowAiApprovalsAckCheckbox}
+                    checked={aiApprovalsAckChecked}
+                    onChange={setAiApprovalsAckChecked}
+                  />
+                </span>
+              }
+              confirmLabel={strings.admin.allowAiApprovalsAckConfirm}
+              confirmDisabled={!aiApprovalsAckChecked}
+              onConfirm={() => {
+                settingsDirtyRef.current = true;
+                setAllowAiApprovals(true);
+                setAiApprovalsAckPending(false);
+              }}
+              onCancel={() => setAiApprovalsAckPending(false)}
+            />
+          )}
+
+          <div className="row" style={{ justifyContent: "space-between" }}>
             <Tooltip label={strings.admin.exportProjectHint(orgLabel)} wrap>
-              <button className="btn" onClick={exportProject} disabled={exporting}>
-                <Download /> {exporting ? "Exporting…" : strings.admin.exportProject}
+              <button className="btn" onClick={() => void bundleExport.start()} disabled={bundleExport.busy}>
+                <Download /> {bundleExport.busy ? strings.bundleExport.exporting : strings.admin.exportProject}
               </button>
             </Tooltip>
+            <button className="btn btn-danger" onClick={toggleArchive}>
+              {project.is_archived ? strings.admin.unarchiveProject : strings.admin.archiveProject}
+            </button>
           </div>
-          <button className="btn btn-danger" onClick={toggleArchive}>
-            {project.is_archived ? strings.admin.unarchiveProject : strings.admin.archiveProject}
-          </button>
-        </div>
+        </CollapsibleSection>
 
-        {/* Saves as soon as it changes, with its own confirmation, so it sits outside the Save settings row above. */}
-        <FormDivider />
-        <HeadedSection title={strings.memberRoleVisibility.heading}>
+        <RecentExports state={bundleExport} />
+
+        <CollapsibleSection sectionKey="projectAdmin.overview.memberRoles" title={strings.memberRoleVisibility.heading} collapsible={false}>
           {projectId && <MemberRoleVisibilitySettingsPanel scope={{ kind: "project", projectId }} />}
-        </HeadedSection>
+        </CollapsibleSection>
 
-        {/* Terminology settings, shown in Overview. */}
-        <FormDivider />
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.terminology}</h2>
-        <p className="text-muted" style={{ margin: 0 }}>{strings.admin.terminologyHint}</p>
-        <FormGrid minColumn="14rem">
-          {TERMINOLOGY_KEYS.map((key) => (
-            <TextField helpNotNeeded
-              key={key}
-              label={strings.admin.terminologyKeyLabel[key]}
-              placeholder={key}
-              value={terminology[key] ?? ""}
-              onChange={(next) => {
-                terminologyDirtyRef.current = true;
-                setTerminology((t2) => ({ ...t2, [key]: next }));
-              }}
-            />
-          ))}
-        </FormGrid>
-        <button className="btn btn-primary" onClick={saveTerminology} style={{ alignSelf: "flex-start" }}>
-          {strings.admin.saveTerminology}
-        </button>
-        <FormDivider />
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.navLabels.heading}</h2>
-        {projectId && <NavLabelsPanel scope={{ kind: "project", projectId }} />}
-        <FormDivider />
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.codePrefixes.heading}</h2>
-        {projectId && <RecordCodePrefixPanel scope={{ kind: "project", projectId }} />}
+        <CollapsibleSection sectionKey="projectAdmin.overview.terminology" title={strings.admin.terminology} collapsible={false}>
+          <SettingsForm
+            dirty={anyChanged(TERMINOLOGY_KEYS.map((key) => [terminology[key] ?? "", project.terminology[key] ?? ""] as const))}
+            onSave={saveTerminology} successMessage={strings.mutation.success("terminology", strings.mutation.past.save)}
+            saveName={strings.admin.saveTerminology}
+          >
+            <p className="text-muted" style={{ margin: 0 }}>{strings.admin.terminologyHint}</p>
+            <SettingLockNote lock={terminologyLock} />
+            <FormGrid minColumn="14rem">
+              {TERMINOLOGY_KEYS.map((key) => (
+                <TextField helpNotNeeded
+                  key={key}
+                  label={strings.admin.terminologyKeyLabel[key]}
+                  placeholder={key}
+                  value={terminology[key] ?? ""}
+                  disabled={lockedTerms.has(key)}
+                  onChange={(next) => {
+                    terminologyDirtyRef.current = true;
+                    setTerminology((t2) => ({ ...t2, [key]: next }));
+                  }}
+                />
+              ))}
+            </FormGrid>
+          </SettingsForm>
+        </CollapsibleSection>
+
+        <CollapsibleSection sectionKey="projectAdmin.overview.navLabels" title={strings.navLabels.heading} collapsible={false}>
+          {projectId && <NavLabelsPanel scope={{ kind: "project", projectId }} />}
+        </CollapsibleSection>
+
+        <CollapsibleSection sectionKey="projectAdmin.overview.codePrefixes" title={strings.codePrefixes.heading} collapsible={false}>
+          {projectId && <RecordCodePrefixPanel scope={{ kind: "project", projectId }} />}
+        </CollapsibleSection>
       </div>
       )}
 
       {activeGroup === "stagesPhases" && (
       <div className="stack">
         {structureError && <div style={{ color: "var(--color-danger)" }}>{structureError}</div>}
-        <CollapsibleSection sectionKey="projectAdmin.stagesPhases.stageWorkflows" title={strings.stageWorkflows.heading} defaultCollapsed={false}>
-          {projectId && <StageWorkflowsPanel scope={{ kind: "project", projectId }} onChanged={reload} />}
+        <CollapsibleSection sectionKey="projectAdmin.stagesPhases.stageWorkflows" headingActions title={strings.stageWorkflows.heading} defaultCollapsed={false}>
+          {projectId && <StageWorkflowsPanel scope={{ kind: "project", projectId }} onChanged={() => void reloadStages()} />}
         </CollapsibleSection>
 
         <CollapsibleSection sectionKey="projectAdmin.stagesPhases.stages" title={strings.admin.stages} defaultCollapsed={false}>
         {stageMove.progress}
-        {stages.map((s, index) => {
+        <RowReorder
+          rows={flatRows(stages.map((s) => s.id))} nest={false} enabled noun={strings.reorder.row} labelOf={stageName}
+          onMove={(move) => void moveStageOrder(move)}
+        >
+        <div className="stack">
+        {stages.map((s) => {
           const nameEdit = stageNameEdits[s.id] ?? s.name;
           const otherStages = stages.filter((other) => other.id !== s.id);
           return (
-          <div key={s.id} className="stack" style={{ borderBottom: "1px solid var(--color-border)", paddingBottom: "var(--space-3)" }}>
+          <div key={s.id} className="stack" data-reorder-row="" style={{ borderBottom: "1px solid var(--color-border)", paddingBottom: "var(--space-3)" }}>
             <div className="row" style={{ justifyContent: "space-between" }}>
               <div className="row">
+                <ReorderGrip id={s.id} size="md" />
                 <InlineTextInput
                   maxWidth={220} value={nameEdit} ariaLabel={`${strings.admin.name}: ${s.name}`}
                   onChange={(next) => setStageNameEdits((m) => ({ ...m, [s.id]: next }))}
@@ -1412,8 +1455,6 @@ function ProjectAdminSettings() {
                 <ActionMenu
                   triggerLabel={strings.admin.stageActionsFor(s.name)}
                   items={[
-                    { label: strings.admin.moveStageUp, disabled: index === 0, onSelect: () => void moveStageOrder(s.id, "up") },
-                    { label: strings.admin.moveStageDown, disabled: index === stages.length - 1, onSelect: () => void moveStageOrder(s.id, "down") },
                     {
                       label: strings.admin.deleteStage, danger: true, disabled: otherStages.length === 0,
                       title: otherStages.length === 0 ? strings.admin.deleteLastOneHint : undefined,
@@ -1424,6 +1465,7 @@ function ProjectAdminSettings() {
               </div>
               <div className="row">
                 {stageWorkflows.length > 1 && (
+                  // acts-at-once: the workflow of one stage, on its row
                   <InlineSelect
                     ariaLabel={strings.stageWorkflows.changeWorkflowAria(s.name)} value={s.workflow_id} placeholder={null}
                     disabled={s.phase_kind !== "open"} maxWidth={200}
@@ -1470,6 +1512,8 @@ function ProjectAdminSettings() {
           </div>
           );
         })}
+        </div>
+        </RowReorder>
         <div>
           <button className="btn btn-primary" onClick={() => setCreatingStage(true)}>
             <Plus /> {strings.admin.newStage}
@@ -1479,13 +1523,13 @@ function ProjectAdminSettings() {
 
         <CollapsibleSection sectionKey="projectAdmin.stagesPhases.componentPhases" title={strings.componentPhases.heading} defaultCollapsed={false}>
           {projectId && project && (
-            <ComponentPhasesPanel projectId={projectId} organizationId={project.organization_id} orgUsers={orgUsers} onChanged={reload} />
+            <ComponentPhasesPanel projectId={projectId} organizationId={project.organization_id} orgUsers={orgUsers} onChanged={() => void reloadStages()} />
           )}
         </CollapsibleSection>
 
         <CollapsibleSection sectionKey="projectAdmin.stagesPhases.phaseSchedule" title={strings.phaseSchedule.heading} defaultCollapsed={false}>
           {projectId && project && (
-            <PhaseSchedulePanel projectId={projectId} organizationId={project.organization_id} orgUsers={orgUsers} onChanged={reload} />
+            <PhaseSchedulePanel projectId={projectId} organizationId={project.organization_id} orgUsers={orgUsers} onChanged={() => void reloadStages()} />
           )}
         </CollapsibleSection>
 
@@ -1496,7 +1540,7 @@ function ProjectAdminSettings() {
       <div className="stack">
         {structureError && <div style={{ color: "var(--color-danger)" }}>{structureError}</div>}
         <CollapsibleSection sectionKey="projectAdmin.structure.componentsCategories" title={strings.admin.componentsAndCategories} defaultCollapsed={false}>
-          {projectId && <StructurePanel projectId={projectId} onChanged={reload} />}
+          {projectId && <StructurePanel projectId={projectId} />}
         </CollapsibleSection>
 
         <CollapsibleSection sectionKey="projectAdmin.structure.requirementAliases" title={strings.requirementAliases.settings.heading}>
@@ -1563,19 +1607,31 @@ function ProjectAdminSettings() {
         </CollapsibleSection>
 
         {project && (
-          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.linkTypes" title={strings.orgAdmin.linkTypes} defaultCollapsed={false}>
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.linkTypes" title={strings.orgAdmin.linkTypes} help={strings.orgAdmin.linkTypesHint} defaultCollapsed={false}>
             <LinkTypesPanel scope={{ kind: "project", orgId: project.organization_id, projectId: project.id }} />
           </CollapsibleSection>
         )}
 
         {projectId && (
-          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.requirementTypes" title={strings.requirementTypes.heading} help={strings.requirementTypes.projectHelp} defaultCollapsed={false}>
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.requirementTypes" headingActions title={strings.requirementTypes.heading} help={strings.requirementTypes.projectHelp} defaultCollapsed={false}>
             <ProjectRequirementTypesPanel projectId={projectId} />
           </CollapsibleSection>
         )}
 
         {projectId && (
-          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.externalSystems" title={strings.externalSystems.heading} help={strings.externalSystems.projectHelp} defaultCollapsed={false}>
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.withdrawalReasons" headingActions title={strings.endSettings.reasonsHeading} help={strings.endSettings.reasonsProjectHelp} defaultCollapsed>
+            <ProjectEndReasonsPanel projectId={projectId} />
+          </CollapsibleSection>
+        )}
+
+        {projectId && (
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.reinstateWindow" title={strings.endSettings.windowHeading} help={strings.endSettings.windowHelp} defaultCollapsed>
+            <ReinstateWindowPanel projectId={projectId} />
+          </CollapsibleSection>
+        )}
+
+        {projectId && (
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.externalSystems" headingActions title={strings.externalSystems.heading} help={strings.externalSystems.projectHelp} defaultCollapsed={false}>
             <ProjectExternalSystemsPanel projectId={projectId} />
           </CollapsibleSection>
         )}
@@ -2017,18 +2073,20 @@ function ProjectAdminSettings() {
                   const keptOn = m.kept_on_by?.length
                     ? strings.common.moduleKeptOn(m.kept_on_label ?? "", m.kept_on_by)
                     : null;
+                  const requiredBy = m.required_by?.length ? strings.common.moduleRequiredBy(m.required_by_label ?? "", m.required_by) : null;
                   return {
                     key: m.module_key,
                     name: m.name,
                     // The API lists only modules the organisation has enabled, so a module here is one this project may
                     // switch unless something keeps it on.
-                    hint: keptOn ?? (m.effective_enabled !== m.org_default_enabled
+                    hint: [keptOn && strings.common.moduleKeptOnShort(m.kept_on_label ?? "", m.kept_on_by?.length ?? 0), requiredBy].filter(Boolean).join(". ") || (m.effective_enabled !== m.org_default_enabled
                       ? strings.admin.moduleOrgDefaultHint(m.org_default_enabled)
                       : null),
                     control: (
+                      // acts-at-once: a module switch is an action on one module
                       <ToggleSwitch
                         checked={m.effective_enabled}
-                        disabled={keptOn !== null}
+                        unavailableReason={keptOn}
                         label={strings.admin.moduleToggleLabel(m.name)}
                         onChange={(next) => toggleProjectModuleEnabled(m.module_key, next)}
                       />
@@ -2041,12 +2099,17 @@ function ProjectAdminSettings() {
                       name: sub.name,
                       hint: [
                         sub.blocked_by.length > 0 ? strings.common.moduleSubComponentBlocked(sub.blocked_by) : null,
-                        sub.kept_on_by?.length ? strings.common.moduleKeptOn(sub.kept_on_label ?? "", sub.kept_on_by) : null,
+                        sub.kept_on_by?.length ? `${strings.common.moduleKeptOnShort(sub.kept_on_label ?? "", sub.kept_on_by.length)}.` : null,
+                        sub.required_by?.length ? strings.common.moduleRequiredBy(sub.required_by_label ?? "", sub.required_by) : null,
                       ].filter(Boolean).join(" ") || undefined,
                       control: (
+                        // acts-at-once: a module switch is an action on one part of a module
                         <ToggleSwitch
                           checked={sub.effective_enabled}
-                          disabled={!m.effective_enabled || !!sub.kept_on_by?.length}
+                          unavailableReason={
+                            !m.effective_enabled ? strings.common.moduleSubComponentModuleOff
+                              : sub.kept_on_by?.length ? strings.common.moduleKeptOn(sub.kept_on_label ?? "", sub.kept_on_by) : null
+                          }
                           label={strings.admin.moduleSubComponentToggleLabel(m.name, sub.name)}
                           onChange={(next) => toggleProjectSubComponentEnabled(m.module_key, sub.subcomponent_key, next)}
                         />
@@ -2081,11 +2144,11 @@ function ProjectAdminSettings() {
       {creatingWorkflow && (
         <StageWorkflowEditor workflow={null} error={newWorkflowError} onCancel={() => setCreatingWorkflow(false)} onSave={saveNewWorkflow} />
       )}
-      {deletingStageId && stages.some((st) => st.id === deletingStageId) && (
-        <DeleteInUseDialog
-          title={strings.admin.deleteInUseTitle(stages.find((st) => st.id === deletingStageId)!.name)}
-          summary={strings.admin.deleteStageReassignSummary}
-          candidates={stages.filter((other) => other.id !== deletingStageId).map((other) => ({ id: other.id, label: other.name }))}
+      {projectId && deletingStageId && stages.some((st) => st.id === deletingStageId) && (
+        <StageDeleteDialog
+          projectId={projectId}
+          stage={stages.find((st) => st.id === deletingStageId)!}
+          others={stages.filter((other) => other.id !== deletingStageId)}
           onMove={(replacementId) => deleteStage(deletingStageId, replacementId)}
           onClose={() => setDeletingStageId(null)}
         />

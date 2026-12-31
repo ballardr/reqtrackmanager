@@ -333,6 +333,40 @@ def _lock_organization(db: Session, organization: Organization) -> None:
     db.execute(select(Organization.id).where(Organization.id == organization.id).with_for_update())
 
 
+def type_prefix_error(db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, prefix: str) -> str | None:
+    """Why `prefix`, chosen for a sub-type of a record type (a Strategy type), cannot be used in a scope, or `None`.
+
+    A sub-type's prefix numbers its records from a counter of its own, so it may not equal the effective prefix of any
+    record type there, the organisation's code or a project's code in the scope (a qualified code is split on its first
+    hyphen). Two sub-types of one type may share a prefix and so a counter.
+
+    Args:
+        db: Active session (read only).
+        organization_id: The organisation.
+        project_id: The project whose list is being changed, `None` for the organisation's list.
+        prefix: The normalised prefix (`code_rules.record_prefix_error` has already accepted it).
+
+    Returns:
+        The reason, or `None` when the prefix is free.
+    """
+    organization = db.get(Organization, organization_id)
+    if organization is None:
+        return None
+    snapshot = _snapshot(db, organization)
+    defaults = default_prefixes()
+    scopes: list[uuid.UUID | None] = [None, *snapshot.parent] if project_id is None else [project_id, *snapshot.descendants(project_id)]
+    for scope in scopes:
+        effective = snapshot.effective(scope, defaults)
+        owners = sorted(name for name, used in effective.items() if used == prefix)
+        if owners:
+            return f"{prefix} is already the prefix of {reading_terms.type_noun(get_artefact_type_label(owners[0]))} records."
+        if prefix == organization.code.upper():
+            return f"{prefix} is the organisation's code and cannot also be a record prefix."
+        if scope is not None and prefix == snapshot.code.get(scope):
+            return f"{prefix} is a project's code and cannot also be a record prefix."
+    return None
+
+
 def _apply(snapshot: _Snapshot, scope: Project | Organization, artefact_type: str, prefix: str | None) -> None:
     """Applies (or, for `None`, removes) the override to the in-memory snapshot only."""
     target = snapshot.org_overrides if isinstance(scope, Organization) else snapshot.project_overrides.setdefault(scope.id, {})

@@ -17,7 +17,6 @@ from app.modules.product_feedback.demand import REQUESTED_BY_FORWARD
 from app.modules.product_feedback.enums import EnhancementRequestScope, EnhancementRequestStatus
 from app.modules.product_feedback.models import (
     EnhancementRequest,
-    EnhancementRequestComment,
     EnhancementRequestMerge,
     EnhancementRequestVersion,
     EnhancementRequestVersionScore,
@@ -30,7 +29,7 @@ from app.services.perf_dataset.core import extra_versions
 from app.services.perf_dataset.records import (
     Partner,
     RecordBatch,
-    add_comments,
+    add_record_comments,
     add_tags,
     created_at,
     link_to_earlier,
@@ -41,7 +40,8 @@ from app.services.scoring import list_levels
 
 _S = EnhancementRequestStatus
 _STATUS_MIX = (
-    (_S.NEW, 0.3), (_S.UNDER_REVIEW, 0.2), (_S.ACCEPTED, 0.2), (_S.DELIVERED, 0.1), (_S.DECLINED, 0.15),
+    (_S.NEW, 0.3), (_S.UNDER_REVIEW, 0.2), (_S.ACCEPTED, 0.2), (_S.COMPLETED, 0.1), (_S.REJECTED, 0.1),
+    (_S.WITHDRAWN, 0.03), (_S.ABANDONED, 0.02),
 )
 
 
@@ -72,8 +72,7 @@ def generate_requests(ctx: PerfProjectContext) -> dict[str, int]:
         prior = final
         duplicate_of = None
         if canonicals and final in (_S.NEW, _S.UNDER_REVIEW, _S.ACCEPTED) and rng.random() < 0.08:
-            duplicate_of, final = rng.choice(canonicals), _S.DUPLICATE
-        archived = rng.random() < 0.03
+            duplicate_of, final = rng.choice(canonicals), _S.REJECTED
         record_id = batch.new_id()
         if duplicate_of is None:
             canonicals.append(record_id)
@@ -85,9 +84,7 @@ def generate_requests(ctx: PerfProjectContext) -> dict[str, int]:
             })
         title = textgen.title(rng)
         batch.add(
-            {"id": record_id, "scope": EnhancementRequestScope.PROJECT, "organization_id": None, "is_archived": archived,
-             "archived_at": created + timedelta(days=60) if archived else None,
-             "archived_by": creator if archived else None},
+            {"id": record_id, "scope": EnhancementRequestScope.PROJECT, "organization_id": None},
             creator=creator, at=created, title=title,
         )
         owner = rng.choice(ctx.user_ids) if rng.random() < 0.6 else None
@@ -120,7 +117,7 @@ def generate_requests(ctx: PerfProjectContext) -> dict[str, int]:
                 "valid_to": None if last else next_from, "title": title,
                 "description": textgen.paragraphs(rng, empty_chance=0.1, short_max=3),
                 "status": final if last else _S.NEW, "owner_type": "user" if owner else None, "owner_id": owner,
-                "decline_reason": textgen.sentences(rng, 1) if last and final == _S.DECLINED else "",
+                "decline_reason": textgen.sentences(rng, 1) if last and final == _S.REJECTED else "",
                 "change_note": "Initial creation." if number == 1 else "Reworded.", "created_by": author,
                 "created_at": valid_from,
             })
@@ -130,7 +127,7 @@ def generate_requests(ctx: PerfProjectContext) -> dict[str, int]:
                 })
             valid_from = next_from
     batch.write()
-    add_comments(ctx, batch, EnhancementRequestComment, "request_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [
         ("pain_point", 0.3), ("requirement_action", 0.1),

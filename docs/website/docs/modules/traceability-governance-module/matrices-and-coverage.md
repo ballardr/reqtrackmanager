@@ -8,7 +8,7 @@ With the **Traceability matrices** part on, the product reports what is linked t
 
 ## Matrices
 
-A matrix is a first column of records and one to five further columns, each reached from the column before by links. It is on the **Matrices** tab of the project's **Traceability** page.
+A matrix is a first column of records and one to five further columns, each reached from the column before by links. It is on the **Matrices** tab of the project's **Traceability** page, which lists each matrix with its number of **First-column records** and its **Reach**: how many of those records have a record in each further column. The figures are computed from every link, so they follow the list; a matrix that is unavailable or not in effect shows a dash.
 
 ```mermaid
 flowchart LR
@@ -52,18 +52,16 @@ A project is offered its own matrices (or its parent's, when it has none), those
 
 ## Coverage
 
-The **Coverage** tab says how complete the project's links are. It loads record types and matrices separately, since each is computed from every link and a large project takes a while.
+The **Coverage** tab says how complete the project's links are. It is computed from every link, so a large project takes a while.
 
-| Section | What it gives |
-| --- | --- |
-| **Record types** | For each type: records, **orphans**, the share linked and, with rules on, the share meeting the rules and how many are excepted or incomplete. |
-| **Rules** | The rules in effect, each with its results and record status. |
-| **Matrices** | For each matrix, how many first-column records reach each further column. |
+For each record type it gives the number of records, **orphans**, the share linked and, with rules on, the share meeting the rules and how many are excepted or incomplete. Search by name, or use **Coverage gap** to list the types that have orphans, have unmet rules or have no rule.
 
 | Coverage |
 | --- |
-| Record types with their orphans and rule standing, the rules in effect and the reach of each matrix |
-| ![The Coverage tab of the Falcon-3 Inspection Drone project with the Record types, Rules and Matrices tables](../../../static/img/screenshots/traceability-coverage.png) |
+| Record types with their orphans and rule standing |
+| ![The Coverage tab of the Falcon-3 Inspection Drone project with the Record types table](../../../static/img/screenshots/traceability-coverage.png) |
+
+The rules themselves, with the results of each, are on the [Rules tab](./traceability-rules.md).
 
 What *verified* means is for the project to say: a matrix from requirements to their verifying records, or a rule that requires such a link, measures it. A link carried over from another record counts as *inherited*, not as reached, until a person confirms it. An excepted record is counted apart, never as complete.
 
@@ -71,10 +69,23 @@ What *verified* means is for the project to say: a matrix from requirements to t
 
 These need only the **Traceability matrices** part, on every record list, export and record list report.
 
-- An **orphan** is a record with no link to any record that exists and is not archived. Filter a list or export with **Orphans only**; an orphan's page shows an **Orphan** badge.
+- An **orphan** is a record with no link to any record that exists and is not ended. Filter a list or export with **Orphans only**; an orphan's page shows an **Orphan** badge.
 - **Link columns**: one for each link direction the listed records use, such as *Derives from* and *Is the source of*, naming the linked records by code. On screen they are in the column chooser, hidden until chosen. In an export, report and the [requirements report](../../core-features/reports-and-export.md) they are added automatically. A linked record you may not open is counted as *not shown*. Importing the file again writes nothing from them.
 
 A title that your organisation's [personal data policy](../../core-features/reports-and-export.md) leaves out of record exports is left out of a matrix file too, and the record is named by its code.
+
+## Reports
+
+The **Reports** dialog offers the same figures as three reports (and a fourth for the policy), so they can be saved, embedded as tables in a [custom report layout](../../core-features/custom-reports/overview.md), included in a report pack and read by an AI assistant. Each applies the permissions of the person who runs it, so a record type you may not view is neither counted nor named.
+
+| Report | Contents | Options |
+| --- | --- | --- |
+| **Traceability matrices** | Each matrix in effect as a table, laid out as in a PDF or Word file | Matrix, Layout (Chain or Grid), Gaps only |
+| **Traceability coverage** | Record types with their orphans and rule standing, and the reach of each matrix | none |
+| **Traceability exceptions** | Each [exception](./exceptions.md) with its status, record, rule, expiry, review date, decision and whether it is in force | Status, Open only, Include ended |
+| **Governance policy summary** | The [policy](./profiles.md#the-policy-summary) of the organisation's profiles, or in effect for the project, with each row's source and the exemptions | Profile |
+
+A matrix larger than a document allows (see Limits) is left out of the matrices report with a note; generate it on screen or download its CSV.
 
 ## Limits
 

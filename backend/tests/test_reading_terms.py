@@ -6,6 +6,8 @@ the server names the record type, that other projects and requests outside a pro
 a person refused by a project learns none of its terms.
 """
 
+# module-ownership-ok: terminology is a core mechanism; Traceability is the sample module
+
 from __future__ import annotations
 
 import uuid

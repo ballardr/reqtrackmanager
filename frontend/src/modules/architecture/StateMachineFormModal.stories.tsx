@@ -8,7 +8,7 @@ import { StateMachineFormModal } from "./StateMachineFormModal";
 const ELEMENTS = [
   buildElement(),
   buildElement({ id: "el-2", unique_code: "ELM-002", name: "Orders", ports: [] }),
-  buildElement({ id: "el-8", unique_code: "ELM-008", name: "Old bus", status: "retired", ports: [] }),
+  buildElement({ id: "el-8", unique_code: "ELM-008", name: "Old bus", status: "withdrawn", ports: [] }),
 ];
 
 const meta: Meta<typeof StateMachineFormModal> = {
@@ -32,7 +32,7 @@ export const EditsTheNameDescriptionAndElement: Story = {
     await userEvent.selectOptions(d.getByLabelText(/^Element/), "el-2");
     await userEvent.click(d.getByRole("button", { name: "Save" }));
     await expect(args.onSave).toHaveBeenCalledWith({
-      name: "Gateway modes", description: "The operating modes of the gateway.", element_id: "el-2",
+      name: "Gateway modes", description: "The operating modes of the gateway.", element_id: "el-2", folder_id: null,
     });
   },
 };

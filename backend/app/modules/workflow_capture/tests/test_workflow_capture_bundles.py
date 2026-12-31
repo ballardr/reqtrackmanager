@@ -28,6 +28,7 @@ from app.modules.workflow_capture.tests._helpers import (
     start_revision,
 )
 from tests.conftest import auth_headers, create_component_and_category, create_project
+from tests.record_urls import comments_url
 
 PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00"
@@ -111,7 +112,7 @@ def test_a_project_bundle_carries_workflows_with_everything_they_hold(client, ad
     workflow, first = _build(client, token, base, "Order goods")
     file_id = _with_picture(client, token, base, workflow["id"])
     for path in (f"workflows/{workflow['id']}", f"steps/{first['id']}"):
-        assert client.post(f"{base}/{path}/comments", json={"body": "Discuss"}, headers=headers).status_code == 201
+        assert client.post(comments_url(f"{base}/{path}"), json={"body": "Discuss"}, headers=headers).status_code == 201
     tagged = client.put(
         f"/api/v1/projects/{project['id']}/artefacts/workflow_step/{first['id']}/tags", json={"tags": ["manual"]},
         headers=headers,
@@ -142,7 +143,7 @@ def test_a_project_bundle_carries_workflows_with_everything_they_hold(client, ad
     assert [f["filename"] for f in files] == ["board.png"] and files[0]["id"] != file_id
     assert imported["description"] == f"![The board](attachment:{files[0]['id']})"
     step = next(s for s in imported["content"]["steps"] if s["name"] == first["name"])
-    thread = client.get(f"{copy_base}/steps/{step['id']}/comments", headers=headers).json()
+    thread = client.get(comments_url(f"{copy_base}/steps/{step['id']}"), headers=headers).json()
     assert [c["body"] for c in thread["comments"]] == ["Discuss"]
     tags = client.get(f"/api/v1/projects/{copy['id']}/artefacts/workflow_step/{step['id']}/tags", headers=headers)
     assert "manual" in tags.text
@@ -192,7 +193,7 @@ def test_a_project_made_from_a_template_gets_fresh_drafts_without_comments(clien
     workflow, _, _ = built_workflow(client, token, base, "Starter")
     add_step(client, token, base, workflow["id"], "Third")
     assert client.post(
-        f"{base}/workflows/{workflow['id']}/comments", json={"body": "Old discussion"}, headers=headers,
+        comments_url(f"{base}/workflows/{workflow['id']}"), json={"body": "Old discussion"}, headers=headers,
     ).status_code == 201
     marked = client.patch(f"/api/v1/projects/{template['id']}", json={"is_template": True}, headers=headers)
     assert marked.status_code == 200, marked.text
@@ -205,7 +206,7 @@ def test_a_project_made_from_a_template_gets_fresh_drafts_without_comments(clien
     child_base = project_base(made.json()["id"])
     listed = client.get(f"{child_base}/workflows", headers=headers).json()
     assert [(w["title"], w["status"], w["step_count"]) for w in listed] == [("Starter", "draft", 3)]
-    thread = client.get(f"{child_base}/workflows/{listed[0]['id']}/comments", headers=headers).json()
+    thread = client.get(comments_url(f"{child_base}/workflows/{listed[0]['id']}"), headers=headers).json()
     assert thread["comments"] == []
 
 

@@ -36,17 +36,15 @@ from app.modules.stakeholders.schemas import (
     PersonaVersionOut,
 )
 from app.modules.stakeholders.service import (
-    PERSONA_ARTEFACT_TYPE,
     PERSONA_TYPES,
-    archive_persona,
     get_current_persona_version,
     organization_personas,
-    unarchive_persona,
 )
 from app.schemas.file import FileAssetOut
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.schemas.type_vocabulary import OrgTypeCreate, OrgTypeOut, OrgTypeUpdate
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.ordering import move_ordered
 from app.services.rbac import require_org_subcomponent_enabled
 
@@ -73,7 +71,7 @@ def list_persona_types(organization_id: UUID, current_user: User = Depends(_requ
     admin needs to see and re-activate them)."""
     return db.scalars(
         select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == organization_id)
-        .order_by(PersonaTypeDefinition.sort_order)
+        .order_by(PersonaTypeDefinition.sort_order, PersonaTypeDefinition.id)
     ).all()
 
 
@@ -96,19 +94,21 @@ def create_persona_type(
 
 @router.post("/persona-types/{type_id}/move", response_model=OrgTypeOut)
 def move_persona_type(
-    organization_id: UUID, type_id: UUID, payload: MoveDirection,
+    organization_id: UUID, type_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     sh.require_persona_type_admin(db, current_user, organization_id=organization_id)
     sh.get_org_type(db, organization_id, type_id)
     result = move_ordered(
         db, PersonaTypeDefinition, [PersonaTypeDefinition.organization_id == organization_id], type_id,
-        payload.direction,
+        payload,
     )
-    log_event(db, entity_type="persona_type_definition", entity_id=type_id, action="reordered",
-              actor_id=current_user.id, organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="persona_type_definition", entity_id=type_id, action="reordered",
+                  actor_id=current_user.id, organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.patch("/persona-types/{type_id}", response_model=OrgTypeOut)
@@ -200,38 +200,12 @@ def list_org_persona_versions(
     return versions_out(db, PersonaVersionOut, _get(db, organization_id, persona_id).versions, PERSONA_PRINCIPAL_FIELDS)
 
 
-@router.post("/personas/{persona_id}/archive", response_model=PersonaOut)
-def archive_org_persona(
-    organization_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    persona = _get(db, organization_id, persona_id)
-    _require_manage(db, current_user, organization_id)
-    archive_persona(db, persona, current_user)
-    log_event(db, entity_type=PERSONA_ARTEFACT_TYPE, entity_id=persona.id, action="archived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return sh.persona_to_out(db, persona, get_current_persona_version(db, persona.id))
-
-
-@router.post("/personas/{persona_id}/unarchive", response_model=PersonaOut)
-def unarchive_org_persona(
-    organization_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    persona = _get(db, organization_id, persona_id)
-    _require_manage(db, current_user, organization_id)
-    unarchive_persona(db, persona)
-    log_event(db, entity_type=PERSONA_ARTEFACT_TYPE, entity_id=persona.id, action="unarchived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return sh.persona_to_out(db, persona, get_current_persona_version(db, persona.id))
-
-
 @router.post("/personas/{persona_id}/activate", response_model=PersonaOut)
 def activate_org_persona(
     organization_id: UUID, persona_id: UUID, payload: PersonaTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`RETIRED` -> `ACTIVE`."""
+    """`DRAFT` -> `ACTIVE`, or Reinstate for a withdrawn record."""
     persona = _get(db, organization_id, persona_id)
     _require_manage(db, current_user, organization_id)
     return sh.transition_persona_endpoint(
@@ -245,11 +219,11 @@ def retire_org_persona(
     organization_id: UUID, persona_id: UUID, payload: PersonaTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`ACTIVE` -> `RETIRED`."""
+    """`ACTIVE` -> `WITHDRAWN` with the reason Retired."""
     persona = _get(db, organization_id, persona_id)
     _require_manage(db, current_user, organization_id)
     return sh.transition_persona_endpoint(
-        db, persona, PersonaStatus.RETIRED, current_user, action="retired",
+        db, persona, PersonaStatus.WITHDRAWN, current_user, action="withdrawn",
         comment=payload.comment if payload else None, project_id=None,
     )
 
@@ -270,7 +244,7 @@ def add_org_persona_comment(
 def list_org_persona_comments(
     organization_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    return sh.list_comments(db, _get(db, organization_id, persona_id))
+    return sh.list_comments(db, _get(db, organization_id, persona_id), current_user)
 
 
 @router.patch("/personas/{persona_id}/comments/{comment_id}", response_model=PersonaCommentOut)
@@ -281,6 +255,22 @@ def edit_org_persona_comment(
     return sh.edit_comment(
         db, _get(db, organization_id, persona_id), comment_id, current_user, payload.body, organization_id=organization_id,
     )
+
+
+@router.delete("/personas/{persona_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_org_persona_comment(
+    organization_id: UUID, persona_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    persona = _get(db, organization_id, persona_id)
+    sh.delete_comment(db, persona, comment_id, current_user, organization_id=organization_id)
+
+
+add_reaction_routes(
+    router, sh.PERSONA_ATTACHMENTS, collection="/personas", record_param="persona_id", view=_require_view,
+    get_record=lambda db, ids, user: _get(db, ids["organization_id"], ids["persona_id"]),
+)
 
 
 @router.post("/personas/{persona_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

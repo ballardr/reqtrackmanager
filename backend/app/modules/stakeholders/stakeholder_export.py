@@ -59,6 +59,8 @@ from app.modules.stakeholders.service import (
     get_current_persona_version,
     get_current_stakeholder_version,
     list_represented_personas,
+    prime_linked_people,
+    prime_people,
 )
 from app.services.bundle_common import (
     BundleImportWarnings,
@@ -68,6 +70,7 @@ from app.services.bundle_common import (
     import_file_links,
     prime_file_links,
 )
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions
 from app.services.external_references import prime_record_references, record_references, restore_record_references
@@ -124,8 +127,7 @@ def _stakeholder_json(db: Session, stakeholder: Stakeholder, organization_id: UU
         "target_cadence": v.target_cadence.value if v.target_cadence else None,
         "influence_level": _level_name(db, v.influence_level_id), "interest_level": _level_name(db, v.interest_level_id),
         **principals_to_bundle(db, v, STAKEHOLDER_PRINCIPAL_FIELDS), "user_email": (emails.get(v.user_id) if v.user_id else None),
-        "created_by_email": emails.get(stakeholder.creator_id), "is_archived": stakeholder.is_archived,
-        "archived_at": _j(stakeholder.archived_at), "created_at": _j(stakeholder.created_at),
+        "created_by_email": emails.get(stakeholder.creator_id), "created_at": _j(stakeholder.created_at),
         "link_key": link_key(STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id),
         "tags": record_tag_names(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id),
         "placements": record_placements(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id),
@@ -254,7 +256,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     """The org's Stakeholder types and groups. Org stakeholders carry files, so `export_org_files` writes them."""
     types = db.scalars(
         select(StakeholderTypeDefinition).where(StakeholderTypeDefinition.organization_id == org.id)
-        .order_by(StakeholderTypeDefinition.sort_order)
+        .order_by(StakeholderTypeDefinition.sort_order, StakeholderTypeDefinition.id)
     ).all()
     return {
         "stakeholder_types": [{"name": t.name, "sort_order": t.sort_order, "is_active": t.is_active} for t in types],
@@ -315,11 +317,8 @@ def _create_stakeholder_from_json(
         **{f: data.get(f, "") for f in _TEXT_FIELDS},
     )
     version = get_current_stakeholder_version(db, stakeholder.id)
-    version.status = StakeholderStatus(data.get("status", "draft"))
+    version.status = StakeholderStatus(legacy_end_status(STAKEHOLDER_ARTEFACT_TYPE, data.get("status", "draft"), bool(data.get("is_archived"))))
     version.change_note = "Imported from bundle."
-    stakeholder.is_archived = bool(data.get("is_archived"))
-    stakeholder.archived_at = _dt(data.get("archived_at"))
-    stakeholder.archived_by = creator_id if stakeholder.is_archived else None
     db.flush()
     restore_record_tags(
         db, organization_id=organization_id, record_project_id=project_id, actor_id=creator_id,
@@ -422,6 +421,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     versions = prime_current_versions(db, StakeholderVersion, "stakeholder_id", ids)
     STAKEHOLDER_TYPES.prime_display_names(db, [(v.org_type_id, v.project_type_id) for v in versions.values()])
     prime_links(db, STAKEHOLDER_ARTEFACT_TYPE, ids)
+    prime_linked_people(db, STAKEHOLDER_ARTEFACT_TYPE, ids)
     prime_record_tag_names(db, STAKEHOLDER_ARTEFACT_TYPE, ids)
     prime_record_placements(db, STAKEHOLDER_ARTEFACT_TYPE, ids)
     prime_record_references(db, STAKEHOLDER_ARTEFACT_TYPE, ids)
@@ -449,10 +449,12 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "display_order_override": row.display_order_override, "is_enabled": row.is_enabled,
         })
     visibility_json = []
-    for visibility_row in db.scalars(
+    visibility_rows = db.scalars(
         select(ProjectStakeholderVisibility).where(ProjectStakeholderVisibility.project_id == project.id)
         .order_by(ProjectStakeholderVisibility.created_at, ProjectStakeholderVisibility.id)
-    ):
+    ).all()
+    prime_people(db, stakeholder_ids=[row.stakeholder_id for row in visibility_rows])
+    for visibility_row in visibility_rows:
         target = db.get(Stakeholder, visibility_row.stakeholder_id)
         if target is not None and target.scope == StakeholderScope.ORGANIZATION:
             visibility_json.append({

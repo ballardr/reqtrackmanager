@@ -24,6 +24,7 @@ import { LabeledSelect } from "../components/LabeledSelect";
 import { SettingsForm } from "../components/SettingsForm";
 import { Spinner } from "../components/Spinner";
 import { StorageLimitField } from "../components/StorageLimitField";
+import { WorkLimitField } from "../components/WorkLimitField";
 import { useOrgLabel } from "../context/BrandingContext";
 import { BRANDING_CHANGED_EVENT } from "../context/brandingEvents";
 import { toErrorMessage, useToast } from "../context/ToastContext";
@@ -31,6 +32,7 @@ import { t } from "../i18n/strings";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { labelOptions } from "../utils/labelOptions";
 import { joinStorageLimit, splitStorageLimit, type StorageUnit } from "../utils/storageLimit";
+import { parseWorkLimit } from "../utils/workLimit";
 
 const strings = t();
 
@@ -401,12 +403,48 @@ export function FileUploadsTab() {
   }
 
   return (
+    <div className="stack">
     <CollapsibleSection sectionKey="serverManagement.files" title={strings.fileUploads.title} collapsible={false}>
       <SettingsForm dirty={dirty} onSave={save} successMessage={strings.fileUploads.saved}>
         <ToggleField label={strings.fileUploads.enabled} checked={enabled} onChange={setEnabled} help={strings.help.fileUploadsEnabled} />
         <StorageLimitField
           label={strings.fileUploads.defaultLimit} amount={limitAmount} unit={limitUnit} placeholder={strings.fileUploads.defaultLimitNone}
           onAmountChange={setLimitAmount} onUnitChange={setLimitUnit} help={strings.help.defaultStorageLimit}
+        />
+      </SettingsForm>
+    </CollapsibleSection>
+    <DefaultWorkLimitSection />
+    </div>
+  );
+}
+
+/** The limit on large operations of organisations that have none of their own (`services.heavy_work`). */
+function DefaultWorkLimitSection() {
+  const [saved, setSaved] = useState<string | null>(null);
+  const [limit, setLimit] = useState("");
+
+  useLoadOnChange(async () => {
+    const { default_work_limit: value } = await api.get<{ default_work_limit: number | null }>("/api/v1/system/default-work-limit");
+    const text = value === null ? "" : String(value);
+    setSaved(text);
+    setLimit(text);
+  }, []);
+
+  if (saved === null) return <Spinner />;
+
+  async function save() {
+    const value = parseWorkLimit(limit);
+    if (value === undefined) throw new Error(strings.workLimit.invalid);
+    await api.put("/api/v1/system/default-work-limit", { default_work_limit: value });
+    setSaved(limit);
+  }
+
+  return (
+    <CollapsibleSection sectionKey="serverManagement.workLimit" title={strings.workLimit.section} collapsible={false}>
+      <SettingsForm dirty={limit !== saved} onSave={save} successMessage={strings.workLimit.saved} saveName={strings.workLimit.saveDefault}>
+        <WorkLimitField
+          label={strings.workLimit.defaultLimit} value={limit} onChange={setLimit} placeholder={strings.workLimit.placeholderNone}
+          help={strings.help.defaultWorkLimit}
         />
       </SettingsForm>
     </CollapsibleSection>

@@ -814,3 +814,31 @@ def test_run_on_org_created_hooks_respects_an_explicit_selection(org_id):
         assert calls == [frozenset({"fake_test_module:opt_a"})]
     finally:
         _unregister_fake_module()
+
+
+#: Type names a seed may hold before the module that will register them exists, each with the reason.
+_RESERVED_LINK_ENDS = {"design": "Reserved for the Engineering Design module."}
+
+
+def test_every_link_type_seed_names_a_registered_or_reserved_type():
+    """A seed that names a type no module registers offers a link nobody can make, without any error."""
+    from app.modules.registry import get_all_registered_artefact_types, get_module_registry
+
+    registered = get_all_registered_artefact_types()
+    unknown = {
+        (definition.key, seed.forward_name, name)
+        for definition in get_module_registry().values()
+        for seed in definition.link_type_seeds
+        for name in (*(seed.allowed_source_types or ()), *(seed.allowed_target_types or ()))
+        if name not in registered and name not in _RESERVED_LINK_ENDS
+    }
+    assert not unknown, unknown
+    assert not registered & set(_RESERVED_LINK_ENDS), "A registered type is no longer reserved; remove it from the list."
+
+
+def test_every_retired_type_name_resolves_to_a_registered_type():
+    from app.modules.registry import get_all_registered_artefact_types, get_retired_artefact_types
+
+    registered = get_all_registered_artefact_types()
+    for old, retired in get_retired_artefact_types().items():
+        assert old not in registered and retired.into in registered, old

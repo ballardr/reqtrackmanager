@@ -40,7 +40,6 @@ from app.modules.workflow_capture import actors, records, versions, views
 from app.modules.workflow_capture._shared import RecordOwner, project_owner
 from app.modules.workflow_capture.bpmn_notation import ACTIVITIES
 from app.modules.workflow_capture.constants import WORKFLOW_SUBCOMPONENT_KEY
-from app.modules.workflow_capture.enums import WorkflowStatus
 from app.modules.workflow_capture.models import Workflow, WorkflowVersion
 from app.modules.workflow_capture.schemas import ContentOut, StepOut
 from app.services.link_graph import ArtefactResolver
@@ -162,7 +161,7 @@ def held_workflows(
         for workflow in records.list_workflows(db, owner):
             if wanted and not matches(wanted, workflow.unique_code, workflow.title):
                 continue
-            if workflow.status == WorkflowStatus.ARCHIVED.value and not include_archived and not wanted:
+            if not workflow.in_use and not include_archived and not wanted:
                 continue
             found.append((project, owner, workflow))
     ordered = req.order_records(

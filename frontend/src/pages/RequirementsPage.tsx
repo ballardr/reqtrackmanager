@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, GitPullRequest, MessageSquare, Plus, TriangleAlert } from "lucide-react";
+import { GitPullRequest, MessageSquare, Plus, TriangleAlert } from "lucide-react";
 import { MarkdownSummary } from "../components/MarkdownSummary";
 import { RequirementListCode } from "../components/RequirementListCode";
 import { Tooltip } from "../components/Tooltip";
@@ -48,6 +48,7 @@ import { useLatest } from "../hooks/useLatest";
 import { useRequestSequence } from "../hooks/useRequestSequence";
 import { Badge } from "../components/Badge";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../hooks/usePageListEmpty";
 import { usePageReferences } from "../hooks/usePageReferences";
 import { useTagFilter } from "../hooks/useTagFilter";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
@@ -62,14 +63,17 @@ import { addSortParams, TIME_SORT_KEYS, useListSort } from "../hooks/useListSort
 import { useUrlChoice, useUrlFlag, useUrlText } from "../hooks/useUrlFilter";
 import { addSharedListFilters } from "../utils/listFilterParams";
 import { InlineSelect } from "../components/LabeledSelect";
+import { flatRows, movableRows, placeOf } from "../components/reorderSlots";
+import { ReorderGrip, RowReorder, type RowMove } from "../components/RowReorder";
 import type { EffectiveTypeRow } from "../components/TypeVocabularyPanels";
+import { LEGACY_STATUS_PARAMS } from "../utils/legacyStatus";
 
 const PAGE_SIZE = 30;
 
 // C-G-11: "completed" is no longer a `RequirementStatus` value — it's an
 // independent overlay marker (`Requirement.is_completed`), filtered via its
 // own `FilterCheckbox` below rather than a status option.
-const STATUS_OPTIONS: RequirementStatus[] = ["draft", "reviewed", "approved", "archived"];
+const STATUS_OPTIONS: RequirementStatus[] = ["draft", "under_review", "approved", "withdrawn", "abandoned"];
 /**
  * The sort keys of the list. `component` is the default order (C-G-04: component, then category, then the project's own
  * order); it has no direction and the server is sent no `sort` for it.
@@ -112,7 +116,7 @@ export function RequirementsPage() {
   // after a visit to a record, and a dashboard glance links here with the same `status`, `stage` and
   // `completed` parameters. Completion is a separate overlay marker, not a status value.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice<RequirementStatus>("status", STATUS_OPTIONS);
+  const [statusFilter, setStatusFilter] = useUrlChoice<RequirementStatus>("status", STATUS_OPTIONS, LEGACY_STATUS_PARAMS);
   const [completedFilter, setCompletedFilter] = useUrlFlag("completed");
   // The target version is a range by the versions' order. `stage` is the single-version form older links and
   // bookmarks use: it is read as a range of one and dropped as soon as either end is changed.
@@ -159,7 +163,7 @@ export function RequirementsPage() {
   // (U-P-06 pagination makes "all matching the filter" unsafe to promise).
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkRunning, setBulkRunning] = useState(false);
-  const [bulkArchiveDialogOpen, setBulkArchiveDialogOpen] = useState(false);
+  const [bulkEndDialogOpen, setBulkEndDialogOpen] = useState(false);
   const [bulkMovePopoverOpen, setBulkMovePopoverOpen] = useState(false);
   const [bulkTagDialogOpen, setBulkTagDialogOpen] = useState(false);
   const [bulkMoveStageId, setBulkMoveStageId] = useState("");
@@ -287,12 +291,32 @@ export function RequirementsPage() {
     })();
   }, [projectId, user]);
 
-  async function move(id: string, direction: "up" | "down") {
+  // The requirements are put in order among those of their component and category, by a person who may edit them. The
+  // handles are unavailable where the rows drawn are not that order, or the order is not open to change.
+  const canEdit = canManageProject || myRoles.includes("stakeholder");
+  const orderRows = flatRows((requirements ?? []).map((r) => r.id));
+  const byId = new Map((requirements ?? []).map((r) => [r.id, r]));
+  const orderGroup = (id: string) => {
+    const r = byId.get(id);
+    return r && !r.from_project_id ? `${r.component_id} ${r.category_id}` : null;
+  };
+  const hasGrips = canEdit && movableRows(orderRows, { nest: false, groupOf: orderGroup }).size > 0;
+  const narrowed = filterParams().size > 0;
+  const moveBlockedReason = headerSort
+    ? strings.requirements.moveNeedsOrder
+    : narrowed
+      ? strings.reorder.clearFilters
+      : stages.find((s) => s.is_current)?.phase_kind !== "open" ? strings.requirements.moveNeedsOpenStage : undefined;
+
+  async function move(moved: RowMove) {
+    const name = byId.get(moved.id)?.name ?? "";
+    const position = placeOf(orderRows, moved, orderGroup);
     try {
-      await api.post(`/api/v1/projects/${projectId}/requirements/${id}/move`, { direction });
+      await api.post(`/api/v1/projects/${projectId}/requirements/${moved.id}/move`, { position });
+      showToast(strings.reorder.moved(name, position));
       reload();
     } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
+      showToast(toErrorMessage(err, strings.reorder.failed(name)), "error");
     }
   }
 
@@ -324,8 +348,8 @@ export function RequirementsPage() {
     }
   }
 
-  async function bulkArchive() {
-    setBulkArchiveDialogOpen(false);
+  async function bulkEnd() {
+    setBulkEndDialogOpen(false);
     await runBulkAction((r) => api.delete(`/api/v1/projects/${projectId}/requirements/${r.id}`));
   }
 
@@ -408,6 +432,7 @@ export function RequirementsPage() {
 
   /** Every column the list can draw; the person chooses the optional ones (`useOptionalColumns`). */
   const columns: DirectoryColumn<Requirement>[] = [
+    ...(hasGrips ? [{ key: "reorder", label: "", fixedWidth: "3rem", render: (r: Requirement) => <ReorderGrip id={r.id} /> }] : []),
     {
       key: "unique_code", label: "ID", sortable: true,
       render: (r) => <span className="text-muted"><RequirementListCode requirement={r} componentIds={tagFilter.components} categoryIds={tagFilter.categories} /></span>,
@@ -429,7 +454,6 @@ export function RequirementsPage() {
             {REQUIREMENT_STATUS_LABEL[r.status]}
           </FilterBadge>
           {r.is_completed && <Badge>{strings.requirements.completedBadge}</Badge>}
-          {r.is_archived && <Badge>{strings.requirements.archivedBadge}</Badge>}
           {badges(r)}
         </div>
       ),
@@ -452,21 +476,8 @@ export function RequirementsPage() {
           render: (r: Requirement) => <ReferencesCell references={referenced[r.id]} />,
         } as DirectoryColumn<Requirement>]
       : []),
-    {
-      key: "order", label: <span className="sr-only">{strings.requirements.sortComponentOrder}</span>,
-      render: (r) => !r.from_project_id && (
-        <div className="row" style={{ gap: "var(--space-1)" }}>
-          <button className="btn" onClick={() => move(r.id, "up")} title={strings.common.up} aria-label={strings.common.up}>
-            <ArrowUp />
-          </button>
-          <button className="btn" onClick={() => move(r.id, "down")} title={strings.common.down} aria-label={strings.common.down}>
-            <ArrowDown />
-          </button>
-        </div>
-      ),
-    },
   ];
-  const shown = useOptionalColumns("requirements", columns, { projectId, artefactType: "requirement", rows: requirements, rowId: (r) => r.id });
+  const shown = useOptionalColumns("requirements", columns, { empty: usePageListEmpty(requirements), records: { projectId, artefactType: "requirement", rows: requirements, rowId: (r) => r.id } });
 
   return (
     <div className="stack">
@@ -573,8 +584,8 @@ export function RequirementsPage() {
                   <button className="btn" onClick={() => setBulkTagDialogOpen(true)} disabled={bulkRunning}>
                     {strings.requirements.bulkTagSelected}
                   </button>
-                  <button className="btn btn-danger" onClick={() => setBulkArchiveDialogOpen(true)} disabled={bulkRunning}>
-                    {strings.requirements.bulkArchiveSelected}
+                  <button className="btn btn-danger" onClick={() => setBulkEndDialogOpen(true)} disabled={bulkRunning}>
+                    {strings.requirements.bulkEndSelected}
                   </button>
                   <button
                     ref={bulkMoveTriggerRef}
@@ -614,13 +625,13 @@ export function RequirementsPage() {
               </div>
             )}
 
-            {bulkArchiveDialogOpen && (
+            {bulkEndDialogOpen && (
               <ConfirmDialog
-                title={strings.requirements.bulkArchiveTitle(selectedIds.size)}
-                message={strings.requirements.bulkArchiveConfirm}
-                confirmLabel={strings.requirements.bulkArchiveSelected}
-                onConfirm={bulkArchive}
-                onCancel={() => setBulkArchiveDialogOpen(false)}
+                title={strings.requirements.bulkEndTitle(selectedIds.size)}
+                message={strings.requirements.bulkEndConfirm}
+                confirmLabel={strings.requirements.bulkEndSelected}
+                onConfirm={bulkEnd}
+                onCancel={() => setBulkEndDialogOpen(false)}
               />
             )}
 
@@ -651,6 +662,11 @@ export function RequirementsPage() {
 
             {!requirements && <Spinner />}
             {requirements && requirements.length === 0 && <p className="text-muted">{strings.requirements.empty}</p>}
+            <RowReorder
+              rows={orderRows} nest={false} groupOf={orderGroup} menuOnly={viewMode === "tiles"} enabled={!moveBlockedReason}
+              disabledReason={moveBlockedReason} noun={strings.reorder.row} labelOf={(id) => byId.get(id)?.name ?? ""}
+              onMove={(moved) => void move(moved)}
+            >
             {requirements && requirements.length > 0 && viewMode === "tiles" && (
               <TileGrid>
                 {requirements.map((r) => (
@@ -664,16 +680,7 @@ export function RequirementsPage() {
                         <span className="text-muted" style={{ fontSize: "0.8rem" }}>
                           <RequirementListCode requirement={r} componentIds={tagFilter.components} categoryIds={tagFilter.categories} />
                         </span>
-                        {!r.from_project_id && (
-                          <div className="row" style={{ gap: "var(--space-1)" }}>
-                            <button className="btn" onClick={() => move(r.id, "up")} title={strings.common.up} aria-label={strings.common.up}>
-                              <ArrowUp />
-                            </button>
-                            <button className="btn" onClick={() => move(r.id, "down")} title={strings.common.down} aria-label={strings.common.down}>
-                              <ArrowDown />
-                            </button>
-                          </div>
-                        )}
+                        {hasGrips && <ReorderGrip id={r.id} />}
                       </div>
                     }
                   >
@@ -691,8 +698,7 @@ export function RequirementsPage() {
                         {/* C-G-11: own badge; completion is independent of the
                             status badge, which stays "Approved". */}
                         {r.is_completed && <Badge>{strings.requirements.completedBadge}</Badge>}
-                        {r.is_archived && <Badge>{strings.requirements.archivedBadge}</Badge>}
-                      </div>
+                                    </div>
                       <div className="row" style={{ gap: "var(--space-3)" }}>{badges(r)}</div>
                     </div>
                     <div className="text-muted" style={{ fontSize: "0.85rem" }}>
@@ -718,6 +724,7 @@ export function RequirementsPage() {
                 emptyState={null}
               />
             )}
+            </RowReorder>
             {requirements && (
               <LoadMoreButton
                 loaded={requirements.length}

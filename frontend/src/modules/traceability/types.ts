@@ -8,7 +8,9 @@
  *
  * Every enum value shown to a person goes through a label map here (docs/ux-style-guide.md, Principle 12).
  */
+import { RULE_LEVEL_LABEL } from "./ruleTypes";
 import type { ProjectScopedRow } from "../../api/projectScope";
+import type { StaleReason, StaleRow, StaleType } from "../../api/stalePolicy";
 import type { BadgeTone, FileAsset, Principal, PrincipalRef } from "../../api/types";
 
 // --- Profiles ---------------------------------------------------------------------------------------------------
@@ -73,12 +75,14 @@ export interface ProfileTargetOut extends ProfileTarget {
 export interface ProfileExemption {
   project_id: string;
   project_name: string;
+  project_code: string;
   include_children: boolean;
   reason: string;
 }
 
 /** How many policy rows of one kind a profile holds. */
 export interface ProfileContribution {
+  /** The kind, qualified by the module that declares it (`traceability:approval`). */
   key: string;
   name: string;
   count: number;
@@ -104,6 +108,7 @@ export interface Profile {
 export interface ProfileProject {
   project_id: string;
   project_name: string;
+  project_code: string;
   outcome: ProfileOutcome;
   applies: boolean;
   /** The project's stored choice: `true` opted in, `false` opted out, `null` none. */
@@ -188,6 +193,12 @@ export interface LifecycleTypePolicy {
 export interface ProfileLifecycle {
   types: LifecycleTypePolicy[];
   skip_forbidden: boolean;
+  /** The inactivity thresholds the profile sets, by record type (`*` for every type). */
+  stale: StaleRow[];
+  /** The record types a threshold may be set for. */
+  stale_types: StaleType[];
+  /** The organisation reasons an automatic abandon may name. */
+  stale_reasons: StaleReason[];
 }
 
 /** How a profile's required stage workflow binds a project. */
@@ -314,6 +325,8 @@ export interface ProjectSubtypeApproval extends ProjectApprovalPolicy {
 
 export interface ProjectApprovalType extends ProjectApprovalPolicy {
   artefact_type: string;
+  /** Whether an applicable profile or project gives the type a row of its own. */
+  specific: boolean;
   label: string;
   module_key: string;
   /** The policies limited to one type of record that apply in the project. */
@@ -366,6 +379,8 @@ export interface EffectiveReview {
 
 export interface ProjectReviewType {
   artefact_type: string;
+  /** Whether an applicable profile or project gives the type a row of its own. */
+  specific: boolean;
   label: string;
   module_key: string;
   own: ReviewSettings | null;
@@ -376,6 +391,52 @@ export interface ProjectReviewType {
 export interface ProjectReview {
   can_manage: boolean;
   types: ProjectReviewType[];
+}
+
+// --- Link review ------------------------------------------------------------------------------------------------
+
+/** One row of a link review policy: what happens to a link of a record type, of a link type, whose other record left force. */
+export interface LinkReviewRule {
+  /** The record that holds the link; `null` for every record type. */
+  artefact_type: string | null;
+  /** The link type; `null` for every link type. */
+  link_type_id: string | null;
+  review_required: boolean;
+  not_valid: boolean;
+  /** `null` states nothing: the owner and the project managers are told. */
+  notify: boolean | null;
+}
+
+export interface LinkReviewRecordType {
+  artefact_type: string;
+  label: string;
+}
+
+export interface LinkReviewLinkType {
+  id: string;
+  forward_name: string;
+  reverse_name: string;
+}
+
+export interface ProfileLinkReview {
+  rules: LinkReviewRule[];
+  record_types: LinkReviewRecordType[];
+  link_types: LinkReviewLinkType[];
+}
+
+export interface LinkReviewSourcedRule {
+  rule: LinkReviewRule;
+  /** A profile's name, `project` or `parent_project`. */
+  source: string;
+}
+
+export interface ProjectLinkReview {
+  can_manage: boolean;
+  own: LinkReviewRule[] | null;
+  inherited_from: string | null;
+  effective: LinkReviewSourcedRule[];
+  record_types: LinkReviewRecordType[];
+  link_types: LinkReviewLinkType[];
 }
 
 // --- Baseline ---------------------------------------------------------------------------------------------------
@@ -619,6 +680,16 @@ export interface HealthChecks {
   checks: HealthCheck[];
 }
 
+/** Records without activity for one record type under the stale policy in force. */
+export interface HealthStale {
+  artefact_type: string;
+  label: string;
+  /** Records in a working state past the reminder threshold. */
+  stale: number;
+  /** Those among them past the automatic abandon threshold. */
+  due_to_abandon: number;
+}
+
 export interface Health {
   mode: HealthMode;
   source: "live" | "snapshot";
@@ -627,6 +698,8 @@ export interface Health {
   can_refresh: boolean;
   categories: HealthCategory[];
   reviews: HealthReview[];
+  /** Records without activity per record type that has a stale threshold; empty when no policy applies. */
+  stale_records?: HealthStale[];
   checks: HealthChecks;
   /** Record types nobody in the project can approve, as the approval policy stands now. */
   approval_warnings?: HealthApprovalWarning[];
@@ -650,38 +723,37 @@ export function healthIntervalLabel(hours: number): string {
 
 // --- Traceability exceptions ------------------------------------------------------------------------------------
 
-export type ExceptionStatus = "requested" | "approved" | "rejected" | "withdrawn" | "revoked";
+export type ExceptionStatus = "under_review" | "approved" | "rejected" | "withdrawn" | "abandoned";
 
 export const EXCEPTION_STATUS_LABEL: Record<ExceptionStatus, string> = {
-  requested: "Requested",
+  under_review: "Under review",
   approved: "Approved",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
-  revoked: "Revoked",
+  abandoned: "Abandoned",
 };
 
 export const EXCEPTION_STATUS_DESCRIPTION: Record<ExceptionStatus, string> = {
-  requested: "Awaiting a decision. The record is not yet excepted.",
-  approved: "Approved. The record is excepted from the rule until the exception expires or is revoked.",
+  under_review: "Awaiting a decision. The record is not yet excepted.",
+  approved: "Approved. The record is excepted from the rule until the exception expires or is withdrawn.",
   rejected: "Refused. It can be requested again.",
-  withdrawn: "Withdrawn by the requester. It can be requested again.",
-  revoked: "The approval was withdrawn. It can be requested again.",
+  withdrawn: "The approval was withdrawn, with a reason. It can be reinstated or requested again.",
+  abandoned: "Ended by the requester before a decision. It can be requested again.",
 };
 
 export const EXCEPTION_STATUS_TONE: Record<ExceptionStatus, BadgeTone> = {
-  requested: "info",
+  under_review: "info",
   approved: "accent",
   rejected: "danger",
   withdrawn: "muted",
-  revoked: "danger",
+  abandoned: "muted",
 };
 
 /** Why an exception does not cover its rule for its record. */
-export type ExceptionNoCoverReason = "not_approved" | "archived" | "expired" | "rule_removed" | "needs_organisation_approval";
+export type ExceptionNoCoverReason = "not_approved" | "expired" | "rule_removed" | "needs_organisation_approval";
 
 export const EXCEPTION_NO_COVER_LABEL: Record<ExceptionNoCoverReason, string> = {
   not_approved: "Not approved",
-  archived: "Archived",
   expired: "Expired",
   rule_removed: "Rule no longer applies",
   needs_organisation_approval: "Needs organisation approval",
@@ -720,14 +792,14 @@ export interface TraceabilityException extends ProjectScopedRow {
   expired: boolean;
   rule_changed: boolean;
   needs_organisation_approval: boolean;
-  is_archived: boolean;
+  is_ended: boolean;
   created_at: string;
   updated_at: string;
 }
 
 /** What a person may do to an exception now. */
 export type ExceptionPermittedAction =
-  | "edit" | "approve" | "reject" | "revoke" | "withdraw" | "resubmit" | "review" | "archive" | "unarchive";
+  | "edit" | "approve" | "reject" | "cancel" | "withdraw" | "reinstate" | "resubmit" | "review" | "archive" | "unarchive";
 
 export interface ExceptionDetail extends TraceabilityException {
   actions: ExceptionPermittedAction[];
@@ -736,12 +808,17 @@ export interface ExceptionDetail extends TraceabilityException {
 export interface ExceptionComment {
   id: string;
   exception_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** Whether an exception covers its record, in words: "Covering", or why it does not. */
@@ -839,9 +916,10 @@ export type ProfileChange =
 export interface PolicyFile {
   format: string;
   version: number;
-  source: { level: "organisation" | "project"; project_code: string | null };
+  source: { level: "organisation" | "project"; project_code: string | null; scope?: "own" | "in_effect" };
   profiles: Array<{ name: string } & Record<string, unknown>>;
   own_policies?: Record<string, unknown[]> | null;
+  own_policies_owner?: Record<string, string> | null;
 }
 
 /** What an import does to one profile, field, target, exemption or policy row. */
@@ -1042,4 +1120,309 @@ export interface SetupImportChoices {
   include: Record<string, boolean>;
   replace: boolean;
   options: Record<string, unknown>;
+}
+
+// --- Configuration requirements -----------------------------------------------------------------------------------
+
+export type ConfigurationLevel = "informational" | "warning" | "required";
+
+/** The levels, weakest first. */
+export const CONFIGURATION_LEVELS: readonly ConfigurationLevel[] = ["informational", "warning", "required"];
+
+export const CONFIGURATION_LEVEL_LABEL: Record<ConfigurationLevel, string> = RULE_LEVEL_LABEL;
+
+/** What a configuration requirement is about. */
+export type RequirementKind = "module" | "type" | "check" | "setting";
+
+/** The title of the dialog that adds each kind, also the rows of the Add requirement menu, in menu order. */
+export const ADD_REQUIREMENT_TITLE: Record<RequirementKind, string> = {
+  module: "Require a module",
+  type: "Require a type name",
+  setting: "Require a setting value",
+  check: "Require a check to pass",
+};
+
+/** What a requirement does beyond reporting a mismatch. */
+export type ConfigurationEnforcement = "check" | "apply" | "lock";
+
+/** The enforcements, weakest first. */
+export const CONFIGURATION_ENFORCEMENTS: readonly ConfigurationEnforcement[] = ["check", "apply", "lock"];
+
+/** What each enforcement is called for a module: a module is turned on. */
+export const MODULE_ENFORCEMENT_LABEL: Record<ConfigurationEnforcement, string> = {
+  check: "Report only",
+  apply: "Turn on once",
+  lock: "Turn on and lock",
+};
+
+/** What each enforcement is called for a type name: a name is added to its record type's list. */
+export const TYPE_ENFORCEMENT_LABEL: Record<ConfigurationEnforcement, string> = {
+  check: "Report only",
+  apply: "Add once",
+  lock: "Add and lock",
+};
+
+/** What each enforcement is called for a setting: a value is set. */
+export const SETTING_ENFORCEMENT_LABEL: Record<ConfigurationEnforcement, string> = {
+  check: "Report only",
+  apply: "Set once",
+  lock: "Set and lock",
+};
+
+/**
+ * @param kind What the requirement is about; a check is only ever reported.
+ * @param enforcement What is done beyond reporting a mismatch.
+ * @returns The enforcement's name for that kind of requirement.
+ */
+export function enforcementLabel(kind: RequirementKind, enforcement: ConfigurationEnforcement): string {
+  if (kind === "setting") return SETTING_ENFORCEMENT_LABEL[enforcement];
+  return (kind === "type" ? TYPE_ENFORCEMENT_LABEL : MODULE_ENFORCEMENT_LABEL)[enforcement];
+}
+
+/** The value a setting requirement asks for: text for a choice, a list for a set, a mapping of text for a mapping. */
+export type ConfigurationValue = string | string[] | Record<string, string>;
+
+/**
+ * One configuration requirement: a module (or a part of one) is on, a record type offers a type name, a registered
+ * configuration check passes, or a registered setting holds a value.
+ */
+export interface ConfigurationRequirement {
+  kind: RequirementKind;
+  /** The module's key, the record type, or the namespaced check or setting key. */
+  key: string;
+  /** For a module row, the part that must be on (`null` for the whole module); for a type row, the name; else `null`. */
+  sub_component: string | null;
+  level: ConfigurationLevel;
+  /** `check` reports a mismatch, `apply` writes the value once, `lock` keeps it and refuses the project's own change. */
+  enforcement: ConfigurationEnforcement;
+  /** For a setting, the value required; absent for a module and a check. */
+  value?: ConfigurationValue | null;
+}
+
+export interface ConfigurationPart {
+  key: string;
+  name: string;
+}
+
+export interface ConfigurationModule {
+  key: string;
+  name: string;
+  parts: ConfigurationPart[];
+}
+
+export interface ConfigurationCheck {
+  key: string;
+  name: string;
+  description: string;
+  module_name: string;
+}
+
+export interface ConfigurationChoice {
+  value: string;
+  label: string;
+}
+
+export interface ConfigurationEntry {
+  key: string;
+  label: string;
+  /** What the entry accepts; none means free text. */
+  choices: ConfigurationChoice[];
+}
+
+/** A project setting a requirement may name. */
+export interface ConfigurationSetting {
+  key: string;
+  name: string;
+  description: string;
+  module_name: string;
+  value_type: "choice" | "set" | "mapping";
+  /** Whether the stricter choice wins; the choices then run from the weakest. */
+  ordered: boolean;
+  choices: ConfigurationChoice[];
+  entries: ConfigurationEntry[];
+  /** Why the setting can only be reported, `null` when it can also be applied and locked. */
+  check_only_reason: string | null;
+}
+
+/** A record type whose list of types a requirement may name an entry of. */
+export interface ConfigurationType {
+  key: string;
+  name: string;
+  /** The names there are now; a requirement may give another. */
+  names: string[];
+}
+
+/** A module, a part of one or a type name the traceability rules ask for. */
+export interface RuleDemand {
+  requirement: ConfigurationRequirement;
+  name: string;
+  /** `required`: a Blocking rule cannot be met without it, so it is in effect and locked. */
+  level: "required" | "recommended";
+  /** The names of the rules that ask for it. */
+  rules: string[];
+  /** Whether the organisation has the module it needs. */
+  available: boolean;
+  /** Whether a stored requirement already names it. */
+  covered: boolean;
+}
+
+export interface ProfileConfiguration {
+  rows: ConfigurationRequirement[];
+  rule_demands: RuleDemand[];
+  types: ConfigurationType[];
+  modules: ConfigurationModule[];
+  checks: ConfigurationCheck[];
+  settings: ConfigurationSetting[];
+}
+
+/** What re-applying a profile's or a project's requirements did to one requirement of one project. */
+export interface ConfigurationApplyResult {
+  project_id: string;
+  key: string;
+  outcome: "applied" | "unchanged" | "skipped" | "failed";
+  message: string;
+}
+
+export interface ConfigurationApply {
+  results: ConfigurationApplyResult[];
+}
+
+export interface ConfigurationSourcedRow {
+  requirement: ConfigurationRequirement;
+  /** A profile's name, `project` or `parent_project`. */
+  source: string;
+}
+
+export type ConfigurationState = "met" | "not_met" | "module_off" | "unavailable";
+
+export const CONFIGURATION_STATE_LABEL: Record<ConfigurationState, string> = {
+  met: "Met",
+  not_met: "Not met",
+  module_off: "Module not enabled",
+  unavailable: "Check not available",
+};
+
+export interface ConfigurationFinding {
+  message: string;
+  artefact_type: string | null;
+  artefact_id: string | null;
+  code: string;
+}
+
+export interface ConfigurationResult {
+  kind: RequirementKind;
+  key: string;
+  sub_component: string | null;
+  level: ConfigurationLevel;
+  enforcement: ConfigurationEnforcement;
+  name: string;
+  /** For a setting, the value required in words; empty otherwise. */
+  required: string;
+  /** For a setting, the project's value in words; empty otherwise. */
+  current: string;
+  sources: string[];
+  state: ConfigurationState;
+  failures: ConfigurationFinding[];
+}
+
+export interface ProjectConfiguration {
+  can_manage: boolean;
+  own: ConfigurationRequirement[] | null;
+  inherited_from: string | null;
+  effective: ConfigurationSourcedRow[];
+  /** What the traceability rules in effect ask for. */
+  rule_demands: RuleDemand[];
+  types: ConfigurationType[];
+  /** How each requirement stands now; empty for a reader who may not manage the project's governance. */
+  results: ConfigurationResult[];
+  modules: ConfigurationModule[];
+  checks: ConfigurationCheck[];
+  settings: ConfigurationSetting[];
+}
+
+// --- the governance starting page ------------------------------------------------------------------
+
+/** The group a setting is listed under on the governance starting page. */
+export type OverviewArea = "profiles" | "policies" | "traceability" | "lifecycle";
+
+export const OVERVIEW_AREA_LABEL: Record<OverviewArea, string> = {
+  profiles: "Profiles", policies: "Policies", traceability: "Traceability", lifecycle: "Lifecycle",
+};
+
+/** Where part of a setting comes from. */
+export interface OverviewSource {
+  kind: "profile" | "project" | "ancestor" | "organisation" | "default";
+  /** The profile's or the parent project's name. */
+  name: string | null;
+  /** The profile, so the screen can open it. */
+  profile_id: string | null;
+  /** An Enforced profile gives it, so the project cannot remove it. */
+  enforced: boolean;
+}
+
+/** The people who hold the right that changes a setting. */
+export interface OverviewChangers {
+  right: string;
+  names: string[];
+  /** How many further holders were found beyond the names. */
+  more: number;
+  /** False when not every candidate was examined, so the count is a lower bound. */
+  complete: boolean;
+  /** True when the holders are withheld because the viewer may not see member roles in the project. */
+  names_hidden: boolean;
+}
+
+/** One governance setting of the project. */
+export interface OverviewRow {
+  /** The key the screen maps to the setting's section. */
+  key: string;
+  name: string;
+  area: OverviewArea;
+  summary: string;
+  sources: OverviewSource[];
+  /** Names of the Enforced profiles that give part of it. */
+  locked_by: string[];
+  changers: OverviewChangers;
+  can_change: boolean;
+}
+
+/** A project setting a governance profile locks. */
+export interface OverviewLockedSetting {
+  key: string;
+  name: string;
+  sources: string[];
+  required: string;
+}
+
+export interface GovernanceOverview {
+  rows: OverviewRow[];
+  locked_settings: OverviewLockedSetting[];
+  /** The people who may change an Enforced profile; `null` when nothing is locked. */
+  organisation_changers: OverviewChangers | null;
+}
+
+/** One kind of policy a profile holds. */
+export interface ProfileSetting {
+  key: string;
+  name: string;
+  count: number;
+  /** The overview row where the project reads what applies. */
+  row_key: string;
+}
+
+/** A profile that reaches a project, read as it applies there. */
+export interface ProjectProfileView {
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string;
+  mode: ProfileMode;
+  outcome: ProfileOutcome;
+  owner_project_id: string | null;
+  owner_project_name: string | null;
+  required_groups: RequiredGroupSummary[];
+  settings: ProfileSetting[];
+  changers: OverviewChangers;
+  /** The caller may manage the profile, so its own page is offered. */
+  can_open: boolean;
 }

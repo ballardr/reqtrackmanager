@@ -4,7 +4,7 @@ Module: modules.traceability.enums
 Closed vocabularies of the module: how a governance profile binds a project, which projects it reaches, what it does for
 one project, how a profile's stage workflow binds a project, how firmly a traceability rule is expected to hold, which
 approvals baseline checks run before, whose access counts links into other projects, a record's traceability state, the
-states of a traceability exception, where a Required rule is enforced, and how a project's governance health is kept.
+states of a traceability exception, where a Blocking rule is enforced, and how a project's governance health is kept.
 
 Responsibilities:
 - Name each value once; the model stores the value as a plain string and the services validate against these.
@@ -133,27 +133,38 @@ class RecordTraceabilityStatus(str, Enum):
 
 
 class ExceptionStatus(str, Enum):
-    """Where a traceability exception is in its approval. Only an `APPROVED` one can cover a rule."""
+    """Where a traceability exception is in its approval. Only an `APPROVED` one can cover a rule.
 
-    REQUESTED = "requested"
+    `WITHDRAWN` is an approved exception that left force (with a reason such as Revoked, `services.withdrawal`);
+    `ABANDONED` is a request its requester ended before a decision. The values `requested`, `cancelled` and `revoked`
+    are accepted on input as `UNDER_REVIEW`, `ABANDONED` and `WITHDRAWN`.
+    """
+
+    UNDER_REVIEW = "under_review"
     APPROVED = "approved"
     REJECTED = "rejected"
     WITHDRAWN = "withdrawn"
-    REVOKED = "revoked"
+    ABANDONED = "abandoned"
+
+    @classmethod
+    def _missing_(cls, value: object) -> ExceptionStatus | None:
+        """Accepts the value an earlier release stored or exported."""
+        return {
+            "requested": cls.UNDER_REVIEW, "cancelled": cls.ABANDONED, "revoked": cls.WITHDRAWN,
+        }.get(str(value))
 
 
 class ExceptionNoCoverReason(str, Enum):
     """Why an exception does not cover its rule for its record."""
 
     NOT_APPROVED = "not_approved"
-    ARCHIVED = "archived"
     EXPIRED = "expired"
     RULE_REMOVED = "rule_removed"
     NEEDS_ORGANISATION_APPROVAL = "needs_organisation_approval"
 
 
 class EnforcementPoint(str, Enum):
-    """Where an unmet Required rule refuses something."""
+    """Where an unmet Blocking rule refuses something."""
 
     STAGE_BASELINE = "stage_baseline"
     MANUAL_BASELINE = "manual_baseline"
@@ -174,13 +185,14 @@ class CrossProjectCounting(str, Enum):
 
 
 class NotEnforcedReason(str, Enum):
-    """Why a Required rule refuses nothing in a project."""
+    """Why a Blocking rule refuses nothing in a project."""
 
     BASELINE_POLICIES_OFF = "baseline_policies_off"
     CHECK_NOT_ENABLED = "check_not_enabled"
     TYPE_NOT_COVERED = "type_not_covered"
     RULE_NOT_ACTIVE = "rule_not_active"
     CROSS_PROJECT_OFF = "cross_project_off"
+    RULE_POINTS_NOT_RUNNING = "rule_points_not_running"
 
 
 #: The refresh cadences a project may choose for interval snapshots, in hours: hourly, a few times a day, then whole days

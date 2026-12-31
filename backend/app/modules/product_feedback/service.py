@@ -4,7 +4,7 @@ Module: modules.product_feedback.service
 Business logic for Product Feedback: `create_request`/`apply_new_version`,
 `transition_request` with `ALLOWED_TRANSITIONS`, `RecordOwner`, scoring-level
 validation, list queries and the submission policy. Nothing commits or checks
-the role; the caller owns both. `DUPLICATE` is set only by a merge; declining
+the role; the caller owns both. `DUPLICATE` is set only by a merge; rejecting
 needs a reason; content is never locked (each edit is a version).
 """
 
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
@@ -26,6 +26,7 @@ from app.modules.product_feedback.enums import EnhancementRequestScope, Enhancem
 from app.modules.product_feedback.labels import request_status_label
 from app.modules.product_feedback.models import (
     EnhancementRequest,
+    EnhancementRequestMerge,
     EnhancementRequestVersion,
     EnhancementRequestVersionScore,
     ProjectFeedbackSettings,
@@ -33,6 +34,7 @@ from app.modules.product_feedback.models import (
 from app.modules.product_feedback.scoring import REQUEST_SCORING_SCHEME, REQUEST_SCORING_SCHEME_KEY
 from app.modules.product_feedback.scoring_filter import ScoredFilter, keep_by_scoring
 from app.services.current_versions import current_versions
+from app.services.ended_filter import live_versioned
 from app.services.external_references import EXTERNAL_REFERENCES_SUBCOMPONENT_KEY as SHARED_REFERENCES_SUBCOMPONENT_KEY
 from app.services.lifecycles import check_move
 from app.services.scoring_custom import effective_scheme
@@ -40,6 +42,11 @@ from app.services.sequences import code_owner, generate_unique_code
 
 PRODUCT_FEEDBACK_MODULE_KEY = "product_feedback"
 REQUEST_ARTEFACT_TYPE = "enhancement_request"
+
+
+def live_requests() -> ColumnElement[bool]:
+    """The condition that keeps a request whose current version is not Withdrawn or Abandoned."""
+    return live_versioned(REQUEST_ARTEFACT_TYPE, EnhancementRequest, EnhancementRequestVersion, EnhancementRequestVersion.request_id)
 REQUEST_CODE_PREFIX = "ENH"
 REQUEST_SUBCOMPONENT_KEY = "enhancement_request"
 ORGANIZATION_REQUESTS_SUBCOMPONENT_KEY = "organization_requests"
@@ -55,15 +62,16 @@ REQUEST_CONTENT_FIELDS = (
 
 _S = EnhancementRequestStatus
 
-#: Legal status moves. `DUPLICATE` is reached only by a merge, and a request leaves it only by unmerging, so
-#: neither direction is a direct transition.
+#: Legal status moves. A request merged into another is Rejected by the merge and returns by unmerging, so a merged
+#: duplicate has no direct move; Withdrawn and Abandoned are reached only through `services.withdrawal`.
 ALLOWED_TRANSITIONS: dict[EnhancementRequestStatus, frozenset[EnhancementRequestStatus]] = {
-    _S.NEW: frozenset({_S.UNDER_REVIEW, _S.DECLINED}),
-    _S.UNDER_REVIEW: frozenset({_S.NEW, _S.ACCEPTED, _S.DECLINED}),
-    _S.ACCEPTED: frozenset({_S.UNDER_REVIEW, _S.DELIVERED, _S.DECLINED}),
-    _S.DELIVERED: frozenset({_S.ACCEPTED}),
-    _S.DECLINED: frozenset({_S.NEW}),
-    _S.DUPLICATE: frozenset(),
+    _S.NEW: frozenset({_S.UNDER_REVIEW, _S.REJECTED, _S.ABANDONED}),
+    _S.UNDER_REVIEW: frozenset({_S.NEW, _S.ACCEPTED, _S.REJECTED, _S.ABANDONED}),
+    _S.ACCEPTED: frozenset({_S.UNDER_REVIEW, _S.COMPLETED, _S.REJECTED, _S.WITHDRAWN}),
+    _S.COMPLETED: frozenset({_S.ACCEPTED}),
+    _S.REJECTED: frozenset({_S.NEW}),
+    _S.WITHDRAWN: frozenset({_S.ACCEPTED, _S.NEW}),
+    _S.ABANDONED: frozenset({_S.NEW}),
 }
 
 
@@ -238,29 +246,38 @@ def apply_new_version(
 
 def transition_request(
     db: Session, request: EnhancementRequest, current: EnhancementRequestVersion, target: EnhancementRequestStatus,
-    actor: User, *, comment: str = "",
+    actor: User, *, comment: str = "", via_withdrawal: bool = False,
 ) -> EnhancementRequestVersion:
     """Moves a request to `target` as a new version.
 
-    Declining stores `comment` as the decline reason; a request moved out of `DECLINED` clears it.
+    Rejecting stores `comment` as the rejection reason; a request moved out of `REJECTED` clears it.
+
+    Args:
+        db: Active session.
+        request: The request.
+        current: Its current version (locked by the caller).
+        target: The state to move to.
+        actor: The acting user.
+        comment: The reason or note.
+        via_withdrawal: True for the move `services.withdrawal` makes (Withdraw, Reinstate, Restart).
 
     Raises:
-        ValueError: For an illegal move, a direct move to `DUPLICATE`, an archived request, or declining
-            without a reason.
+        ValueError: For an illegal move, a direct move to `WITHDRAWN` or `ABANDONED`, a merged duplicate (unmerge it),
+            or rejecting without a reason.
     """
-    if request.is_archived:
-        raise ValueError("An archived request cannot change status; unarchive it first.")
-    if target == _S.DUPLICATE:
-        raise ValueError("A request becomes a duplicate by being merged into another request.")
+    if target in (_S.WITHDRAWN, _S.ABANDONED) and not via_withdrawal:
+        raise ValueError("A request is withdrawn or abandoned with its End action, which records the reason.")
+    if current.status == _S.REJECTED and has_active_merge(db, request.id):
+        raise ValueError("A request merged into another is restored by unmerging it.")
     check_move(
         db, request.project_id, REQUEST_ARTEFACT_TYPE, current.status.value, target.value, record_id=request.id,
     )
     changes: dict[str, Any] = {"status": target}
-    if target == _S.DECLINED:
+    if target == _S.REJECTED:
         if not comment.strip():
-            raise ValueError("A reason is required to decline a request.")
+            raise ValueError("A reason is required to reject a request.")
         changes["decline_reason"] = comment.strip()
-    elif current.status == _S.DECLINED:
+    elif current.status == _S.REJECTED:
         changes["decline_reason"] = ""
     note = comment.strip() or (
         f"Status: {request_status_label(current.status.value)} -> {request_status_label(target.value)}."
@@ -268,38 +285,31 @@ def transition_request(
     return apply_new_version(db, request, current, actor, changes=changes, change_note=note)
 
 
-def archive_request(request: EnhancementRequest, actor: User) -> None:
-    """Soft-archives a request."""
-    request.is_archived = True
-    request.archived_at = datetime.now(UTC)
-    request.archived_by = actor.id
-
-
-def unarchive_request(request: EnhancementRequest) -> None:
-    """Reverses `archive_request`."""
-    request.is_archived = False
-    request.archived_at = None
-    request.archived_by = None
+def has_active_merge(db: Session, duplicate_id: uuid.UUID) -> bool:
+    """Whether `duplicate_id` is the duplicate of an active merge (a request Rejected by merging)."""
+    return db.scalar(select(EnhancementRequestMerge.id).where(
+        EnhancementRequestMerge.duplicate_id == duplicate_id, EnhancementRequestMerge.unmerged_at.is_(None),
+    ).limit(1)) is not None
 
 
 def list_project_requests(db: Session, project_id: uuid.UUID, *, include_archived: bool = False) -> list[EnhancementRequest]:
-    """The project's own requests in identifier order (oldest first); archived ones only when asked."""
+    """The project's own requests in identifier order (oldest first); ended ones only when asked."""
     query = select(EnhancementRequest).where(EnhancementRequest.project_id == project_id)
     if not include_archived:
-        query = query.where(EnhancementRequest.is_archived.is_(False))
+        query = query.where(live_requests())
     return list(db.scalars(query.order_by(EnhancementRequest.created_at, EnhancementRequest.unique_code)).all())
 
 
 def list_organization_requests(
     db: Session, organization_id: uuid.UUID, *, include_archived: bool = False
 ) -> list[EnhancementRequest]:
-    """The organisation's own (inbox) requests in identifier order; archived ones only when asked."""
+    """The organisation's own (inbox) requests in identifier order; ended ones only when asked."""
     query = select(EnhancementRequest).where(
         EnhancementRequest.organization_id == organization_id,
         EnhancementRequest.scope == EnhancementRequestScope.ORGANIZATION,
     )
     if not include_archived:
-        query = query.where(EnhancementRequest.is_archived.is_(False))
+        query = query.where(live_requests())
     return list(db.scalars(query.order_by(EnhancementRequest.created_at, EnhancementRequest.unique_code)).all())
 
 

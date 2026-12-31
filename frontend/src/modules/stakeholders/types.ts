@@ -5,7 +5,7 @@
  * `backend/app/modules/stakeholders/schemas.py` plus the label and tone maps every rendered enum value must go
  * through (UX style guide principle 12).
  *
- * Neither artefact has an approval gate, so each lifecycle is the three-state `draft | active | retired`.
+ * Neither artefact has an approval gate, so each lifecycle is the three-state `draft | active | withdrawn`.
  * `PersonaFieldValues` / `StakeholderFieldValues` exclude the people fields (`owner`, `champion`, `user_id`): the
  * detail pages assign those through `RecordPrincipalField`, as Guiding Principle does for its owner. `owner` and
  * `champion` are principals (a user, an organisation group or a project group), returned resolved.
@@ -14,25 +14,28 @@ import type { BadgeTone, Principal } from "../../api/types";
 import type { ProjectScopedRow } from "../../api/projectScope";
 
 export type PersonaScope = "organization" | "project";
-export type PersonaStatus = "draft" | "active" | "retired";
+export type PersonaStatus = "draft" | "active" | "withdrawn" | "abandoned";
 
 export const PERSONA_STATUS_LABEL: Record<PersonaStatus, string> = {
   draft: "Draft",
   active: "Active",
-  retired: "Retired",
+  withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 /** What each state means, the tooltip of its step in the lifecycle track. */
 export const PERSONA_STATUS_DESCRIPTION: Record<PersonaStatus, string> = {
   draft: "Being written. It is not yet offered as a target when scoring.",
   active: "Offered as a target when scoring.",
-  retired: "No longer offered when scoring. Its history is kept and it can be reactivated.",
+  withdrawn: "No longer offered when scoring. Its history is kept and it can be reinstated.",
+  abandoned: "Dropped before it was used, with a reason. It can be restarted.",
 };
 
 export const PERSONA_STATUS_TONE: Record<PersonaStatus, BadgeTone> = {
   draft: "muted",
   active: "accent",
-  retired: "muted",
+  withdrawn: "muted",
+  abandoned: "muted",
 };
 
 export const PERSONA_SCOPE_LABEL: Record<PersonaScope, string> = {
@@ -65,9 +68,6 @@ export interface Persona extends ProjectScopedRow {
   /** Human-readable code (`PER-003`), numbered per owner; qualified by the owning project's or organisation's code where shown (`RecordCode`). */
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
   name: string;
   description: string;
   persona_type_id: string | null;
@@ -133,12 +133,17 @@ export interface PersonaFieldValues {
 export interface PersonaComment {
   id: string;
   persona_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** An org-scoped `PersonaTypeDefinition` row. */
@@ -163,25 +168,28 @@ export interface EffectivePersonaType {
 // --- Stakeholder --------------------------------------------------
 
 export type StakeholderScope = "organization" | "project";
-export type StakeholderStatus = "draft" | "active" | "retired";
+export type StakeholderStatus = "draft" | "active" | "withdrawn" | "abandoned";
 
 export const STAKEHOLDER_STATUS_LABEL: Record<StakeholderStatus, string> = {
   draft: "Draft",
   active: "Active",
-  retired: "Retired",
+  withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 /** What each state means, the tooltip of its step in the lifecycle track. */
 export const STAKEHOLDER_STATUS_DESCRIPTION: Record<StakeholderStatus, string> = {
   draft: "Being written. It is not yet part of the current stakeholder register.",
   active: "Part of the current stakeholder register.",
-  retired: "No longer part of the current register. Its history is kept and it can be reactivated.",
+  withdrawn: "No longer part of the current register. Its history is kept and it can be reinstated.",
+  abandoned: "Dropped before it was used, with a reason. It can be restarted.",
 };
 
 export const STAKEHOLDER_STATUS_TONE: Record<StakeholderStatus, BadgeTone> = {
   draft: "muted",
   active: "accent",
-  retired: "muted",
+  withdrawn: "muted",
+  abandoned: "muted",
 };
 
 export const STAKEHOLDER_SCOPE_LABEL: Record<StakeholderScope, string> = {
@@ -263,9 +271,6 @@ export interface Stakeholder extends ProjectScopedRow {
   /** Human-readable code (`PER-003`), numbered per owner; qualified by the owning project's or organisation's code where shown (`RecordCode`). */
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
   name: string;
   description: string;
   stakeholder_type_id: string | null;
@@ -340,12 +345,17 @@ export interface StakeholderFieldValues {
 export interface StakeholderComment {
   id: string;
   stakeholder_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** One "represents" link seen from either end: the other record's id and
@@ -366,25 +376,28 @@ export interface RepresentedLink {
 
 // --- Stakeholder Need -----------------------------------------------
 
-export type NeedStatus = "draft" | "active" | "retired";
+export type NeedStatus = "draft" | "active" | "withdrawn" | "abandoned";
 
 export const NEED_STATUS_LABEL: Record<NeedStatus, string> = {
   draft: "Draft",
   active: "Active",
-  retired: "Retired",
+  withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 /** What each state means, the tooltip of its step in the lifecycle track. */
 export const NEED_STATUS_DESCRIPTION: Record<NeedStatus, string> = {
   draft: "Being written. It is not yet part of the current set of stakeholder needs.",
   active: "Part of the current set of stakeholder needs.",
-  retired: "No longer current. Its history and links are kept and it can be reactivated.",
+  withdrawn: "No longer current. Its history and links are kept and it can be reinstated.",
+  abandoned: "Dropped before it was used, with a reason. It can be restarted.",
 };
 
 export const NEED_STATUS_TONE: Record<NeedStatus, BadgeTone> = {
   draft: "muted",
   active: "accent",
-  retired: "muted",
+  withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** A Stakeholder Need merged with its current version. Always project-scoped. */
@@ -393,9 +406,6 @@ export interface Need extends ProjectScopedRow {
   project_id: string;
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
   name: string;
   description: string;
   rationale: string;
@@ -432,12 +442,17 @@ export interface NeedFieldValues {
 export interface NeedComment {
   id: string;
   need_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** Which kind of record has a need. */
@@ -661,12 +676,17 @@ export interface OutcomeTarget {
 export interface EngagementComment {
   id: string;
   engagement_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** Research extras: one ordered session prompt with the notes taken against it. */

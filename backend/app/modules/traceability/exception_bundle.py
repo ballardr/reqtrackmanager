@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 
 from app.models.file import FileAsset
 from app.models.project import Project
+from app.models.record_comment import RecordComment, RecordCommentFile
 from app.models.user import User
 from app.modules import registry
 from app.modules.traceability import exception_cover, exceptions, rules
@@ -45,8 +46,6 @@ from app.modules.traceability.exception_views import record_code_and_title
 from app.modules.traceability.models import (
     GovernanceProfile,
     TraceabilityException,
-    TraceabilityExceptionComment,
-    TraceabilityExceptionCommentFile,
     TraceabilityExceptionFile,
 )
 from app.services import record_summaries
@@ -58,6 +57,7 @@ from app.services.bundle_common import (
     import_file_links,
     prime_file_links,
 )
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.long_text_core import NOTE_LIMIT
@@ -85,7 +85,7 @@ def _instant(value: Any) -> datetime | None:
 
 
 def export_exceptions(db: Session, project: Project) -> tuple[list[dict[str, Any]], dict[uuid.UUID, FileAsset]]:
-    """The project's exceptions as bundle entries, archived ones included, with the files they embed."""
+    """The project's exceptions as bundle entries, ended ones included, with the files they embed."""
     rows = list(db.scalars(
         select(TraceabilityException).where(TraceabilityException.project_id == project.id)
         .order_by(TraceabilityException.unique_code)
@@ -107,38 +107,39 @@ def export_exceptions(db: Session, project: Project) -> tuple[list[dict[str, Any
     prime_record_placements(db, EXCEPTION_ARTEFACT_TYPE, ids)
     prime_record_references(db, EXCEPTION_ARTEFACT_TYPE, ids)
     prime_file_links(db, TraceabilityExceptionFile, "exception_id", ids)
-    comments: dict[uuid.UUID, list[TraceabilityExceptionComment]] = {}
+    comments: dict[uuid.UUID, list[RecordComment]] = {}
     for comment in db.scalars(
-        select(TraceabilityExceptionComment).where(TraceabilityExceptionComment.exception_id.in_(ids))
-        .order_by(TraceabilityExceptionComment.created_at)
+        select(RecordComment).where(RecordComment.artefact_type == EXCEPTION_ARTEFACT_TYPE, RecordComment.record_id.in_(ids))
+        .order_by(RecordComment.created_at, RecordComment.id)
     ):
-        comments.setdefault(comment.exception_id, []).append(comment)
-    comment_files: dict[uuid.UUID, list[tuple[FileAsset, uuid.UUID]]] = {}
+        comments.setdefault(comment.record_id, []).append(comment)
+    comment_files: dict[uuid.UUID, list[tuple[FileAsset, uuid.UUID | None]]] = {}
     comment_ids = [c.id for thread in comments.values() for c in thread]
     if comment_ids:
         for comment_id, asset, uploader in db.execute(
-            select(TraceabilityExceptionCommentFile.comment_id, FileAsset, TraceabilityExceptionCommentFile.uploaded_by)
-            .join(FileAsset, FileAsset.id == TraceabilityExceptionCommentFile.file_id)
-            .where(TraceabilityExceptionCommentFile.comment_id.in_(comment_ids))
-            .order_by(TraceabilityExceptionCommentFile.created_at, TraceabilityExceptionCommentFile.id)
+            select(RecordCommentFile.comment_id, FileAsset, RecordCommentFile.uploaded_by)
+            .join(FileAsset, FileAsset.id == RecordCommentFile.file_id)
+            .where(RecordCommentFile.comment_id.in_(comment_ids))
+            .order_by(RecordCommentFile.created_at, RecordCommentFile.id)
         ):
             comment_files.setdefault(comment_id, []).append((asset, uploader))
-    people: set[uuid.UUID] = {c.author_id for thread in comments.values() for c in thread}
-    people |= {uploader for found in comment_files.values() for _, uploader in found}
+    people: set[uuid.UUID] = {c.author_id for thread in comments.values() for c in thread if c.author_id is not None}
+    people |= {uploader for found in comment_files.values() for _, uploader in found if uploader is not None}
     for row in rows:
-        people |= {p for p in (row.creator_id, row.decided_by_id, row.archived_by) if p is not None}
+        people |= {p for p in (row.creator_id, row.decided_by_id) if p is not None}
     emails = {u.id: u.email for u in db.scalars(select(User).where(User.id.in_(people)))} if people else {}
 
-    def comment_entry(comment: TraceabilityExceptionComment) -> dict[str, Any]:
+    def comment_entry(comment: RecordComment) -> dict[str, Any]:
         files = []
         for asset, uploader in comment_files.get(comment.id, []):
             assets[asset.id] = asset
             files.append({
                 "file_ref": f"{asset.id}_{asset.filename}", "filename": asset.filename, "content_type": asset.content_type,
-                "confidential": asset.confidential, "linked_by_email": emails.get(uploader),
+                "confidential": asset.confidential, "linked_by_email": emails.get(uploader) if uploader else None,
             })
         return {
-            "author_email": emails.get(comment.author_id), "body": comment.body, "created_at": _iso(comment.created_at),
+            "author_email": emails.get(comment.author_id) if comment.author_id else None, "body": comment.body,
+            "created_at": _iso(comment.created_at),
             "edited_at": _iso(comment.edited_at), "attachments": files,
         }
 
@@ -167,8 +168,6 @@ def export_exceptions(db: Session, project: Project) -> tuple[list[dict[str, Any
             "rule_changed": exception_cover.rule_changed(row, None if entry is None else entry.rule),
             "org_approved": row.org_approved,
             "created_by_email": emails.get(row.creator_id), "created_at": _iso(row.created_at),
-            "is_archived": row.is_archived, "archived_at": _iso(row.archived_at),
-            "archived_by_email": emails.get(row.archived_by) if row.archived_by else None,
             "link_key": link_key(EXCEPTION_ARTEFACT_TYPE, row.id),
             "tags": record_tag_names(db, EXCEPTION_ARTEFACT_TYPE, row.id),
             "placements": record_placements(db, EXCEPTION_ARTEFACT_TYPE, row.id),
@@ -193,7 +192,7 @@ def _profile_names(db: Session, entries: Mapping[uuid.UUID, rules.EffectiveRule]
 def reset_for_template(entries: list[dict[str, Any]]) -> None:
     """Returns exported exceptions to undecided requests, in place; a template also drops their discussion."""
     fresh_drafts(
-        entries, status=ExceptionStatus.REQUESTED.value,
+        entries, status=ExceptionStatus.UNDER_REVIEW.value,
         clear=("decided_by_email", "decided_at", "decision_comment", "rule_changed", "org_approved"),
         empty=() if keeps_history() else ("comments",),
     )
@@ -252,7 +251,9 @@ def import_exceptions(
         if rule is None or rule.rule.source_type != artefact_type:
             warnings.add(f"Traceability exception {code}: the rule {rule_name!r} was not found; it covers nothing.")
             rule = None
-        status = ExceptionStatus(entry.get("status", ExceptionStatus.REQUESTED.value))
+        status = ExceptionStatus(legacy_end_status(
+            EXCEPTION_ARTEFACT_TYPE, entry.get("status", ExceptionStatus.UNDER_REVIEW.value), bool(entry.get("is_archived")),
+        ))
         creator_id = users.resolve(entry.get("created_by_email"), required=True, context=f"Traceability exception {code} creator")
         decider = users.resolve(entry.get("decided_by_email"), required=False, context=f"Traceability exception {code} approver")
         fingerprint = None
@@ -264,18 +265,15 @@ def import_exceptions(
                 f"Traceability exception {code}: its organisation-level approval was not carried over, because you do not "
                 "hold that right."
             )
-        archived = bool(entry.get("is_archived"))
-        archiver = users.resolve(entry.get("archived_by_email"), required=False, context=f"Traceability exception {code} archiver")
         row = TraceabilityException(
             project_id=project.id,
             unique_code=generate_unique_code(db, project, EXCEPTION_ARTEFACT_TYPE, EXCEPTION_CODE_PREFIX),
-            creator_id=creator_id, title=str(entry.get("title", ""))[:300], artefact_type=artefact_type,
+            creator_id=creator_id, title=str(entry.get("title") or ""), artefact_type=artefact_type,
             artefact_id=record_id, rule_id=None if rule is None else rule.rule.id, rule_name=rule_name[:200],
             reason=str(entry.get("reason", ""))[:NOTE_LIMIT], status=status, expires_on=_date(entry.get("expires_on")),
             review_date=_date(entry.get("review_date")), decided_by_id=decider, decided_at=_instant(entry.get("decided_at")),
             decision_comment=str(entry.get("decision_comment") or "")[:NOTE_LIMIT], approved_fingerprint=fingerprint,
-            org_approved=org_approved, is_archived=archived, archived_at=_instant(entry.get("archived_at")),
-            archived_by=(archiver or creator_id) if archived else None,
+            org_approved=org_approved,
             **principal_columns_from_bundle(
                 db, entry, "requester", organization_id=project.organization_id, project_id=project.id, users=users,
                 warnings=warnings, context=f"Traceability exception {code} requester", required=True,
@@ -313,8 +311,9 @@ def _import_children(
     )
     for comment in entry.get("comments") or []:
         author = users.resolve(comment.get("author_email"), required=False, context=f"{context} comment author")
-        added = TraceabilityExceptionComment(
-            exception_id=row.id, author_id=author or current_user.id, body=str(comment.get("body", ""))[:NOTE_LIMIT],
+        added = RecordComment(
+            project_id=project.id, artefact_type=EXCEPTION_ARTEFACT_TYPE, record_id=row.id,
+            author_id=author or current_user.id, body=str(comment.get("body", ""))[:NOTE_LIMIT],
             created_at=_instant(comment.get("created_at")) or datetime.now(UTC),
             edited_at=_instant(comment.get("edited_at")),
         )
@@ -330,7 +329,7 @@ def _import_children(
                 filename=attachment["filename"], content_type=attachment.get("content_type") or "application/octet-stream",
                 data=data, confidential=bool(attachment.get("confidential")),
             )
-            db.add(TraceabilityExceptionCommentFile(
+            db.add(RecordCommentFile(
                 comment_id=added.id, file_id=asset.id, uploaded_by=uploader or current_user.id,
             ))
     db.flush()

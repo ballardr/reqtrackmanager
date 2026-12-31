@@ -18,7 +18,7 @@ const BASE = `/api/v1/orgs/${ORG_ID}/modules/compliance`;
 const SOURCE_STANDARD: ComplianceStandard = {
   id: "std-1", organization_id: ORG_ID, reference: "ISO-27001", name: "ISO 27001",
   description: "", issuing_organisation: "ISO", owner: { type: "user", id: "user-1", label: "Demo User", member_count: null, exists: true }, creator_id: "user-1",
-  is_archived: false, archived_at: null, archived_by: null, applicability_default: "opt_in",
+  is_withdrawn: false, withdrawn_at: null, withdrawn_by: null, applicability_default: "opt_in",
   created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
 };
 const TARGET_STANDARD: ComplianceStandard = {
@@ -49,7 +49,7 @@ function mapping(overrides: Partial<ComplianceRequirementMapping> = {}): Complia
   return {
     id: "map-1", organization_id: ORG_ID, from_requirement_id: "req-1", to_requirement_id: "req-2",
     relationship_type_id: "mt-1", notes: "Cross-mapped during initial adoption.", created_by: "user-1",
-    is_archived: false, archived_at: null, archived_by: null,
+    is_withdrawn: false, withdrawn_at: null, withdrawn_by: null,
     created_at: "2026-02-01T00:00:00Z", updated_at: "2026-02-01T00:00:00Z", ...overrides,
   };
 }
@@ -57,8 +57,8 @@ function mapping(overrides: Partial<ComplianceRequirementMapping> = {}): Complia
 /**
  * Mocks the read endpoints the modal loads (mappings for the source requirement, the organisation's relationship-type
  * vocabulary and standards, then versions and requirements for the standard and version the cascading picker has selected)
- * and the three write endpoints (create, archive, unarchive a mapping), enough to exercise the cascading standard -> version ->
- * requirement picker and the create and archive round trip.
+ * and the three write endpoints (create, withdraw, reinstate a mapping), enough to exercise the cascading standard -> version ->
+ * requirement picker and the create and withdraw round trip.
  */
 function mockMappingsApis(overrides: { mappings?: ComplianceRequirementMapping[] } = {}) {
   let mappings = overrides.mappings ?? [mapping()];
@@ -88,12 +88,12 @@ function mockMappingsApis(overrides: { mappings?: ComplianceRequirementMapping[]
     }
     if (path.endsWith("/archive")) {
       const id = path.split("/requirement-mappings/")[1].split("/archive")[0];
-      mappings = mappings.map((m) => (m.id === id ? { ...m, is_archived: true } : m));
+      mappings = mappings.map((m) => (m.id === id ? { ...m, is_withdrawn: true } : m));
       return mappings.find((m) => m.id === id);
     }
     if (path.endsWith("/unarchive")) {
       const id = path.split("/requirement-mappings/")[1].split("/unarchive")[0];
-      mappings = mappings.map((m) => (m.id === id ? { ...m, is_archived: false } : m));
+      mappings = mappings.map((m) => (m.id === id ? { ...m, is_withdrawn: false } : m));
       return mappings.find((m) => m.id === id);
     }
     throw new Error(`unmocked POST: ${path}`);
@@ -110,7 +110,7 @@ export default meta;
 
 type Story = StoryObj<typeof RequirementMappingsModal>;
 
-export const ListsExistingMappingAndArchives: Story = {
+export const ListsExistingMappingAndWithdraws: Story = {
   beforeEach: () => mockMappingsApis(),
   play: async () => {
     const body = within(document.body);
@@ -122,9 +122,9 @@ export const ListsExistingMappingAndArchives: Story = {
     await expect(table.getByText("req-2")).toBeInTheDocument();
     await expect(table.getByText("Cross-mapped during initial adoption.")).toBeInTheDocument();
 
-    await userEvent.click(table.getByRole("button", { name: "Archive" }));
+    await userEvent.click(table.getByRole("button", { name: "Withdraw" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/requirement-mappings/map-1/archive`));
-    await expect(await table.findByRole("button", { name: "Unarchive" })).toBeInTheDocument();
+    await expect(await table.findByRole("button", { name: "Reinstate" })).toBeInTheDocument();
   },
 };
 
@@ -179,5 +179,5 @@ export const LoadMappingsFailureShowsToast: Story = {
   },
 };
 
-export const LightTheme: Story = { ...ListsExistingMappingAndArchives };
-export const DarkTheme: Story = { ...ListsExistingMappingAndArchives, globals: { theme: "dark" } };
+export const LightTheme: Story = { ...ListsExistingMappingAndWithdraws };
+export const DarkTheme: Story = { ...ListsExistingMappingAndWithdraws, globals: { theme: "dark" } };

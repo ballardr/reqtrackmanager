@@ -10,10 +10,10 @@ This page covers the shape of a Decision record, what happens to its content onc
 
 ```mermaid
 flowchart TD
-    Project["Project"] --> DecisionType["Decision Type<br/>(project-scoped, configurable)"]
-    Project --> Decision["Decision<br/>(unique_code, title, statement, status)"]
+    Org["Organisation"] --> DecisionType["Decision Type<br/>(organisation list, project adjustable)"]
+    Project["Project"] --> Decision["Decision<br/>(unique_code, title, statement, status)"]
     DecisionType -.categorises.-> Decision
-    Org["Organisation"] --> Template["Decision Template<br/>(org-scoped, opt-in ADR pack)"]
+    Org --> Template["Decision Template<br/>(org-scoped, opt-in ADR pack)"]
     Template -.pre-fills at creation, not a persistent link.-> Decision
     Decision --> Comment["Comment<br/>(discussion thread)"]
     Decision --> File["Attached file"]
@@ -27,7 +27,7 @@ flowchart TD
 | `unique_code` | Project-scoped identifier (e.g. `DEC-003`), assigned automatically. |
 | `title` | Short display title. |
 | `decision_statement` | The decision itself, in one sentence or paragraph. |
-| `decision_type` | Which project Decision Type this belongs to. |
+| `decision_type` | The Decision Type this belongs to, from the project's effective list. |
 | `status` | Lifecycle state — see [Overview → The lifecycle](./overview.md#the-lifecycle). |
 | `decision_date` | The date the decision was actually made — which may precede formal approval, e.g. a decision made in a meeting and formally approved days later. |
 | `decision_maker` | Who actually made (or is expected to make) this specific decision — a user, an organisation group or a project group, and optional. Distinct from who may *approve* it (the Decision Approver role) and from who owns the record. |
@@ -47,19 +47,19 @@ A Decision can also carry a discussion thread (comments, with their own file att
 
 ## Content lock after approval
 
-Once a Decision reaches **Approved** or **Superseded**, every content field above becomes read-only — no further edits are possible through the normal edit form. This mirrors how an Approved or Completed Requirement locks in ReqTrackManager: once a decision is formally on the record, changing its stated reasoning after the fact would undermine the point of recording it. A Decision can still move forward from Approved (to Superseded, via a later Decision) or be archived/unarchived, but its content itself cannot silently drift once it's been approved.
+Once a Decision reaches **Approved** or **Withdrawn**, every content field above becomes read-only — no further edits are possible through the normal edit form. This mirrors how an Approved or Completed Requirement locks in ReqTrackManager: once a decision is formally on the record, changing its stated reasoning after the fact would undermine the point of recording it. A Decision can still move forward from Approved (to Withdrawn, for example Superseded via a later Decision) or be archived/unarchived, but its content itself cannot silently drift once it's been approved.
 
 | An Approved Decision's detail view |
 | --- |
-| Content fields and the locked-attachments notice on an Approved Decision, with its Supersedes link in the Links panel |
+| Lifecycle track, review date and content fields of an Approved Decision, with its links in the Links panel |
 | ![Detail view of an Approved Decision with its lifecycle track, its content fields and a Links panel with a "Supersedes" link to an earlier Decision](../../../static/img/screenshots/decision-detail.png) |
 
 ## Supersession
 
-Superseding a Decision is a first-class relationship, not a status you set directly on the old Decision:
+Superseding a Decision is a first-class relationship, not a status you set directly on the old Decision (a Decision can also be withdrawn directly with the reason Superseded, Retired or Revoked):
 
 1. A new Decision is created to replace the old one, and a **Supersedes** link is drawn from the new Decision to the old one (this also creates the reverse **Is superseded by** link on the old Decision, the same forward/reverse pairing every ReqTrackManager link type uses).
-2. The old Decision's status only flips to **Superseded** once *two* things are both true: the Supersedes link exists, **and** the new Decision itself reaches **Approved**.
+2. The old Decision's status is only withdrawn with the reason **Superseded** once *two* things are both true: the Supersedes link exists, **and** the new Decision itself reaches **Approved**.
 
 ```mermaid
 sequenceDiagram
@@ -68,14 +68,14 @@ sequenceDiagram
     participant Approver
 
     New->>Old: Supersedes link created
-    New->>New: Proposed -> Under Review
+    New->>New: Draft -> Under review
     Approver->>New: Approve
     New->>Old: New Decision is now Approved
-    Old->>Old: Status flips to Superseded
+    Old->>Old: Withdrawn (Superseded)
 ```
 
-This means creating the Supersedes link alone does **not** retire the old Decision — a predecessor keeps working from its current status (including one already Rejected, or not yet Approved) until the new Decision that supersedes it has itself cleared approval. A Decision can only be superseded once it's Approved in the first place; an already-Rejected Decision has no valid transition to Superseded at all (see the lifecycle diagram in [Overview](./overview.md#the-lifecycle) — Rejected has no outgoing transitions).
+This means creating the Supersedes link alone does **not** retire the old Decision — a predecessor keeps working from its current status (including one already Rejected, or not yet Approved) until the new Decision that supersedes it has itself cleared approval. A Decision can only be superseded once it's Approved in the first place; an already-Rejected Decision has no valid transition to Withdrawn at all (see the lifecycle diagram in [Overview](./overview.md#the-lifecycle) — a Rejected Decision is restarted as a Draft, not withdrawn).
 
 ## Where this fits
 
-See [Overview](./overview.md) for enabling the module, roles, Decision Types, and Decision Templates, and [Relationships and templates](./relationships-and-templates.md) for how a Decision links to Requirements and other Decisions beyond supersession.
+See [Overview](./overview.md) for enabling the module, roles, Decision types, and Decision templates, and [Relationships and templates](./relationships-and-templates.md) for how a Decision links to Requirements and other Decisions beyond supersession.

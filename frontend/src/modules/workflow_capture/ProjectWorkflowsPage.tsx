@@ -9,7 +9,9 @@ import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { rowProjectId } from "../../api/projectScope";
-import { DirectoryTable } from "../../components/DirectoryTable";
+import { ProjectScopeLabel } from "../../components/ProjectScopeLabel";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { ListPageLayout } from "../../components/ListPageLayout";
@@ -22,6 +24,7 @@ import { toErrorMessage } from "../../context/ToastContext";
 import { addSortParams, useListSort } from "../../hooks/useListSort";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useUrlChoice, useUrlFlag, useUrlList, useUrlText } from "../../hooks/useUrlFilter";
@@ -39,6 +42,7 @@ import { workflowColumns } from "./workflowColumns";
 import { useWorkflowVersionRows } from "./useWorkflowVersionRows";
 import { WORKFLOW_SORT_KEYS, workflowSortValues } from "./workflowSort";
 import { WorkflowTypeFilter } from "./WorkflowTypeFilter";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 export function ProjectWorkflowsPage() {
   const strings = useStrings();
@@ -47,10 +51,11 @@ export function ProjectWorkflowsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   // Filters live in the URL so the list comes back as it was left after a visit to a record.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(WORKFLOW_STATUS_LABEL) as WorkflowStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(WORKFLOW_STATUS_LABEL) as WorkflowStatus[], LEGACY_STATUS_PARAMS);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const [typeFilter, setTypeFilter] = useUrlList("type");
   const listSort = useListSort("workflows", WORKFLOW_SORT_KEYS, "unique_code");
+  const viewMode = useViewMode("workflow_capture.workflows", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
   const importScope = useMemo<WorkflowScope>(() => ({ kind: "project", projectId: projectId ?? "" }), [projectId]);
@@ -94,7 +99,8 @@ export function ProjectWorkflowsPage() {
   });
   const columns = workflowColumns(versionRows.expansion, workflows ?? []);
   const shown = useOptionalColumns("workflows_list", columns, {
-    projectId: projectId ?? "", artefactType: "workflow", rows: workflows, rowId: (w) => w.id,
+    empty: usePageListEmpty(workflows),
+    records: { projectId: projectId ?? "", artefactType: "workflow", rows: workflows, rowId: (w) => w.id },
   });
 
   if (!projectId) return null;
@@ -103,7 +109,7 @@ export function ProjectWorkflowsPage() {
 
   const filtered = Boolean(search || statusFilter || typeFilter.length > 0 || tagFilter.query);
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title="Workflows"
         actions={<NewWorkflowButton scope={{ kind: "project", projectId }} onCreated={() => void reload()} />}
@@ -123,11 +129,12 @@ export function ProjectWorkflowsPage() {
             <ProjectScopeFilter scope={projectScope} />
             <TagFilterField projectId={projectId} artefactType="workflow" filter={tagFilter} />
             <SortField list={listSort} columns={columns} codeKey="unique_code" />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >
-        <DirectoryTable
+        <RecordList
+          view={viewMode} tile={{ name: (w) => w.title, extra: (w) => <ProjectScopeLabel row={w} /> }}
           ariaLabel="Workflows"
           columns={shown.columns}
           rows={sortRows(workflows, listSort.sort, workflowSortValues)}

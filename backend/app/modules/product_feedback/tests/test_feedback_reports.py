@@ -40,6 +40,7 @@ from app.modules.product_feedback.tests._helpers import (
 from app.modules.registry import build_mcp_tool_manifest
 from app.services.report_framework import ReportContext
 from tests.conftest import auth_headers, create_org_admin_in, create_project
+from tests.record_urls import end_record
 
 SLUGS = ("demand-ranking", "unlinked-requests", "close-the-loop", "triage-ageing", "problem-demand")
 
@@ -101,17 +102,17 @@ def test_f1_ranks_open_requests_by_weighted_demand_and_flags_those_with_no_probl
     loud = create_request(client, token, pid, title="Loud ask")
     quiet = create_request(client, token, pid, title="Quiet ask")
     silent = create_request(client, token, pid, title="No asker")
-    gone = create_request(client, token, pid, title="Declined ask")
+    gone = create_request(client, token, pid, title="Rejected ask")
     _ask(client, token, org, pid, loud, "Ann", "Bob")
     _ask(client, token, org, pid, quiet, "Cy")
     _ask(client, token, org, pid, gone, "Dee", "Eve", "Fay")
     pain = create_pain_point(client, token, pid)
     assert add_link(client, token, org["id"], pid, loud["id"], "Addresses", "pain_point", pain["id"]).status_code == 201
-    assert transition(client, token, base, gone["id"], "declined", "Not now").status_code == 200
+    assert transition(client, token, base, gone["id"], "rejected", "Not now").status_code == 200
 
     report = _report(client, token, pid, "demand-ranking")
     ranking = _section(report, "ranking")
-    assert _col(ranking, "Request") == ["Loud ask", "Quiet ask", "No asker"]  # the declined request is not open
+    assert _col(ranking, "Request") == ["Loud ask", "Quiet ask", "No asker"]  # the rejected request is not open
     assert _col(ranking, "Rank") == ["1", "2", "3"]
     assert _col(ranking, "Requesters") == ["2", "1", "0"]
     assert _col(ranking, "Weighted demand") == ["2", "1", "0"]
@@ -157,7 +158,7 @@ def test_f1_leaves_out_archived_requests_and_merged_duplicates(client, admin_tok
     archived = create_request(client, token, pid, title="Archived")
     _ask(client, token, org, pid, duplicate, "Ann")
     assert client.post(f"{base}/requests/{duplicate['id']}/merge", json={"canonical_id": canonical["id"]}, headers=h).status_code == 200
-    assert client.post(f"{base}/requests/{archived['id']}/archive", headers=h).status_code == 200
+    assert end_record(client, f"{base}/requests/{archived['id']}", h).status_code == 200
 
     ranking = _section(_report(client, token, pid, "demand-ranking"), "ranking")
     assert _col(ranking, "Request") == ["Canonical"]
@@ -203,7 +204,7 @@ def test_f2_lists_requests_with_no_pain_point_loudest_first(client, admin_token)
     assert add_link(client, token, org["id"], pid, linked["id"], "Addresses", "pain_point", pain["id"]).status_code == 201
     requirement = create_core_requirement(client, token, pid)
     assert add_link(client, token, org["id"], pid, quiet["id"], "Realised by", "requirement", requirement["id"]).status_code == 201
-    for status in ("under_review", "accepted", "delivered"):
+    for status in ("under_review", "accepted", "completed"):
         assert transition(client, token, base, done["id"], status).status_code == 200
 
     report = _report(client, token, pid, "unlinked-requests")
@@ -222,22 +223,22 @@ def test_f3_lists_requests_with_requesters_still_to_tell_and_names_no_one(client
     org, project, token = _world(client, admin_token, "Feedback F3 Co")
     pid, base = project["id"], project_base(project["id"])
     request = create_request(client, token, pid, title="Shipped ask")
-    declined = create_request(client, token, pid, title="Declined ask")
+    rejected = create_request(client, token, pid, title="Rejected ask")
     open_one = create_request(client, token, pid, title="Still open")
     ann, bob = _ask(client, token, org, pid, request, "Zelda Quill", "Yosef Brandt")
-    _ask(client, token, org, pid, declined, "Xena Marsh")
+    _ask(client, token, org, pid, rejected, "Xena Marsh")
     _ask(client, token, org, pid, open_one, "Wim Hart")
-    for status in ("under_review", "accepted", "delivered"):
+    for status in ("under_review", "accepted", "completed"):
         assert transition(client, token, base, request["id"], status).status_code == 200
-    assert transition(client, token, base, declined["id"], "declined", "Out of scope").status_code == 200
+    assert transition(client, token, base, rejected["id"], "rejected", "Out of scope").status_code == 200
 
     report = _report(client, token, pid, "close-the-loop")
     table = _section(report, "open_loops")
-    assert _col(table, "Request") == ["Shipped ask", "Declined ask"]  # by project, then code
+    assert _col(table, "Request") == ["Shipped ask", "Rejected ask"]  # by project, then code
     by_title = dict(zip(_col(table, "Request"), table["rows"], strict=True))
     shipped = by_title["Shipped ask"]
     assert shipped[table["columns"].index("To tell")] == "2" and shipped[table["columns"].index("Told")] == "0"
-    assert by_title["Declined ask"][table["columns"].index("Decline reason")] == "Out of scope"
+    assert by_title["Rejected ask"][table["columns"].index("Rejection reason")] == "Out of scope"
     assert _metric(report, "Requesters still to tell") == 3 and _metric(report, "Requests with an open loop") == 2
     for name in ("Zelda Quill", "Yosef Brandt", "Xena Marsh", "Wim Hart"):
         assert name not in str(report)  # requesters are personal data: counts only
@@ -312,12 +313,12 @@ def test_f5_counts_requests_and_distinct_requesters_per_pain_point_and_whether_a
     for request in (first, second, refused):
         assert add_link(client, token, org["id"], pid, request["id"], "Addresses", "pain_point", popular["id"]).status_code == 201
     assert add_link(client, token, org["id"], pid, refused["id"], "Addresses", "pain_point", lonely["id"]).status_code == 201
-    assert transition(client, token, base, refused["id"], "declined", "No").status_code == 200
+    assert transition(client, token, base, refused["id"], "rejected", "No").status_code == 200
 
     report = _report(client, token, pid, "problem-demand")
     table = _section(report, "problems")
     rows = {row[0].split(" ", 1)[-1]: dict(zip(table["columns"], row, strict=True)) for row in table["rows"]}
-    assert set(rows) == {"Popular problem"}  # a problem only a declined request addresses, and one nobody addresses, are absent
+    assert set(rows) == {"Popular problem"}  # a problem only a rejected request addresses, and one nobody addresses, are absent
     popular_row = rows["Popular problem"]
     assert (popular_row["Requests"], popular_row["Requesters"], popular_row["Weighted demand"]) == ("2", "2", "2")
     assert popular_row["Requirement"] == "None yet" and popular_row["Open"] == "2"

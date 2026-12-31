@@ -50,7 +50,9 @@ A review date is a calendar date, so it means the reviewer's own day. A page tha
 
 ## Where to set it
 
-A profile holds a policy per record type on its **Review** tab; a project holds its own under **Project administration, Governance, Review policy**, where **Edit review settings** opens a row. Setting the project's value to *Use inherited value* follows the nearest ancestor project again.
+A review policy and the inactivity thresholds each have an **All record types** row for every type with no row of its own. **Add record type** (**Add threshold** for thresholds) gives a type its own row, which replaces the general one for that type within the same source; sources still combine as above.
+
+A profile holds a policy per record type under **Review schedules** on its **Lifecycle and review** tab; a project holds its own under **Project administration, Governance, Review policy**, where **Edit review settings** opens a row. Setting the project's value to *Use inherited value* follows the nearest ancestor project again.
 
 | Action | Permission |
 | --- | --- |

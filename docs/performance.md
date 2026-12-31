@@ -297,7 +297,7 @@ only 2-50 samples per tier, so p95 is noisy and the means are the fair number.
 | Link candidates / browse | 30-48 ms | 80-282 ms | 1 s | Grow with the size of the searched type (x2 to x8); worst: decision browse 282 ms, risk 264 ms at T3 |
 | Search (all types in a project; every project) | 96 / 99 ms | 144 / 141 ms | 1 s | x1.4 for 5x the data |
 | One type's CSV export / import preview | 30-170 / 50-480 ms | | 30 s | Seconds at most |
-| Project bundle export (T2, ~6,000 records) | 4.2 s | | 30 s | Within budget |
+| Project bundle export (T2, ~6,000 records; the later, larger dataset is under "A governance policy in force") | 4.2 s | | 30 s | Within budget |
 | Organisation bundle export, one T2 project / 31 T1 projects | 4.5 s / 14.6 s | | 30 s | Within budget; was 215 s before F16 |
 
 | Capacity (6 workers, ten projects, T2, 4 + 10 pool) | Delivered | p95 | Backend CPU |
@@ -371,6 +371,93 @@ flowchart LR
     M --> S["a record's summary,<br/>columns only, once"]
     M --> P["modules, rights, chain,<br/>policy, once"]
 ```
+
+## A governance policy in force, and two organisations on one server (Docker Desktop on a developer Mac, 6 GiB cap, 4 workers, 2026-12-28)
+
+`perf/run_governance.sh mac-after`: the same records with no policy, with the product traceability policy (11 rules) and with
+that policy grown to 100 rules. "Before" is commit 954c54d2 with the measuring tools only. One or two repeats and 1-2 users, so
+latencies are indicative; statement counts are exact. Median times; the tier's records are 1,000 (T2) or 5,000 (T3) requirements
+with the other types in proportion.
+
+| Request | No policy, before | 11 rules, before | 100 rules, before | No policy, after | 11 rules, after | 100 rules, after | Budget |
+|---------|------|------|------|------|------|------|------|
+| Health with every check, T2 | 2.2 s | 3.6 s | 2.9 s | 1.0 s | 1.3 s | 1.3 s | 1 s (over) |
+| Health with every check, T3 | 18 s | 24 s | 25 s | 6.1 s | 8.4 s | 6.8 s | none at T3 |
+| Orphan filter, a page, T2 | 0.48 s | 1.4 s | 0.66 s | 0.21 s | 0.24 s | 0.27 s | 1 s |
+| Orphan filter, a page, T3 | 3.0 s | 5.6 s | 5.2 s | 0.81 s | 1.2 s | 0.99 s | none at T3 |
+| Link a decision to a requirement, T3 | 140 ms | 210 ms | 230 ms | 110 ms | 120 ms | 89 ms | 300 ms |
+| Approve a decision whose rules are met, T2 | 120 ms | 210 ms | 210 ms | 120 ms | 230 ms | 200 ms | 300 ms |
+| Resolve an open question with its rule check, T2 | 57 ms | 90 ms | 94 ms | 54 ms | 82 ms | 87 ms | 300 ms |
+| Statuses of a 50-record page, T2 | 97 ms | 290 ms | 170 ms | 95 ms | 120 ms | 210 ms | 300 ms |
+| Policy file: apply a new one, T3 | - | 0.26 s | 1.4 s | - | 0.38 s | 1.3 s | 30 s |
+| Page panels of a 1,000-link requirement, T2 | 340 ms | 420 ms | 440 ms | 270 ms | 390 ms | 370 ms | 300 ms (over) |
+
+- Going from 11 to 100 rules costs nothing measurable on a write; both run the same statements for a link (50 at most) and
+  within one or two for an approval (`test_policy_statement_counts.py`).
+- Ten projects with the policy on three of them: a link 110 ms (120 without), an approval 260 ms (150), health 1.4 s (1.2).
+- A parent over 30 nested projects of 100 requirements: a matrix page 4.7 s and coverage 1.1 to 1.6 s (30 s budget).
+
+| Export | T2 before | T2 after | T2 after, 11 rules | T3 before | T3 after | T3 after, 11 rules | Budget |
+|--------|------|------|------|------|------|------|------|
+| Project bundle | 30 s | 15 s | 15 s | 105 s, 1 of 6 failed | 66 s, none failed | 67 s | 30 s (over at T3) |
+| Organisation bundle | 29 s | 15 s | 16 s | 2 of 2 failed | 66 to 74 s | 71 s | 30 s (over at T3) |
+| Statements, project bundle | 5,167 | 635 | - | 18,938 | 667 | - | flat |
+
+**Two organisations.** Capacity is the same for one organisation of ten projects and for two organisations: 16 requests a second
+delivered in full (about 80 to 160 active people), and past it at 32, with no failure. The people of one organisation, four
+requests a second:
+
+| The other organisation | Mean response | Against alone |
+|------------------------|---------------|---------------|
+| Idle | 121 ms | |
+| As busy | 189 ms | x1.6 |
+| Exporting without pause, four people | 778 ms | x6.4 |
+
+Every request for a project of the other organisation was refused. Data is separate; processor time is not: an export occupies
+one worker for its whole length, and nothing reserves a share for each organisation (O31).
+
+### The same runs on a Linux server (commit 2ed9af31, 2026-12-28)
+
+`perf/run_governance.sh linux-server --max-cpus 6`: 16-core AMD host with hard disks, shared with other programs, native Docker.
+The stack had 6 cores as on the Mac, but 7.6 GiB of memory instead of 6 (backend 4.4 GiB instead of 3.5). Two repeats
+throughout; the Mac read runs had one. No request failed. The columns compare whole hosts, so the difference is not
+attributable to the processor, the disk or Docker Desktop separately.
+
+| Request, median | Mac, 11 rules | Linux, no policy | Linux, 11 rules | Linux, 100 rules | Budget |
+|---------|------|------|------|------|------|
+| Health with every check, T2 | 1.3 s | 0.42 s | 0.53 s | 0.53 s | 1 s |
+| Health with every check, T3 | 8.4 s | 3.3 s | 3.7 s | 3.7 s | none at T3 |
+| Orphan filter, a page, T3 | 1.2 s | 0.36 s | 0.35 s | 0.34 s | none at T3 |
+| Link a decision to a requirement, T3 | 120 ms | 38 ms | 38 ms | 39 ms | 300 ms |
+| Approve a decision whose rules are met, T2 | 230 ms | 51 ms | 79 ms | 83 ms | 300 ms |
+| Statuses of a 50-record page, T2 | 120 ms | 39 ms | 54 ms | 58 ms | 300 ms |
+| Page panels of a 1,000-link requirement, T2 | 390 ms | 95 ms | 99 ms | 99 ms | 300 ms |
+| Policy file: apply a new one, T3 | 0.38 s | - | 0.11 s | 0.53 s | 30 s |
+| Project bundle, T2 / T3 | 15 s / 67 s | 7.4 s / 34 s | 7.5 s / 34 s | - | 30 s (over at T3) |
+| Organisation bundle, T2 / T3 | 16 s / 71 s | 7.7 s / 34 s | 7.9 s / 34 s | - | 30 s (over at T3) |
+
+- Most requests take 2.2 to 3 times less time than on the Mac. The policy costs about 30 ms on an approval on this host.
+- A parent over 30 nested projects: a matrix page 2.1 s, coverage 0.4 to 0.5 s.
+
+| Capacity, ten projects at T2 | 16 requests/s | 32 | 64 |
+|---|---|---|---|
+| Mac, one / two organisations: delivered | 98% / 100% | 73% / 76% | 36% / 31% |
+| Linux, one / two organisations: delivered | 96% / 100% | 100% / 100% | 101% / 101% |
+| Linux, mean response | 111 / 141 ms | 170 / 306 ms | 165 / 236 ms |
+| Linux, backend processor use (limit 300%) | 41% / 47% | 87% / 95% | 160% / 179% |
+
+64 requests a second was the highest level run and the server was not full, so this host's limit is not known.
+
+| The other organisation | Mac, mean | Linux, mean | Linux, against alone |
+|------------------------|------|------|------|
+| Idle | 121 ms | 37 ms | |
+| As busy | 189 ms | 74 ms | x2.0 |
+| Exporting without pause, four people | 778 ms | 304 ms | x8.2 |
+
+**Memory.** In run 5 the backend reached its 4.4 GiB limit during the organisation export at T3 and a process in it was killed;
+no recorded request failed. A worker rises from about 550 MiB to 1,340 to 1,430 MiB with its first T3 export and keeps it, so
+four workers that have each served one need more than that limit. This is the known behaviour behind the 5 GiB advised for
+four workers at 5,000 requirements. A faster server does not change it.
 
 ## Write paths: creating records and moving them through their states (Docker Desktop on a developer Mac, 2026-12-05 and 06)
 
@@ -465,7 +552,6 @@ Statements, then wall ms (single process, 8 records each way), lookup reuse off 
 | decision | 32 to 31; 54 to 53 | 58 to 43; 82 to 68 | approve: 121 to 66; 142 to 104 | 22 to 10; 27 to 13 |
 | engagement | 44 to 36; 70 to 60 | 57 to 42; 85 to 67 | - | 22 to 12; 25 to 15 |
 | enhancement_request | 124 to 98; 155 to 139 | 60 to 44; 87 to 73 | transition: 133 to 93; 172 to 132 | 59 to 23; 65 to 30 |
-| future_state | 34 to 32; 54 to 54 | 60 to 44; 87 to 69 | approve: 115 to 62; 134 to 94 | 21 to 11; 22 to 13 |
 | guiding_principle | 34 to 32; 55 to 54 | 60 to 44; 84 to 69 | approve: 115 to 62; 134 to 91 | 21 to 11; 23 to 13 |
 | open_question | 32 to 30; 53 to 50 | 60 to 44; 84 to 70 | investigate: 63 to 37; 85 to 61 | 20 to 10; 22 to 11 |
 | pain_point | 45 to 35; 71 to 57 | 61 to 45; 87 to 73 | accept: 112 to 50; 133 to 80 | 24 to 12; 29 to 14 |
@@ -482,6 +568,8 @@ Statements, then wall ms (single process, 8 records each way), lookup reuse off 
 | compliance_requirement | 15 to 15; 28 to 29 | - | - | - |
 | compliance_required_action_assessment | - | - | update and complete: 24 to 23 statements | - |
 | project_compliance_requirement | - | - | assessment update: 62 to 45; 82 to 71 | - |
+
+A Strategy's create, tag and state moves include the reads of its type (the type row, a project's hidden types and the code prefix), which is why its write ceilings (38 create, 44 tags, 47 to 69 per move) are above the other approval types'; its Future state type adds no further statements, since a Future state is a Strategy.
 
 On every linkable type, adding a link falls from 58-69 to 43-51 statements and 85-103 to 69-84 ms. Adding a comment is
 unchanged on most types (23 to 31 statements) and falls from 50-60 to 37-39 on architecture types and traceability
@@ -518,7 +606,7 @@ worker with 15 requests in flight. Peak private memory per worker in the write r
 | F1 | A "page of 50" request cost as much as the whole project: 1.3 s at 5,000 requirements and 5.2 s at 20,000 (p95) | The list loaded and serialised every requirement, then sliced. Once the per-row lookups were paged, the remaining cost was reading all 19,031 rows: 59% of CPU, nearly all of it psycopg2 turning six UUID columns per row into Python objects, plus building a mapped entity per row | The database applies every filter, the order (component, category, manual; or one column, `COLLATE "C"` to match Python's order) and the page; one UUID column per row; the full records, versions, people, tags and counts are loaded for the returned page only. A keyword filter (tag names) still narrows in Python; a scope widened over related projects still reads each project whole to order them together | Rows read per request (1,000 requirements): versions 946 to 50, tags 1,151 to 61, comment counts 672 to 36. p95 at 20,000: page of 50 5.2 s to 0.75 s (same as at 5,000, so flat in project size); status + sort 5.4 s to 0.63 s; text search 5.7 s to 0.68 s; has comments 6.3 s to 0.30 s | `test_requirements_page_cost_does_not_grow_with_the_project` (versions and records read), `test_requirements_sorted_page_matches_the_full_sorted_list`, `test_requirements_list_filters_and_default_order_are_unchanged`, `test_requirements_sql_filters_and_sort_match_what_python_would_return` (accents, punctuation, every sort column) |
 | F2 | Project overview ran 282 statements | A module-availability lookup (5 statements) repeated for each of about 20 record types; counts read every requirement id back and sent them in `IN (...)` lists | Module state read once per module for the request; counts and stage progress are database aggregates | Statements per request 282 to 96 (flat in the data) | `test_project_metrics_query_count_does_not_grow_with_the_project` |
 | F3 | A record's link list ran 57 statements at 100 requirements and 170 at 1,000 | Two lookups per link (the other record and its current version) | Link types, other records and their names loaded once for the whole list | Statements 57 / 170 to 16 / 16 | `test_requirement_links_query_count_does_not_grow_with_the_link_count` |
-| F4 | Every requirement list counted comments with a sequential scan | No index on the comment target | Migration 0107 adds `ix_review_comments_target` | Planner cost 1,856 to 454; no measurable time change at 1,100 comments | `test_review_comment_index.py` |
+| F4 | Every requirement list counted comments with a sequential scan | No index on the comment target | Migration 0107 adds an index on the comment target (now `ix_record_comments_record` on `record_comments`) | Planner cost 1,856 to 454; no measurable time change at 1,100 comments | `test_record_comment_index.py` |
 | F5 | Found by a full run on a Linux server (T3-sized project): project export ran one `SELECT email` per requirement (4,363), the requirements report one version and one tag query per requirement (1,777 and more), and a record import update four structure queries and two person lookups per row (3,554) | Per-row lookups of a person, a version, a tag list and the type's structure | Export reads each person or group once (`principal_to_bundle` memoised for the request); the report reads versions and tags in one statement each; the import finds the named records and prepares them once for the whole file | 40 requirements: export 106 to 67 statements, report 99 to 21, record import 399 to 126 (the remaining 40 are one lookup per named record) | `test_export_report_and_record_import_statements_do_not_grow_with_the_requirements` |
 | F6 | A comment thread cost three statements per comment (reaction count, my reaction, attachments) | `comment_to_out` queried per comment | `comments_to_out` reads authors, reaction counts, my reactions and attachments in one statement each; the requirement, action and change request lists use it | Statements for a thread of 12: flat with the thread length | `test_requirement_comments_statements_do_not_grow_with_the_thread` |
 | F7 | Creating a requirement took 30-45 ms up to 1,000 requirements and 430-570 ms at 5,000 and 20,000, on all three hosts (Pi: 1.1-3.3 s). **Verified on the Linux server: 440 to 34 ms at 5,000 and 533 to 39 ms at 20,000 (p95, one user)** | Numbering the new record read every id of the project back to count them (20,424 rows per create) | The count is `COUNT(*)` in the database (also in the change request approval path) | Rows read per create: project size to 0 | `test_creating_a_requirement_does_not_read_the_projects_requirement_ids` |
@@ -549,9 +637,12 @@ worker with 15 requests in flight. Peak private memory per worker in the write r
 | F32 | The performance dataset could not be generated, and a nested tier of 1,000 requirements a project failed on a duplicate link | The generator acts as people it creates, who must change their password; cross-level links were drawn with no duplicate check | The perf stack turns the forced change off; links are deduplicated; a scenario whose setup fails stops the run | Generates at every tier | `test_perf_runner.py`, `test_perf_dataset.py` |
 | F33 | A widened matrix built one matrix per project, each resolving every related project and expanding records the others had reached | One naming scope and walk per project | The walks share the request project's naming scope; a record whose expansion cannot differ between walks is expanded once | 58 s to 48 s at 31 x 1,000; outputs identical | `test_traceability_cross_project.py`, `test_traceability_matrices.py` |
 | F34 | The record status table loaded every record of the type: 2.8 s at 5,000 requirements, 21 s and about 11 MB across 31 projects | No paging; the browser filtered and sorted | The server filters, orders and pages; a page by code judges only its own records | First page 0.39 s at 5,000; 1.9 s across 31 x 1,000 | `test_traceability_status.py`, `RecordStatusView.stories.tsx` |
-| F35 | A write request read the same configuration, membership and module rows again and again: a decision approval ran 120 statements and read its project row 34 times; a requirement approval 114, a change request decision 198, a traceability exception approval 310 | Each check of a write step (permission, module state, lifecycle, approval policy, terminology, vocabulary) looked its rows up for itself, and only read requests had a request cache | Write requests keep the results of lookups of tables marked `RequestCached` and the answers of `lookup_memo` functions, dropped by any write that reaches those tables, by a guarding lock and at the end of the transaction; bounded in entries and rows ([solution-architecture](solution-architecture.md), "Write requests: reused lookups and work after the commit") | Statements: decision approval 120 to 65, requirement approval 114 to 64, change request decision 198 to 102, traceability exception approval 310 to 113, import per row down 40 to 55% on most types | `test_write_ceilings.py` (every probed type's create, tags and state moves held to its declared statement ceiling; all 24 types fail it with reuse off) and `test_lookup_cache.py` (reuse, every invalidation, cascades and triggers against the database, limits, and the decision write steps with the same audit events) |
+| F35 | A write request read the same configuration, membership and module rows again and again: a decision approval ran 120 statements and read its project row 34 times; a requirement approval 114, a change request decision 198, a traceability exception approval 310 | Each check of a write step (permission, module state, lifecycle, approval policy, terminology, vocabulary) looked its rows up for itself, and only read requests had a request cache | Write requests keep the results of lookups of tables marked `RequestCached` and the answers of `lookup_memo` functions, dropped by any write that reaches those tables, by a guarding lock and at the end of the transaction; bounded in entries and rows ([solution-architecture](solution-architecture.md), "Requests: reused lookups and work after the commit") | Statements: decision approval 120 to 65, requirement approval 114 to 64, change request decision 198 to 102, traceability exception approval 310 to 113, import per row down 40 to 55% on most types | `test_write_ceilings.py` (every probed type's create, tags and state moves held to its declared statement ceiling; all 24 types fail it with reuse off) and `test_lookup_cache.py` (reuse, every invalidation, cascades and triggers against the database, limits, and the decision write steps with the same audit events) |
 | F36 | A request that notified people waited for the mail relay: 312 ms to 2.3 s with five recipients, and 300 s with an unreachable one, holding its transaction and locks open | `notify` sent each message inside the request, before the commit | The email is queued on the transaction, released by its commit and sent on a background thread after the response; nothing is queued where delivery is disabled | 312 ms, 2.3 s and 300 s to 117, 94 and 115 ms | `test_after_commit.py` |
-| F37 | The demonstration seed took 709 s on the local stack, and screenshot and browser-test runs paid all of it | A new HTTP client (TLS context and connection) for each of about 6,000 calls, and data no test or screenshot reads | The seed scripts share one client (`seed_http.web`); `--for-testing` leaves out the project of this product's own records, the further example templates, the sample notifications and the service users | 709 s to 462 s, and 79 s with `--for-testing` | `test_demo_setup.py`, `test_seed_*` run the scripts; the CI end-to-end shards seed with `--for-testing` |
+| F37 | The demonstration seed took 709 s on the local stack, and screenshot and browser-test runs paid all of it | A new HTTP client (TLS context and connection) for each of about 6,000 calls, and data no test or screenshot reads | The seed scripts share one client (`app.seeding.http.web`); `--for-testing` leaves out the project of this product's own records, the further example templates, the sample notifications and the service users | 709 s to 462 s, and 79 s with `--for-testing` | `test_demo_setup.py`, `test_seed_*` run the scripts; the CI end-to-end shards seed with `--for-testing` |
+| F38 | **A project screen failed 1 in 3 under three concurrent users: the module list ran 2,150 statements (3.2 s)** and its neighbours 146 to 538 | The module-state questions (organisation, entitlement, server setting, project and sub-component switches) were asked once per module and sub-component, and lookup reuse was open only for write requests | `LookupReuseMiddleware` opens reuse for every HTTP request ([solution-architecture](solution-architecture.md), "Requests: reused lookups and work after the commit") | Statements: module list 2,150 to 73 (3.2 s to 0.1 s), definition control 538 to 62, enabled modules 345 to 110, code prefixes 219 to 88, group role options 193 to 55, navigation names 146 to 70; the spec that failed 1 in 3 passed 9 of 9 at three workers | `tests/test_read_request_lookups.py` (a statement ceiling per read with every module on) and `tests/test_lookup_cache.py` (every method reuses) |
+| F39 | **Governance health took 18 to 25 s at 5,000 requirements and the orphan filter 3 to 5.6 s; making a link under a policy ran over 100 statements** | A rule was judged again for each kind of baseline, and records at the far end of links were found by scanning a list; the orphan filter read every link of every record; the link guard weighed rules that can never refuse a link; a project row was read again on every lookup, because a column shares a table's name; three link-type reads committed, which emptied the request's kept lookups | Each rule is judged once and far ends are shared between rules; a few links per record settle an orphan; only a rule with a maximum is weighed when linking; reads commit only when they created something | Table above | `test_policy_statement_counts.py`, `test_traceability_statement_counts.py`, `test_lookup_cache.py`, `test_combined_reads.py` |
+| F40 | **A project export at 5,000 requirements took 105 s, ran 18,938 statements and failed 3 times in 8 with the organisation export** | Each stakeholder and persona at the end of a link was read by itself (a session keeps a row only while something refers to it); the history and links were loaded as mapped objects; indented JSON is written by the slow Python encoder. The failed runs had the backend at its memory limit (3,562 MiB) | The far ends are read together and held (`prime_records`, `prime_artefact_summaries`); history and links are read as columns; the bundle's JSON has one record to a line | 30 s to 15 s; T3 105 s to 66 s; backend peak 3,304 MiB at T3 | `test_scaling_shapes.py` (`test_exports_of_linked_records_do_not_grow_with_the_records`) |
 
 ## What has and has not been measured
 
@@ -642,3 +733,6 @@ whose cost grows with the total number of link events in the project.
 | O26 | A decision loaded through the API is still five requests (about 210 statements and 345 ms in one process), against about 10 statements and 13 ms for a row of an import, which creates drafts only. Each request authenticates, resolves permissions and commits for itself | Single-process figures above | A call that creates and walks a record would remove the repeated preamble (estimated 25 to 30%, not measured). No new endpoint: the existing calls only |
 | O27 | At T3 with four users the write steps moved -27% to +37% at p50 in both directions, on steps that run a third to a half fewer statements | `write_steps`, two repeats, Docker Desktop on a developer Mac | Re-run `edit,write_steps` at T2 and T3 on the Linux server |
 | O28 | Email queued behind an unreachable relay waits in memory, each message holding one of a worker's two sending threads for the connection timeout, and is not sent if the process stops first. The notification itself is stored | Design of the deferred delivery (at most once, no retry) | A stored outbox with retries if delivery has to be guaranteed |
+| O29 | A project or organisation export at 5,000 requirements takes 66 to 74 s on the Mac and 33 to 35 s on the Linux server (30 s budget), holds one worker throughout and leaves it about 800 MiB larger. No single part dominates: 44% of the document is the audit history, and the rest is spread over every module | Runs 4 and 5 of `run_governance.sh` | Built: an export over 50,000 history rows (about ten seconds) is prepared by a process of its own, with a lower CPU priority, which ends when the queue is empty and so returns the memory. Page times beside such an export are not measured yet |
+| O30 | Within budget on the Linux server (0.53 s and 99 ms); on the Mac, health with every check takes 1.3 s at 1,000 requirements (1 s budget), above the 4,000 records on-demand health is advised for; the page panels of a requirement take up to 450 ms, and 390 ms at 1,000 links (300 ms) | Runs 1 to 7; the profile shows each rule and record judged once, and 123 ms of the panels in judging the rules of 1,000 links | A stored health snapshot (offered today, under 0.1 s); storing a record's rule results |
+| O31 | One organisation exporting without pause makes another's pages 6.4 times slower on the Mac (121 to 778 ms) and 8.2 times on the Linux server (37 to 304 ms) | Run 11 | Built: a limit on the large operations each organisation runs at once (server default and value per organisation). Its effect is not measured yet: run 11 with `--work-limit 1` and `2` |

@@ -73,7 +73,7 @@ function mockApis(options: { modules?: OrgEnabledModule[]; subComponentOff?: boo
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === `/api/v1/orgs/${ORG_ID}`) return org;
     if (path === `/api/v1/orgs/${ORG_ID}/enabled-modules`) return modules;
-    // The Reports section (core) is the landing section when no module contributes one.
+    // The Reports section (core) is the landing section.
     if (path.endsWith("/starters")) return { missing: [] };
     if (path === `/api/v1/orgs/${ORG_ID}/tags`) return buildVocabulary({ own_mode: null });
     if (path === `/api/v1/orgs/${ORG_ID}/tags/usage`) return buildUsage();
@@ -117,16 +117,17 @@ type Story = StoryObj<typeof OrgResourcesPage>;
 
 const probe = (canvas: ReturnType<typeof within>) => canvas.getByTestId("location");
 
-/** The menu lists the enabled modules' sections in module order, the first is open, and the title row names the
- * organisation with its switcher and a Settings link. */
+/** The menu lists the enabled modules' sections, the addressed one is open, and the title row names the organisation with
+ * its switcher and a Settings link. */
 export const ListsTheSectionsOfEnabledModules: Story = {
+  parameters: { initialPath: `/orgs/${ORG_ID}/resources/fixture-plain` },
   beforeEach: () => mockApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("heading", { name: "Acme Corp" })).toBeInTheDocument();
-    const first = await canvas.findByRole("link", { name: "Fixture records" });
-    await expect(first).toHaveAttribute("aria-current", "page");
-    await expect(first).toHaveAttribute("href", `/orgs/${ORG_ID}/resources/fixture-plain`);
+    const opened = await canvas.findByRole("link", { name: "Fixture records" });
+    await expect(opened).toHaveAttribute("aria-current", "page");
+    await expect(opened).toHaveAttribute("href", `/orgs/${ORG_ID}/resources/fixture-plain`);
     await expect(canvas.getByText(`Fixture records for org ${ORG_ID}`)).toBeInTheDocument();
     await expect(canvas.getByRole("link", { name: "Organisation settings" })).toHaveAttribute("href", `/orgs/${ORG_ID}/admin`);
   },
@@ -201,15 +202,14 @@ export const ADisabledModuleContributesNothing: Story = {
   },
 };
 
-/** Reports and Tags follow the modules' sections, whichever modules are enabled. */
-export const CoreSectionsFollowTheModuleSections: Story = {
+/** Reports and Tags come first and Reports is the landing section; the modules' entries follow in alphabetical order. */
+export const ModuleSectionsFollowTheCoreSections: Story = {
   beforeEach: () => mockApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("link", { name: "Fixture records" });
-    const labels = canvas.getAllByRole("link").map((l) => l.textContent);
-    await expect(labels.indexOf("Reports")).toBeGreaterThan(labels.indexOf("Fixture records"));
-    await expect(labels.indexOf("Tags")).toBeGreaterThan(labels.indexOf("Reports"));
+    await expect(await canvas.findByRole("link", { name: "Reports" })).toHaveAttribute("aria-current", "page");
+    const entries = Array.from(canvasElement.querySelectorAll(".resource-menu-nav > ul > li"), (item) => item.querySelector("a, button")!.textContent);
+    await expect(entries).toEqual(["Reports", "Tags", "Fixture group", "Fixture records", "Gated records"]);
   },
 };
 

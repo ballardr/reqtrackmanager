@@ -41,7 +41,7 @@ test.describe("System Architecture: the symbol picker uploads and shows a Galler
       const dialog = await openEdit();
       await dialog.getByRole("button", { name: /^Symbol:/ }).click();
       await page.getByRole("group", { name: "Symbol view" }).getByRole("button", { name: "Upload", exact: true }).click();
-      await page.locator("input[type=file]").setInputFiles(svgFile(symbolName));
+      await page.getByLabel("Upload a symbol").setInputFiles(svgFile(symbolName));
       await expect(page.getByText("Symbol uploaded and chosen. Save to keep the choice.")).toBeVisible();
       await expect(dialog.getByRole("button", { name: `Symbol: ${symbolName}` })).toBeVisible();
       expect((await readElement()).symbol_id).toBeNull();
@@ -124,7 +124,7 @@ test.describe("System Architecture: the symbol picker uploads and shows a Galler
     const views = page.getByRole("group", { name: "Symbol view" });
     await expect(views.getByRole("button", { name: "List", exact: true })).toBeVisible();
     await expect(views.getByRole("button", { name: "Upload", exact: true })).toHaveCount(0);
-    await expect(page.locator("input[type=file]")).toHaveCount(0);
+    await expect(page.getByLabel("Upload a symbol")).toHaveCount(0);
 
     const token = (await apiLogin(page.request, email)).access_token;
     const refused = await page.request.post(`${arch}/symbols`, { headers: { Authorization: `Bearer ${token}` }, multipart: { file: svgFile("nope") } });

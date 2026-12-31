@@ -29,8 +29,6 @@ REFUSED = {401, 403, 404}
 
 # Mutating routes a plain member of a project may call, each with the reason. Every other mutating route refuses them.
 MEMBER_MAY_MUTATE: dict[tuple[str, str], str] = {
-    ("POST", f"{PROJECT_PREFIX}/workflows/{{record_id}}/comments"): "Any member who can see a workflow may comment on it.",
-    ("POST", f"{PROJECT_PREFIX}/steps/{{record_id}}/comments"): "Any member who can see a step may comment on it.",
 }
 
 
@@ -48,9 +46,12 @@ def _route(method: str, path: str) -> APIRoute:
 
 
 def _sample(schema: dict, defs: dict):
-    """A value that satisfies `schema`: the first choice of an enum or union, the shortest string, the smallest number."""
+    """A value that satisfies `schema`: the schema's own example, else the first choice of an enum or union, the shortest string,
+    the smallest number."""
     if "$ref" in schema:
         return _sample(defs[schema["$ref"].rsplit("/", 1)[1]], defs)
+    if schema.get("examples"):
+        return schema["examples"][0]
     if "enum" in schema:
         return schema["enum"][0]
     for key in ("anyOf", "oneOf"):

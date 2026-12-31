@@ -23,10 +23,10 @@ Design decisions:
   recorded whatever the setting, so turning the guard on covers a review already open.
 - Submitting and approving run the flow check, whatever the route to them, after the person's right to make the move.
 - Approval is always required: only an approver approves, and the platform's approval separation setting decides whether
-  the creator or the submitter may. In review is optional (`lifecycles`); a project that turns it off approves a draft.
+  the creator or the submitter may. Under review is optional (`lifecycles`); a project that turns it off approves a draft.
 - A copy is kept at each requested move except the one that starts a revision, whose content is the approval copy.
-- A workflow that something else calls is not archived (`calls`).
-- Approving a workflow archives the workflows it replaces (`supersession`) after the approval is recorded; a refusal there
+- A workflow that something else calls is not archived or withdrawn (`calls`).
+- Approving a workflow withdraws the workflows it replaces (`supersession`) after the approval is recorded; a refusal there
   leaves the approval standing.
 - The person returning a submission they did not make gives a comment, so the author learns why.
 
@@ -54,9 +54,10 @@ from app.services.audit import log_event
 from app.services.lifecycles import check_move, effective_moves, lifecycle_for
 
 _DRAFT = WorkflowStatus.DRAFT.value
-_IN_REVIEW = WorkflowStatus.IN_REVIEW.value
+_IN_REVIEW = WorkflowStatus.UNDER_REVIEW.value
 _APPROVED = WorkflowStatus.APPROVED.value
-_ARCHIVED = WorkflowStatus.ARCHIVED.value
+_WITHDRAWN = WorkflowStatus.WITHDRAWN.value
+_ABANDONED = WorkflowStatus.ABANDONED.value
 
 
 def _audit(db: Session, owner: RecordOwner, workflow: Workflow, action: str, actor: User, **detail: Any) -> None:
@@ -102,7 +103,7 @@ def require_unlocked(workflow: Workflow) -> None:
 def begin_change(db: Session, owner: RecordOwner, actor: User, workflow: Workflow) -> None:
     """Call before changing a workflow's settings or content, with the workflow row locked. The caller commits.
 
-    An Approved workflow refuses the change. One in review stays in review: its version advances and the actor is
+    An Approved workflow refuses the change. One under review stays under review: its version advances and the actor is
     recorded as having changed it. A draft or an archived workflow is unchanged.
 
     Raises:
@@ -172,11 +173,15 @@ def _lifecycle(db: Session, owner: RecordOwner):
 
 
 def _moves_from(resolved: Any, workflow: Workflow) -> list[str]:
-    """The states the workflow can move to under `resolved` (In review stepped over where it is off); an organisation's own
+    """The states the workflow can move to under `resolved` (Under review stepped over where it is off); an organisation's own
     workflow keeps the full path."""
+    if workflow.status in (_WITHDRAWN, _ABANDONED):
+        return []
     if resolved is None:
-        return list(effective_moves(lifecycles.LIFECYCLES[WORKFLOW_ARTEFACT_TYPE], (), workflow.status))
-    return list(effective_moves(resolved.definition, resolved.disabled, workflow.status))
+        moves = effective_moves(lifecycles.LIFECYCLES[WORKFLOW_ARTEFACT_TYPE], (), workflow.status)
+    else:
+        moves = effective_moves(resolved.definition, resolved.disabled, workflow.status)
+    return [move for move in moves if move != _ABANDONED]
 
 
 def next_moves(db: Session, owner: RecordOwner, workflow: Workflow) -> list[str]:
@@ -185,14 +190,14 @@ def next_moves(db: Session, owner: RecordOwner, workflow: Workflow) -> list[str]
 
 
 def review_step_on(db: Session, owner: RecordOwner) -> bool:
-    """Whether the owner's workflows pass through In review: an organisation's own always do, a project's unless it
+    """Whether the owner's workflows pass through Under review: an organisation's own always do, a project's unless it
     turned the step off."""
     resolved = _lifecycle(db, owner)
     return resolved is None or _IN_REVIEW not in resolved.disabled
 
 
 def offered_path(db: Session, user: User, owner: RecordOwner, workflow: Workflow) -> tuple[list[str], bool]:
-    """The moves `user` may request and whether the workflow passes through In review, resolving the lifecycle once.
+    """The moves `user` may request and whether the workflow passes through Under review, resolving the lifecycle once.
     Whether they may approve their own submission is left to the approval itself."""
     resolved = _lifecycle(db, owner)
     author = may_author(db, user, owner, WORKFLOW_MANAGE_PERMISSION)
@@ -217,10 +222,12 @@ def permitted_moves(db: Session, user: User, owner: RecordOwner, workflow: Workf
 def transition(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, target: str, *, row_version: int,
     comment: str = "", via: str | None = None, outcomes: list[supersession.Outcome] | None = None,
+    via_withdrawal: bool = False,
 ) -> Workflow:
     """Moves a workflow to `target`. The caller commits. `via` (`"mcp"`) marks the audit event of a move made through the
-    MCP server. An approval also archives the workflows the approved one replaces (`supersession`); `outcomes`, when given,
-    receives what happened to each.
+    MCP server. An approval also withdraws the workflows the approved one replaces (`supersession`); `outcomes`, when given,
+    receives what happened to each. A move to Withdrawn is made by `services.withdrawal` (`via_withdrawal`), which writes the
+    reason and the audit event; a request for the value `archived` is the archive move.
 
     Raises:
         RuleError: 404 if absent; 409 for a stale `row_version` or a move that is not open; 400 for a missing or
@@ -228,18 +235,28 @@ def transition(
         WorkflowInvalid: A submission or approval of content with errors.
         HTTPException: 403 when the person may not make the move, or may not approve their own submission.
     """
+    if target == "archived":
+        return archive(db, owner, actor, workflow_id, row_version=row_version, comment=comment, via=via)
+    if target in (_WITHDRAWN, _ABANDONED) and not via_withdrawal:
+        raise RuleError("A workflow is withdrawn with Withdraw and abandoned with Abandon, which record the reason.", 409)
     workflow = _locked(db, owner, workflow_id, row_version)
     comment = comment.strip()
     if len(comment) > COMMENT_MAX:
         raise RuleError(f"A comment is at most {COMMENT_MAX} characters.", 400)
     current = workflow.status
+    if current in (_WITHDRAWN, _ABANDONED) and not via_withdrawal:
+        raise RuleError("A withdrawn or abandoned workflow is reinstated, reopened or restarted with its own action.", 409)
+    if target == _ABANDONED and workflow.approved_version_id is not None:
+        raise RuleError("A workflow with a pending revision keeps its approved version; discard the revision first.", 409)
     try:
         check_move(db, owner.project_id, WORKFLOW_ARTEFACT_TYPE, current, target, record_id=workflow.id)
     except ValueError as exc:
         raise RuleError(str(exc), 409) from exc
 
     submitter = submitter_of(db, workflow)
-    if target == _APPROVED:
+    if target == _APPROVED and current == _WITHDRAWN:
+        approval.require_approver(db, actor, owner, workflow)
+    elif target == _APPROVED:
         approval.require_approver(db, actor, owner, workflow)
         enforce_record_approval(
             db, user=actor, artefact_type=WORKFLOW_ARTEFACT_TYPE, record=workflow, comment=comment or None,
@@ -256,31 +273,37 @@ def transition(
         require_author(db, actor, owner, WORKFLOW_MANAGE_PERMISSION)
 
     content: dict[str, Any] | None = None
-    if target in (_IN_REVIEW, _APPROVED):
+    if target in (_IN_REVIEW, _APPROVED) and current != _WITHDRAWN:
         content = versions.content_of(db, workflow)
         validation.require_valid(db, owner, workflow.id, content)
-    if target == _ARCHIVED:
+    if target in (_WITHDRAWN, _ABANDONED):
         calls.require_not_called(
             db, actor, owner,
             [workflow.id],
-            remedy="archiving the workflow", within_workflow=workflow.id,
+            remedy="withdrawing the workflow" if target == _WITHDRAWN else "abandoning the workflow",
+            within_workflow=workflow.id,
         )
 
     event: VersionEvent | None
-    if target == _APPROVED:
+    if target == _APPROVED and current == _WITHDRAWN:
+        workflow.approved_version_id = None
+        action, event = "reinstated", VersionEvent.REINSTATED
+    elif target == _APPROVED:
         workflow.approved_version_id = None
         action, event = "approved", VersionEvent.APPROVED
     elif target == _IN_REVIEW:
         action, event = "submitted", VersionEvent.SUBMITTED
-    elif target == _ARCHIVED:
+    elif target == _WITHDRAWN:
         workflow.approved_version_id = None
-        action, event = "archived", VersionEvent.ARCHIVED
+        action, event = "left_use", VersionEvent.LEFT_USE
+    elif target == _ABANDONED:
+        action, event = "abandoned", VersionEvent.ABANDONED
     elif current == _IN_REVIEW:
         withdrawn = actor.id == submitter
         action = "withdrawn" if withdrawn else "returned_to_draft"
         event = VersionEvent.WITHDRAWN if withdrawn else VersionEvent.RETURNED
-    elif current == _ARCHIVED:
-        action, event = "reinstated", VersionEvent.REINSTATED
+    elif current in (_WITHDRAWN, _ABANDONED):
+        action, event = "restarted", VersionEvent.REINSTATED
     else:
         revise(db, owner, actor, workflow, via=via)
         db.flush()
@@ -288,12 +311,43 @@ def transition(
 
     _moved(workflow, target)
     version = versions.keep(db, workflow, actor.id, event, comment, content=content)
-    _audit(db, owner, workflow, action, actor, version_no=version.version_no, **({"via": via} if via else {}))
+    if not via_withdrawal:
+        _audit(db, owner, workflow, action, actor, version_no=version.version_no, **({"via": via} if via else {}))
     db.flush()
-    if target == _APPROVED and owner.project is not None:
+    if target == _APPROVED and current != _WITHDRAWN and owner.project is not None:
         archived = supersession.archive_replaced(db, owner, actor, workflow, via=via)
         if outcomes is not None:
             outcomes.extend(archived)
+    return workflow
+
+
+def archive(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, *, row_version: int, comment: str = "",
+    via: str | None = None,
+) -> Workflow:
+    """Archives a workflow through the standard end (`services.withdrawal.archive_record`): an approved one is withdrawn with
+    the reason Retired and any other is abandoned. A pending revision is discarded first, and a workflow something calls is
+    not ended (`calls`). The caller commits.
+
+    Raises:
+        RuleError: 404 if absent; 409 for a stale `row_version`, a workflow already ended or a called one.
+        HTTPException: 403 when the person may not manage workflows.
+    """
+    from app.services import withdrawal
+
+    workflow = _locked(db, owner, workflow_id, row_version)
+    if workflow.status in (_WITHDRAWN, _ABANDONED):
+        raise RuleError("This workflow is already withdrawn or abandoned.", 409)
+    require_author(db, actor, owner, WORKFLOW_MANAGE_PERMISSION)
+    calls.require_not_called(db, actor, owner, [workflow.id], remedy="archiving the workflow", within_workflow=workflow.id)
+    if workflow.approved_version_id is not None:
+        from app.modules.workflow_capture import restore  # deferred: restore imports this module
+
+        workflow = restore.discard_revision(
+            db, owner, actor, workflow.id, row_version=workflow.row_version, delete_links=True,
+        )
+    withdrawal.archive_record(db, actor, WORKFLOW_ARTEFACT_TYPE, workflow.id, comment.strip() or None)
+    db.flush()
     return workflow
 
 

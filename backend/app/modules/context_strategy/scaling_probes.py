@@ -1,7 +1,7 @@
 """
 Module: modules.context_strategy.scaling_probes
 
-The `ScalingProbe`s for the five artefact types: create N records of each
+The `ScalingProbe`s for the four artefact types: create N records of each
 through its real create endpoint and name its list endpoint, for the
 scaling-shape guard. Dependencies: `modules.registry` (`ScalingProbe`).
 """
@@ -45,25 +45,21 @@ SCALING_PROBES = {
     "strategy": ScalingProbe(
         list_path=f"{_BASE}/strategies",
         create=_creator("strategies", lambda n: {"title": f"Probe strategy {n}", "objective": "Grow."}),
-        writes=WriteCeilings(create=32, tags=44, steps=_moves(("propose", 45), ("submit-for-review", 45), ("approve", 63), ("activate", 55))),
-    ),
-    "future_state": ScalingProbe(
-        list_path=f"{_BASE}/future-states", create=_creator("future-states", lambda n: {"title": f"Probe future state {n}"}),
-        writes=WriteCeilings(create=32, tags=44, steps=_moves(("propose", 45), ("submit-for-review", 45), ("approve", 63), ("activate", 55))),
+        writes=WriteCeilings(create=38, tags=44, steps=_moves(("propose", 47), ("approve", 62))),
     ),
     "pain_point": ScalingProbe(
         list_path=f"{_BASE}/pain-points", create=_create_pain_points,
-        writes=WriteCeilings(create=35, tags=45, steps=_moves(("triage", 40), ("accept", 51), ("address", 40), ("close", 40))),
+        writes=WriteCeilings(create=35, tags=45, steps=_moves(("accept", 43), ("close", 35))),
     ),
     "guiding_principle": ScalingProbe(
         list_path=f"{_BASE}/guiding-principles",
         create=_creator(
             "guiding-principles", lambda n: {"name": f"Probe principle {n}", "principle_statement": "Prefer the simple option."}
         ),
-        writes=WriteCeilings(create=32, tags=44, steps=_moves(("propose", 45), ("approve", 63), ("activate", 55))),
+        writes=WriteCeilings(create=32, tags=44, steps=_moves(("propose", 45), ("approve", 57))),
     ),
     "open_question": ScalingProbe(
         list_path=f"{_BASE}/open-questions", create=_creator("open-questions", lambda n: {"question": f"Probe question {n}?"}),
-        writes=WriteCeilings(create=30, tags=44, steps=_moves(("investigate", 38), ("mark-ready-for-decision", 38), ("withdraw", 37))),
+        writes=WriteCeilings(create=30, tags=44, steps=_moves(("investigate", 33), ("resolve", 33))),
     ),
 }

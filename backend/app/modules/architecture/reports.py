@@ -46,6 +46,7 @@ from app.modules.architecture.service import (
     ELEMENT_ARTEFACT_TYPE,
 )
 from app.modules.registry import ReportDefinition, ReportParamDefinition, ReportPartDefinition
+from app.services.ended_filter import live_flat
 from app.services.report_framework import ReportContext, ReportMetric, ReportResult, ReportSection, build_report_routers
 
 MODULE_KEY = ARCHITECTURE_MODULE_KEY
@@ -78,7 +79,7 @@ def collect_boundary_coverage(db: Session, req: ReportContext) -> ReportResult:
         # query-order-ok: `req.order_records` orders the connections on the next statement
         connections = list(db.scalars(
             select(ArchitectureConnection).where(
-                ArchitectureConnection.project_id == project.id, ArchitectureConnection.is_archived.is_(False),
+                ArchitectureConnection.project_id == project.id, live_flat(CONNECTION_ARTEFACT_TYPE, ArchitectureConnection.status),
                 ArchitectureConnection.status.not_in(INACTIVE_STATUSES),
             )
         ))

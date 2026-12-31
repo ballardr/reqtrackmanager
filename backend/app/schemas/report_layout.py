@@ -10,11 +10,13 @@ and version responses do. Dates are UTC instants.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.models.report_layout import ReportLayout
+from app.schemas.names import name_of
 from app.services.report_framework import ReportParamOut, ReportVariableOut
 from app.services.report_layout_text import MAX_TEXT_VIEW_CHARS
 
@@ -22,7 +24,7 @@ from app.services.report_layout_text import MAX_TEXT_VIEW_CHARS
 class ReportLayoutCreate(BaseModel):
     """Payload to create a layout with its first version."""
 
-    name: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, name_of(ReportLayout.name)]
     description: str = ""
     folder: str = Field(default="", max_length=120)
     family: Literal["document", "table"]
@@ -33,7 +35,7 @@ class ReportLayoutCreate(BaseModel):
 class ReportLayoutUpdate(BaseModel):
     """Renames or re-describes a layout; a field left out is unchanged. The tree is saved separately."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Annotated[str, name_of(ReportLayout.name)] | None = None
     description: str | None = None
     folder: str | None = Field(default=None, max_length=120)
 

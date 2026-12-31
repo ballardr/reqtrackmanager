@@ -28,7 +28,9 @@ SERVER_DIR = Path(__file__).resolve().parent.parent
 REFERENCE_PATH = SERVER_DIR / "skill" / "reqtrack-mcp" / "references" / "core-tools.md"
 
 # Approval-type tools additionally require project + organisation AI-approval opt-in (docs/mcp-server.md).
-APPROVAL_TOOLS = frozenset({"approve_requirement", "decide_change_request", "complete_requirement"})
+APPROVAL_TOOLS = frozenset({
+    "approve_requirement", "decide_change_request", "complete_requirement", "withdraw_record", "archive_record", "reinstate_record",
+})
 
 _HEADER = """# Core tools
 

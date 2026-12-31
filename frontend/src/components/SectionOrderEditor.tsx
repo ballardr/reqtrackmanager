@@ -1,17 +1,16 @@
 /**
  * Module: components/SectionOrderEditor
  *
- * The control for arranging the sections of a record page: each section on its own row with move up and move down,
- * and a reset that returns to the layer underneath (the built-in order, or a project's default). Used for a project
+ * The control for arranging the sections of a record page: each section on its own row with a drag handle
+ * (`RowReorder`), and a reset that returns to the layer underneath (the built-in order, or a project's default). Used for a project
  * administrator's default order and for a person's own order on the page, so both read the same.
  *
  * It only edits an array of keys; where that is saved, and how it layers over another, is the caller's
  * (`utils/sectionOrder`).
  */
-import { ArrowDown, ArrowUp } from "lucide-react";
-
-import { moveSection } from "../utils/sectionOrder";
 import { AlignedRows } from "./AlignedRows";
+import { flatRows, moveItem } from "./reorderSlots";
+import { ReorderGrip, RowReorder } from "./RowReorder";
 
 /** One arrangeable section: its key and the name shown. */
 export interface SectionOption {
@@ -42,30 +41,19 @@ export function SectionOrderEditor({
   const label = (key: string) => sections.find((s) => s.key === key)?.label ?? key;
   return (
     <div className="stack">
-      <AlignedRows
-        ordered ariaLabel={ariaLabel}
-        rows={order.map((key, index) => ({
-          id: key,
-          lead: <span className="text-muted">{index + 1}</span>,
-          main: label(key),
-          actions: (
-            <>
-              <button
-                type="button" className="btn btn-sm btn-icon" title={`Move ${label(key)} up`} aria-label={`Move ${label(key)} up`}
-                disabled={index === 0} onClick={() => onChange(moveSection(order, key, -1))}
-              >
-                <ArrowUp />
-              </button>
-              <button
-                type="button" className="btn btn-sm btn-icon" title={`Move ${label(key)} down`} aria-label={`Move ${label(key)} down`}
-                disabled={index === order.length - 1} onClick={() => onChange(moveSection(order, key, 1))}
-              >
-                <ArrowDown />
-              </button>
-            </>
-          ),
-        }))}
-      />
+      <RowReorder
+        rows={flatRows(order)} nest={false} enabled noun="section" labelOf={label}
+        onMove={(move) => onChange(moveItem(order, order.indexOf(move.id), move.position))}
+      >
+        <AlignedRows
+          ordered ariaLabel={ariaLabel}
+          rows={order.map((key, index) => ({
+            id: key,
+            lead: <span className="row-lead"><ReorderGrip id={key} /><span className="text-muted">{index + 1}</span></span>,
+            main: label(key),
+          }))}
+        />
+      </RowReorder>
       {onReset && (
         <div><button type="button" className="btn btn-sm" disabled={resetDisabled} onClick={onReset}>{resetLabel}</button></div>
       )}

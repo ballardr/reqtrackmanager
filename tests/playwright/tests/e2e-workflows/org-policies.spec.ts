@@ -60,13 +60,31 @@ test.describe("organisation policies", () => {
       await expect(page.getByText("Policy published.")).toBeVisible();
     });
 
+    await test.step("the administrator reads the text of the published version from the history", async () => {
+      await page.getByRole("button", { name: `Version history: ${marker}` }).click();
+      const history = page.getByRole("dialog", { name: `Version history: ${marker}` });
+      await history.getByRole("button", { name: "View the text of version 1" }).click();
+      const version = page.getByRole("dialog", { name: `${marker}, version 1` });
+      await expect(version.getByText("Request access through your manager.")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(version).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(history).toHaveCount(0);
+    });
+
     await test.step("a member reads it on the Policies page and was notified", async () => {
       await loginAs(page, PERSONAS.stakeholderAlpha.email);
       await page.getByRole("link", { name: "Policies" }).click();
       // The page shows one policy at a time, the first by default; the organisation's is chosen from the side menu,
       // which is absent while it is the only policy there is (a menu of one has nothing to switch between).
       await expect(page.getByRole("heading", { name: "Policies", level: 1 })).toBeVisible();
-      const policyLink = page.getByRole("navigation", { name: "Published policies" }).getByRole("link", { name: new RegExp(marker) });
+      const menu = page.getByRole("navigation", { name: "Published policies" });
+      const policyLink = menu.getByRole("link", { name: new RegExp(marker) });
+      // An organisation with more than one policy is a collapsed group of the menu, opened from its name.
+      if (!(await policyLink.isVisible())) {
+        const group = menu.getByRole("button", { name: ORG_NAMES.alpha });
+        if (await group.isVisible()) await group.click();
+      }
       if (await policyLink.isVisible()) await policyLink.click();
       await expect(page.getByText("Request access through your manager.")).toBeVisible();
       const memberHeaders = await apiHeaders(page.request, PERSONAS.stakeholderAlpha.email);

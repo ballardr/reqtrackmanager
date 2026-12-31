@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from datetime import datetime
 from typing import Any, Literal, TypeVar
 from uuid import UUID
 
@@ -48,10 +47,11 @@ from app.models.project import Project
 from app.models.report_layout import ReportLayout, ReportLayoutVersion
 from app.models.user import User
 from app.schemas.report_layout import ReportVariablesOut
-from app.services import custom_report_run, report_layout_scope, report_layouts, report_run_jobs
+from app.schemas.report_run import ReportRunOut
+from app.services import custom_report_run, heavy_work, report_layout_scope, report_layouts, report_run_jobs
 from app.services.client_date import effective_today
 from app.services.custom_report_run import LayoutRun
-from app.services.downloads import file_response
+from app.services.downloads import file_response, stream_response
 from app.services.rbac import check_pat_scope, require_org_role, require_project_view
 from app.services.report_framework import ReportOut, to_out
 from app.services.report_layout_eval import LayoutLimitError, LayoutTimeoutError
@@ -218,6 +218,7 @@ def run_project_custom_report(
     organization = db.get(Organization, project.organization_id)
     assert organization is not None
     supplied = parse_variables(variables)
+    heavy_work.begin(project.organization_id, "report")
     run = guard_run(lambda: custom_report_run.run_project_layout(
         db, current_user, project, scoped.layout, version, include_children=include_children, variables=supplied,
     ), file_format=format != "json")
@@ -271,6 +272,7 @@ def run_org_custom_report(
     _check_format(layout, version, format)
     requested = _parse_project_ids(project_ids)
     supplied = parse_variables(variables)
+    heavy_work.begin(organization_id, "report")
     run = guard_run(lambda: custom_report_run.run_organization_layout(
         db, current_user, organization, layout, version, project_ids=requested, variables=supplied,
         include_children=include_children,
@@ -350,36 +352,6 @@ class OrgRunRequest(BaseModel):
     variables: dict[str, Any] | None = Field(default=None, max_length=50, description="Values for the layout's run-time variables.")
 
 
-class ReportRunOut(BaseModel):
-    """One of the caller's background runs."""
-
-    id: UUID
-    organization_id: UUID
-    project_id: UUID | None
-    scope: str
-    layout_name: str
-    layout_version: int
-    format: str
-    status: str
-    created_at: datetime
-    started_at: datetime | None
-    finished_at: datetime | None
-    expires_at: datetime | None
-    output_filename: str | None
-    output_size: int | None
-    error: str | None
-
-    @classmethod
-    def of(cls, row: GeneratedReport) -> ReportRunOut:
-        """The API form of a run row."""
-        return cls(
-            id=row.id, organization_id=row.organization_id, project_id=row.project_id, scope=row.scope,
-            layout_name=row.layout_name, layout_version=row.layout_version, format=row.format, status=row.status,
-            created_at=row.created_at, started_at=row.started_at, finished_at=row.finished_at,
-            expires_at=row.expires_at, output_filename=row.output_filename, output_size=row.output_size, error=row.error,
-        )
-
-
 class ReportRunAgainOut(BaseModel):
     """The fresh run queued by "generate again", and whether the report was edited since the old one."""
 
@@ -396,7 +368,7 @@ def _queue(
 
     Raises:
         HTTPException: 400 for `json` (the on-screen form has no file), 422 `variable_values`, 429 when the caller
-            has too many queued, 422 a run that does not fit the layout's `run_scope`.
+            has too many queued, 403 `storage_quota_exceeded`, 422 a run that does not fit the layout's `run_scope`.
     """
     if fmt == "json":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a file format; the on-screen report runs immediately.")
@@ -406,6 +378,8 @@ def _queue(
             db, user, organization=organization, project=project, layout=layout, version=version, fmt=fmt,
             include_children=include_children, requested_project_ids=requested, variables=resolved,
         )
+    except report_run_jobs.StorageLimitError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, exc.detail) from exc
     except report_run_jobs.TooManyActiveRunsError as exc:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc)) from exc
     except custom_report_run.RunScopeError as exc:
@@ -487,11 +461,15 @@ def _own_run(db: Session, user: User, run_id: UUID, request: Request) -> Generat
 @runs_router.get("", response_model=list[ReportRunOut])
 def list_report_runs(
     organization_id: UUID | None = Query(None, description="Only runs in this organisation."),
+    project_id: UUID | None = Query(None, description="Only runs for this project."),
+    kind: list[str] | None = Query(None, max_length=20, description="Only these kinds of run, e.g. project_export."),
     active: bool = Query(False, description="Only runs that are waiting or being prepared."),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ) -> list[ReportRunOut]:
     """The caller's own background runs, newest first (nobody else's)."""
-    rows = report_run_jobs.list_for(db, current_user, organization_id, active_only=active)
+    rows = report_run_jobs.list_for(
+        db, current_user, organization_id, active_only=active, project_id=project_id, kinds=kind,
+    )
     return [ReportRunOut.of(r) for r in rows if report_run_jobs.token_allows_row(db, r)]
 
 
@@ -507,19 +485,19 @@ def get_report_run(
 def download_report_run(
     run_id: UUID, request: Request, current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ) -> Response:
-    """The stored file of a `ready` run, for the person who asked for it, until it expires.
+    """The stored file of a `ready` run, for the person who requested it, until it expires.
 
     Raises:
         HTTPException: 404 not the caller's, not ready, expired, or the caller lost access since it was produced.
     """
     _own_run(db, current_user, run_id, request)
     try:
-        row, content = report_run_jobs.read_output(db, current_user, run_id)
+        row, pieces = report_run_jobs.open_output(db, current_user, run_id)
     except report_run_jobs.RunNotAvailableError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
     assert row.output_filename is not None
     stem, _, extension = row.output_filename.rpartition(".")
-    return file_response(content, stem, extension)
+    return stream_response(pieces, stem, extension, size=row.output_size)
 
 
 @runs_router.post("/{run_id}/again", response_model=ReportRunAgainOut, status_code=status.HTTP_202_ACCEPTED)
@@ -534,7 +512,7 @@ def run_report_again(
     Raises:
         HTTPException: 404 not the caller's run, or the report is gone or no longer reachable; 409 the run is
             waiting, being prepared or still downloadable; 422 the stored values or format no longer fit the report;
-            429 too many background runs already queued.
+            429 too many background runs already queued; 403 `storage_quota_exceeded`.
     """
     _own_run(db, current_user, run_id, request)
     try:
@@ -545,6 +523,8 @@ def run_report_again(
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except report_run_jobs.RepeatRefusedError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    except report_run_jobs.StorageLimitError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, exc.detail) from exc
     except report_run_jobs.TooManyActiveRunsError as exc:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc)) from exc
     db.commit()

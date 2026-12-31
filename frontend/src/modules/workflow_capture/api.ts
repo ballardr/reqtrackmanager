@@ -324,11 +324,11 @@ export const orgWorkflowTypeApi = {
       name, definition: definition ?? null,
     });
   },
-  move(organizationId: string, typeId: string, direction: "up" | "down") {
-    return api.post<WorkflowTypeDefinition>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}/move`, { direction });
+  move(organizationId: string, typeId: string, position: number) {
+    return api.post<WorkflowTypeDefinition>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}/move`, { position });
   },
   update(organizationId: string, typeId: string, values: { name?: string; is_active?: boolean; definition?: string }) {
-    return api.put<WorkflowTypeDefinition>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}`, values);
+    return api.patch<WorkflowTypeDefinition>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}`, values);
   },
   delete(organizationId: string, typeId: string) {
     return api.delete<void>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}`);
@@ -349,6 +349,9 @@ export const projectWorkflowTypeApi = {
     values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null; definition?: string | null },
   ) {
     return api.put<unknown>(`${base({ kind: "project", projectId })}/workflow-types/${typeRefId}`, values);
+  },
+  move(projectId: string, typeRefId: string, position: number) {
+    return api.post<unknown>(`${base({ kind: "project", projectId })}/workflow-types/${typeRefId}/move`, { position });
   },
   delete(projectId: string, typeRefId: string) {
     return api.delete<void>(`${base({ kind: "project", projectId })}/workflow-types/${typeRefId}`);

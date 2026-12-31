@@ -3,6 +3,7 @@ import { useState } from "react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import type { BlockField } from "../api/reportLayouts";
+import { chooseMove } from "../testing/rowDrag";
 import { buildBlockCatalogue, buildFieldCatalogue, buildImageLibrary, buildWidgets } from "../testing/reportLayoutFixtures";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildUser, withStatefulAuth } from "../testing/storybook-helpers";
@@ -588,7 +589,7 @@ export const AnImagesColumnKeepsOnlyWhatWasSetAndCanBeRemoved: Story = {
     await waitFor(() => expect(nodeOf(canvasElement).columns[0]).toEqual({ images: { max_count: 2 } }));
     pressThatCloses("Escape");
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Move column Images down" }));
+    await chooseMove(canvasElement, "Images", "Move down");
     await waitFor(() => expect(nodeOf(canvasElement).columns).toEqual([{ field: "title" }, { images: { max_count: 2 } }]));
     await userEvent.click(canvas.getByRole("button", { name: "Remove column Images" }));
     await waitFor(() => expect(nodeOf(canvasElement).columns).toEqual([{ field: "title" }]));

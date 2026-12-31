@@ -94,7 +94,7 @@ export async function openComplianceStatusTab(page: Page, tab: "By standard" | "
   await page.getByRole("tab", { name: tab, exact: true }).click();
   await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
   // The page draws its heading once the organisations are known, so the filter (if any) is there by then.
-  await expect(page.getByRole("heading", { name: "Compliance Standards" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Compliance standards" })).toBeVisible();
   const organisation = page.getByRole("combobox", { name: "Organisation", exact: true });
   if (await organisation.count()) await organisation.selectOption({ label: orgName });
 }

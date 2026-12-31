@@ -5,8 +5,7 @@
  * (`/projects/:projectId/modules/architecture?tab=diagrams`; `chrome` is the page's tab strip): a
  * `DirectoryTable` (code opens the editor) listing block diagrams and state machine diagrams together, with a Type column, the
  * element, the contents (elements or states), status and a `FilterPanel` (search, Type, status, "Open only", folder, scope, tags,
- * archived). The list opens on open diagrams (`useOpenOnly`) and keeps its filters in the URL. A second view, **States**
- * (`?view=states`, `ProjectStatesList`), lists the states of every state machine diagram. Create uses `DiagramFormModal`, whose
+ * archived). The list opens on open diagrams (`useOpenOnly`) and keeps its filters in the URL. Create uses `DiagramFormModal`, whose
  * first field is the Type, and opens the new diagram in its own editor.
  *
  * Design decisions:
@@ -15,13 +14,16 @@
  *   Type filter value, Export group and Type choice are left out. The tab shows an error only when no type can be read.
  * - Export and Import are one `ListActions` per type shown (the page's `records` array), each acting on its own filtered rows;
  *   the Type filter hides the other group.
+ * - Both types are filed in the one tree of diagram folders and are selected and moved together.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { rowProjectId } from "../../api/projectScope";
 import type { RecordListActions } from "../../components/ListActions";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FieldHelp } from "../../components/FieldHelp";
 import { FilterBadge } from "../../components/FilterBadge";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
@@ -33,12 +35,12 @@ import { RecordCode } from "../../components/RecordCode";
 import { Badge } from "../../components/Badge";
 import { Spinner } from "../../components/Spinner";
 import { TagFilterField } from "../../components/TagFilterField";
-import { Tabs } from "../../components/Tabs";
 import { toErrorMessage } from "../../context/ToastContext";
 import { useStrings } from "../../context/TerminologyContext";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
@@ -52,42 +54,35 @@ import { ARCHITECTURE_PAGE_TITLE, diagramEditorPath, type ArchitectureListChrome
 import { projectDiagramApi, projectElementApi, projectStateMachineApi } from "./api";
 import { DiagramFormModal } from "./DiagramFormModal";
 import { ARCHITECTURE_HELP } from "./help";
-import { ProjectStatesList } from "./ProjectStatesList";
 import { useCreateDiagram } from "./useCreateDiagram";
 import { useFolderListControls } from "./useFolderListControls";
 import {
   ARCHITECTURE_STATUS_LABEL, ARCHITECTURE_STATUS_TONE, DIAGRAM_KIND_LABEL, isOutOfUse, type ArchitectureDiagram, type ArchitectureElement,
   type ArchitectureRecordStatus, type DiagramKind, type StateMachineDiagram,
 } from "./types";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 const STATUSES = Object.keys(ARCHITECTURE_STATUS_LABEL) as ArchitectureRecordStatus[];
 const KINDS = Object.keys(DIAGRAM_KIND_LABEL) as DiagramKind[];
-const VIEWS = [{ key: "diagrams", label: "Diagram list" }, { key: "states", label: "State list" }] as const;
 
 /** Where a list answered "you may not read this type" rather than failing (the type is then left out, not reported). */
 const isRefused = (err: unknown) => typeof err === "object" && err !== null && "status" in err && [403, 404].includes((err as { status: number }).status);
 
 export function ProjectDiagramsPage({ chrome }: { chrome?: ArchitectureListChrome }) {
-  const [view, setView] = useUrlChoice("view", ["states"] as const);
-  const viewTabs = (
-    <Tabs idPrefix="diagram-views" tabs={[...VIEWS]} active={view || "diagrams"} onChange={(next) => setView(next === "states" ? "states" : "")} />
-  );
-  if (view === "states") return <ProjectStatesList chrome={chrome} viewTabs={viewTabs} />;
-  return <DiagramsList chrome={chrome} viewTabs={viewTabs} />;
-}
-
-function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; viewTabs: React.ReactNode }) {
   const strings = useStrings();
   const navigate = useNavigate();
   const { projectId = "" } = useParams<{ projectId: string }>();
   const initial = useInitialSearchParams();
 
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES, LEGACY_STATUS_PARAMS);
   const [kindFilter, setKindFilter] = useUrlChoice("type", KINDS);
   const [openOnly, setOpenOnly] = useOpenOnly(initial, STATUSES);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("diagrams", DIAGRAM_SORT_KEYS, "code");
+  const viewMode = useViewMode("architecture.diagrams", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -103,7 +98,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
   useEffect(() => {
     if (!projectId) return;
     let active = true;
-    const filters = { include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope };
+    const filters = { include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope };
     const mine = <T,>(call: Promise<T[]>): Promise<T[] | null> => call.catch((err) => {
       if (isRefused(err)) return null;
       throw err;
@@ -118,7 +113,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
       })
       .catch((err) => { if (active) setLoadError(toErrorMessage(err, "System Architecture is not enabled for this project, or you do not have access to it.")); });
     return () => { active = false; };
-  }, [projectId, includeArchived, refreshKey, tagFilter.listFilters, projectScope.scope]);
+  }, [projectId, listEnded, refreshKey, tagFilter.listFilters, projectScope.scope]);
 
   useEffect(() => {
     if (!projectId || !creating) return;
@@ -143,7 +138,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
       if (applyOpenOnly && isOutOfUse(d.status)) return false;
       if (statusFilter && d.status !== statusFilter) return false;
       if (kindFilter && r.kind !== kindFilter) return false;
-      if (folders.folderPath && !(r.kind === "block" && folders.matches(r.source.folder_path))) return false;
+      if (!folders.matches(d.folder_path)) return false;
       const text = r.kind === "block" ? r.source.purpose : r.source.description;
       return !needle || `${d.unique_code} ${d.name} ${text} ${rowElementText(r)}`.toLowerCase().includes(needle);
     };
@@ -155,7 +150,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
     { key: "code", label: "Code", sortable: true, render: (r) => <RecordCode code={r.source.unique_code} ownerProjectCode={r.source.from_project_code} /> },
     { key: "name", label: "Name", sortable: true, render: (r) => <>{r.source.name}<ProjectScopeLabel row={r.source} /></> },
     ...(offered.length > 1 ? [{ key: "type", label: "Type", sortable: true, optional: true, render: (r: DiagramListRow) => DIAGRAM_KIND_LABEL[r.kind] }] : []),
-    { key: "folder", label: "Folder", sortable: true, optional: true, render: (r) => (r.kind === "block" ? r.source.folder_path ?? "—" : "—") },
+    { key: "folder", label: "Folder", sortable: true, optional: true, render: (r) => r.source.folder_path ?? "—" },
     {
       key: "scope", label: "Element", sortable: true, optional: true,
       render: (r) => (r.kind === "block" && !r.source.scope_element_id
@@ -186,7 +181,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
     },
   ];
 
-  const shown = useOptionalColumns("architecture_diagrams", columns, { projectId, artefactType: (r) => DIAGRAM_KIND_ARTEFACT_TYPE[r.kind], rows: rows, rowId: (r) => r.id });
+  const shown = useOptionalColumns("architecture_diagrams", columns, { empty: usePageListEmpty(blocks && machines && rows), records: { projectId, artefactType: (r) => DIAGRAM_KIND_ARTEFACT_TYPE[r.kind], rows: rows, rowId: (r) => r.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -206,20 +201,15 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
 
   const records: RecordListActions[] = offered
     .filter((k) => !kindFilter || k === kindFilter)
-    .map((k) => {
-      const params = filterParams();
-      // A state machine diagram has no folder, so the folder filter does not apply to its export.
-      if (k === "state_machine") { params.delete("folder"); params.delete("subfolders"); }
-      return {
-        projectId, recordType: DIAGRAM_KIND_ARTEFACT_TYPE[k], filters: params.toString(), kindLabel: `${DIAGRAM_KIND_LABEL[k].toLowerCase()}s`,
-        onImported: () => setRefreshKey((n) => n + 1),
-      };
-    });
+    .map((k) => ({
+      projectId, recordType: DIAGRAM_KIND_ARTEFACT_TYPE[k], filters: filterParams().toString(), kindLabel: `${DIAGRAM_KIND_LABEL[k].toLowerCase()}s`,
+      onImported: () => setRefreshKey((n) => n + 1),
+    }));
 
   const emptyBecauseOfOpenOnly = openOnly && filtered.length === 0 && rows.some((r) => matches(r, false));
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         records={records} columnChooser={shown.chooser}
@@ -245,17 +235,17 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
             <ProjectScopeFilter scope={projectScope} />
             <TagFilterField projectId={projectId} artefactType={Object.values(DIAGRAM_KIND_ARTEFACT_TYPE)} filter={tagFilter} />
             <SortField list={listSort} columns={columns} />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >
-        {viewTabs}
-        {folders.bar}
-        <DirectoryTable
+        <RecordList
+          toolbar={folders.bar}
+          view={viewMode} tile={{ name: (r) => r.source.name, extra: (r) => <ProjectScopeLabel row={r.source} /> }}
           ariaLabel="Diagrams" columns={shown.columns} rows={sorted} rowKey={(r) => r.id}
           selection={{
             selected: folders.selected, onChange: folders.setSelected, label: (r) => `Select ${r.source.unique_code}`,
-            selectable: (r) => r.kind === "block" && r.source.project_id === projectId, allLabel: "Select all diagrams",
+            selectable: (r) => r.source.project_id === projectId, notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all diagrams",
           }}
           sort={listSort.sort} onSort={listSort.onHeaderSort}
           placements={{ projectId, artefactType: (r) => DIAGRAM_KIND_ARTEFACT_TYPE[r.kind], rowId: (r) => r.id }}
@@ -263,7 +253,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
           emptyState={
             <p className="text-muted">
               {emptyBecauseOfOpenOnly
-                ? "No open diagrams. Untick Open only to include retired ones."
+                ? "No open diagrams. Untick Open only to include withdrawn ones."
                 : rows.length === 0 ? "No diagrams drawn for this project yet." : "No diagrams match these filters."}
             </p>
           }

@@ -2,12 +2,13 @@
  * Module: modules/architecture/SystemArchitecturePage
  *
  * The one System Architecture page, at `/projects/:projectId/modules/architecture` (the module's single navigation entry).
- * A shared `Tabs` strip switches between the Elements, Connections, Diagrams and Baselines lists; the `tab` query parameter
+ * A shared `Tabs` strip switches between the Diagrams, Elements, Connections, States and Baselines lists; the `tab` query parameter
  * names the tab and each list keeps its filters in the same address.
- * - A tab whose sub-component is off for the project is not offered; an address naming one opens the default tab.
- * - An address with no tab opens the person's last chosen tab (`localStorage`, guarded), else Diagrams; a link naming a tab
+ * - A tab whose sub-component is off for the project is not offered; an address naming one opens as an address with no tab does.
+ * - An address with no tab opens the person's last chosen tab (`localStorage`, guarded), else the first tab offered; a link naming a tab
  *   does not change the remembered one.
  * - Leaving a tab saves its filters for the browser session (`sessionStorage`, guarded) and returning restores them.
+ * - `?tab=diagrams&view=states` is a published address of the State list and opens the States tab with its filters.
  * - `ArchitectureListRedirect` sends the `/elements`, `/connections` and `/diagrams` addresses to their tabs.
  */
 import { useEffect, useMemo } from "react";
@@ -22,13 +23,12 @@ import { ProjectBaselinesPage } from "./ProjectBaselinesPage";
 import { ProjectConnectionsPage } from "./ProjectConnectionsPage";
 import { ProjectDiagramsPage } from "./ProjectDiagramsPage";
 import { ProjectElementsPage } from "./ProjectElementsPage";
+import { ProjectStatesList } from "./ProjectStatesList";
 
 const MODULE_KEY = "architecture";
 const ID_PREFIX = "architecture-page";
 const SAVED_FILTERS_PREFIX = "architecture-tab-filters:";
 const LAST_TAB_KEY = "architecture-last-tab";
-/** The tab opened when nothing is remembered. */
-const DEFAULT_TAB: ArchitectureTab = "diagrams";
 
 /** The tab last chosen on the strip, or null; blocked storage or an unknown value reads as none. */
 function readLastTab(): ArchitectureTab | null {
@@ -69,6 +69,11 @@ function writeSavedFilters(projectId: string, tab: ArchitectureTab, filters: str
   }
 }
 
+/** Whether a query is the published address of the State list as a view of the Diagrams tab. */
+function namesStatesView(params: URLSearchParams): boolean {
+  return params.get("view") === "states";
+}
+
 /** A query string without the `tab` parameter: the filters that belong to the tab's list. */
 function filtersOf(search: string): string {
   const params = new URLSearchParams(search);
@@ -96,27 +101,32 @@ export function SystemArchitecturePage() {
   );
   const tabs = useMemo(() => ARCHITECTURE_TABS.filter((t) => !disabled.includes(t.subComponent)), [disabled]);
 
-  const requested = new URLSearchParams(location.search).get("tab");
+  const query = new URLSearchParams(location.search);
+  const statesView = query.get("tab") === "diagrams" && namesStatesView(query);
+  const requested = statesView ? "states" : query.get("tab");
   const offered = (key: string | null) => tabs.find((t) => t.key === key)?.key;
-  const active = offered(requested) ?? offered(readLastTab()) ?? offered(DEFAULT_TAB) ?? tabs[0]?.key ?? "elements";
+  const active = offered(requested) ?? offered(readLastTab()) ?? tabs[0]?.key ?? "elements";
 
   // Keep the shown tab's filters current so leaving the tab by any route (a record link, another tab) saves them.
   const filters = filtersOf(location.search);
   useEffect(() => {
-    if (projectId && requested === active) writeSavedFilters(projectId, active, filters);
-  }, [projectId, requested, active, filters]);
+    if (projectId && requested === active && !statesView) writeSavedFilters(projectId, active, filters);
+  }, [projectId, requested, active, filters, statesView]);
 
   if (!projectId) return null;
   // The address always names its tab, so the list's saved position and back link are keyed per tab.
-  if (requested !== active) {
+  if (requested !== active || statesView) {
     const params = new URLSearchParams(location.search);
+    if (statesView) params.delete("view");
     params.set("tab", active);
     return <Navigate replace to={`${location.pathname}?${params.toString()}`} />;
   }
 
   function switchTab(next: ArchitectureTab) {
     writeLastTab(next);
-    const saved = readSavedFilters(projectId, next);
+    const stored = readSavedFilters(projectId, next);
+    // Diagram filters saved while the State list was a view of that tab would open the States tab instead.
+    const saved = namesStatesView(new URLSearchParams(stored)) ? "" : stored;
     navigate(saved ? `${architectureTabPath(projectId, next)}&${saved}` : architectureTabPath(projectId, next));
   }
 
@@ -127,6 +137,7 @@ export function SystemArchitecturePage() {
 
   if (active === "connections") return <ProjectConnectionsPage chrome={chrome} />;
   if (active === "diagrams") return <ProjectDiagramsPage chrome={chrome} />;
+  if (active === "states") return <ProjectStatesList chrome={chrome} />;
   if (active === "baselines") return <ProjectBaselinesPage chrome={chrome} />;
   return <ProjectElementsPage chrome={chrome} />;
 }

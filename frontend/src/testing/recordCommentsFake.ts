@@ -8,12 +8,14 @@
 import type {
   AnchoredThread, NewComment, PinChange, PlaceInput, RecordComment, RecordCommentPin, RecordCommentsApi, RecordThread,
 } from "../api/recordComments";
+import type { FileAsset } from "../api/types";
 
 /** A comment as the server returns it, with sensible defaults. */
 export function buildComment(overrides: Partial<RecordComment> = {}): RecordComment {
   return {
     id: "c-1", pin_id: null, author_id: "user-1", author_display_name: "Alex Reviewer", body: "Looks right.",
-    created_at: "2026-11-14T09:00:00Z", edited_at: null, can_edit: true, can_delete: true, attachments: [], ...overrides,
+    created_at: "2026-11-14T09:00:00Z", edited_at: null, can_edit: true, can_delete: true, reaction_count: 0, reacted_by_me: false,
+    attachments: [], ...overrides,
   };
 }
 
@@ -61,6 +63,30 @@ export function fakeRecordComments(
       const comments = thread.comments.filter((c) => c.id !== commentId);
       const emptied = gone?.pin_id && !comments.some((c) => c.pin_id === gone.pin_id);
       thread = { ...thread, comments, pins: emptied ? thread.pins.filter((p) => p.id !== gone.pin_id) : thread.pins };
+      return withCounts();
+    },
+    react: async (_p, _t, _i, commentId, reacted) => {
+      thread = {
+        ...thread,
+        comments: thread.comments.map((c) => (
+          c.id === commentId ? { ...c, reacted_by_me: !reacted, reaction_count: Math.max(0, c.reaction_count + (reacted ? -1 : 1)) } : c
+        )),
+      };
+      return withCounts();
+    },
+    attach: async (_p, _t, _i, commentId, file) => {
+      const asset: FileAsset = {
+        id: `f-${++counter}`, organization_id: "org-1", filename: file.name, content_type: file.type || "application/octet-stream",
+        size_bytes: file.size, uploaded_by: "user-1", is_org_resource: false, confidential: false, created_at: "2026-11-14T09:30:00Z",
+      };
+      thread = { ...thread, comments: thread.comments.map((c) => (c.id === commentId ? { ...c, attachments: [...c.attachments, asset] } : c)) };
+      return withCounts();
+    },
+    removeFile: async (_p, _t, _i, commentId, fileId) => {
+      thread = {
+        ...thread,
+        comments: thread.comments.map((c) => (c.id === commentId ? { ...c, attachments: c.attachments.filter((a) => a.id !== fileId) } : c)),
+      };
       return withCounts();
     },
     pin: async (_p, _t, _i, commentId, p) => {

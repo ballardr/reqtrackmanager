@@ -33,7 +33,11 @@ from typing import Literal
 
 from app.modules.registry import McpToolDefinition
 
-_STATUSES = "One of draft, proposed, active, retired, rejected; the server refuses a move it does not allow."
+_STATUSES = (
+    "One of draft, under_review, active, withdrawn, rejected, abandoned; the server refuses a move it does not allow. A move "
+    "to withdrawn records the reason Retired and a move to abandoned the reason Other; use withdraw_record or abandon_record "
+    "to choose another."
+)
 
 
 def _param(name: str, kind: str, description: str, *, where: str, required: bool = False, nullable: bool = False) -> dict:
@@ -73,8 +77,8 @@ _MACHINE_VERSION = _body(
     "The state machine diagram's `version` as last read; every change to its states and " "transitions raises it (409 when stale).",
     required=True,
 )
-_INCLUDE_ARCHIVED = _query("include_archived", "boolean", "Also list archived records.")
-_OPEN_ONLY = _query("open_only", "boolean", "Leave out retired records.")
+_INCLUDE_ARCHIVED = _query("include_archived", "boolean", "Also list withdrawn, abandoned and rejected records.")
+_OPEN_ONLY = _query("open_only", "boolean", "Leave out withdrawn and rejected records.")
 _SEARCH = _query("search", "string", "Text matched against the code, name and description.")
 _STATUS_FILTER = _query("status", "string", "Only records with this status.")
 
@@ -288,23 +292,15 @@ def _element_writes() -> list[McpToolDefinition]:
         ),
         _tool(
             "change_element_status",
-            "Moves an element to another status. Retiring needs every child retired or archived. " + _STATUSES,
+            "Moves an element to another status. Withdrawing needs every child withdrawn, abandoned or rejected. " + _STATUSES,
             "POST",
             "/elements/{element_id}/status",
             [_ELEMENT, _VERSION, _body("status", "string", _STATUSES, required=True)],
         ),
         _tool(
-            "archive_element",
-            "Archives an element (every child must be retired or archived); it can be restored.",
-            "POST",
-            "/elements/{element_id}/archive",
-            [_ELEMENT],
-        ),
-        _tool("unarchive_element", "Restores an archived element.", "POST", "/elements/{element_id}/unarchive", [_ELEMENT]),
-        _tool(
             "delete_element",
             "Permanently deletes an element with no children and no connection (409 otherwise), with its links, tags and places. "
-            "Archive it instead when it may be needed again.",
+            "Withdraw or abandon it instead when it may be needed again.",
             "DELETE",
             "/elements/{element_id}",
             [_ELEMENT],
@@ -362,11 +358,9 @@ def _connection_writes() -> list[McpToolDefinition]:
             "/connections/{connection_id}/status",
             [_CONNECTION, _VERSION, _body("status", "string", _STATUSES, required=True)],
         ),
-        _tool("archive_connection", "Archives a connection; it can be restored.", "POST", "/connections/{connection_id}/archive", [_CONNECTION]),
-        _tool("unarchive_connection", "Restores an archived connection.", "POST", "/connections/{connection_id}/unarchive", [_CONNECTION]),
         _tool(
             "delete_connection",
-            "Permanently deletes a connection with its links. Archive it instead when it may be needed again.",
+            "Permanently deletes a connection with its links. Withdraw or abandon it instead when it may be needed again.",
             "DELETE",
             "/connections/{connection_id}",
             [_CONNECTION],
@@ -409,29 +403,20 @@ def _state_machine_writes() -> list[McpToolDefinition]:
         ),
         _tool(
             "change_state_machine_status",
-            "Moves a state machine diagram to another status; `active` is refused (409) while the validation finds an error. " + _STATUSES,
+            "Moves a state machine diagram to another status; `active` is refused (409) while the validation finds an error. "
+            "With `cascade_parts` the move to `active` also approves the element the diagram describes and that element's "
+            "connections (`list_lifecycle_parts` lists them first); one part the caller may not move stops the whole move. " + _STATUSES,
             "POST",
             "/state-machine-diagrams/{diagram_id}/status",
-            [_MACHINE, _VERSION, _body("status", "string", _STATUSES, required=True)],
-        ),
-        _tool(
-            "archive_state_machine_diagram",
-            "Archives a state machine diagram; it can be restored.",
-            "POST",
-            "/state-machine-diagrams/{diagram_id}/archive",
-            [_MACHINE],
-        ),
-        _tool(
-            "unarchive_state_machine_diagram",
-            "Restores an archived state machine diagram.",
-            "POST",
-            "/state-machine-diagrams/{diagram_id}/unarchive",
-            [_MACHINE],
+            [
+                _MACHINE, _VERSION, _body("status", "string", _STATUSES, required=True),
+                _body("cascade_parts", "boolean", "True to approve the diagram's parts with it (only for a move to `active`)."),
+            ],
         ),
         _tool(
             "delete_state_machine_diagram",
             "Permanently deletes a state machine diagram with its states and transitions (the element is untouched). "
-            "Archive it instead when it may be needed again.",
+            "Withdraw or abandon it instead when it may be needed again.",
             "DELETE",
             "/state-machine-diagrams/{diagram_id}",
             [_MACHINE],

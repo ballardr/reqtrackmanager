@@ -61,6 +61,7 @@ from app.schemas.report_pack import (
 )
 from app.services import (
     custom_report_run,
+    heavy_work,
     report_pack_run,
     report_pack_scope,
     report_pack_sets,
@@ -259,7 +260,7 @@ def _queue(
     """Queues a background pack run after checking its values and set now.
 
     Raises:
-        HTTPException: 404 an unknown set, 422 `variable_values`, 429 too many queued.
+        HTTPException: 404 an unknown set, 422 `variable_values`, 429 too many queued, 403 `storage_quota_exceeded`.
     """
     _guard_pack(lambda: report_pack_run.check_request(db, pack, version, project, body.variables, body.variable_set_id))
     try:
@@ -269,6 +270,8 @@ def _queue(
             requested_project_ids=body.project_ids if project is None else None, variables=body.variables,
             variable_set_id=body.variable_set_id,
         )
+    except report_run_jobs.StorageLimitError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, exc.detail) from exc
     except report_run_jobs.TooManyActiveRunsError as exc:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc)) from exc
     except report_run_jobs.TokenScopeError as exc:
@@ -409,6 +412,7 @@ def run_org_pack(
         HTTPException: 404 the pack; 422 `variable_values`; 409 `nothing_to_run`; 413 over its bounds.
     """
     organization, pack, version = _org_pack(db, organization_id, pack_id)
+    heavy_work.begin(organization_id, "report")
     run = _guard_pack(lambda: report_pack_run.run_organization_pack(
         db, current_user, organization, pack, version, body.variables,
         project_ids=body.project_ids, set_id=body.variable_set_id,
@@ -793,6 +797,7 @@ def run_project_pack(
     """
     project = _project_or_404(db, project_id)
     pack, version = _runnable(db, project, pack_id)
+    heavy_work.begin(project.organization_id, "report")
     run = _guard_pack(lambda: report_pack_run.run_project_pack(
         db, current_user, project, pack, version, body.variables,
         include_children=body.include_children, set_id=body.variable_set_id,

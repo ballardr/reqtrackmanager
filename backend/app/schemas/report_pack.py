@@ -10,18 +10,20 @@ responses do. Dates are UTC instants.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.models.report_pack import ReportPack, ReportPackVariableSet
+from app.schemas.names import name_of
 from app.services.report_framework import ReportVariableOut
 
 
 class ReportPackCreate(BaseModel):
     """Payload to create a pack with its first version."""
 
-    name: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, name_of(ReportPack.name)]
     description: str = ""
     folder: str = Field(default="", max_length=120)
     definition: dict[str, Any]
@@ -31,7 +33,7 @@ class ReportPackCreate(BaseModel):
 class ReportPackUpdate(BaseModel):
     """Renames or re-describes a pack; a field left out is unchanged. The definition is saved separately."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Annotated[str, name_of(ReportPack.name)] | None = None
     description: str | None = None
     folder: str | None = Field(default=None, max_length=120)
 
@@ -172,14 +174,14 @@ class ReportPackPreviewOut(BaseModel):
 class ReportPackSetCreate(BaseModel):
     """Payload to save a variable set: a name and values for some or all of the pack's variables."""
 
-    name: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, name_of(ReportPackVariableSet.name)]
     values: dict[str, Any] = Field(default_factory=dict, max_length=50)
 
 
 class ReportPackSetUpdate(BaseModel):
     """Renames a set and/or replaces its values; a field left out is unchanged."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Annotated[str, name_of(ReportPackVariableSet.name)] | None = None
     values: dict[str, Any] | None = Field(default=None, max_length=50)
 
 

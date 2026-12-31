@@ -14,13 +14,12 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models.enums import ArtefactType
 from app.models.requirement import Requirement
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
-from app.modules.decisions.models import Decision, DecisionTypeDefinition
+from app.modules.decisions.models import Decision
 from app.modules.decisions.service import (
     AFFECTS_LINK_TYPE_FORWARD_NAME,
     AFFECTS_LINK_TYPE_REVERSE_NAME,
@@ -33,8 +32,9 @@ from app.modules.decisions.service import (
     create_decision_decision_link,
     create_decision_requirement_link,
 )
+from app.modules.decisions.tests.type_helpers import first_decision_type_row_id
 from tests.conftest import auth_headers, create_component_and_category, create_org_admin_in, create_project
-from tests.db_helpers import must_get, must_scalar
+from tests.db_helpers import must_get
 
 
 def _current_user_id(client, token: str) -> uuid.UUID:
@@ -44,11 +44,7 @@ def _current_user_id(client, token: str) -> uuid.UUID:
 
 
 def _first_decision_type_id(project_id: uuid.UUID) -> uuid.UUID:
-    db = SessionLocal()
-    try:
-        return must_scalar(db, select(DecisionTypeDefinition.id).where(DecisionTypeDefinition.project_id == project_id))
-    finally:
-        db.close()
+    return first_decision_type_row_id(project_id)
 
 
 def _create_decision(*, project_id: uuid.UUID, decision_type_id: uuid.UUID, user_id: uuid.UUID, code: str) -> uuid.UUID:

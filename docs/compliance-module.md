@@ -117,7 +117,7 @@ Both directions round-trip: exporting and re-importing a project or organisation
 - `GET /api/v1/orgs/{organization_id}/modules/compliance/standards/{standard_id}/export` — downloads a self-contained JSON document for one standard: every version's full requirement/required-action tree, plus only the action-type/mapping-relationship-type vocabulary its own required actions and requirement mappings actually reference (not the whole organisation's vocabulary). Compliance-Manager-gated, same as every other standards-management action.
 - `POST /api/v1/orgs/{organization_id}/modules/compliance/standards/import` — creates a brand-new standard from that document in the target organisation. Every version is always re-created as `DRAFT`, regardless of its original published/retired status — an imported standard must be reviewed and re-published locally before it governs any project, never silently live. If the target organisation already has a standard with the same reference, the caller chooses `"skip"` or `"import_as_copy"` (the same two choices the whole-organisation merge already offers for the identical conflict); a requirement mapping whose other side belongs to a *different* standard not present in the target organisation is dropped, with a warning, rather than fabricated.
 
-Available from the "Compliance Standards" list page ("Import standard", grouped behind the same split-button trigger as "New standard") and a standard's own workspace ("Export").
+Available from the "Compliance standards" list page ("Import standard", grouped behind the same split-button trigger as "New standard") and a standard's own workspace ("Export").
 
 ## MCP tools
 

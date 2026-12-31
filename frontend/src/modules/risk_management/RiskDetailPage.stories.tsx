@@ -73,14 +73,13 @@ export const ShowsFieldsRatingsTreatmentsReviewsAndHistory: Story = {
   },
 };
 
-export const OverdueAndArchivedAreFlagged: Story = {
-  beforeEach: () => mockApis(buildRisk({ is_review_overdue: true, is_archived: true })),
+export const OverdueAndEndedAreFlagged: Story = {
+  beforeEach: () => mockApis(buildRisk({ is_review_overdue: true, status: "abandoned", allowed_next_statuses: [] })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Review overdue")).toHaveClass("badge--danger"));
-    await expect(canvas.getByText("Archived")).toBeInTheDocument();
+    await expect(canvas.getAllByText("Abandoned").length).toBeGreaterThan(0);
     await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    await expect(await recordActionNames(canvas, "Risk")).toContain("Unarchive");
   },
 };
 
@@ -106,13 +105,13 @@ export const PromotePostsTheTransition: Story = {
 export const OtherMovesAreMenuRows: Story = {
   beforeEach: () => {
     mockApis(buildRisk({ status: "treatment_planned", allowed_next_statuses: ["assessed", "treatment_in_progress", "accepted", "rejected"] }));
-    spyOn(api, "post").mockResolvedValue(buildRisk({ status: "rejected", allowed_next_statuses: ["identified", "closed"] }));
+    spyOn(api, "post").mockResolvedValue(buildRisk({ status: "rejected", allowed_next_statuses: ["identified", "completed"] }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Supplier firmware may be late" })).toBeInTheDocument());
     await expect(await recordActionNames(canvas, "Risk")).toEqual([
-      "Promote to Treatment in progress", "Return to Assessed", "Mark as Accepted", "Mark as Rejected", "Archive",
+      "Promote to Treatment in progress", "Return to Assessed", "Mark as Accepted", "Mark as Rejected",
     ]);
     await chooseRecordAction(canvas, "Risk", "Mark as Rejected");
     const dialog = within(within(document.body).getByRole("dialog", { name: "Move RSK-001 to Rejected" }));
@@ -120,27 +119,27 @@ export const OtherMovesAreMenuRows: Story = {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/transition`, { status: "rejected", comment: "" }));
     // The outcome is the one branch step while current, and offers Close as the next move.
     await waitFor(() => expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Rejected"));
-    await expect(canvas.getByRole("button", { name: "Next step: Closed" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Next step: Completed" })).toBeInTheDocument();
   },
 };
 
 /** An accepted risk shows the padlock on its step, with why. */
 export const AcceptedStepIsLocked: Story = {
-  beforeEach: () => mockApis(buildRisk({ status: "accepted", allowed_next_statuses: ["assessed", "closed"] })),
+  beforeEach: () => mockApis(buildRisk({ status: "accepted", allowed_next_statuses: ["assessed", "completed"] })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("img", { name: /Locked: the rating, acceptance criteria/ })).toBeInTheDocument();
   },
 };
 
-/** An archived risk offers no move. */
-export const ArchivedRiskOffersNoMove: Story = {
-  beforeEach: () => mockApis(buildRisk({ is_archived: true })),
+/** An abandoned risk offers no move. */
+export const AbandonedRiskOffersNoMove: Story = {
+  beforeEach: () => mockApis(buildRisk({ status: "abandoned", allowed_next_statuses: [] })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Supplier firmware may be late" })).toBeInTheDocument());
     await expect(canvas.queryByRole("button", { name: /Next step/ })).not.toBeInTheDocument();
-    await expect(await recordActionNames(canvas, "Risk")).toEqual(["Unarchive"]);
+    await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
   },
 };
 

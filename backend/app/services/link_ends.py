@@ -28,10 +28,10 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from app.modules.registry import prefetch_project_module_state
+from app.modules.registry import prefetch_project_module_state, without_dropped
 from app.services import record_summaries
 from app.services.link_nesting import is_link_live
-from app.services.relationships import LinkRow, link_rows_by_record
+from app.services.relationships import LinkRow, first_link_rows_by_record, link_rows_by_record
 
 
 @dataclass(frozen=True)
@@ -55,13 +55,18 @@ class LinkEnd:
     link: LinkRow
 
 
-def link_ends(db: Session, artefact_type: str, record_ids: Sequence[uuid.UUID]) -> list[LinkEnd]:
+def link_ends(
+    db: Session, artefact_type: str, record_ids: Sequence[uuid.UUID], *, first: int | None = None,
+    other_types: Collection[str] | None = None,
+) -> list[LinkEnd]:
     """Every live link of the records, one entry per record and link (a link between two of them gives two).
 
     Args:
         db: Active session (read only).
         artefact_type: The type of every record.
         record_ids: The records.
+        first: Read only this many links per record and direction, the oldest first; `None` reads every link.
+        other_types: With `first`, only links to a record of one of these types.
 
     Returns:
         The entries record by record, each record's in the order its links were made.
@@ -70,7 +75,11 @@ def link_ends(db: Session, artefact_type: str, record_ids: Sequence[uuid.UUID]) 
         return []
     chains: dict[uuid.UUID, list[uuid.UUID]] = {}
     found: list[LinkEnd] = []
-    for record_id, entries in link_rows_by_record(db, artefact_type, record_ids).items():
+    rows = (
+        link_rows_by_record(db, artefact_type, record_ids) if first is None
+        else first_link_rows_by_record(db, artefact_type, record_ids, first=first, other_types=other_types)
+    )
+    for record_id, entries in rows.items():
         for outgoing, link in entries:
             if not is_link_live(db, link, chains):
                 continue
@@ -98,5 +107,5 @@ def existing_ends(db: Session, project_id: uuid.UUID, ends: Collection[LinkEnd])
         if not record_summaries.has_summaries(other_type):
             continue
         summaries = record_summaries.read_summaries(db, other_project, other_type, sorted(ids))
-        existing.update((other_type, i) for i, summary in summaries.items() if not summary.is_archived)
+        existing.update((other_type, s.id) for s in without_dropped(other_type, summaries.values()))
     return existing

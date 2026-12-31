@@ -33,6 +33,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.relationship import ArtefactLink
 from app.modules.registry import ArtefactSummary
+from app.services.ended_filter import live_flat
 from app.services.link_graph import ArtefactResolver
 from app.services.link_nesting import is_link_live
 from app.services.relationships import get_links_touching_many
@@ -121,7 +122,7 @@ def root_records(
         scope = scope | and_(cols.project_id.is_(None), cols.organization_id == project.organization_id)
     query = select(cols.id).select_from(provider.from_clause).where(scope, *provider.where)
     if not include_archived:
-        query = query.where(cols.is_archived.is_(False))
+        query = query.where(live_flat(artefact_type, cols.status))
     # A type with no code declares a constant for it, which Postgres refuses as an ORDER BY item.
     order = (cols.id,) if isinstance(cols.code, BindParameter) else (cols.code, cols.id)
     ids = list(db.scalars(query.order_by(*order).limit(MAX_ROOTS + 1)).all())

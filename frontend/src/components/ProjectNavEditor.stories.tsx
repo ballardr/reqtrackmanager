@@ -6,6 +6,8 @@ import { api } from "../api/client";
 import type { ProjectListItem, UiPreferenceValue, User } from "../api/types";
 import { AuthContext } from "../context/AuthContextValue";
 import { applyUiPreferencePatch } from "../context/uiPreferencePatch";
+import { pressThatCloses } from "../testing/clickThatCloses";
+import { chooseMove } from "../testing/rowDrag";
 import { buildProjectNavItems, NAV_PROJECT_ID } from "../testing/projectNavFixtures";
 import { buildUser, withToast } from "../testing/storybook-helpers";
 import { ProjectNavEditor } from "./ProjectNavEditor";
@@ -82,7 +84,7 @@ export const ReorderMoveAndSaveForAllProjects: Story = {
     const d = dialog();
     await expect(rowLabels("Navigation")).toEqual(["Overview", "Requirements", "Actions", "Files", "Project admin", "Decisions"]);
 
-    await userEvent.click(d.getByRole("button", { name: "Move Files up" }));
+    await chooseMove(document.body, "Files", "Move up");
     await userEvent.click(d.getByRole("button", { name: "Move Requirements to More" }));
     await expect(rowLabels("Navigation")).toEqual(["Overview", "Files", "Actions", "Project admin", "Decisions"]);
     await expect(rowLabels("More")).toEqual(["Requirements"]);
@@ -105,7 +107,7 @@ export const OnlyThisProjectWritesTheOverrideKey: Story = {
   play: async () => {
     const d = dialog();
     await userEvent.click(d.getByRole("radio", { name: "Only this project" }));
-    await userEvent.click(d.getByRole("button", { name: "Move Actions down" }));
+    await chooseMove(document.body, "Actions", "Move down");
     await userEvent.click(d.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onWrite).toHaveBeenCalledTimes(1));
     const patch = onWrite.mock.calls[0][0] as Record<string, UiPreferenceValue | null>;
@@ -124,12 +126,20 @@ export const PinnedItemsHaveNoMoveToMoreControl: Story = {
   },
 };
 
-export const EdgeMovesAreDisabled: Story = {
+/** The first item offers no Move up and the last no Move down. */
+export const TheEndsOfferNoMovePastThem: Story = {
   decorators: [withPrefs({})],
   play: async () => {
     const d = dialog();
-    await expect(d.getByRole("button", { name: "Move Overview up" })).toBeDisabled();
-    await expect(d.getByRole("button", { name: "Move Decisions down" })).toBeDisabled();
+    const body = within(document.body);
+    await userEvent.click(d.getByRole("button", { name: "Move Overview" }));
+    await expect(await body.findByRole("menuitem", { name: "Move down" })).toBeInTheDocument();
+    await expect(body.queryByRole("menuitem", { name: "Move up" })).not.toBeInTheDocument();
+    pressThatCloses("Escape");
+    await waitFor(() => expect(body.queryByRole("menu")).not.toBeInTheDocument());
+    await userEvent.click(d.getByRole("button", { name: "Move Decisions" }));
+    await expect(await body.findByRole("menuitem", { name: "Move up" })).toBeInTheDocument();
+    await expect(body.queryByRole("menuitem", { name: "Move down" })).not.toBeInTheDocument();
   },
 };
 

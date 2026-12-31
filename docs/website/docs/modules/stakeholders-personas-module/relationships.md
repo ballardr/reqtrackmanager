@@ -4,7 +4,7 @@ sidebar_position: 27
 
 # Relationships
 
-Beyond the Persona links and Needs described on their own pages, a Stakeholder or Persona can be related to the project's Pain Points, Requirements and Decisions. These links record traceability for the people side of the project — who feels a problem, who asked for something, who signed it off — independently of formal requirement-to-requirement traceability.
+Beyond the Persona links and Needs described on their own pages, a Stakeholder or Persona can be related to the project's Pain Points, Requirements, Decisions and architecture elements. These links record traceability for the people side of the project — who feels a problem, who requested something, who approved it — independently of formal requirement-to-requirement traceability.
 
 ```mermaid
 flowchart LR
@@ -13,7 +13,7 @@ flowchart LR
     S["Stakeholder only"] -->|"Approves / Reviews"| R
     S -->|"Approves / Reviews"| D["Decision"]
     S -->|Consulted on| D
-    H -.->|"Uses (reserved)"| DE["Design / System Element"]
+    H -->|Uses| E["Architecture element"]
 ```
 
 ## The relationship kinds
@@ -26,7 +26,7 @@ flowchart LR
 | **Consulted on** | Stakeholder | Decision | They were consulted when it was made. Needs the [Decision Management](../decision-management-module/overview.md) module. |
 | **Approves** | Stakeholder | Requirement or Decision | They sign it off. |
 | **Reviews** | Stakeholder | Requirement or Decision | They review it. |
-| **Uses** | Stakeholder or Persona | Design or System Element | **Reserved** — see below. |
+| **Uses** | Stakeholder or Persona | Element | They use this part of the system. Needs the [System Architecture](../system-architecture-module/overview.md) module. |
 
 A Persona can't be consulted, approve or review, because a Persona is an archetype rather than a person; the picker only offers a Persona the kinds that apply to it. These records describe a relationship only — approving here does not approve the Requirement or Decision itself, which still goes through its own approval workflow.
 
@@ -36,9 +36,11 @@ On a Stakeholder's or Persona's page, the **Links** panel beside the page lists 
 
 Links are always shown for the **current project**: an organisation-wide Stakeholder or Persona linked to Pain Points in two projects shows each project only its own. If a target's module is switched off, or you lack permission to view that type of record, its links are hidden rather than shown with a title you couldn't otherwise read.
 
-## Reserved: Design and System Element
+An element that the organisation or another project owns can be the target while it is [shared](../system-architecture-module/overview.md) with this project; the link is hidden when the sharing ends.
 
-"Uses a Design / System Element" is part of the model but can't be created yet, because there is no module that provides Designs. It is not offered until then, and becomes available automatically when such a module is installed.
+## Reserved: Design
+
+**Uses** can also point at a Design. It is not offered until a module provides Designs, and becomes available automatically when one is installed.
 
 ## Where this fits
 

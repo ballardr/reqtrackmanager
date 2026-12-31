@@ -7,7 +7,7 @@ rows a profile owns (the states it requires and whether it forbids skipping step
 profile or a project owns (the roles that may also approve a record type) and the review policy rows a profile or a
 project owns (the review interval, reminder lead and default owner of a record type) and the baseline policy rows a
 profile or a project owns (which checks run before a baseline, and which fields a record must have filled), and the
-traceability exceptions a project records against a rule, with their comments and evidence files, and the groups a
+traceability exceptions a project records against a rule, with their evidence files, and the groups a
 profile requires projects to hold, with their roles.
 
 Design decisions:
@@ -212,6 +212,41 @@ class GovernanceLifecycleRequirement(UUIDPKMixin, TimestampMixin, RequestCached,
     state: Mapped[str] = mapped_column(String(64))
 
 
+class GovernanceStalePolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """The days without activity after which a profile asks for a reminder and an automatic abandon of a record in a working
+    state, in every project the profile applies to (`services.stale_policy`).
+
+    Attributes:
+        profile_id: The profile.
+        artefact_type: The registered record type, or `*` for every type with no row of its own.
+        remind_after_days: Whole days before the reminder.
+        abandon_after_days: Whole days before the automatic abandon (later than the reminder), or `None`.
+        post_comment: Whether the reminder is also posted as a comment on the record.
+        abandon_reason_id: The organisation end reason the abandon names, or `None` for the Inactive reason.
+    """
+
+    __tablename__ = "governance_stale_policies"
+    __table_args__ = (
+        UniqueConstraint("profile_id", "artefact_type", name="uq_governance_stale_policies_profile_type"),
+        CheckConstraint("remind_after_days >= 1", name="ck_governance_stale_policies_remind"),
+        CheckConstraint(
+            "abandon_after_days IS NULL OR (abandon_after_days >= 2 AND abandon_after_days > remind_after_days)",
+            name="ck_governance_stale_policies_abandon",
+        ),
+    )
+
+    profile_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("governance_profiles.id", ondelete="CASCADE"), index=True
+    )
+    artefact_type: Mapped[str] = mapped_column(String(64))
+    remind_after_days: Mapped[int] = mapped_column(Integer)
+    abandon_after_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    post_comment: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    abandon_reason_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("end_reason_definitions.id", ondelete="SET NULL"), nullable=True
+    )
+
+
 class GovernanceLifecycleSkipPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Whether a profile forbids skipping steps of a record's lifecycle in the projects it applies to.
 
@@ -372,6 +407,100 @@ class GovernanceReviewPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     default_owner_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
 
 
+class GovernanceLinkReviewPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """What happens to a record's links when the record at their other end leaves force, set by a profile or a project.
+
+    One row per `(owner, dependant record type, link type)`; a null type or link type means every one. A policy only
+    tightens (`modules.seams.LinkReviewPolicy.effect` combines the rows of every source).
+
+    Attributes:
+        profile_id: The owning profile, or `None` for a project's own policy.
+        project_id: The owning project, or `None` for a profile's policy.
+        artefact_type: The dependant's registered record type (the record that holds the link), `None` for every type.
+        link_type_id: The link type the row covers, `None` for every link type. Deleting the link type removes the row.
+        review_required: A marked link refuses the dependant's approval and baselines until a person handles it.
+        not_valid: A marked link is not counted by traceability rules.
+        notify: Whether the dependant's owner and the project managers are told; `None` states nothing (they are told).
+    """
+
+    __tablename__ = "governance_link_review_policies"
+    __table_args__ = (
+        CheckConstraint("(profile_id IS NULL) <> (project_id IS NULL)", name="ck_governance_link_review_policies_one_owner"),
+        Index(
+            "uq_governance_link_review_policies_profile", "profile_id", "artefact_type", "link_type_id", unique=True,
+            postgresql_where=text("profile_id IS NOT NULL"), postgresql_nulls_not_distinct=True,
+        ),
+        Index(
+            "uq_governance_link_review_policies_project", "project_id", "artefact_type", "link_type_id", unique=True,
+            postgresql_where=text("project_id IS NOT NULL"), postgresql_nulls_not_distinct=True,
+        ),
+    )
+
+    profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("governance_profiles.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    artefact_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    link_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("requirement_link_type_definitions.id", ondelete="CASCADE"), nullable=True
+    )
+    review_required: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    not_valid: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    notify: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
+
+class GovernanceConfigurationRequirement(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """One thing a profile or a project requires of a project's configuration: a module (or a part of one) switched on, a
+    registered configuration check passing, a registered project setting holding a value, or a sub-type offered.
+
+    One row per `(owner, kind, key, part)`. A policy only tightens: the rows of every applicable profile and of the
+    project's own policy are all kept (`modules.traceability.configuration_requirements`).
+
+    Attributes:
+        profile_id: The owning profile, or `None` for a project's own policy.
+        project_id: The owning project, or `None` for a profile's policy.
+        kind: `module`, `check`, `setting` or `type`.
+        key: The module's registry key, the namespaced configuration check or setting key (`<module key>:<key>`), or for a
+            `type` row the record type.
+        sub_component: For a `module` row, the part of the module that must be on, `None` for the module as a whole; for a
+            `type` row, the name of the sub-type; `None` for the other kinds.
+        level: `informational`, `warning` or `required` (the words of a traceability rule's level). `required` refuses
+            stage and manual baselines.
+        value: For a `setting` row, the required value (a string, a list or a mapping), `None` for the other kinds.
+        enforcement: `check` (report a mismatch), `apply` (write the value once) or `lock` (keep it and refuse the
+            project's own change). A `module` row set to `lock` keeps the module on, as an Enforced profile's does; a
+            `type` row set to `lock` keeps the sub-type in the project's list.
+    """
+
+    __tablename__ = "governance_configuration_requirements"
+    __table_args__ = (
+        CheckConstraint("(profile_id IS NULL) <> (project_id IS NULL)", name="ck_governance_configuration_requirements_one_owner"),
+        Index(
+            "uq_governance_configuration_requirements_profile", "profile_id", "kind", "key", "sub_component", unique=True,
+            postgresql_where=text("profile_id IS NOT NULL"), postgresql_nulls_not_distinct=True,
+        ),
+        Index(
+            "uq_governance_configuration_requirements_project", "project_id", "kind", "key", "sub_component", unique=True,
+            postgresql_where=text("project_id IS NOT NULL"), postgresql_nulls_not_distinct=True,
+        ),
+    )
+
+    profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("governance_profiles.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    key: Mapped[str] = mapped_column(String(128))
+    sub_component: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    level: Mapped[str] = mapped_column(String(16), default="required", server_default="required")
+    value: Mapped[Any] = mapped_column(JSONB, nullable=True)
+    enforcement: Mapped[str] = mapped_column(String(8), default="check", server_default="check")
+
+
 class GovernanceStageWorkflowPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The organisation stage workflow a profile requires of the projects it applies to.
 
@@ -500,6 +629,13 @@ class GovernanceTraceabilityRule(UUIDPKMixin, TimestampMixin, RequestCached, Bas
         applies_when: The scope tree (`rule_tree`), or `None` for every record of the source type.
         requires: The requirement tree (`rule_tree`).
         schema_version: The version of the tree document format (`rule_tree.SCHEMA_VERSION`).
+        enforce_at: The `EnforcementPoint` values at which an unmet Blocking rule refuses something, or `None` for every
+            point the project's baseline policy enables.
+        refuse_link: Whether a link that would exceed a maximum of the rule is refused when it is made (a Blocking rule
+            only, `link_guard`). A rule created through the API takes `True` unless it says otherwise.
+        refuse_move: Whether a record's move forward on its state path is refused while the record does not meet the rule (a
+            Blocking rule only), whatever the baseline policy runs.
+        refuse_move_states: The states whose entry `refuse_move` checks, or `None` for every forward move.
     """
 
     __tablename__ = "governance_traceability_rules"
@@ -528,6 +664,10 @@ class GovernanceTraceabilityRule(UUIDPKMixin, TimestampMixin, RequestCached, Bas
     applies_when: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     requires: Mapped[dict[str, Any]] = mapped_column(JSONB)
     schema_version: Mapped[int] = mapped_column(Integer, default=1)
+    enforce_at: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    refuse_link: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    refuse_move: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    refuse_move_states: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
 
 class GovernanceTraceabilityMatrix(UUIDPKMixin, TimestampMixin, RequestCached, Base):
@@ -620,13 +760,14 @@ class GovernanceGrantAuthoritySetting(UUIDPKMixin, TimestampMixin, RequestCached
 
 
 class GovernanceDefinitionRestriction(UUIDPKMixin, TimestampMixin, RequestCached, Base):
-    """A kind of policy the organisation does not let its projects define, unless a project is excepted. A kind with no
-    row is allowed.
+    """Whether the organisation lets its projects define a kind of policy, unless a project is excepted. The row of kind
+    `*` is the general rule for every kind without a row; with no general row such a kind is allowed.
 
     Attributes:
         organization_id: The organisation.
-        kind: The registered definition kind (`services.project_definitions`).
-        inherit: Whether such a project still takes the rows of a parent project that may define them and shares them.
+        kind: The registered definition kind (`services.project_definitions`), or `*` for the general rule.
+        allowed: Whether projects may define their own.
+        inherit: When not allowed, whether such a project still takes the rows of a parent project that may define them and shares them.
     """
 
     __tablename__ = "governance_definition_restrictions"
@@ -636,6 +777,7 @@ class GovernanceDefinitionRestriction(UUIDPKMixin, TimestampMixin, RequestCached
         UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True
     )
     kind: Mapped[str] = mapped_column(String(40))
+    allowed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     inherit: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
@@ -731,7 +873,6 @@ class TraceabilityException(UUIDPKMixin, TimestampMixin, Base):
         project_id: The project, which holds both the record and the rule's evaluation.
         unique_code: Project-scoped code (`TEX-001`).
         creator_id: Who raised the record.
-        is_archived / archived_at / archived_by: Soft delete; an archived exception covers nothing.
         title: Short name shown in lists and links.
         artefact_type / artefact_id: The record excepted.
         rule_id: The rule excepted, `None` once the rule is deleted.
@@ -759,9 +900,6 @@ class TraceabilityException(UUIDPKMixin, TimestampMixin, Base):
     project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     unique_code: Mapped[str] = mapped_column(String(64))
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     title: Mapped[str] = mapped_column(String(EXCEPTION_TITLE_MAX_LENGTH))
     artefact_type: Mapped[str] = mapped_column(String(64))
     artefact_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
@@ -774,7 +912,7 @@ class TraceabilityException(UUIDPKMixin, TimestampMixin, Base):
     requester_id: Mapped[uuid.UUID] = principal_id_column()
     approver_type: Mapped[str | None] = principal_type_column(nullable=True)
     approver_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
-    status: Mapped[ExceptionStatus] = mapped_column(str_enum(ExceptionStatus, 16), default=ExceptionStatus.REQUESTED)
+    status: Mapped[ExceptionStatus] = mapped_column(str_enum(ExceptionStatus, 16), default=ExceptionStatus.UNDER_REVIEW)
     expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     review_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     decided_by_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
@@ -784,38 +922,6 @@ class TraceabilityException(UUIDPKMixin, TimestampMixin, Base):
     org_approved: Mapped[bool] = mapped_column(Boolean, default=False)
     review_due_notified_for: Mapped[date | None] = mapped_column(Date, nullable=True)
     review_overdue_notified_for: Mapped[date | None] = mapped_column(Date, nullable=True)
-
-
-class TraceabilityExceptionComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion comment on a `TraceabilityException`.
-
-    Attributes:
-        exception_id: The commented-on exception.
-        author_id: Who wrote it.
-        body: Comment text.
-        edited_at: Set only when the body changed after creation.
-    """
-
-    __tablename__ = "traceability_exception_comments"
-
-    exception_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("traceability_exceptions.id", ondelete="CASCADE"), index=True
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class TraceabilityExceptionCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `TraceabilityExceptionComment`."""
-
-    __tablename__ = "traceability_exception_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("traceability_exception_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
 class TraceabilityExceptionFile(UUIDPKMixin, Base):

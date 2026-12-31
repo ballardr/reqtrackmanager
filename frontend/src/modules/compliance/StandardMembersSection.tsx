@@ -18,7 +18,10 @@ import { UserPlus } from "lucide-react";
 import { useRef, useState } from "react";
 
 import type { OrgGroup, OrgUser } from "../../api/types";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
+import { HeadingToolbar } from "../../components/headingActions";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
 import { MultiSelectDropdown } from "../../components/MultiSelectDropdown";
 import { Popover } from "../../components/Popover";
@@ -37,6 +40,7 @@ import {
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { useResetOnChange } from "../../hooks/useResetOnChange";
 import { useSortState } from "../../hooks/useTableSort";
+import { useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 
@@ -141,6 +145,7 @@ export function StandardMembersSection({
   }
 
   const sorting = useSortState();
+  const [search, setSearch] = useUrlText("member_search");
   if (!data) return <Spinner />;
 
   // Manager-floor hint: every explicit `standards_manager` source counts, a direct grant or a group grant whose group has at
@@ -214,11 +219,11 @@ export function StandardMembersSection({
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
+      <HeadingToolbar>
         <button ref={addTriggerRef} type="button" className="btn" onClick={() => setAddOpen((o) => !o)}>
           <UserPlus /> Add member
         </button>
-      </div>
+      </HeadingToolbar>
       {addOpen && (
         <Popover anchorRef={addTriggerRef} title="Add a member" onClose={() => setAddOpen(false)}>
           <div className="stack">
@@ -240,15 +245,22 @@ export function StandardMembersSection({
           </div>
         </Popover>
       )}
-      <DirectoryTable
-        ariaLabel={`Members of ${standard.name}`}
-        columns={columns}
-        rows={sortRows(rows, sorting.sort, MEMBER_SORT_VALUES)}
-        sort={sorting.sort}
-        onSort={sorting.onSort}
-        rowKey={(row) => (row.kind === "user" ? `user:${row.member.user_id}` : `group:${row.group.org_group_id}`)}
-        emptyState={<p className="text-muted">No direct members yet.</p>}
-      />
+      <FilteredRows
+        sectionKey="compliance.standardMembers" rows={sortRows(rows, sorting.sort, MEMBER_SORT_VALUES)} noun="members" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+        searchPlaceholder="Search by name or email" searchText={(row) => (row.kind === "user" ? [row.member.display_name, row.member.email] : [row.group.group_name])}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel={`Members of ${standard.name}`}
+            columns={columns}
+            rows={matching}
+            sort={sorting.sort}
+            onSort={sorting.onSort}
+            rowKey={(row) => (row.kind === "user" ? `user:${row.member.user_id}` : `group:${row.group.org_group_id}`)}
+            emptyState={<p className="text-muted">No direct members yet.</p>}
+          />
+        )}
+      </FilteredRows>
     </div>
   );
 }

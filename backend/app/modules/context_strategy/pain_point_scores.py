@@ -1,7 +1,7 @@
 """
 Module: modules.context_strategy.pain_point_scores
 
-Pain Point scoring: persists ratings (`PainPointScore`, one `PainPointScoreAxis`
+Pain point scoring: persists ratings (`PainPointScore`, one `PainPointScoreAxis`
 row per axis) and rolls them into one score and a Blocker flag.
 - A General row holds whole-Pain-Point values and per-persona defaults; a
   persona row overrides it. Unscored and retired personas are excluded.

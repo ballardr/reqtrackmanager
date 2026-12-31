@@ -6,6 +6,8 @@ Links on any artefact of a project (all under `.../{type}/{id}/`):
   link-type settings; `link-types`: the link types usable from it.
 - `link-candidates`: records a link could point at (bounded search over every linkable type, or within one
   type narrowed by browse levels); `link-browse`: the next browse level of a type given the choices so far.
+- `GET {type}/expectations`: the links and fields the project asks of a record type, or what one record still lacks.
+- `POST {type}`: creates a record and its links together (`services.record_create`).
 - `activity`: the record's timeline (audit events, versions, link events).
 - `POST links/bulk`: several links in one all-or-nothing call (create forms' quick-link field);
   `POST links` and `DELETE links/{link_id}`: generic link authoring from either end.
@@ -17,15 +19,16 @@ artefact's type for writes), so a hidden record is counted but never revealed or
 
 from __future__ import annotations
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import get_artefact_type_label, memoize_module_state
+from app.modules.registry import get_artefact_type_label, memoize_module_state, summary_is_dropped
 from app.schemas.artefact_links import (
     ArtefactLinkBrowseOption,
     ArtefactLinkBrowseStepOut,
@@ -33,32 +36,43 @@ from app.schemas.artefact_links import (
     ArtefactLinkBulkOut,
     ArtefactLinkCandidate,
     ArtefactLinkCandidatesOut,
+    ArtefactLinkChangeRequest,
     ArtefactLinkCreate,
     ArtefactLinkOtherEnd,
     ArtefactLinkOtherType,
     ArtefactLinkOut,
+    ArtefactLinkReplace,
     ArtefactLinkTypeOption,
     LinkOrientation,
 )
 from app.schemas.changes import RecordActivityOut
 from app.schemas.link_graph import LinkGraphDirection, LinkGraphOut
+from app.schemas.record_create import RecordWithLinksCreate, RecordWithLinksOut
+from app.schemas.record_expectations import RecordExpectationsOut, expectation_out
 from app.services.link_authoring import (
     CreatedLink,
     confirm_link_for_artefact,
     create_link_for_artefact,
     delete_link_for_artefact,
     related_project_or_404,
+    replace_link_for_artefact,
     require_finder_artefact,
     usable_options,
 )
 from app.services.link_browse import CANDIDATE_LIMIT, next_browse_step, parse_selected, search_link_candidates
 from app.services.link_graph import MAX_DEPTH, ArtefactResolver, build_link_graph
+from app.services.link_requests import request_link_change
 from app.services.link_types import ensure_org_seeds
 from app.services.rbac import memoize_user_lookups, require_project_view
 from app.services.record_activity import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, get_record_activity
+from app.services.record_create import RouteRefusal, create_with_links
+from app.services.record_expectations import expectations_of
 from app.services.record_tables import creatable_record_types
+from app.services.refusal_detail import prefixed
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/artefacts", tags=["artefact-links"])
+
+_RecordType = Annotated[str, Path(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 
 
 @router.get("/{artefact_type}/{artefact_id}/link-graph", response_model=LinkGraphOut)
@@ -179,8 +193,8 @@ def list_artefact_link_types(
         related_project_or_404(db, project, current_user.id, other_project_id)
         if other_project_id is not None and other_project_id != project.id else None
     )
-    ensure_org_seeds(db, project.organization_id)
-    db.commit()
+    if ensure_org_seeds(db, project.organization_id):
+        db.commit()
     options = usable_options(db, project, artefact_type, other_type, other_project)
     creatable = creatable_record_types(db, current_user, project, {t for option in options for t in option.other_types})
     return [
@@ -284,6 +298,58 @@ def get_artefact_link_browse_step(
     )
 
 
+@router.get("/{record_type}/expectations", response_model=RecordExpectationsOut)
+def get_record_expectations(
+    project_id: UUID,
+    record_type: _RecordType,
+    record_id: UUID | None = Query(None, description="A record: only what it still lacks is returned."),
+    current_user: User = Depends(require_project_view),
+    db: Session = Depends(get_db),
+) -> RecordExpectationsOut:
+    """The links and fields the project's rules and policies ask of records of a type, or what one record still lacks.
+
+    Each entry has its level, what is refused until it is satisfied and, for a link, the link types and directions that make
+    it. The answer informs: nothing is refused here. It is empty when no module that asks anything is on.
+
+    Raises:
+        HTTPException: 404 the project does not have the type, or the caller cannot open the record; 403 the caller may not
+            read records of the type.
+    """
+    found = expectations_of(db, _project_or_404(db, project_id), record_type, record_id, current_user)
+    return RecordExpectationsOut(
+        record_type=record_type, record_id=record_id, entries=[expectation_out(e) for e in found.entries],
+        unevaluated=list(found.unevaluated),
+    )
+
+
+@router.post("/{record_type}", response_model=RecordWithLinksOut, status_code=status.HTTP_201_CREATED)
+async def create_record_with_links(
+    request: Request,
+    project_id: UUID,
+    record_type: _RecordType,
+    payload: RecordWithLinksCreate,
+    current_user: User = Depends(require_project_view),
+    db: Session = Depends(get_db),
+) -> RecordWithLinksOut | Response:
+    """Creates a record and links it to other records in one transaction: everything is stored, or nothing is.
+
+    `fields` is the body of the type's own create route, which decides who may create it and what it accepts. Each link
+    passes the checks of a link made on its own and has its own audit event.
+
+    Raises:
+        HTTPException: 404 a type with no create route in a project; whatever the type's create refuses; for a link, as
+            `create_artefact_link` with the link's position, 422 when the other record is not found.
+    """
+    try:
+        created = await create_with_links(
+            request, db, project_id=project_id, user_id=current_user.id, artefact_type=record_type, fields=payload.fields,
+            links=payload.links,
+        )
+    except RouteRefusal as refusal:
+        return Response(refusal.answer.body, refusal.answer.status, media_type="application/json")
+    return RecordWithLinksOut(record=created.record, links=[_link_out(link) for link in created.links])
+
+
 @router.post("/{artefact_type}/{artefact_id}/links", response_model=ArtefactLinkOut, status_code=status.HTTP_201_CREATED)
 def create_artefact_link(
     project_id: UUID,
@@ -350,7 +416,7 @@ def create_artefact_links_bulk(
                     other_id=link.other_id, other_project_id=link.other_project_id,
                 ))
             except HTTPException as exc:
-                raise HTTPException(exc.status_code, f"Link {index} of {total}: {exc.detail}") from exc
+                raise prefixed(exc, f"Link {index} of {total}: ") from exc
     except HTTPException:
         db.rollback()
         raise
@@ -366,7 +432,7 @@ def _link_out(created: CreatedLink) -> ArtefactLinkOut:
         direction=LinkOrientation.OUTGOING if created.outgoing else LinkOrientation.INCOMING,
         other=ArtefactLinkOtherEnd(
             type=created.other_type, id=created.other.id, type_label=get_artefact_type_label(created.other_type),
-            label=created.other.label, status=created.other.status, is_archived=created.other.is_archived,
+            label=created.other.label, status=created.other.status, is_ended=summary_is_dropped(created.other_type, created.other),
             project_id=created.other.project_id,
         ),
     )
@@ -381,11 +447,12 @@ def confirm_artefact_link(
     current_user: User = Depends(require_project_view),
     db: Session = Depends(get_db),
 ):
-    """Confirms a carried-over link touching this artefact, removing its note (`link_authoring.confirm_link_for_artefact`).
+    """Confirms a carried-over link, or a link marked for review, touching this artefact, removing its note and mark
+    (`link_authoring.confirm_link_for_artefact`).
 
     Raises:
         HTTPException: 404 the artefact is not visible or the link does not touch it; 403 neither `link` nor `manage`
-            held, or the default role on an approved requirement; 409 the link carries no note.
+            held, or the default role on an approved requirement; 409 the link carries no note and no review mark.
     """
     project = _project_or_404(db, project_id)
     confirm_link_for_artefact(
@@ -393,6 +460,60 @@ def confirm_artefact_link(
         link_id=link_id,
     )
     db.commit()
+
+
+@router.post("/{artefact_type}/{artefact_id}/links/{link_id}/request", status_code=status.HTTP_204_NO_CONTENT)
+def request_artefact_link_change(
+    project_id: UUID,
+    artefact_type: str,
+    artefact_id: UUID,
+    link_id: UUID,
+    payload: ArtefactLinkChangeRequest,
+    current_user: User = Depends(require_project_view),
+    db: Session = Depends(get_db),
+):
+    """Asks the holders of the Link permission to remove or confirm a link the caller may not change themselves
+    (`link_requests.request_link_change`); changes nothing, records an audit event and notifies the holders.
+
+    Raises:
+        HTTPException: 404 the artefact is not visible or the link does not touch it; 400 no reason, or a removal of a
+            structural or dedicated link; 409 the caller may change the link themselves, or a confirmation names a
+            link with no note and no review mark.
+    """
+    project = _project_or_404(db, project_id)
+    request_link_change(
+        db, project=project, user_id=current_user.id, artefact_type=artefact_type, artefact_id=artefact_id,
+        link_id=link_id, action=payload.action, reason=payload.reason,
+    )
+    db.commit()
+
+
+@router.post("/{artefact_type}/{artefact_id}/links/{link_id}/replace", response_model=ArtefactLinkOut)
+def replace_artefact_link(
+    project_id: UUID,
+    artefact_type: str,
+    artefact_id: UUID,
+    link_id: UUID,
+    payload: ArtefactLinkReplace,
+    current_user: User = Depends(require_project_view),
+    db: Session = Depends(get_db),
+) -> ArtefactLinkOut:
+    """Replaces a link marked for review with a link of the same type and direction to another record
+    (`link_authoring.replace_link_for_artefact`).
+
+    Raises:
+        HTTPException: 404 the artefact, link or new record is not visible; 403 neither `link` nor `manage` held; 400 the
+            new link is not allowed (as when creating one); 409 the link is not marked, the artefact is the record that
+            left force, the new link duplicates one, or a change request is required for an approved requirement.
+    """
+    project = _project_or_404(db, project_id)
+    created = replace_link_for_artefact(
+        db, project=project, user_id=current_user.id, artefact_type=artefact_type, artefact_id=artefact_id,
+        link_id=link_id, other_type=payload.other_type, other_id=payload.other_id,
+        other_project_id=payload.other_project_id,
+    )
+    db.commit()
+    return _link_out(created)
 
 
 @router.delete("/{artefact_type}/{artefact_id}/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -32,6 +32,7 @@ import { sortRows } from "../../utils/sortRows";
 import { filterStringWithSort } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { showsEnded } from "../../utils/endedFilter";
 
 export function OrgGuidingPrinciplesPanel({ orgId }: { orgId: string }) {
   const strings = useStrings();
@@ -44,20 +45,21 @@ export function OrgGuidingPrinciplesPanel({ orgId }: { orgId: string }) {
   const [statusFilter, setStatusFilter] = useState<GuidingPrincipleStatus | "">("");
   const [priorityFilter, setPriorityFilter] = useState<GuidingPrinciplePriority | "">("");
   const [includeArchived, setIncludeArchived] = useState(false);
+  const listEnded = showsEnded(includeArchived, statusFilter);
 
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
   async function reloadGuidingPrinciples() {
     try {
-      setGuidingPrinciples(await orgGuidingPrincipleApi.list(orgId, { include_archived: includeArchived }));
+      setGuidingPrinciples(await orgGuidingPrincipleApi.list(orgId, { include_archived: listEnded }));
       setLoadError(null);
     } catch (err) {
       setLoadError(toErrorMessage(err, "The Context & Strategy module is not enabled for this organisation, or you do not have access to it."));
     }
   }
 
-  useLoadOnChange(reloadGuidingPrinciples, [orgId, includeArchived]);
+  useLoadOnChange(reloadGuidingPrinciples, [orgId, listEnded]);
 
   const listSort = useListSort("org_guiding_principles", GUIDING_PRINCIPLE_SORT_KEYS, "code", true);
   const sortedRows = sortRows(guidingPrinciples ?? NONE, listSort.sort, GUIDING_PRINCIPLE_SORT_VALUES);
@@ -73,7 +75,7 @@ export function OrgGuidingPrinciplesPanel({ orgId }: { orgId: string }) {
     { key: "version", label: "Version", sortable: true, optional: true, defaultHidden: true, render: (g) => `v${g.version_number}` },
   ];
 
-  const shown = useOptionalColumns("org_guiding_principles", columns);
+  const shown = useOptionalColumns("org_guiding_principles", columns, { empty: guidingPrinciples?.length === 0 && !includeArchived });
 
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (guidingPrinciples === null) return <Spinner />;
@@ -98,7 +100,7 @@ export function OrgGuidingPrinciplesPanel({ orgId }: { orgId: string }) {
       </div>
       <div className="side-grid">
         <DirectoryTable
-          ariaLabel="Organisation Guiding Principles"
+          ariaLabel="Organisation guiding principles"
           columns={shown.columns}
           rows={filtered}
           sort={listSort.sort}
@@ -126,7 +128,7 @@ export function OrgGuidingPrinciplesPanel({ orgId }: { orgId: string }) {
             options={labelOptions(GUIDING_PRINCIPLE_PRIORITY_LABEL)}
           />
           <SortField list={listSort} columns={columns} titleKey="name" />
-          <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+          <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
         </FilterPanel>
       </div>
 

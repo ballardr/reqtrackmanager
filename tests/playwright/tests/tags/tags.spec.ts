@@ -1,3 +1,4 @@
+// module-ownership-ok: tags are a core mechanism; a Persona is the sample record
 import { expect, type Page, test } from "@playwright/test";
 
 import { chooseRecordAddition, holdCleanupsForGroup, installCleanupAfterAll, installCleanupHook, RECORD_ADD_NAME } from "../e2e-workflows/helpers";

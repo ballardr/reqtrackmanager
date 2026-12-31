@@ -53,10 +53,10 @@ def test_a_wrapper_beside_the_header_is_reported():
 
 
 def test_a_comment_card_must_be_the_discussion_rank():
-    """A card holding a CommentThread without `rank="discussion"` is reported; with it, it is not."""
-    plain = PAGE.format(body='  <DetailCard heading="Discussion">\n    <CommentThread />\n  </DetailCard>\n')
+    """A card holding an ArtefactCommentsSection without `rank="discussion"` is reported; with it, it is not."""
+    plain = PAGE.format(body='  <DetailCard heading="Discussion">\n    <ArtefactCommentsSection />\n  </DetailCard>\n')
     assert [problem for _, problem in checker.violations_in(plain)] == ['a card with comments needs rank="discussion"']
-    ranked = PAGE.format(body='  <DetailCard heading="Discussion" rank="discussion">\n    <CommentThread />\n  </DetailCard>\n')
+    ranked = PAGE.format(body='  <DetailCard heading="Discussion" rank="discussion">\n    <ArtefactCommentsSection />\n  </DetailCard>\n')
     assert checker.violations_in(ranked) == []
 
 
@@ -68,5 +68,8 @@ def test_an_unknown_rank_is_reported():
 
 def test_a_page_that_is_arranged_by_the_person_is_skipped():
     """`orderCards={false}` opts the page out."""
-    page = "<DetailLayout orderCards={false}>\n  <RecordHeader />\n  <DetailCard>\n    <CommentThread />\n  </DetailCard>\n</DetailLayout>\n"
+    page = (
+        "<DetailLayout orderCards={false}>\n  <RecordHeader />\n  <DetailCard>\n    <ArtefactCommentsSection />\n"
+        "  </DetailCard>\n</DetailLayout>\n"
+    )
     assert checker.violations_in(page) == []

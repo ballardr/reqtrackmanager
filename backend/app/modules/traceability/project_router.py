@@ -42,13 +42,18 @@ from app.deps import used_personal_access_token
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
+from app.modules import registry
 from app.modules.registry import is_module_subcomponent_enabled
+from app.modules.seams import ConfigurationRequirement
 from app.modules.traceability import (
     approval_policy,
     baseline_policy,
+    configuration_policy,
     definition_router,
     exception_router,
+    governance_overview,
     health_router,
+    link_review_policy,
     matrix_router,
     policy_file_router,
     profile_resolution,
@@ -68,7 +73,9 @@ from app.modules.traceability._shared import (
 )
 from app.modules.traceability.enums import ProfileMode, ProfileOutcome
 from app.modules.traceability.models import GovernanceProfile
+from app.modules.traceability.overview_schemas import GovernanceOverviewOut, ProjectProfileViewOut
 from app.modules.traceability.profile_access import announce
+from app.modules.traceability.reports_definitions import REPORT_ROUTERS
 from app.modules.traceability.router import (
     access_change_outs,
     approval_policy_out,
@@ -77,12 +84,20 @@ from app.modules.traceability.router import (
     baseline_fields_out,
     baseline_settings_out,
     baseline_types_out,
+    configuration_options_out,
+    configuration_requirement_in,
+    configuration_requirement_out,
+    configuration_types_out,
     group_option_outs,
+    link_review_options_out,
+    link_review_rule_in,
+    link_review_rule_out,
     policy_spec,
     profile_detail,
     profile_outs,
     review_settings_out,
     role_option_outs,
+    rule_demands_out,
 )
 from app.modules.traceability.schemas import (
     AccessPreviewOut,
@@ -92,9 +107,17 @@ from app.modules.traceability.schemas import (
     BaselinePreviewOut,
     BaselineSettingsIn,
     ChoiceSet,
+    ConfigurationApplyOut,
+    ConfigurationApplyResultOut,
+    ConfigurationFindingOut,
+    ConfigurationRequirementsSet,
+    ConfigurationResultOut,
+    ConfigurationSourcedRowOut,
     EffectiveBaselineCheckOut,
     EffectiveBaselineFieldOut,
     EffectiveReviewOut,
+    LinkReviewRulesSet,
+    LinkReviewSourcedRuleOut,
     OwnProfilesOut,
     ProfileCreate,
     ProfileDetailOut,
@@ -103,6 +126,8 @@ from app.modules.traceability.schemas import (
     ProjectApprovalTypeOut,
     ProjectBaselineOut,
     ProjectBaselineSet,
+    ProjectConfigurationOut,
+    ProjectLinkReviewOut,
     ProjectProfileOut,
     ProjectProfilesOut,
     ProjectReviewOut,
@@ -114,7 +139,8 @@ from app.modules.traceability.schemas import (
 from app.routers import setup_files as setup_files_routes
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.services import baseline as core_baseline
-from app.services import managed_grants, project_definitions
+from app.services import configuration_enforcement, configuration_requirements, managed_grants, project_definitions
+from app.services import configuration_setting_values as setting_values
 from app.services.lookups import project_or_404
 from app.services.principals import principal_out
 from app.services.project_hierarchy import get_project_chain_ids
@@ -138,6 +164,7 @@ router.include_router(health_router.project_routes)
 router.include_router(rules_router.project_routes)
 router.include_router(exception_router.project_routes)
 router.include_router(matrix_router.project_routes)
+router.include_router(REPORT_ROUTERS.project)
 router.include_router(policy_file_router.project_routes)
 router.include_router(setup_file_routers[1])
 router.include_router(
@@ -194,6 +221,32 @@ def get_project_profiles(
 ) -> ProjectProfilesOut:
     """The governance profiles that reach the project and what each does for it."""
     return _response(db, project_or_404(db, project_id), current_user)
+
+
+@router.get("/governance-overview", response_model=GovernanceOverviewOut)
+def get_governance_overview(
+    project_id: UUID, current_user: User = Depends(_view), db: Session = Depends(get_db),
+) -> GovernanceOverviewOut:
+    """Every governance setting of the project with where it comes from, what an Enforced profile locks and who can change it."""
+    return governance_overview.build_overview(db, project_or_404(db, project_id), current_user)
+
+
+@router.get("/profiles/{profile_id}/in-project", response_model=ProjectProfileViewOut)
+def get_profile_in_project(
+    project_id: UUID, profile_id: UUID, current_user: User = Depends(_view), db: Session = Depends(get_db),
+) -> ProjectProfileViewOut:
+    """A governance profile that reaches the project, read as it applies there: what it holds, what it requires and who can
+    change it. A profile that does not reach the project is a 404, so the organisation's other profiles are not disclosed."""
+    project = project_or_404(db, project_id)
+    state = next(
+        (s for s in profile_resolution.project_profile_states(db, project)
+         if s.profile.id == profile_id and s.outcome is not ProfileOutcome.NOT_TARGETED),
+        None,
+    )
+    if state is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile not found.")
+    required = _required_summaries(db, project, [profile_id]).get(profile_id, [])
+    return governance_overview.profile_view(db, project, state, current_user, required)
 
 
 def _own_response(db: Session, project: Project) -> OwnProfilesOut:
@@ -329,7 +382,7 @@ def _approval_response(db: Session, project: Project, user: User) -> ProjectAppr
                 effective=[source(e) for e in p.effective.approvers],
                 only_these_may_approve=p.effective.only, restricted_by=list(p.effective.restricted_by),
                 covers_change_requests=p.effective.only and p.effective.change_requests, no_approver=p.no_approver,
-                subtypes=[subtype_out(sub) for sub in p.subtypes], subtype_options=list(p.subtype_options),
+                subtypes=[subtype_out(sub) for sub in p.subtypes], subtype_options=list(p.subtype_options), specific=p.specific,
             )
             for p in entries
         ],
@@ -382,7 +435,7 @@ def _review_response(db: Session, project: Project, user: User) -> ProjectReview
         types=[
             ProjectReviewTypeOut(
                 artefact_type=p.review_type.artefact_type, label=p.review_type.label, module_key=p.review_type.module_key,
-                own=None if p.own is None else review_settings_out(db, p.own), inherited_from=p.inherited_from,
+                own=None if p.own is None else review_settings_out(db, p.own), inherited_from=p.inherited_from, specific=p.specific,
                 effective=EffectiveReviewOut(
                     interval_days=p.effective.interval_days, interval_source=p.effective.interval_source,
                     lead_days=p.effective.lead_days, lead_source=p.effective.lead_source,
@@ -418,6 +471,42 @@ def set_project_review_policy(
     )
     db.commit()
     return _review_response(db, project, current_user)
+
+
+def _link_review_response(db: Session, project: Project, user: User) -> ProjectLinkReviewOut:
+    """The project's link review policy: its own rows, the ancestor it follows and every row in effect."""
+    held = get_effective_permissions(db, user.id, project_id=project.id)
+    policy = link_review_policy.project_policy(db, project)
+    record_types, link_types = link_review_options_out(db, project.organization_id)
+    return ProjectLinkReviewOut(
+        can_manage=permission_satisfied(held, MANAGE_PROJECT_GOVERNANCE),
+        own=None if policy.own is None else [link_review_rule_out(r) for r in policy.own],
+        inherited_from=policy.inherited_from,
+        effective=[LinkReviewSourcedRuleOut(rule=link_review_rule_out(i.rule), source=i.source) for i in policy.effective],
+        record_types=record_types, link_types=link_types,
+    )
+
+
+@router.get("/link-review-policies", response_model=ProjectLinkReviewOut, dependencies=[Depends(_review_view)])
+def get_project_link_review_policy(
+    project_id: UUID, current_user: User = Depends(_view), db: Session = Depends(get_db),
+) -> ProjectLinkReviewOut:
+    """What the project does with a link whose other record left force, with where each row comes from."""
+    return _link_review_response(db, project_or_404(db, project_id), current_user)
+
+
+@router.put("/link-review-policies", response_model=ProjectLinkReviewOut, dependencies=[Depends(_review_view)])
+def set_project_link_review_policy(
+    project_id: UUID, payload: LinkReviewRulesSet, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProjectLinkReviewOut:
+    """Replaces the project's own link review rows; `null` or none follows the nearest ancestor project."""
+    project = project_or_404(db, project_id)
+    link_review_policy.set_project_rules(
+        db, project=project, rules=None if not payload.rules else [link_review_rule_in(r) for r in payload.rules],
+        actor_id=current_user.id,
+    )
+    db.commit()
+    return _link_review_response(db, project, current_user)
 
 
 def _baseline_response(db: Session, project: Project, user: User) -> ProjectBaselineOut:
@@ -481,6 +570,94 @@ def set_project_baseline_policy(
     )
     db.commit()
     return _baseline_response(db, project, current_user)
+
+
+def _setting_words(db: Session, project: Project, row: ConfigurationRequirement) -> tuple[str, str]:
+    """The value a setting requirement asks for and the project's value, in words; empty for a module or a check."""
+    entry = registry.get_configuration_settings().get(row.key) if row.kind == "setting" else None
+    if entry is None:
+        return "", ""
+    _, labels = configuration_enforcement.setting_context(db, project.organization_id, entry[1])
+    return (
+        setting_values.describe(entry[1], row.value, labels),
+        setting_values.describe(entry[1], entry[1].read(db, project), labels),
+    )
+
+
+def _configuration_response(db: Session, project: Project, user: User) -> ProjectConfigurationOut:
+    """The project's configuration requirements: its own rows, the ancestor it follows, every row in effect and how each
+    stands now (for a person who may manage the project's governance, since a failure names records)."""
+    held = get_effective_permissions(db, user.id, project_id=project.id)
+    can_manage = permission_satisfied(held, MANAGE_PROJECT_GOVERNANCE)
+    policy = configuration_policy.project_policy(db, project)
+    modules, checks, settings = configuration_options_out(db, project.organization_id)
+    results: list[ConfigurationResultOut] = []
+    if can_manage:
+        for result in configuration_requirements.evaluate(db, project.id):
+            row = result.requirement
+            required, current = _setting_words(db, project, row)
+            results.append(ConfigurationResultOut(
+                kind=row.kind, key=row.key, sub_component=row.sub_component, level=row.level, enforcement=row.enforcement,
+                name=result.name, required=required, current=current, sources=list(row.sources), state=result.state,
+                failures=[
+                    ConfigurationFindingOut(
+                        message=f.message, artefact_type=f.artefact_type, artefact_id=f.artefact_id, code=f.code,
+                    )
+                    for f in result.failures
+                ],
+            ))
+    return ProjectConfigurationOut(
+        can_manage=can_manage,
+        own=None if policy.own is None else [configuration_requirement_out(r) for r in policy.own],
+        inherited_from=policy.inherited_from,
+        effective=[
+            ConfigurationSourcedRowOut(requirement=configuration_requirement_out(i.requirement), source=i.source)
+            for i in policy.effective
+        ],
+        results=results,
+        rule_demands=rule_demands_out(
+            configuration_policy.project_rule_demands(db, project), [item.requirement for item in policy.effective],
+        ),
+        modules=modules, checks=checks, settings=settings, types=configuration_types_out(db, project.organization_id, project),
+    )
+
+
+@router.get("/configuration-requirements", response_model=ProjectConfigurationOut, dependencies=[Depends(_baseline_view)])
+def get_project_configuration_requirements(
+    project_id: UUID, current_user: User = Depends(_view), db: Session = Depends(get_db),
+) -> ProjectConfigurationOut:
+    """The modules and configuration checks the project is required to have, with where each comes from and how each
+    stands now."""
+    return _configuration_response(db, project_or_404(db, project_id), current_user)
+
+
+@router.put("/configuration-requirements", response_model=ProjectConfigurationOut, dependencies=[Depends(_baseline_view)])
+def set_project_configuration_requirements(
+    project_id: UUID, payload: ConfigurationRequirementsSet, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProjectConfigurationOut:
+    """Replaces the project's own configuration requirements; `null` or none follows the nearest ancestor project."""
+    project = project_or_404(db, project_id)
+    configuration_policy.set_project_rows(
+        db, project=project, rows=None if not payload.rows else [configuration_requirement_in(r) for r in payload.rows],
+        actor_id=current_user.id,
+    )
+    configuration_enforcement.sync_project_tree(db, project, actor=current_user)
+    db.commit()
+    return _configuration_response(db, project, current_user)
+
+
+@router.post("/configuration-requirements/apply", response_model=ConfigurationApplyOut, dependencies=[Depends(_baseline_view)])
+def apply_project_configuration_requirements(
+    project_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ConfigurationApplyOut:
+    """Applies the requirements that write a value again to this project, including a value the project has changed since
+    it was applied. Needs the right to manage the project's settings."""
+    project = project_or_404(db, project_id)
+    results = configuration_enforcement.reconcile_project(db, project, actor=current_user, reapply="all")
+    db.commit()
+    return ConfigurationApplyOut(results=[
+        ConfigurationApplyResultOut(project_id=r.project_id, key=r.key, outcome=r.outcome, message=r.message) for r in results
+    ])
 
 
 @router.get("/baseline-checks", response_model=BaselinePreviewOut, dependencies=[Depends(_baseline_view)])

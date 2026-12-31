@@ -267,8 +267,7 @@ def test_a_report_spanning_sub_components_is_offered_until_all_of_them_are_off(w
         )
         assert resp.status_code == 200, resp.text
 
-    for key in ("strategy", "future_state"):
-        switch(key, False)
+    switch("strategy", False)
     seen = catalogue(world, project_url(project))
     assert CHANGE_HISTORY in seen and SUMMARY in seen  # one sub-component it spans is still on
     switch("guiding_principle", False)

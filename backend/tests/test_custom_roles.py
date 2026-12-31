@@ -151,6 +151,13 @@ def test_get_all_permissions_includes_administrative_and_artefact_atoms(client, 
     assert manage_key in keys
     assert view_key != manage_key
 
+    # A label names the record type and the level in words, never by their stored keys.
+    labels = {p.key: p.label for p in permissions}
+    assert labels[encode_permission("*", PermissionLevel.VIEW.value)] == "All record types: View"
+    assert labels[encode_permission("requirement", PermissionLevel.PROPOSE_CREATE.value)] == "Requirement: Propose/create"
+    assert labels[encode_permission("requirement", PermissionLevel.APPROVE_BASELINE.value)] == "Requirement: Approve/baseline"
+    assert not [label for label in labels.values() if "_" in label]
+
     # No sub-type provider is registered for "requirement", so only the
     # wildcard (empty-string) atom exists for it, never a specific sub-type.
     assert not any(p.artefact_type == "requirement" and p.subtype for p in permissions)
@@ -203,7 +210,7 @@ def test_get_subtypes_returns_empty_for_unregistered_artefact_type(client, admin
 def test_decision_permission_vocabulary_includes_org_decision_types(client, admin_token):
     """`get_all_permissions` folds Decision Management's own sub-type
     provider in for the "decision" artefact type, once at least one
-    project in the org has Decision Types (seeded on the first project)."""
+    project in the org has Decision types (seeded on the first project)."""
     org, org_admin_token = create_org_admin_in(client, admin_token, "Decision Permission Vocabulary Org")
     create_project(client, org_admin_token, org["id"])
 

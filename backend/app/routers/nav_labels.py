@@ -42,7 +42,8 @@ def _project_out(db: Session, project: Project) -> NavLabelsOut:
         parent = inherited.get(item.key)
         own_name = own.get(item.key)
         items.append(NavLabelItemOut(
-            key=item.key, label=item.label, path=item.path.replace("{project_id}", str(project.id)), module_key=item.module_key,
+            key=item.key, label=item.label, path=item.path.replace("{project_id}", str(project.id)) if item.path else None,
+            module_key=item.module_key,
             own=own_name, inherited=parent.value if parent else None, inherited_from=parent.source if parent else None,
             effective=own_name or (parent.value if parent else None),
         ))

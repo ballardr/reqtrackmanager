@@ -25,6 +25,7 @@ from app.modules.architecture.tests._helpers import (
     view,
 )
 from tests.conftest import auth_headers
+from tests.record_urls import end_record
 
 
 def _build(client, token, project_id, *, type_name="REST API"):
@@ -151,7 +152,7 @@ def test_an_archived_or_another_projects_connection_cannot_be_realised(client, a
     org, project, token = setup(client, admin_token, "Arch realise archived")
     scope, a, _b, _outside, outer, _diagram = _build(client, token, project["id"])
     inner = make_connection(client, token, project["id"], a["id"], scope["id"])
-    archived = client.post(f"{project_base(project['id'])}/connections/{outer['id']}/archive", headers=auth_headers(token))
+    archived = end_record(client, f"{project_base(project['id'])}/connections/{outer['id']}", auth_headers(token))
     assert archived.status_code == 200
     _realise(client, token, project["id"], inner, [outer["id"]], expect=400)
     _realise(client, token, project["id"], inner, ["00000000-0000-0000-0000-000000000001"], expect=400)

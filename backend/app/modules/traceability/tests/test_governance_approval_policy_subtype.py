@@ -433,10 +433,10 @@ def test_a_policy_limited_to_one_decision_type_is_offered_and_blocks_that_types_
     assert named["name"] in options
 
     _put(client, token, project["id"], "decision", named["name"], [MEMBER])
-    assert client.patch(f"{base}/{named['id']}", json={"name": "Renamed"}, headers=auth_headers(token)).status_code == 409
+    assert client.put(f"{base}/{named['id']}", json={"name": "Renamed"}, headers=auth_headers(token)).status_code == 409
     assert client.delete(f"{base}/{named['id']}", headers=auth_headers(token)).status_code == 409
     _put(client, token, project["id"], "decision", named["name"], None)
-    assert client.patch(f"{base}/{named['id']}", json={"name": "Renamed"}, headers=auth_headers(token)).status_code == 200
+    assert client.put(f"{base}/{named['id']}", json={"name": "Renamed"}, headers=auth_headers(token)).status_code == 200
 
 
 def test_a_policy_limited_to_one_workflow_type_is_offered_and_blocks_that_types_removal(client, admin_token):

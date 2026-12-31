@@ -1,5 +1,5 @@
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
 import type { MyMemberships, NotificationPreference, Organization, OrgUser, PersonalAccessToken, PersonalAccessTokenCreateResult } from "../api/types";
@@ -37,7 +37,7 @@ const myMemberships: MyMemberships = {
   ],
 };
 
-function mockPreferencesApis(userId: string, opts: { pats?: PersonalAccessToken[]; creatableOrgs?: Organization[] } = {}) {
+function mockPreferencesApis(userId: string, opts: { pats?: PersonalAccessToken[]; creatableOrgs?: Organization[]; roles?: OrgUser["roles"] } = {}) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.includes("/notifications/preferences")) return notificationPrefs;
     if (path.includes("archived=false")) return [buildProjectListItem({ id: "p1", organization_id: "org-1", name: "Atlas Platform" })];
@@ -47,7 +47,7 @@ function mockPreferencesApis(userId: string, opts: { pats?: PersonalAccessToken[
     if (path === "/api/v1/orgs?mine=true") return opts.creatableOrgs ?? [org];
     if (path === "/api/v1/orgs") return [org];
     if (path.includes("/auth/me/memberships")) return myMemberships;
-    if (path.includes("/users")) return [{ user_id: userId, email: "alex@example.com", display_name: "Alex Morgan", is_active: true, is_archived: false, roles: ["org_admin"], display_name_locked: false, last_login_at: null, is_2fa_enabled: false, module_roles: [], custom_roles: [] }] satisfies OrgUser[];
+    if (path.includes("/users")) return [{ user_id: userId, email: "alex@example.com", display_name: "Alex Morgan", is_active: true, is_archived: false, roles: opts.roles ?? ["org_admin"], display_name_locked: false, last_login_at: null, is_2fa_enabled: false, module_roles: [], custom_roles: [] }] satisfies OrgUser[];
     throw new Error(`unmocked path: ${path}`);
   });
 }
@@ -80,7 +80,54 @@ export const ProfileTabSave: Story = {
         expect.objectContaining({ display_name: "Alexis Morgan" })
       )
     );
-    await expect(canvas.getByText("Preferences saved.")).toBeInTheDocument();
+    await expect(await within(document.body).findByText("Preferences saved.")).toBeInTheDocument();
+  },
+};
+
+const refreshAfterAvatar = fn(async () => {});
+
+/** A person with a picture removes it: the control asks first (Tier 1), calls the removal and confirms with a toast. */
+export const ProfileTabRemovesAvatar: Story = {
+  decorators: [withStatefulAuth(buildUser({ id: "user-1", display_name: "Alex Morgan", avatar_file_id: "file-1" }), { refreshUser: refreshAfterAvatar })],
+  beforeEach: () => {
+    mockPreferencesApis("user-1");
+    spyOn(api, "delete").mockResolvedValue(buildUser({ id: "user-1", avatar_file_id: null }));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Remove avatar" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(api.delete).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Remove avatar" }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/v1/auth/me/avatar"));
+    await waitFor(() => expect(refreshAfterAvatar).toHaveBeenCalled());
+    await expect(await screen.findByText("Avatar removed.")).toBeInTheDocument();
+  },
+};
+
+/** Cancelling the confirmation keeps the picture; a person with no picture is offered no removal control. */
+export const ProfileTabKeepsAvatarOnCancel: Story = {
+  decorators: [withStatefulAuth(buildUser({ id: "user-1", display_name: "Alex Morgan", avatar_file_id: "file-1" }))],
+  beforeEach: () => {
+    mockPreferencesApis("user-1");
+    spyOn(api, "delete").mockResolvedValue(undefined);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Remove avatar" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await expect(api.delete).not.toHaveBeenCalled();
+  },
+};
+
+/** Without a picture there is nothing to remove. */
+export const ProfileTabNoAvatarNoRemoval: Story = {
+  beforeEach: () => mockPreferencesApis("user-1"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByLabelText("Display name")).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Remove avatar" })).not.toBeInTheDocument();
   },
 };
 
@@ -238,8 +285,33 @@ export const PatsTabNoneYet: Story = {
   beforeEach: () => mockPreferencesApis("user-1", { pats: [] }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
-    await waitFor(() => expect(canvas.getByText("You have not created any Personal Access Tokens yet.")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
+    await waitFor(() => expect(canvas.getByText("You have not created any Personal access tokens yet.")).toBeInTheDocument());
+  },
+};
+
+/** An organisation administrator is told where a service user's tokens are issued, with a link to that organisation's Users list. */
+export const PatsTabPointsAdministratorsToServiceUsers: Story = {
+  beforeEach: () => mockPreferencesApis("user-1", { pats: [] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
+    await expect(await canvas.findByText(/belongs to a service user/)).toBeInTheDocument();
+    await expect(canvas.getByRole("link", { name: "Acme Corp" })).toHaveAttribute("href", "/orgs/org-1/admin/users");
+  },
+};
+
+/** A member who administers no organisation sees no such line: they cannot issue a service user's token. */
+export const PatsTabNoServiceUserNoteForMembers: Story = {
+  beforeEach: () => mockPreferencesApis("user-1", { pats: [], roles: ["member"] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
+    await waitFor(() => expect(canvas.getByText("You have not created any Personal access tokens yet.")).toBeInTheDocument());
+    // The note depends on the memberships read, so wait for that read to finish before asserting its absence.
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/v1/orgs/org-1/users"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect(canvas.queryByText(/belongs to a service user/)).not.toBeInTheDocument();
   },
 };
 
@@ -254,7 +326,7 @@ export const PatsTabCreateToken: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
     // The create form is a `Modal` portalled to `document.body`.
     await userEvent.click(canvas.getByRole("button", { name: "New personal access token" }));
     const dialog = within(document.body).getByRole("dialog", { name: "New personal access token" });
@@ -277,7 +349,7 @@ export const NotificationsTabLabelsModuleTypes: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Notification preferences" }));
     await waitFor(() => expect(canvas.getByText("Risk review due soon")).toBeInTheDocument());
-    await expect(canvas.getByText("New comment on a followed item")).toBeInTheDocument();
+    await expect(canvas.getByText("New comment on a record you follow, own or commented on")).toBeInTheDocument();
   },
 };
 
@@ -295,7 +367,7 @@ export const PatsTabRevokeConfirms: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
     await waitFor(() => expect(canvas.getByText("MCP server")).toBeInTheDocument());
 
     await userEvent.click(canvas.getByRole("button", { name: "Revoke" }));
@@ -315,7 +387,7 @@ export const PatsTabRevokeCancelled: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
     await waitFor(() => expect(canvas.getByText("MCP server")).toBeInTheDocument());
 
     await userEvent.click(canvas.getByRole("button", { name: "Revoke" }));
@@ -331,7 +403,7 @@ export const PatsTabCreateRequiresOrg: Story = {
   beforeEach: () => mockPreferencesApis("user-1", { pats: [] }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
     await userEvent.click(canvas.getByRole("button", { name: "New personal access token" }));
     const dialog = within(document.body).getByRole("dialog", { name: "New personal access token" });
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Create token" })).toBeInTheDocument());
@@ -348,7 +420,7 @@ export const PatsTabCreateModalCancel: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
     await userEvent.click(canvas.getByRole("button", { name: "New personal access token" }));
     const dialog = within(document.body).getByRole("dialog", { name: "New personal access token" });
     await userEvent.type(within(dialog).getByPlaceholderText('e.g. "MCP server"'), "Discarded token");

@@ -42,6 +42,15 @@ test.describe("notification targets", () => {
     await expect(page.getByRole("heading", { name: "Planned maintenance" })).toBeVisible();
   });
 
+  test("a notification in the bell opens from the keyboard", async ({ page }) => {
+    await loginAs(page, PERSONAS.notified.email);
+    await page.goto("/projects");
+    await page.getByRole("button", { name: "Notifications", exact: true }).click();
+    await page.getByRole("link", { name: "Your password was changed", exact: true }).first().focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/preferences\/security$/);
+  });
+
   test("the notification list opens the same page as the bell", async ({ page }) => {
     await loginAs(page, PERSONAS.notified.email);
     await page.goto("/notifications");

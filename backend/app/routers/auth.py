@@ -410,7 +410,7 @@ def create_my_media_token(current_user: User = Depends(get_current_session_user)
         The token and its lifetime in seconds.
 
     Raises:
-        HTTPException: 401 without a valid session; 403 for a Personal Access Token.
+        HTTPException: 401 without a valid session; 403 for a Personal access token.
     """
     return MediaTokenResponse(
         token=create_media_token(str(current_user.id), current_user.token_version),
@@ -436,7 +436,7 @@ def read_my_memberships(current_user: User = Depends(get_current_user), db: Sess
     org_ids = set(
         db.scalars(select(UserOrgRole.organization_id).where(UserOrgRole.user_id == current_user.id)).all()  # query-order-ok: set
     )
-    allowed_orgs = db.info.get("pat_allowed_org_ids")  # a Personal Access Token sees only its own organisations
+    allowed_orgs = db.info.get("pat_allowed_org_ids")  # a Personal access token sees only its own organisations
     if allowed_orgs is not None:
         org_ids &= allowed_orgs
     orgs = (
@@ -664,7 +664,7 @@ def confirm_or_disable_2fa(
         current_user.is_2fa_enabled = False
         current_user.totp_secret = None
         current_user.token_version += 1
-        # A Personal Access Token carries no second factor, so tokens made while one was required end with it.
+        # A Personal access token carries no second factor, so tokens made while one was required end with it.
         revoke_all_for_user(db, current_user.id)
         log_event(db, entity_type="user", entity_id=current_user.id, action="2fa_disabled", actor_id=current_user.id)
     db.commit()

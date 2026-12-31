@@ -27,7 +27,7 @@ A Risk records its inherent levels (before treatment) and its residual levels (a
 
 ## From levels to a rating
 
-Out of the box, the rating comes from **bands**: the product of the two weights, as a share of the maximum, falls in Low, Medium, High or Critical.
+By default, the rating comes from **bands**: the product of the two weights, as a share of the maximum, falls in Low, Medium, High or Critical.
 
 | Likelihood ↓ / Consequence → | Insignificant | Minor | Moderate | Major | Catastrophic |
 | --- | --- | --- | --- | --- | --- |
@@ -50,11 +50,11 @@ Real matrices are rarely that regular. A catastrophe that is only Rare is still 
 
 ## Where ratings appear
 
-The **Register** tab shows each Risk's inherent and residual rating as a coloured badge. The **Matrix** tab plots every Risk on the grid, by inherent or residual rating; selecting a cell filters the register to that cell's Risks. A Risk's own page shows both ratings, its effective-treatment count, and the matrix with both positions marked.
+The list of Risks shows each Risk's inherent and residual rating as a coloured badge. **Matrix view**, beside the tile and list buttons, plots every Risk on the grid, by inherent or residual rating; selecting a cell lists that cell's Risks. A Risk's own page shows both ratings, its effective-treatment count, and the matrix with both positions marked.
 
 ## Configuring scoring
 
-| Setting | Organisation (**Organisation admin → Risk Management → Risk Scoring**) | Project (**Project admin → Risk Management → Risk Scoring**) |
+| Setting | Organisation (**Organisation admin → Risk Management → Risk scoring**) | Project (**Project admin → Risk Management → Risk scoring**) |
 | --- | --- | --- |
 | Levels per axis (name, weight, guidance) | Edit, add, delete (at least two per axis; deleting an in-use level asks where to move its Risks) | Read-only |
 | Default model | Set, or reset to the module default | Override, or use the inherited value |
@@ -63,8 +63,8 @@ The **Register** tab shows each Risk's inherent and residual rating as a coloure
 
 | Organisation scoring settings |
 | --- |
-| The organisation's Risk Scoring page: default model, then editable Likelihood levels with name, weight and guidance |
-| ![Organisation admin Risk Scoring page showing the default model set to Likelihood × Consequence and the Likelihood levels Rare to Almost certain with weights and guidance text](../../../static/img/screenshots/risk-scoring-org.png) |
+| The organisation's Risk scoring page: default model, the levels of each axis, then the rating bands |
+| ![Organisation admin Risk scoring page showing the default model set to Likelihood × Consequence, the Levels card with one group per axis, and the Rating bands with their thresholds and colours](../../../static/img/screenshots/risk-scoring-org.png) |
 
 A project that hasn't overridden a setting inherits it, nearest parent project first, then the organisation, then the module default; the settings page says where each value comes from. Only a **Risk Type Admin** (or an organisation admin) edits organisation levels; a project manager, project administrator or organisation admin overrides a project's model, bands and cells.
 
@@ -72,4 +72,4 @@ Changing a level's weight or a band later re-rates existing Risks on their next 
 
 ## Where this fits
 
-See [Data model and lifecycle](./data-model-and-lifecycle.md) for the facts a status move needs, and [Pain Point scoring](../context-strategy-module/pain-point-scoring.md) for the shared mechanism's other consumer.
+See [Data model and lifecycle](./data-model-and-lifecycle.md) for the facts a status move needs, and [Pain point scoring](../context-strategy-module/pain-point-scoring.md) for the shared mechanism's other consumer.

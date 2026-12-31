@@ -5,6 +5,8 @@ Each test builds its own organisation (`tests.link_world.World`), so none depend
 left by another test or run.
 """
 
+# module-ownership-ok: the Links panel search is a core mechanism; a Decision is the sample linkable record
+
 from __future__ import annotations
 
 import uuid

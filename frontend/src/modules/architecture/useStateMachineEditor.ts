@@ -10,13 +10,17 @@
  *   by a read so issues and counts are current.
  * - Only the drawing (positions, sizes, nesting, attach points) is local until Save. A state's or transition's content is
  *   stored when its form is saved, because the issues depend on it and a state's code comes from the server.
+ * - Unsaved drawing edits are kept as a browser draft (`utils/editorDrafts`, written by `useDrawingSaving`) and put back when
+ *   the diagram is opened again; a draft made against an older version is restored and marks the editor `conflict`.
  * - The server answers a stale version and a refused move (for example an activation with errors) with the same status;
  *   only the stale version is a conflict, told apart by its message, so a refusal never offers to discard the person's work.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError } from "../../api/client";
+import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage } from "../../context/ToastContext";
+import { readEditorDraft } from "../../utils/editorDrafts";
 import { projectStateMachineApi } from "./api";
 import {
   EMPTY_STATE_LAYOUT, commit, isDirty, layoutFromModel, layoutSignature, layoutToSave, mergeModel, redo, refreshPresent, startHistory,
@@ -39,8 +43,14 @@ export interface StateMachineEditor {
   loadError: string | null;
   /** The last refusal from a store call that is not a conflict, or null. */
   saveError: string | null;
-  /** True once another save advanced the diagram; the page offers to reload. */
+  /** True once another save advanced the diagram, or a restored draft was made against an older version; the page offers to reload. */
   conflict: boolean;
+  /** What a save of the drawing would send, as text, for telling whether it changed. */
+  signature: string;
+  /** The stored version the drawing was edited against. */
+  baseVersion: number;
+  /** Names the diagram's browser draft; null while loading or when the diagram cannot be changed. */
+  draftKey: string | null;
   saving: boolean;
   dirty: boolean;
   canUndo: boolean;
@@ -63,13 +73,23 @@ export interface StateMachineEditor {
   write: <T>(call: (version: number) => Promise<T>) => Promise<T | null>;
   /** Edits the diagram's own fields; resolves true when stored. */
   updateFields: (values: Partial<StateMachineFieldValues & DiagramSettingValues>) => Promise<boolean>;
-  /** Moves the diagram to another status; resolves true when stored (a refusal is in `saveError`). */
-  setStatus: (status: ArchitectureRecordStatus) => Promise<boolean>;
+  /** Moves the diagram to another status, with its parts when `cascadeParts`; resolves true when stored (a refusal is in `saveError`). */
+  setStatus: (status: ArchitectureRecordStatus, cascadeParts?: boolean) => Promise<boolean>;
+  /** The text of the last refusal of a store call, or null; readable at once, where `saveError` is read after a render. */
+  lastRefusal: () => string | null;
   /** Reads the model again; `discard` also drops unsaved drawing changes. */
   reload: (discard?: boolean) => Promise<void>;
   /** Clears the last refusal. */
   clearError: () => void;
 }
+
+const isLayout = (value: unknown): value is StateMachineLayout => {
+  const layout = value as Partial<StateMachineLayout> | null;
+  return !!layout && Array.isArray(layout.boxes) && Array.isArray(layout.points) && Array.isArray(layout.notes);
+};
+
+/** @param diagramId A state machine diagram. @returns The key of its browser draft. */
+export const stateMachineDraftKey = (diagramId: string): string => `architecture.state-machine.${diagramId}`;
 
 /**
  * @param projectId The diagram's project.
@@ -77,6 +97,8 @@ export interface StateMachineEditor {
  */
 export function useStateMachineEditor(projectId: string, diagramId: string): StateMachineEditor {
   const api = useMemo(() => projectStateMachineApi(projectId), [projectId]);
+  const userId = useAuth().user?.id ?? "";
+  const [stale, setStale] = useState(false);
   const [model, setModel] = useState<StateMachineModel | null>(null);
   const [history, setHistoryState] = useState<History>(() => startHistory(EMPTY_STATE_LAYOUT));
   // The history as last set, which `editAndSave` just after a read relies on before the next render.
@@ -95,6 +117,7 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
   // while the read after the first is still running waits for it instead of quoting the version before the first.
   const modelRef = useRef<StateMachineModel | null>(null);
   const inflight = useRef<Promise<void> | null>(null);
+  const refusal = useRef<string | null>(null);
 
   // The drawing as last rendered, so a read that resolves later can tell whether an edit was made while it was in flight.
   const latest = useRef(history.present);
@@ -117,7 +140,16 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
         const replace = discard === true || !loaded.current
           || (justSaved !== null && layoutSignature(latest.current) === layoutSignature(justSaved));
         if (replace) {
-          setHistory(startHistory(layoutFromModel(data)));
+          const stored = startHistory(layoutFromModel(data));
+          const draft = discard !== true && !loaded.current && !data.diagram.is_ended
+            ? readEditorDraft(userId, stateMachineDraftKey(diagramId), isLayout) : null;
+          if (draft && layoutSignature(draft.value) !== layoutSignature(stored.present)) {
+            setHistory(commit(stored, mergeModel(draft.value, data)));
+            setStale(draft.baseVersion !== data.diagram.version);
+          } else {
+            setHistory(stored);
+            setStale(false);
+          }
           setConflict(false);
         } else {
           setHistory((h) => {
@@ -133,7 +165,7 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
       .finally(() => { if (inflight.current === reading) inflight.current = null; });
     inflight.current = reading;
     return reading;
-  }, [api, diagramId, setHistory]);
+  }, [api, diagramId, userId, setHistory]);
 
   useEffect(() => {
     loaded.current = false;
@@ -145,12 +177,16 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
     if (!model) return null;
     setSaving(true);
     setSaveError(null);
+    refusal.current = null;
     try {
       while (inflight.current) await inflight.current;
       return await call((modelRef.current ?? model).diagram.version);
     } catch (err) {
       if (isStaleVersion(err)) setConflict(true);
-      else setSaveError(toErrorMessage(err, "Could not save the state machine diagram."));
+      else {
+        refusal.current = toErrorMessage(err, "Could not save the state machine diagram.");
+        setSaveError(refusal.current);
+      }
       return null;
     } finally {
       setSaving(false);
@@ -182,12 +218,17 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
   );
 
   const setStatus = useCallback(
-    async (status: ArchitectureRecordStatus) => (await write((version) => api.setStatus(diagramId, version, status))) !== null,
+    async (status: ArchitectureRecordStatus, cascadeParts = false) =>
+      (await write((version) => api.setStatus(diagramId, version, status, cascadeParts))) !== null,
     [write, api, diagramId],
   );
 
+  const signature = useMemo(() => layoutSignature(history.present), [history.present]);
   return {
-    model, layout: history.present, loadError, saveError, conflict, saving,
+    model, layout: history.present, loadError, saveError, conflict: conflict || stale, saving,
+    signature, baseVersion: model?.diagram.version ?? 0,
+    // Only while the diagram held is the one asked for: after a change of address the old drawing is never kept or saved under the new one.
+    draftKey: model && model.diagram.id === diagramId && !model.diagram.is_ended ? stateMachineDraftKey(diagramId) : null,
     dirty: isDirty(history), canUndo: history.past.length > 0, canRedo: history.future.length > 0,
     edit: (change) => setHistory((h) => commit(h, change(h.present))),
     editAndSave: (change) => {
@@ -196,7 +237,7 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
     },
     undo: () => setHistory(undo),
     redo: () => setHistory(redo),
-    save, write, updateFields, setStatus,
+    save, write, updateFields, setStatus, lastRefusal: () => refusal.current,
     reload: (discard = false) => read(discard),
     clearError: () => setSaveError(null),
   };

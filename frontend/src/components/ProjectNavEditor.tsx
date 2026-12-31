@@ -9,14 +9,14 @@
  * prunes overrides for projects the user can no longer reach, so the bounded `ui_preferences` bag does not fill
  * with dead keys.
  *
- * Up/down buttons reorder, being keyboard- and screen-reader-accessible where a drag-only list is not. Pinned items
+ * The drag handle of each row (`RowReorder`) changes its place within its own list. Pinned items
  * (Overview, Admin) have no "move to More" control (`PINNED_NAV_KEYS`). Saving for all projects while this project
  * has its own override also removes that override, which would otherwise shadow the save; the form says so.
  *
  * Dependencies: `AuthContext` (preference writes), `ToastContext`, the projects list endpoint (pruning only;
  * failure skips pruning).
  */
-import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp } from "lucide-react";
+import { ChevronsDown, ChevronsUp } from "lucide-react";
 import { useState } from "react";
 
 import { api } from "../api/client";
@@ -36,20 +36,12 @@ import {
   type ProjectNavItem,
 } from "../navigation/projectNav";
 import { Modal } from "./Modal";
+import { RadioGroupField } from "./RadioGroupField";
+import { flatRows, moveItem } from "./reorderSlots";
+import { ReorderGrip, RowReorder } from "./RowReorder";
 import { FormActions } from "./FormActions";
 
 type Scope = "all" | "project";
-
-/** Moves `key` one step within `list` (clamped); returns a new list. */
-function moveWithin(list: string[], key: string, delta: -1 | 1): string[] {
-  const from = list.indexOf(key);
-  const to = from + delta;
-  if (from === -1 || to < 0 || to >= list.length) return list;
-  const next = [...list];
-  next.splice(from, 1);
-  next.splice(to, 0, key);
-  return next;
-}
 
 /** Ids of every project (active and archived) the caller can still reach, or `null` if unknown. */
 async function fetchReachableProjectIds(): Promise<Set<string> | null> {
@@ -100,8 +92,8 @@ export function ProjectNavEditor({
     );
   }
 
-  function move(section: "main" | "more", key: string, delta: -1 | 1) {
-    setLayout((current) => ({ ...current, [section]: moveWithin(current[section], key, delta) }));
+  function move(section: "main" | "more", key: string, position: number) {
+    setLayout((current) => ({ ...current, [section]: moveItem(current[section], current[section].indexOf(key), position) }));
   }
 
   function resetToDefault() {
@@ -149,13 +141,13 @@ export function ProjectNavEditor({
     }
   }
 
-  function renderRow(section: "main" | "more", key: string, index: number, list: string[]) {
+  function renderRow(section: "main" | "more", key: string) {
     const item = itemByKey.get(key);
     if (!item) return null;
     const pinned = PINNED_NAV_KEYS.includes(key);
     return (
-      <li key={key} className="row" style={{ justifyContent: "space-between" }}>
-        <span className="row" style={{ gap: "var(--space-3)" }}>{item.icon} {item.label}</span>
+      <li key={key} className="row" data-reorder-row="" style={{ justifyContent: "space-between" }}>
+        <span className="row" style={{ gap: "var(--space-3)" }}><ReorderGrip id={key} /> {item.icon} {item.label}</span>
         <span className="row" style={{ gap: "var(--space-1)" }}>
           {pinned ? (
             <span className="text-muted" style={{ fontSize: "0.8rem" }}>{customise.pinned}</span>
@@ -168,52 +160,48 @@ export function ProjectNavEditor({
               {section === "main" ? <ChevronsDown /> : <ChevronsUp />}
             </button>
           )}
-          <button
-            type="button" className="btn" onClick={() => move(section, key, -1)} disabled={index === 0}
-            aria-label={customise.moveUp(item.label)} title={customise.moveUp(item.label)}
-          >
-            <ArrowUp />
-          </button>
-          <button
-            type="button" className="btn" onClick={() => move(section, key, 1)} disabled={index === list.length - 1}
-            aria-label={customise.moveDown(item.label)} title={customise.moveDown(item.label)}
-          >
-            <ArrowDown />
-          </button>
         </span>
       </li>
+    );
+  }
+
+  /** One of the two lists; a row changes place only within its own. */
+  function renderList(section: "main" | "more", keys: string[]) {
+    // A key of an item the project does not offer has no row, so it takes no part in the order shown.
+    const shown = keys.filter((key) => itemByKey.has(key));
+    return (
+      <RowReorder
+        rows={flatRows(shown)} nest={false} enabled noun="item" labelOf={(key) => itemByKey.get(key)?.label ?? ""}
+        onMove={({ id, position }) => move(section, id, position)}
+      >
+        <ul className="stack" style={{ listStyle: "none", margin: 0, padding: 0, gap: "0.3rem" }}>
+          {shown.map((key) => renderRow(section, key))}
+        </ul>
+      </RowReorder>
     );
   }
 
   return (
     <Modal title={customise.title} onClose={onClose}>
       <p className="text-muted" style={{ margin: 0 }}>{customise.intro}</p>
-      <fieldset className="stack" style={{ border: "none", padding: 0, margin: 0, gap: "var(--space-1)" }}>
-        <legend style={{ fontWeight: 600, padding: 0 }}>{customise.scopeLegend}</legend>
-        <label>
-          <input type="radio" name="project-nav-scope" checked={scope === "all"} onChange={() => setScope("all")} />{" "}
-          {customise.scopeAll}
-        </label>
-        <label>
-          <input type="radio" name="project-nav-scope" checked={scope === "project"} onChange={() => setScope("project")} />{" "}
-          {customise.scopeProject}
-        </label>
-        {scope === "all" && hasOverride && <span className="text-muted">{customise.scopeReplacesOverride}</span>}
-      </fieldset>
+      <RadioGroupField
+        label={customise.scopeLegend} helpNotNeeded value={scope} onChange={setScope}
+        options={[
+          { value: "all", label: customise.scopeAll },
+          { value: "project", label: customise.scopeProject },
+        ]}
+      />
+      {scope === "all" && hasOverride && <span className="text-muted">{customise.scopeReplacesOverride}</span>}
       <section className="stack" style={{ gap: "var(--space-2)" }} aria-label={customise.navigationHeading}>
         <h3 style={{ margin: 0, fontSize: "0.95rem" }}>{customise.navigationHeading}</h3>
-        <ul className="stack" style={{ listStyle: "none", margin: 0, padding: 0, gap: "0.3rem" }}>
-          {main.map((key, index) => renderRow("main", key, index, main))}
-        </ul>
+        {renderList("main", main)}
       </section>
       <section className="stack" style={{ gap: "var(--space-2)" }} aria-label={customise.moreHeading}>
         <h3 style={{ margin: 0, fontSize: "0.95rem" }}>{customise.moreHeading}</h3>
         {more.length === 0 ? (
           <p className="text-muted" style={{ margin: 0 }}>{customise.emptyMore}</p>
         ) : (
-          <ul className="stack" style={{ listStyle: "none", margin: 0, padding: 0, gap: "0.3rem" }}>
-            {more.map((key, index) => renderRow("more", key, index, more))}
-          </ul>
+          renderList("more", more)
         )}
       </section>
       <FormActions

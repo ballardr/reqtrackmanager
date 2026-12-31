@@ -408,6 +408,22 @@ def rows_for_all_profiles(db: Session, organization_id: uuid.UUID) -> ProfileRow
     return _load_rows(db, organization_id, include_owned=True)
 
 
+def project_labels(db: Session, project_ids: Collection[uuid.UUID]) -> dict[uuid.UUID, tuple[str, str]]:
+    """The name and the code of the given projects in one read.
+
+    Args:
+        db: Active session (read only).
+        project_ids: The projects.
+
+    Returns:
+        `(name, code)` by project id; a project that no longer exists is absent.
+    """
+    if not project_ids:
+        return {}
+    found = db.execute(select(Project.id, Project.name, Project.code).where(Project.id.in_(project_ids))).tuples().all()
+    return {project_id: (name, code) for project_id, name, code in found}
+
+
 def project_names(db: Session, project_ids: Collection[uuid.UUID]) -> Mapping[uuid.UUID, str]:
     """The names of the given projects in one read."""
     if not project_ids:

@@ -16,8 +16,10 @@ import { useCallback, useEffect, useState } from "react";
 
 import { projectScoringApi, type ScoringScheme } from "../../api/scoring";
 import { ScoringModelSwitcher } from "../../components/ScoringModelSwitcher";
+import { SettingsForm } from "../../components/SettingsForm";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { anyChanged } from "../../utils/anyChanged";
 import { projectPainPointApi } from "./api";
 import { BlockerBadge, PainPointScoreBadge } from "./PainPointScoreBadges";
 import { PainPointScoreFields } from "./PainPointScoreFields";
@@ -46,7 +48,6 @@ export function PainPointScoringPanel({
   const [rollup, setRollup] = useState<PainPointRollup>("weighted_average");
   const [draft, setDraft] = useState<ScoreDraft>({});
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
   const adopt = useCallback((loaded: PainPointScores) => {
     setScores(loaded);
@@ -92,17 +93,9 @@ export function PainPointScoringPanel({
   ];
 
   async function save() {
-    const payload = scoreInputsFromDraft(draft);
-    setSaving(true);
-    try {
-      const saved = await projectPainPointApi.setScores(projectId, painPointId, payload, { model_key: model ?? undefined, rollup });
-      adopt(saved);
-      showToast("Scores saved.");
-    } catch (err) {
-      showToast(toErrorMessage(err, "Could not save the scores."), "error");
-    } finally {
-      setSaving(false);
-    }
+    adopt(await projectPainPointApi.setScores(
+      projectId, painPointId, scoreInputsFromDraft(draft), { model_key: model ?? undefined, rollup },
+    ));
   }
 
   return (
@@ -130,14 +123,15 @@ export function PainPointScoringPanel({
         </p>
       )}
 
-      <PainPointScoreFields
-        axes={scheme.axes} personaRows={personaRows} draft={draft} onDraftChange={setDraft}
-        disabled={locked} saved={savedByKey}
-      />
-
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        <button className="btn btn-primary" disabled={locked || saving} onClick={save}>Save scores</button>
-      </div>
+      <SettingsForm
+        dirty={anyChanged([[scoreInputsFromDraft(draft), scoreInputsFromDraft(draftFromEntries(scores.entries))]])}
+        onSave={save} successMessage="Scores saved." saveName="Save scores" readOnly={locked}
+      >
+        <PainPointScoreFields
+          axes={scheme.axes} personaRows={personaRows} draft={draft} onDraftChange={setDraft}
+          disabled={locked} saved={savedByKey}
+        />
+      </SettingsForm>
       {locked && <p className="text-muted" style={{ margin: 0 }}>This Pain Point has reached a terminal outcome; its scores can no longer be edited.</p>}
     </DetailCard>
   );

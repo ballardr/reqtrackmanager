@@ -164,4 +164,32 @@ test.describe("project admin Modules tab", () => {
       await expect(page.getByText(`${toggleable!.name} enabled for this project`)).toBeVisible();
     });
   });
+
+  test("a component of a module that is off says to turn on the module first", async ({ page }) => {
+    const { org, project, projectAdmin, adminHeaders, listModules } = await setup(page);
+    const key = "context_strategy";
+    const offered = await page.request.put(`${apiBaseUrl}/api/v1/orgs/${org.id}/modules/${key}`, { headers: adminHeaders, data: { enabled: true } });
+    expect(offered.ok()).toBeTruthy();
+    const projectOff = await page.request.put(`${apiBaseUrl}/api/v1/projects/${project.id}/modules/${key}/enablement`, { headers: adminHeaders, data: { enabled: false } });
+    expect(projectOff.ok()).toBeTruthy();
+    const module = (await listModules()).find((m) => m.module_key === key)!;
+
+    await loginAs(page, projectAdmin.email, PASSWORD);
+    await page.goto(`/projects/${project.id}/admin/modules`);
+    const row = moduleRow(page, module.name);
+    await row.getByRole("button", { name: /component/ }).click();
+    const component = page.getByRole("switch", { name: `(${module.name}) for this project` }).first();
+    await expect(component).toHaveAttribute("aria-disabled", "true");
+
+    await component.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Turn on the module first.");
+    await page.mouse.move(0, 0);
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+    const state = await component.getAttribute("aria-checked");
+    await component.focus();
+    await expect(page.getByRole("tooltip")).toHaveText("Turn on the module first.");
+    await page.keyboard.press("Space");
+    await expect(component).toHaveAttribute("aria-checked", state!);
+  });
 });

@@ -60,23 +60,57 @@ def _render_tool(tool) -> list[str]:
     return lines
 
 
+def _render_replaced(tools: list) -> list[str]:
+    """Lines naming the typed tools a generic family tool replaces, so a reader finds them by name.
+
+    Args:
+        tools: The tools of one module (or of core).
+
+    Returns:
+        An empty list when every tool is listed; else one line per family, ending with a blank line.
+    """
+    replaced: dict[tuple[str, str], list[str]] = {}
+    for tool in tools:
+        if not tool.listed:
+            replaced.setdefault((tool.family, tool.family_key), []).append(tool.name)
+    if not replaced:
+        return []
+    lines = ["Reached through the generic tools instead of a typed tool (see SKILL.md):\n"]
+    for (family, key), names in sorted(replaced.items()):
+        lines.append(f"- {family} `{key}`: {len(names)} typed {'tool' if len(names) == 1 else 'tools'}")
+    lines.append("")
+    return lines
+
+
 def render() -> str:
     """Builds the Markdown reference from the live module registry.
 
     Returns:
         The full file contents, ending in a newline.
     """
-    from app.modules.registry import build_mcp_tool_manifest, get_module_registry
+    from app.modules.registry import (
+        build_mcp_tool_manifest,
+        generic_reference_rewriter,
+        get_module_registry,
+        point_to_generic_tools,
+    )
     from app.services.mcp_core_tools import CORE_MCP_GUIDANCE, build_core_mcp_tool_manifest
 
-    manifest = build_mcp_tool_manifest()
+    core_tools = build_core_mcp_tool_manifest()
+    everything = point_to_generic_tools([*core_tools, *build_mcp_tool_manifest()])
+    core_names = {tool.name for tool in core_tools}
+    core_tools = [tool for tool in everything if tool.name in core_names]
+    manifest = [tool for tool in everything if tool.name not in core_names]
+    rewrite = generic_reference_rewriter(everything)
     lines = [_HEADER]
     remaining = list(manifest)
     lines.append("## Core tools declared in the manifest\n")
-    lines.append(f"{CORE_MCP_GUIDANCE}\n")
+    lines.append(f"{rewrite(CORE_MCP_GUIDANCE)}\n")
     lines.append("### Tool list\n")
-    for tool in build_core_mcp_tool_manifest():
-        lines.extend(_render_tool(tool))
+    lines.extend(_render_replaced(core_tools))
+    for tool in core_tools:
+        if tool.listed:
+            lines.extend(_render_tool(tool))
     for key, definition in get_module_registry().items():
         tools = [t for t in remaining if t.name.startswith(f"{key}_")]
         if not tools:
@@ -87,10 +121,12 @@ def render() -> str:
         lines.append(f"## {definition.name} (`{key}`)\n")
         lines.append(f"{_first_sentence_block(definition.description)}\n")
         lines.append("### How to use these tools\n")
-        lines.append(f"{definition.mcp_guidance.strip()}\n")
+        lines.append(f"{rewrite(definition.mcp_guidance.strip())}\n")
         lines.append("### Tool list\n")
+        lines.extend(_render_replaced(tools))
         for tool in tools:
-            lines.extend(_render_tool(tool))
+            if tool.listed:
+                lines.extend(_render_tool(tool))
     if remaining:
         # A tool whose name does not start with a registered module key cannot happen today
         # (build_mcp_tool_manifest always prefixes); fail loudly rather than silently omit it.

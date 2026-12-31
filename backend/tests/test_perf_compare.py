@@ -35,10 +35,12 @@ def _lat(request: str, means: list, count: int = 50, scenario: str = "browse", t
 
 
 def test_bundles_with_different_inputs_are_not_comparable():
-    """Workers, pool, PostgreSQL settings, caps, seed, profile version, density, breadth and host are all inputs."""
+    """Workers, pool, PostgreSQL settings, caps, seed, profile version, density, breadth, governance policy and host are all
+    inputs; a bundle that names no policy ran without one."""
     assert compare.incomparable(RUN, dict(RUN)) == []
+    assert compare.incomparable(RUN, {**RUN, "policy": "none"}) == []
     for key, other in (("workers", 6), ("db_pool", {"pool_size": 3}), ("postgres", {}), ("caps", {"cpus": 4}), ("seed", 2),
-                       ("profiles_version", 4), ("density", "dense"), ("breadth", "projects-10"), ("host_label", "y-host")):
+                       ("profiles_version", 4), ("density", "dense"), ("breadth", "projects-10"), ("host_label", "y-host"), ("policy", "product")):
         reasons = compare.incomparable(RUN, {**RUN, key: other})
         assert len(reasons) == 1 and key in reasons[0]
 

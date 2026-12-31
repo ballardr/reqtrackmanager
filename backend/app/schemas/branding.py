@@ -57,6 +57,16 @@ class DefaultStorageQuota(BaseModel):
     default_storage_quota_bytes: int | None = Field(default=None, ge=0)
 
 
+class DefaultWorkLimit(BaseModel):
+    """The limit on heavy work of an organisation that has none of its own (`/system/default-work-limit`).
+
+    Attributes:
+        default_work_limit: Heavy operations it may run at once, or None for no limit.
+    """
+
+    default_work_limit: int | None = Field(default=None, ge=1, le=1000)
+
+
 class ServerSettingsUpdate(BaseModel):
     """A partial update of the platform branding (`PUT /system/branding`): only the fields sent are changed.
 

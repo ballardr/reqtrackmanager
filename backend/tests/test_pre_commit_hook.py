@@ -26,8 +26,17 @@ STUBS = {
     "scripts/check-playwright-image-sync.py": "playwright-sync",
     "scripts/check_doc_links.py": "doc-links",
     "scripts/check_comment_style.py": "comment-style",
+    "scripts/check_module_ownership.py": "module-ownership",
     "scripts/check_query_order.py": "query-order",
     "scripts/check_status_wording.py": "status-wording",
+    "scripts/check_label_case.py": "label-case",
+    "scripts/check_settings_save.py": "settings-save",
+    "scripts/check_list_page_layout.py": "list-page-layout",
+    "scripts/check_long_explanations.py": "long-explanations",
+    "scripts/check_unavailable_reason.py": "unavailable-reason",
+    "scripts/check_route_specs.py": "route-specs",
+    "scripts/check_row_order.py": "row-order",
+    "scripts/check_formal_wording.py": "formal-wording",
     "perf/scrub_check.py": "perf-scrub",
     "scripts/check_licences.py": "licences",
     "scripts/check_cla.py": "cla",
@@ -53,7 +62,8 @@ def _run_hook(tmp_path: Path, staged: list[str], content: str = "x\n") -> list[s
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(content)
         subprocess.run([*git, "add", path], check=True)
-    subprocess.run(["bash", str(repo / ".githooks" / "pre-commit")], cwd=repo, check=True, capture_output=True)
+    hook = subprocess.run(["bash", str(repo / ".githooks" / "pre-commit")], cwd=repo, check=False, capture_output=True, text=True)
+    assert hook.returncode == 0, hook.stderr
     return sorted(line.strip() for line in log.read_text().splitlines()) if log.exists() else []
 
 
@@ -66,15 +76,31 @@ DOCS = "do" + "cs/"
     [
         (["notes.txt.bin"], []),
         (["image.png"], []),
-        (["backend/app/x.py"], ["comment-style --staged", "doc-links --staged", "query-order --staged", "status-wording"]),
+        (
+            ["backend/app/x.py"],
+            ["comment-style --staged", "doc-links --staged", "module-ownership", "query-order --staged", "formal-wording", "status-wording"],
+        ),
         ([DOCS + "guide.md"], ["doc-links --staged"]),
-        (["frontend/src/a.tsx"], ["comment-style --staged", "doc-links --staged", "status-wording"]),
-        (["README.md"], ["doc-links --staged", "status-wording"]),
-        ([".github/workflows/ci.yml"], ["comment-style --staged", "doc-links --staged", "playwright-sync"]),
+        (
+            ["frontend/src/modules/demo/module.ts"],
+            [
+                "comment-style --staged", "doc-links --staged", "formal-wording", "label-case", "module-ownership", "route-specs", "row-order",
+                "status-wording",
+            ],
+        ),
+        (
+            ["frontend/src/a.tsx"],
+            [
+                "comment-style --staged", "doc-links --staged", "formal-wording", "list-page-layout", "long-explanations", "module-ownership",
+                "row-order", "settings-save", "status-wording", "unavailable-reason",
+            ],
+        ),
+        (["README.md"], ["doc-links --staged", "formal-wording", "status-wording"]),
+        ([".github/workflows/ci.yml"], ["comment-style --staged", "doc-links --staged", "module-ownership", "playwright-sync"]),
         (["perf/results/run.json"], ["perf-scrub --tracked"]),
         (["backend/requirements.txt"], ["doc-links --staged", "licences"]),
         (["backend/Dockerfile"], ["comment-style --staged", "health-probes", "licences"]),
-        (["deployments/full/docker-compose.yml"], ["comment-style --staged", "doc-links --staged", "health-probes"]),
+        (["deployments/full/docker-compose.yml"], ["comment-style --staged", "doc-links --staged", "health-probes", "module-ownership"]),
         ([".github/cla-signatories.json"], ["cla"]),
         (["CLA.md"], ["cla", "doc-links --staged"]),
         (["scripts/licence_policy.json"], ["licences"]),

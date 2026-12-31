@@ -49,7 +49,7 @@ export const AllTabs: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("tab", { name: "Coverage" })).toBeInTheDocument();
     await expect(canvas.getByRole("tab", { name: "Matrices" })).toBeInTheDocument();
-    await expect(canvas.getByRole("tab", { name: "Hierarchy" })).toBeInTheDocument();
+    await expect(canvas.getByRole("tab", { name: "Rules" })).toBeInTheDocument();
     await expect(canvas.getByRole("tab", { name: "Exceptions" })).toBeInTheDocument();
   },
 };
@@ -66,7 +66,7 @@ export const ExceptionsTabChosen: Story = {
     await expect(canvas.getByRole("tab", { name: "Exceptions" })).toHaveAttribute("aria-selected", "true");
     await expect(canvas.getByRole("button", { name: "New exception" })).toBeInTheDocument();
     await expect(canvas.getByRole("textbox", { name: "Search exceptions" })).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("tab", { name: "Hierarchy" }));
+    await userEvent.click(canvas.getByRole("tab", { name: "Rules" }));
     await expect(canvas.queryByRole("table", { name: "Traceability exceptions" })).not.toBeInTheDocument();
   },
 };
@@ -77,8 +77,20 @@ export const MatricesOff: Story = {
   beforeEach: () => { mockApis({ ...ALL_ON, traceability_matrices: false }); },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("tab", { name: "Hierarchy" })).toBeInTheDocument();
+    await expect(await canvas.findByRole("tab", { name: "Rules" })).toBeInTheDocument();
     await expect(canvas.queryByRole("tab", { name: "Matrices" })).not.toBeInTheDocument();
+  },
+};
+
+/** The address `view=hierarchy`, kept in bookmarks, opens the tree of the Rules tab. */
+export const TheHierarchyAddressOpensTheTree: Story = {
+  decorators: [at("?view=hierarchy")],
+  beforeEach: () => { mockApis(ALL_ON); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("tab", { name: "Rules" })).toHaveAttribute("aria-selected", "true");
+    await expect(await canvas.findByRole("button", { name: "Tree" })).toHaveAttribute("aria-pressed", "true");
+    await expect(await canvas.findByText("Requirement: Stakeholder Requirement")).toBeInTheDocument();
   },
 };
 

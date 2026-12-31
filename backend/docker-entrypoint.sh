@@ -8,13 +8,23 @@
 #
 # Prometheus multi-process mode: each worker writes metrics to PROMETHEUS_MULTIPROC_DIR and /metrics aggregates them.
 # The directory is emptied on every start, before any worker imports prometheus_client, so stale counts are not summed.
+# The files are memory-mapped, and a write to one on a full disk kills the worker (SIGBUS), so they are kept in memory
+# (about 1 MiB per worker) where the container has a writable /dev/shm.
 set -e
-export PROMETHEUS_MULTIPROC_DIR="${PROMETHEUS_MULTIPROC_DIR:-/tmp/prometheus-multiproc}"
+if [ -z "${PROMETHEUS_MULTIPROC_DIR:-}" ]; then
+    if [ -d /dev/shm ] && [ -w /dev/shm ]; then
+        PROMETHEUS_MULTIPROC_DIR=/dev/shm/prometheus-multiproc
+    else
+        PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus-multiproc
+    fi
+fi
+export PROMETHEUS_MULTIPROC_DIR
 rm -rf "$PROMETHEUS_MULTIPROC_DIR"
 mkdir -p "$PROMETHEUS_MULTIPROC_DIR"
-# Warn when the container's memory limit (cgroup v2, else v1) cannot hold the workers: about 0.8 GiB each (the heaviest request a worker has served stays in it) plus the
-# parent (docs/deployment.md, "Sizing and memory limits"). The kernel would OOM-kill the backend under load, not at start.
+# Warn when the container's memory limit (cgroup v2, else v1) cannot hold the workers: about 0.8 GiB each (the heaviest request a worker has served stays in it), 0.6 GiB for
+# each process preparing a large file in the background, and the parent (docs/deployment.md, "Sizing and memory limits"). The kernel would OOM-kill the backend under load, not at start.
 workers="${BACKEND_WORKERS:-4}"
+jobs="${BACKGROUND_JOB_PROCESSES:-1}"
 limit=""
 for file in "${MEMORY_LIMIT_FILE:-/sys/fs/cgroup/memory.max}" /sys/fs/cgroup/memory/memory.limit_in_bytes; do
     [ -r "$file" ] && { limit=$(cat "$file"); break; }
@@ -22,9 +32,9 @@ done
 case "$limit" in
     ''|*[!0-9]*) ;;  # no limit ("max") or unreadable
     *)
-        needed=$(( workers * 800 + 100 ))
+        needed=$(( workers * 800 + jobs * 600 + 100 ))
         if [ $(( limit / 1048576 )) -lt "$needed" ]; then
-            echo "WARNING: the memory limit is $(( limit / 1048576 )) MiB but $workers workers need about $needed MiB; lower BACKEND_WORKERS or raise BACKEND_MEM_LIMIT" >&2
+            echo "WARNING: the memory limit is $(( limit / 1048576 )) MiB but $workers workers and $jobs background process(es) need about $needed MiB; lower BACKEND_WORKERS or raise BACKEND_MEM_LIMIT" >&2
         fi
         ;;
 esac

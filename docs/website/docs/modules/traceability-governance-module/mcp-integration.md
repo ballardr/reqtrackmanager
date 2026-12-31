@@ -4,48 +4,68 @@ sidebar_position: 62
 
 # AI assistant (MCP) integration
 
-Traceability & Governance contributes 60 tools to ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md), the same mechanism an AI assistant like Claude Code uses to read and update the other modules. They register automatically when the module is enabled for an organisation. Tool names start with `traceability_`. Tools for a [sub-component](./overview.md#parts-of-the-module) that is switched off answer *not found*.
+An AI assistant reads a project's governance and traceability, and sets much of it, through ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md). They are the [generic record tools](../../api-integrations/ai-assistants-mcp/overview.md#generic-record-tools) and [parts, settings, vocabularies and reports tools](../../api-integrations/ai-assistants-mcp/overview.md#parts-settings-vocabularies-and-reports) that every module shares, called with the names below; 19 further tools cover health, checks, files and matrices. A [part of the module](./overview.md#parts-of-the-module) that is switched off answers *not found*.
 
-Writes follow the usual MCP write mode: the server must have writes enabled, and the signed-in account's own permission decides what it may change. A governance tool needs **Manage project governance** or **Manage organisation governance**; creating a traceability rule or matrix needs **Manage project traceability** or **Manage organisation traceability**. Requesting an exception needs only the right to read the record.
+## What is available
 
-Generating a matrix without saving it stores nothing, but it sends the definition, so it needs write mode too. So does **previewing a policy import** or **a setup import**, which sends the file; it writes nothing, and importing a file is not a tool.
-
-The approval policy tools can name roles and groups, can set **Only these may approve** and, with `subtype`, can limit a policy to one requirement, decision or workflow type. Loosening that restriction is refused for a tool, as for every personal access token, so a person does it in the application.
-
-**No tool approves a record or an exception, or finalises a baseline.** Deleting a profile, adding or removing an exemption, and changing or deleting a rule or matrix also have no tool, because each can lift a control and stays a person's act in the application.
-
-## What's covered
-
-| Category | Tools |
+| Settings (`get_setting`, `update_setting`), each starting with `traceability.` | Covers |
 | --- | --- |
-| Read a project | `export_project_governance_policy_file`, `preview_project_governance_policy_import`, `export_project_governance_setup_file`, `preview_project_governance_setup_import`, `get_governance_health`, `get_governance_health_settings`, `list_project_governance_profiles`, `list_project_owned_governance_profiles`, `get_project_approval_policies`, `get_project_review_policies`, `get_project_baseline_policy`, `preview_baseline_checks` |
-| Write a project | `set_governance_health_settings`, `refresh_governance_health`, `create_project_governance_profile`, `set_project_governance_profile_choice`, `set_project_approval_policy`, `set_project_review_policy`, `set_project_baseline_policy` |
-| Read the organisation | `export_governance_policy_file`, `preview_governance_policy_import`, `export_governance_setup_file`, `preview_governance_setup_import`, `list_governance_profiles`, `get_governance_profile`, `get_governance_health_defaults`, `get_profile_lifecycle_policy`, `get_profile_stage_workflow_policy`, `get_profile_approval_policy`, `get_profile_review_policy`, `get_profile_baseline_policy`, `list_profile_required_groups` |
-| Write the organisation | `create_governance_profile`, `update_governance_profile`, `set_governance_profile_targets`, `set_governance_health_defaults`, `set_profile_lifecycle_required`, `set_profile_lifecycle_skip`, `set_profile_stage_workflow_policy`, `set_profile_approval_policy`, `set_profile_review_policy`, `set_profile_baseline_policy` |
-| Read traceability | `list_traceability_rules`, `get_traceability_rule_options`, `get_traceability_status`, `list_traceability_matrices`, `get_traceability_matrix_options`, `get_traceability_matrix`, `generate_traceability_matrix`, `get_traceability_coverage`, `list_traceability_exceptions`, `list_profile_traceability_rules`, `list_profile_traceability_matrices` |
-| Write traceability | `create_traceability_rule`, `create_traceability_matrix`, `request_traceability_exception`, `create_profile_traceability_rule`, `create_profile_traceability_matrix` |
+| `project_approval_policies`, `project_review_policies`, `project_link_review_policy`, `project_baseline_policy`, `project_configuration_requirements` | A project's own policy, with the policy in effect and its sources |
+| `profile_lifecycle`, `profile_lifecycle_skip`, `profile_stage_workflow`, `profile_approval`, `profile_review`, `profile_link_review`, `profile_configuration`, `profile_baseline`, `profile_targets` | What a profile sets, and the projects it reaches |
+| `project_profile_choice` | Whether a project follows a Default or Opt-in profile |
+| `health_settings`, `health_defaults` | Governance health, for a project and for the organisation |
+| `project_definition_status`, `organisation_definition_control` | Which policy projects may define. Read only |
+
+| Vocabularies (`list_vocabulary_entries` and, where a tool may, create and update), each starting with `traceability.` | Covers |
+| --- | --- |
+| `governance_profiles`, `project_profiles`, `available_profiles` | The organisation's profiles, a project's own and those that reach it |
+| `rules`, `profile_rules`, `matrices`, `profile_matrices` | Traceability rules and matrices |
+| `profile_stale_policy`, `profile_required_groups` | Inactivity thresholds and required groups of a profile |
+
+| Purpose | Tools (each starts with `traceability_`) |
+| --- | --- |
+| Health and checks | `get_governance_health`, `refresh_governance_health`, `preview_baseline_checks` |
+| Status and coverage | `get_traceability_status`, `get_traceability_coverage` |
+| Matrices | `get_traceability_matrix`, `generate_traceability_matrix` |
+| Choices for a rule or matrix | `get_traceability_rule_options`, `get_traceability_matrix_options` |
+| Apply configuration requirements | `apply_project_configuration_requirements`, `apply_profile_configuration_requirements` |
+| [Policy files](./profiles.md#exporting-and-importing-policy) and [setup files](./setup-files.md) | An export and an import preview of each, for a project and for the organisation |
+
+An exception is the record type `traceability_exception`: an assistant can list and request one. The four reports, `traceability.traceability-matrices`, `traceability.traceability-coverage`, `traceability.traceability-exceptions` and `traceability.governance-policy`, are run with `run_report`.
 
 ## What you can ask for
 
-| You ask | Tool it maps to |
+| You ask | What the assistant calls |
 | --- | --- |
-| "How healthy is this project?" | `get_governance_health` |
-| "Which profiles apply to this project, and why?" | `list_project_governance_profiles` |
-| "Who may approve a Decision here, and from which profile?" | `get_project_approval_policies` |
-| "Would a stage baseline pass right now?" | `preview_baseline_checks` |
-| "Require a description on every Requirement before a stage baseline." | `set_project_baseline_policy` |
-| "Create an Opt-in profile for safety-critical projects." | `create_governance_profile` |
-| "Export our governance profiles to a file." | `export_governance_policy_file` |
-| "What would importing this policy file change?" | `preview_governance_policy_import` |
-| "Export our whole governance setup." | `export_governance_setup_file` |
-| "What would importing this setup file change, and what would it remove?" | `preview_governance_setup_import` |
-| "Which requirements have no links, and which fail a rule?" | `get_traceability_coverage` |
-| "Show business requirements against the project requirements derived from them." | `generate_traceability_matrix` |
+| "How healthy is this project?" | `traceability_get_governance_health` |
+| "Would a stage baseline pass right now?" | `traceability_preview_baseline_checks` |
+| "Which profiles apply to this project, and why?" | `list_vocabulary_entries` for `traceability.available_profiles` |
+| "Who may approve a Decision here, and from which profile?" | `get_setting` for `traceability.project_approval_policies` |
+| "Require a description on every Requirement before a stage baseline." | `update_setting` for `traceability.project_baseline_policy` |
+| "An Open Question cannot be completed until a Decision resolves it." | `create_vocabulary_entry` for `traceability.rules` |
+| "Which Requirements have no links, and which fail a rule?" | `traceability_get_traceability_coverage`, then `traceability_get_traceability_status` |
+| "Show business requirements against the project requirements derived from them." | `traceability_generate_traceability_matrix` |
+| "What does this project expect of a Requirement?" | `get_record_expectations`, a core tool |
+| "What would importing this policy file change?" | `traceability_preview_governance_policy_import` |
+| "List the exceptions and whether each is in force." | `run_report` for `traceability.traceability-exceptions` |
+
+## What stays with a person
+
+| Action | Reason |
+| --- | --- |
+| Approve a record or an exception, or finalise a baseline | No tool of this module approves anything |
+| Delete a profile, add or remove an exemption, change or delete a rule or matrix | Each can lift a control |
+| Loosen **Only these may approve** | It widens who may approve |
+| Change [required groups](./required-groups.md), or make a profile change that would grant or withdraw access through them | It changes who has access |
+| Import a policy file or a setup file | An assistant can preview the import only |
 
 ## Cautions
 
-- Creating an **Enforced** profile, changing its policy or targets, or setting a profile's mode to Enforced changes the rules for every project it reaches, and keeps the module switched on in them. An assistant should confirm with the person first.
-- A snapshot's check results can be **carried forward** from an earlier run. The health read says which, and an assistant should not describe a carried-forward result as current.
-- `set_governance_health_settings` replaces every field, so an assistant sends the values it wants to keep.
+- Creating an **Enforced** profile, changing its policy or targets, or setting a profile's mode to Enforced changes the rules for every project it reaches and keeps the module on in them. The assistant is instructed to confirm first.
+- A Blocking rule can refuse links, status changes, approvals and baselines, so the assistant confirms before it creates one.
+- Generating a matrix and previewing an import store nothing, but they send data, so they need write mode.
+- A health snapshot's check results can be carried forward from an earlier run. The read says which.
 
-See the [Agent skill](../../api-integrations/ai-assistants-mcp/agent-skill.mdx) for the generated, always-current list of module tools.
+## Where this fits
+
+[AI assistants (MCP) → Overview](../../api-integrations/ai-assistants-mcp/overview.md) describes connecting a client, write mode and default scope, and the [Agent skill](../../api-integrations/ai-assistants-mcp/agent-skill.mdx) carries the guidance an assistant follows.

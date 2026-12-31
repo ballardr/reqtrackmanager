@@ -9,6 +9,7 @@ import {
   buildChip, buildRecordTags, buildRecordTagsApi, chooseAddition, openRecordTagBox, TAGS_PROJECT_ID,
 } from "../testing/tagsFixtures";
 import { buildRecordExtensions, buildRecordExtensionsApi } from "../testing/recordExtensionsFixtures";
+import { buildReview, buildReviewApi } from "../testing/reviewFixtures";
 import { withToast } from "../testing/storybook-helpers";
 import { RecordTags } from "./RecordTags";
 
@@ -17,10 +18,11 @@ const fakes = freshArgs({
   placementsApi: () => buildPlacementsApi(),
   referencesApi: () => buildReferencesApi(),
   extensionsApi: () => buildRecordExtensionsApi(buildRecordExtensions({ rows: {} })),
+  reviewApi: () => buildReviewApi(buildReview(), {}, []),
 });
 
 /**
- * The labels of one record in its header: one row of chips (tags, components, external references) and one (+) whose
+ * The labels of one record in its header: one row of chips (tags, components, external references and, for a type with one, the review date) and one (+) whose
  * menu names each addition. Someone who may change a kind edits it in place and each change is saved at once; everyone
  * else sees the chips (or nothing, when there are none). A row of the menu is absent when the person cannot do it.
  */
@@ -56,6 +58,17 @@ export const OneRowHoldsEveryKindAndTheAddControl: Story = {
     // One add control only: no separate tag, component or reference button.
     await expect(row.queryByRole("button", { name: "Add tag" })).not.toBeInTheDocument();
     await expect(row.queryByRole("button", { name: "Add external reference" })).not.toBeInTheDocument();
+  },
+};
+
+/** A type with a review date shows it in the same row, before the (+). */
+export const TheReviewDateSitsInTheRow: Story = {
+  args: { reviewApi: buildReviewApi(buildReview(), {}, ["requirement"]) },
+  play: async ({ canvasElement }) => {
+    const row = within(await within(canvasElement).findByRole("group", { name: "Tags, components and references" }));
+    const review = await row.findByText(/^Review due /);
+    const add = row.getByRole("button", { name: ADD });
+    await expect(review.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   },
 };
 

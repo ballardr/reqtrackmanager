@@ -28,12 +28,21 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
+from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import LifecycleDefinition
+from app.modules.registry import (
+    STATE_KIND_ABANDONED,
+    STATE_KIND_APPROVED,
+    STATE_KIND_REJECTED,
+    STATE_KIND_UNDER_REVIEW,
+    STATE_KIND_WITHDRAWN,
+    LifecycleDefinition,
+    StateAccess,
+)
 from app.modules.seams import DueReview, HealthMeasure, HealthProvider, ReminderMark, ReviewAdapter, ReviewReminder
 from app.modules.traceability import exceptions
 from app.modules.traceability._shared import EXCEPTION_ARTEFACT_TYPE, TRACEABILITY_EXCEPTIONS
@@ -44,25 +53,59 @@ from app.services.codes import qualify
 from app.services.lifecycles import table_from_enum
 from app.services.principals import principal_ref
 
-_LIVE = (ExceptionStatus.REQUESTED, ExceptionStatus.APPROVED)
+_LIVE = (ExceptionStatus.UNDER_REVIEW, ExceptionStatus.APPROVED)
 
 
 def _entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID, state: str) -> None:
     """The check the approval makes, for the lifecycle engine: raises 403 for anyone who may not approve."""
     exception = db.get(TraceabilityException, record_id)
-    if exception is None or state != ExceptionStatus.APPROVED.value:
+    if exception is None or state not in (ExceptionStatus.APPROVED.value, ExceptionStatus.WITHDRAWN.value):
         return
     entry = None if exception.rule_id is None else exceptions.rule_entries(db, project).get(exception.rule_id)
-    exceptions.require_may_move(db, project, exception, entry, ExceptionStatus.APPROVED, user)
+    exceptions.require_may_move(db, project, exception, entry, ExceptionStatus(state), user)
+
+
+def _access() -> StateAccess:
+    """The `StateAccess` of an exception: its status is a column on the record and moves through `exceptions.transition`
+    (without its status-change event, the withdrawal service writes its own); the archive flag is cleared before a restart."""
+
+    def current(db: Session, record_id: uuid.UUID) -> str | None:
+        exception = db.get(TraceabilityException, record_id)
+        return None if exception is None else exception.status.value
+
+    def move(db: Session, user: User, record_id: uuid.UUID, target: str, note: str | None) -> None:
+        exception = db.get(TraceabilityException, record_id)
+        project = None if exception is None else db.get(Project, exception.project_id)
+        if exception is None or project is None:
+            raise ValueError("The exception does not exist.")
+        try:
+            exceptions.transition(
+                db, project=project, exception=exception, target=ExceptionStatus(target), actor=user, comment=note or "",
+                audit=False,
+            )
+        except HTTPException as exc:
+            if exc.status_code == status.HTTP_409_CONFLICT:
+                raise ValueError(str(exc.detail)) from exc
+            raise
+
+
+
+    return StateAccess(current=current, move=move)
 
 
 LIFECYCLES: dict[str, LifecycleDefinition] = {
     EXCEPTION_ARTEFACT_TYPE: LifecycleDefinition(
         label="Traceability exception",
-        path=(ExceptionStatus.REQUESTED.value, ExceptionStatus.APPROVED.value),
+        path=(ExceptionStatus.UNDER_REVIEW.value, ExceptionStatus.APPROVED.value),
         transitions=table_from_enum(exceptions.TRANSITIONS), labels=EXCEPTION_STATUS_LABEL,
         gated=(ExceptionStatus.APPROVED.value,), entry_guard=_entry_guard, record_model=TraceabilityException,
-        self_approval_org_admins_only=True,
+        self_approval_org_admins_only=True, access=_access(),
+        state_kinds={
+            ExceptionStatus.UNDER_REVIEW.value: STATE_KIND_UNDER_REVIEW, ExceptionStatus.APPROVED.value: STATE_KIND_APPROVED,
+            ExceptionStatus.REJECTED.value: STATE_KIND_REJECTED,
+            ExceptionStatus.WITHDRAWN.value: STATE_KIND_WITHDRAWN, ExceptionStatus.ABANDONED.value: STATE_KIND_ABANDONED,
+        },
+        notifies_itself="A request tells the nominated approver, and a decision tells the requester.",
     ),
 }
 
@@ -72,7 +115,7 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
 
 def _live_conditions(today: date) -> tuple:
     return (
-        TraceabilityException.review_date.is_not(None), TraceabilityException.is_archived.is_(False),
+        TraceabilityException.review_date.is_not(None),
         TraceabilityException.status.in_(_LIVE),
         or_(TraceabilityException.expires_on.is_(None), TraceabilityException.expires_on >= today),
     )
@@ -161,7 +204,7 @@ def measure_exceptions(db: Session, project_id: uuid.UUID) -> HealthMeasure:
     )
     total, done = db.execute(
         select(func.count(), func.count().filter(in_force)).where(
-            TraceabilityException.project_id == project_id, TraceabilityException.is_archived.is_(False),
+            TraceabilityException.project_id == project_id,
             TraceabilityException.status.in_(_LIVE),
         )
     ).one()

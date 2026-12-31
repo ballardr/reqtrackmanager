@@ -8,8 +8,9 @@
  * the project or the organisation, which the server enforces. Editing and triage are manager-tier whichever is
  * chosen.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
+import { CollapsibleSection } from "../../components/CollapsibleSection";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
@@ -29,6 +30,19 @@ const POLICY_OPTIONS = Object.entries(PAIN_POINT_SUBMISSION_POLICY_LABEL).map(([
 /** The `<select>` value meaning "no setting of its own". */
 const INHERIT = "";
 
+/**
+ * The headed card of the setting, on both admin pages.
+ *
+ * @param children The setting, or its loading or failure state.
+ */
+function SubmissionCard({ children }: { children: ReactNode }) {
+  return (
+    <CollapsibleSection sectionKey="contextStrategy.painPointSubmission" title="Pain point submission" collapsible={false}>
+      {children}
+    </CollapsibleSection>
+  );
+}
+
 /** @param projectId The project whose setting this edits. */
 export function ProjectPainPointSubmissionPanel({ projectId }: { projectId: string }) {
   const { showToast } = useToast();
@@ -40,7 +54,7 @@ export function ProjectPainPointSubmissionPanel({ projectId }: { projectId: stri
       setSettings(await projectPainPointApi.getSubmissionSettings(projectId));
       setLoadError(null);
     } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load the Pain Point submission setting."));
+      setLoadError(toErrorMessage(err, "Could not load the Pain point submission setting."));
     }
   }, [projectId]);
 
@@ -54,10 +68,11 @@ export function ProjectPainPointSubmissionPanel({ projectId }: { projectId: stri
     }
   }
 
-  if (loadError) return <p className="text-muted">{loadError}</p>;
-  if (settings === null) return <Spinner />;
+  if (loadError) return <SubmissionCard><p className="text-muted">{loadError}</p></SubmissionCard>;
+  if (settings === null) return <SubmissionCard><Spinner /></SubmissionCard>;
   return (
-    <div className="stack">
+    <SubmissionCard>
+      {/* acts-at-once: the one setting of its panel */}
       <LabeledSelect
         help={CONTEXT_STRATEGY_HELP.painPointSubmissionProject}
         label="Who can submit a Pain Point"
@@ -72,7 +87,7 @@ export function ProjectPainPointSubmissionPanel({ projectId }: { projectId: stri
           {PAIN_POINT_SUBMISSION_POLICY_LABEL[settings.submission_policy]}.
         </p>
       )}
-    </div>
+    </SubmissionCard>
   );
 }
 
@@ -87,7 +102,7 @@ export function OrgPainPointSubmissionPanel({ orgId }: { orgId: string }) {
       setSettings(await orgPainPointSettingsApi.get(orgId));
       setLoadError(null);
     } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load the Pain Point submission setting."));
+      setLoadError(toErrorMessage(err, "Could not load the Pain point submission setting."));
     }
   }, [orgId]);
 
@@ -101,16 +116,19 @@ export function OrgPainPointSubmissionPanel({ orgId }: { orgId: string }) {
     }
   }
 
-  if (loadError) return <p className="text-muted">{loadError}</p>;
-  if (settings === null) return <Spinner />;
+  if (loadError) return <SubmissionCard><p className="text-muted">{loadError}</p></SubmissionCard>;
+  if (settings === null) return <SubmissionCard><Spinner /></SubmissionCard>;
   return (
-    <LabeledSelect
-      help={CONTEXT_STRATEGY_HELP.painPointSubmission}
-      label="Who can submit a Pain Point by default"
-      value={settings.submission_policy ?? INHERIT}
-      placeholder={null}
-      onChange={(value) => void change(value)}
-      options={[{ value: INHERIT, label: "Not set (Pain Point Managers only)" }, ...POLICY_OPTIONS]}
-    />
+    <SubmissionCard>
+      {/* acts-at-once: the one setting of its panel */}
+      <LabeledSelect
+        help={CONTEXT_STRATEGY_HELP.painPointSubmission}
+        label="Who can submit a Pain Point by default"
+        value={settings.submission_policy ?? INHERIT}
+        placeholder={null}
+        onChange={(value) => void change(value)}
+        options={[{ value: INHERIT, label: "Not set (Pain Point Managers only)" }, ...POLICY_OPTIONS]}
+      />
+    </SubmissionCard>
   );
 }

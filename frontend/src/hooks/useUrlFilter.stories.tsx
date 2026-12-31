@@ -20,7 +20,7 @@ function Harness() {
     <div className="stack">
       <input aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
       <button onClick={() => setStatus("draft")}>Draft</button>
-      <button onClick={() => setArchived(true)}>Show archived</button>
+      <button onClick={() => setArchived(true)}>Show ended</button>
       <button onClick={() => setOpen(false)}>All items</button>
       <button onClick={() => setTags(["a", "b"])}>Tag a and b</button>
       <button onClick={() => setSort((current) => cycleSort(current, "name"))}>Sort by name</button>
@@ -50,7 +50,7 @@ export const FiltersAreWrittenToTheUrl: Story = {
     await expect(canvas.getByLabelText("State")).toHaveTextContent("|false|true||none");
     await userEvent.type(canvas.getByLabelText("Search"), "pump");
     await userEvent.click(canvas.getByRole("button", { name: "Draft" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Show archived" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Show ended" }));
     await userEvent.click(canvas.getByRole("button", { name: "All items" }));
     await userEvent.click(canvas.getByRole("button", { name: "Tag a and b" }));
     await userEvent.click(canvas.getByRole("button", { name: "Sort by name" }));
@@ -69,7 +69,7 @@ export const SettersInOneHandlerAllTakeEffect: Story = {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Search"), "pump");
     await userEvent.click(canvas.getByRole("button", { name: "Draft" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Show archived" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Show ended" }));
     await userEvent.click(canvas.getByRole("button", { name: "Tag a and b" }));
     await userEvent.click(canvas.getByRole("button", { name: "Clear all" }));
     await expect(canvas.getByLabelText("State")).toHaveTextContent("|false|true||none");

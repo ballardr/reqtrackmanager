@@ -70,6 +70,10 @@ from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import (
+    STATE_KIND_ABANDONED,
+    STATE_KIND_APPROVED,
+    STATE_KIND_WITHDRAWN,
+    STATE_KINDS,
     LifecycleDefinition,
     artefact_type_enabled_for_project,
     artefact_type_module,
@@ -209,6 +213,61 @@ def validate_definition(definition: LifecycleDefinition) -> list[str]:
             problems.append(f"state {state!r} has no label")
     if definition.gated and (definition.record_model is None or not hasattr(definition.record_model, "creator_id")):
         problems.append("a type with a gated state needs a record_model with a creator_id")
+    for state in definition.refusal_states:
+        if state not in known:
+            problems.append(f"refusal state {state!r} is not in the transitions")
+        if state in definition.path:
+            problems.append(f"refusal state {state!r} lies on the path")
+    problems.extend(_end_state_problems(definition, known))
+    return problems
+
+
+#: State keys that stood for the end of a record before the standard end states; a lifecycle that still has one has not
+#: been moved onto Withdrawn, Completed, Abandoned or Rejected, or onto the shared working states (`closed` is a stage
+#: phase kind, so it is not listed).
+LEGACY_END_STATE_KEYS = frozenset(
+    {
+        "superseded", "retired", "archived", "revoked", "resolved", "delivered", "declined", "duplicate", "in_review",
+        "cancelled", "submitted", "reviewed", "proposed", "triaged", "requested", "ready_for_decision", "addressed",
+        "not_assessed", "requires_reassessment",
+    }
+)
+
+
+def _end_state_problems(definition: LifecycleDefinition, known: set[str]) -> list[str]:
+    """The violations of the standard end states in one definition.
+
+    Every state kind is known; an `approved` state can be left by a move to a `withdrawn` state, so Withdraw is offered
+    from every state in force; a `withdrawn` state is left only for an `approved` state (Reinstate) or the start of the path
+    (Restart); a type with an `approved` state names its `StateAccess`; and no state keeps a pre-standard end name."""
+    problems: list[str] = []
+    kinds = definition.state_kinds
+    for state, kind in kinds.items():
+        if state not in known:
+            problems.append(f"state kind of {state!r}: the state is not in the transitions")
+        if kind not in STATE_KINDS:
+            problems.append(f"state {state!r} has the unknown kind {kind!r}")
+    for state in sorted(known & LEGACY_END_STATE_KEYS):
+        problems.append(f"state {state!r} is a pre-standard state: use Draft, Under review, Withdrawn, Completed, Abandoned or Rejected")
+    approved = {s for s, k in kinds.items() if k == STATE_KIND_APPROVED}
+    withdrawn = {s for s, k in kinds.items() if k == STATE_KIND_WITHDRAWN}
+    if approved:
+        if not withdrawn:
+            problems.append("a type with an approved state has a withdrawn state (Withdraw is offered from every approved state)")
+        for state in sorted(approved):
+            if not definition.transitions.get(state, frozenset()) & withdrawn:
+                problems.append(f"approved state {state!r} has no move to a withdrawn state")
+        if definition.access is None:
+            problems.append("a type with an approved state declares `access` (how a record is read and moved)")
+    for state in sorted(withdrawn):
+        outward = definition.transitions.get(state, frozenset())
+        for target in sorted(outward):
+            if target not in approved and target != definition.path[0]:
+                problems.append(f"withdrawn state {state!r} moves to {target!r}: only back to an approved state or the start")
+    for state in sorted(s for s, k in kinds.items() if k == STATE_KIND_ABANDONED):
+        for target in sorted(definition.transitions.get(state, frozenset())):
+            if target != definition.path[0]:
+                problems.append(f"abandoned state {state!r} moves to {target!r}: only back to the start (Restart)")
     return problems
 
 
@@ -508,7 +567,23 @@ def _check_forward_move(
         # Imported here: `services.baseline` imports `services.requirements`, which imports this module.
         from app.services.baseline import check_record_move
 
-        check_record_move(db, project, artefact_type, record_id)
+        check_record_move(db, project, artefact_type, record_id, target)
+
+
+def _mark_links(db: Session, record_id: uuid.UUID | None, artefact_type: str, definition: LifecycleDefinition, current: str, target: str) -> None:
+    """Marks or clears the review marks on the record's links when the move enters or leaves an ended state
+    (`services.link_review`; imported here because it reads the lifecycle registry)."""
+    if record_id is not None:
+        from app.services import link_review
+
+        link_review.after_move(db, artefact_type, record_id, definition, current, target)
+
+
+def _queue_move_notice(db: Session, **move) -> None:
+    """Queues the approval notice a move earns (`services.record_notices`; imported here because it reads this module)."""
+    from app.services.record_notices import queue_move_notice
+
+    queue_move_notice(db, **move)
 
 
 def _article(label: str) -> str:
@@ -556,6 +631,11 @@ def check_move(
     moves = effective_moves(definition, disabled, current)
     if target in moves:
         _check_forward_move(db, project_id, artefact_type, record_id, definition, current, target)
+        _queue_move_notice(
+            db, project_id=project_id, artefact_type=artefact_type, record_id=record_id, definition=definition,
+            disabled=disabled, current=current, target=target,
+        )
+        _mark_links(db, record_id, artefact_type, definition, current, target)
         return moves[target]
     label = definition.label
 
@@ -584,6 +664,11 @@ def check_move(
                 },
             )
             _check_forward_move(db, project_id, artefact_type, record_id, definition, current, target)
+            _queue_move_notice(
+                db, project_id=project_id, artefact_type=artefact_type, record_id=record_id, definition=definition,
+                disabled=disabled, current=current, target=target,
+            )
+            _mark_links(db, record_id, artefact_type, definition, current, target)
             return passed
 
     head = f"Cannot move {_article(label)} {label} from '{name(current)}' to '{name(target)}'."

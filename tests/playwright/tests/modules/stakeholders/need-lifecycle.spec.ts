@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { installCleanupHook, chooseRecordAction, recordActionNames } from "../../e2e-workflows/helpers";
+import { abandonRecord, installCleanupHook, chooseRecordAction, recordActionNames } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, openNeeds, setUpOrg, statusBadge } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
@@ -84,18 +84,19 @@ test.describe("Stakeholders & Personas: Stakeholder Need", () => {
     await expect(page.getByText("No Stakeholder has this need yet.")).toBeVisible();
 
     // --- Link a Stakeholder, a Persona and a Requirement from the need's page.
+    // The names are exact because the Links panel shows each of them again, with its code.
     await page.getByRole("button", { name: "Add to Stakeholders with this need" }).click();
     await page.getByRole("dialog", { name: "Add to Stakeholders with this need" }).getByLabel("Stakeholder with this need").selectOption({ label: stakeholderName });
     await page.getByRole("dialog", { name: "Add to Stakeholders with this need" }).getByRole("button", { name: "Add", exact: true }).click();
-    await expect(page.getByRole("link", { name: stakeholderName })).toBeVisible();
+    await expect(page.getByRole("link", { name: stakeholderName, exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Add to Personas with this need" }).click();
     await page.getByRole("dialog", { name: "Add to Personas with this need" }).getByLabel("Persona with this need").selectOption({ label: personaName });
     await page.getByRole("dialog", { name: "Add to Personas with this need" }).getByRole("button", { name: "Add", exact: true }).click();
-    await expect(page.getByRole("link", { name: personaName })).toBeVisible();
+    await expect(page.getByRole("link", { name: personaName, exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Add to Requirements it gave rise to" }).click();
     await page.getByRole("dialog", { name: "Add to Requirements it gave rise to" }).getByLabel("Requirement it gave rise to").selectOption({ label: `${requirement.unique_code} ${requirementName}` });
     await page.getByRole("dialog", { name: "Add to Requirements it gave rise to" }).getByRole("button", { name: "Add", exact: true }).click();
-    await expect(page.getByRole("link", { name: requirementName })).toBeVisible();
+    await expect(page.getByRole("link", { name: requirementName, exact: true })).toBeVisible();
 
     // --- The Stakeholder's and the Persona's pages list the need, read-only, with its status label.
     await page.goto(`/projects/${project.id}/modules/stakeholders/stakeholders/${stakeholder.id}`);
@@ -111,21 +112,20 @@ test.describe("Stakeholders & Personas: Stakeholder Need", () => {
     await expect(page.getByText("No Stakeholder has this need yet.")).toBeVisible();
   });
 
-  test("archives and unarchives a need, hiding it from the default list", async ({ page }) => {
-    const { suffix, project, adminHeaders } = await setUpOrg(page, "NeedArchive");
+  test("abandons and restarts a need, hiding it from the default list", async ({ page }) => {
+    const { suffix, project, adminHeaders } = await setUpOrg(page, "NeedAbandon");
     const base = `${API_BASE_URL}/api/v1/projects/${project.id}/modules/stakeholders`;
-    const name = `Archivable need ${suffix}`;
+    const name = `Abandonable need ${suffix}`;
     const need = await (await page.request.post(`${base}/needs`, { headers: adminHeaders, data: { name } })).json();
 
     await page.goto(`/projects/${project.id}/modules/stakeholders/needs/${need.id}`);
-    await chooseRecordAction(page, "Stakeholder Need", "Archive");
-    await page.getByRole("dialog", { name: "Archive this Stakeholder Need?" }).getByRole("button", { name: "Archive" }).click();
-    await expect(page.getByText("Stakeholder Need archived.")).toBeVisible();
-    await expect.poll(() => recordActionNames(page, "Stakeholder Need")).toContain("Unarchive");
+    await abandonRecord(page, "Stakeholder Need", "Not needed");
+    await expect(page.getByText("Abandoned.")).toBeVisible();
+    await expect.poll(() => recordActionNames(page, "Stakeholder Need")).toContain("Restart");
 
     await page.goto(`/projects/${project.id}/modules/stakeholders/needs`);
     await expect(page.getByText("No Stakeholder Needs recorded for this project yet.")).toBeVisible();
-    await page.getByLabel("Show archived").check();
+    await page.getByLabel("Show ended").check();
     await expect(page.getByRole("button", { name })).toBeVisible();
   });
 });

@@ -29,7 +29,6 @@ import { RecordField, RecordPrincipalField, VersionHistoryTable } from "../../co
 import { RecordDiscussion } from "../../components/RecordDiscussion";
 import { RecordHeader } from "../../components/RecordHeader";
 import { useLifecycleTransition, type LifecycleAction } from "../../components/useLifecycleTransition";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { RepresentationPanel } from "./RepresentationPanel";
 import type { Need, NeedFieldValues, NeedHolderKind, NeedVersion } from "./types";
 import { NEED_STATUS_DESCRIPTION, NEED_STATUS_LABEL, NEED_STATUS_TONE } from "./types";
@@ -38,7 +37,6 @@ import { DetailCard } from "../../components/DetailCard";
 
 const TRANSITION_DONE: Record<LifecycleAction, string> = {
   activate: "Stakeholder Need activated.",
-  retire: "Stakeholder Need retired.",
 };
 
 type Option = { value: string; label: string };
@@ -109,28 +107,13 @@ export function NeedDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Stakeholder Need",
-    isArchived: need?.is_archived ?? false,
-    hidden: !need,
-    archiveBody: "This Stakeholder Need will no longer appear in the active list. Nothing is deleted.",
-    onToggle: async () => {
-      if (!projectId || !need) return;
-      await run(
-        () => (need.is_archived ? projectNeedApi.unarchive(projectId, need.id) : projectNeedApi.archive(projectId, need.id)),
-        need.is_archived ? "Stakeholder Need unarchived." : "Stakeholder Need archived.",
-      );
-    },
-  });
-
-  const { lifecycle, menuRows, dialog: lifecycleDialog } = useLifecycleTransition({
+  const { lifecycle, dialog: lifecycleDialog } = useLifecycleTransition({
     noun: "Stakeholder Need",
     status: need?.status ?? "draft",
     labels: NEED_STATUS_LABEL,
     descriptions: NEED_STATUS_DESCRIPTION,
     hidden: !need,
     activateBody: "An Active need is part of the current set of stakeholder needs. A comment is optional.",
-    retireBody: "A Retired need is no longer current, but keeps its history and links and can be reactivated. A comment is optional.",
     onTransition: async (action, comment) => {
       if (!projectId || !need) return;
       await run(() => projectNeedApi[action](projectId, need.id, comment), TRANSITION_DONE[action]);
@@ -175,20 +158,23 @@ export function NeedDetailPage() {
         recordLabel="Stakeholder Need"
         title={need.name}
         code={need.unique_code}
+        copy={{ artefactType: "stakeholder_need", code: need.unique_code, projectId }}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="stakeholder_need" artefactId={need.id} /> : undefined}
         back={{ to: `/projects/${projectId}/modules/stakeholders/needs`, label: "Needs" }}
         badges={
           <>
             <Badge tone={NEED_STATUS_TONE[need.status]}>{NEED_STATUS_LABEL[need.status]}</Badge>
-            {need.is_archived && <Badge tone="muted">Archived</Badge>}
           </>
         }
         version={need.version_number}
         onEdit={() => setEditing(true)}
-        actions={[...menuRows, archive.item]}
-        lifecycle={lifecycle}
+        endState={{
+          artefactType: "stakeholder_need", recordId: need.id, projectId,
+          onChanged: () => void projectNeedApi.get(projectId, need.id).then(setNeed),
+          stateLabels: NEED_STATUS_LABEL, refreshKey: need.status,
+        }}
+                lifecycle={lifecycle}
       />
-      {archive.dialog}
       {lifecycleDialog}
 
         <DetailCard>

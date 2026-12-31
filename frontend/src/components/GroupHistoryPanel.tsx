@@ -200,9 +200,9 @@ export function GroupHistoryPanel({
         : <span className="text-muted">{strings.noActor}</span>),
     },
   ];
-  const shown = useOptionalColumns(showGroup ? "group_history_all" : "group_history", columns);
-
   const filtered = Boolean(period || kinds.length || people.length);
+  const shown = useOptionalColumns(showGroup ? "group_history_all" : "group_history", columns, { empty: entries?.length === 0 && !filtered });
+
   const filterChips: ActiveFilter[] = [
     ...periodFilterChips(period, () => { setPeriod(""); setSince(""); setUntil(""); }),
     ...(kinds.length > 0

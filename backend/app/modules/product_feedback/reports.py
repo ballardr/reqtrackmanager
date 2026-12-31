@@ -28,7 +28,7 @@ from app.modules.product_feedback.channels import channels_by_request
 from app.modules.product_feedback.demand import EMPTY_DEMAND, Demand, compute_demand
 from app.modules.product_feedback.enums import EnhancementRequestScope, EnhancementRequestStatus
 from app.modules.product_feedback.labels import REQUEST_STATUS_LABEL, REQUEST_STATUS_TONE, request_status_label
-from app.modules.product_feedback.loop import CLOSED_STATUSES, informed_by_request
+from app.modules.product_feedback.loop import CLOSED_STATUSES, informed_by_request, merged_duplicate_ids
 from app.modules.product_feedback.models import EnhancementRequest, EnhancementRequestVersion
 from app.modules.product_feedback.ratings import RatingContext, RequestScore, load_rating_context, score_levels
 from app.modules.product_feedback.relationships import NO_LINKS, PAIN_POINT_TYPE, REQUIREMENT_TYPE, RequestLinks, compute_links
@@ -39,6 +39,7 @@ from app.modules.product_feedback.service import (
     REQUEST_ARTEFACT_TYPE,
     REQUEST_OPEN_STATUSES,
     REQUEST_SUBCOMPONENT_KEY,
+    live_requests,
     version_levels,
 )
 from app.modules.registry import (
@@ -47,6 +48,7 @@ from app.modules.registry import (
     ReportPartDefinition,
     get_artefact_summaries_in_project,
     is_org_module_subcomponent_enabled,
+    summary_is_dropped,
 )
 from app.services.list_sort import natural_key
 from app.services.principals import principal_labels, principal_ref, principal_text
@@ -67,7 +69,7 @@ _S = EnhancementRequestStatus
 #: Statuses F4 is about: a request nobody has decided on yet.
 TRIAGE_STATUSES = frozenset({_S.NEW, _S.UNDER_REVIEW})
 #: Statuses F2 lists besides the open ones when asked (`include_closed`); a merged duplicate is never listed.
-CLOSED_LISTED_STATUSES = frozenset({_S.DELIVERED, _S.DECLINED})
+CLOSED_LISTED_STATUSES = frozenset({_S.COMPLETED, _S.REJECTED})
 INBOX = "Inbox"
 NOT_SCORED = "Not scored"
 _CLIP = 300
@@ -175,8 +177,8 @@ def _load_rows(
         select(EnhancementRequest, EnhancementRequestVersion)
         .join(EnhancementRequestVersion, EnhancementRequestVersion.request_id == EnhancementRequest.id)
         .where(
-            where, EnhancementRequest.is_archived.is_(False), EnhancementRequestVersion.valid_to.is_(None),
-            EnhancementRequestVersion.status.in_(statuses),
+            where, live_requests(), EnhancementRequestVersion.valid_to.is_(None),
+            EnhancementRequestVersion.status.in_(statuses), EnhancementRequest.id.not_in(merged_duplicate_ids()),
         )
     ).all()
     rows = [RequestRow(request, version, by_id.get(request.project_id) if request.project_id else None) for request, version in pairs]
@@ -360,7 +362,7 @@ def collect_unlinked(db: Session, ctx: ReportContext) -> ReportResult:
 
     Args:
         db: Database session.
-        ctx: The request (`include_closed` also lists delivered and declined requests).
+        ctx: The request (`include_closed` also lists delivered and rejected requests).
 
     Returns:
         The report; `data` is `{"items": [{id, project_id, code, title}]}`.
@@ -402,7 +404,7 @@ def collect_unlinked(db: Session, ctx: ReportContext) -> ReportResult:
 
 
 def _open_loops(db: Session, ctx: ReportContext) -> list[tuple[RequestRow, int, int, str]]:
-    """Delivered or declined requests with a requester not yet told: `(row, to tell, told, channel mix)`.
+    """Delivered or rejected requests with a requester not yet told: `(row, to tell, told, channel mix)`.
 
     The test is `loop.open_loop_requests`' (a requester is anyone `compute_demand` reports; informed rows are matched
     to the current requesters), applied to every in-scope project at once.
@@ -430,7 +432,7 @@ def _open_loops(db: Session, ctx: ReportContext) -> list[tuple[RequestRow, int, 
 
 
 def collect_close_the_loop(db: Session, ctx: ReportContext) -> ReportResult:
-    """F3 — delivered or declined requests whose requesters have not all been told.
+    """F3 — completed or rejected requests whose requesters have not all been told.
 
     Args:
         db: Database session.
@@ -446,16 +448,16 @@ def collect_close_the_loop(db: Session, ctx: ReportContext) -> ReportResult:
         group=lambda entry: entry[0].project_name,
     )
     result = _result(ctx, "f3", "Close the loop", eligible=len(projects), notes=[
-        "Delivered or declined requests with at least one requester not marked as told. Nothing is sent to anyone: "
+        "Completed or rejected requests with at least one requester not marked as told. Nothing is sent to anyone: "
         "a triager tells the person and ticks them off on the request page.",
         "Requesters are not named here (their names are personal data); open the request to see who to tell. "
         "The organisation inbox is left out: an inbox request has no requesters.",
     ])
-    columns = ["Code", "Request", "Project", "Outcome", "To tell", "Told", "Still to tell, by channel", "Decline reason", "Owner", "Tags"]
+    columns = ["Code", "Request", "Project", "Outcome", "To tell", "Told", "Still to tell, by channel", "Rejection reason", "Owner", "Tags"]
     table = [
         [
             _code(ctx, row), row.version.title, row.project_name, _status_text(row), str(pending), str(told), mix,
-            _clip(row.version.decline_reason) if row.version.status == _S.DECLINED else "", row.owner, row.tags,
+            _clip(row.version.decline_reason) if row.version.status == _S.REJECTED else "", row.owner, row.tags,
         ]
         for row, pending, told, mix in loops
     ]
@@ -463,8 +465,8 @@ def collect_close_the_loop(db: Session, ctx: ReportContext) -> ReportResult:
     result.metrics = [
         ReportMetric("Requests with an open loop", len(loops), gap=True),
         ReportMetric("Requesters still to tell", sum(pending for _, pending, _, _ in loops), gap=True),
-        ReportMetric("Delivered", sum(row.version.status == _S.DELIVERED for row, *_ in loops)),
-        ReportMetric("Declined", sum(row.version.status == _S.DECLINED for row, *_ in loops)),
+        ReportMetric("Completed", sum(row.version.status == _S.COMPLETED for row, *_ in loops)),
+        ReportMetric("Rejected", sum(row.version.status == _S.REJECTED for row, *_ in loops)),
     ]
     result.data = _items(ctx, [row for row, *_ in loops])
     return result
@@ -590,7 +592,7 @@ def collect_problem_demand(db: Session, ctx: ReportContext) -> ReportResult:
         The report; `data` is `{"items": [{id, project_id, code, title}]}` (the Pain Points, most requested first;
         `code` is the Pain Point's own label).
     """
-    projects, rows, _ = _load_rows(db, ctx, frozenset(_S) - {_S.DUPLICATE, _S.DECLINED})
+    projects, rows, _ = _load_rows(db, ctx, frozenset(_S) - {_S.REJECTED, _S.WITHDRAWN})
     by_project: dict[uuid.UUID, dict[uuid.UUID, list[RequestRow]]] = defaultdict(lambda: defaultdict(list))
     for row in rows:
         if row.project is None:
@@ -609,7 +611,7 @@ def collect_problem_demand(db: Session, ctx: ReportContext) -> ReportResult:
         related += sum(1 for i in wanted if i not in named)
         direct = _pain_points_with_requirement(db, [i for i in wanted if i in named])
         for pain_point_id, summary in named.items():
-            if summary.is_archived:
+            if summary_is_dropped(PAIN_POINT_TYPE, summary):
                 continue
             requests = wanted[pain_point_id]
             has_requirement = pain_point_id in direct or any(r.links.requirement_ids for r in requests)
@@ -634,7 +636,7 @@ def collect_problem_demand(db: Session, ctx: ReportContext) -> ReportResult:
         ])
         tones.append([None, None, None, None, None, None, None if has_requirement else "warning", None])
     notes = [
-        "Pain Points that at least one request addresses (declined and merged-duplicate requests are not counted). "
+        "Pain Points that at least one request addresses (rejected and merged-duplicate requests are not counted). "
         "Requesters are counted once across the requests, so the same person asking twice is one. A Pain Point has a "
         "Requirement when one is linked to it or realises a request that addresses it.",
     ]
@@ -672,7 +674,7 @@ _INCLUDE_INBOX = ReportParamDefinition(
 )
 _INCLUDE_CLOSED = ReportParamDefinition(
     "include_closed", "boolean", default=False, label="Include delivered and declined",
-    description="Also list delivered and declined requests with no Pain Point.",
+    description="Also list delivered and rejected requests with no Pain Point.",
 )
 _OLDER_THAN = ReportParamDefinition(
     "older_than_days", "integer", default=14, minimum=0, maximum=3650, label="Waiting longer than (days)",
@@ -706,7 +708,7 @@ _REPORTS: tuple[ReportDefinition, ...] = (
     ),
     ReportDefinition(
         "f3", "close-the-loop", "Close the loop",
-        "Delivered or declined requests with requesters who have not been told the outcome.",
+        "Delivered or rejected requests with requesters who have not been told the outcome.",
         collect_close_the_loop, subcomponent=REQUEST_SUBCOMPONENT_KEY, org_level=True, org_role_key=_ORG_ROLE,
         parts=(ReportPartDefinition("open_loops", "Requests with requesters still to tell"),),
         record_types=(REQUEST_ARTEFACT_TYPE,),

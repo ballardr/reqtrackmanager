@@ -9,8 +9,9 @@ can own, and the kinds of policy a project defines for itself with what limits t
 Responsibilities:
 - Define the frozen dataclasses `ModuleDefinition` carries (`administrative_permissions`, `record_subtypes`,
   `review_adapters`, `baseline_check_providers`, `policy_resolvers`, `profile_contributors`, `health_providers`,
-  `rule_condition_fields`, `record_list_filters`, `record_column_contributors`, `managed_group_providers`,
-  `definition_kinds`);
+  `rule_condition_fields`, `rule_target_conditions`, `record_list_filters`, `record_column_contributors`,
+  `managed_group_providers`, `definition_kinds`, `shell_reads`, `record_page_reads`, `job_kinds`,
+  `record_expectation_providers`);
   `registry.py` merges them
   and `services.governance_seams` resolves them for a project.
 
@@ -33,7 +34,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Literal
+from typing import IO, TYPE_CHECKING, Any, Literal
 
 from sqlalchemy.orm import Session
 
@@ -41,7 +42,10 @@ from app.models.enums import OrgRole, ProjectRole
 from app.schemas.principal import PrincipalRef
 
 if TYPE_CHECKING:
+    from app.models.generated_report import GeneratedReport
+    from app.models.organization import Organization
     from app.models.project import Project
+    from app.models.user import User
 
 _ATOM_KEY = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -77,7 +81,9 @@ class ModuleAdministrativePermission:
 class GovernanceSeam(str, Enum):
     """The core engine seams a module's policy can take part in. The set is closed because each seam is core code
     (`services.lifecycles.check_move`, the approval check, the review engine, the baseline check, the stage workflow choice,
-    and `services.project_definitions`: whether a project's own policy of a kind takes effect)."""
+    `services.project_definitions`: whether a project's own policy of a kind takes effect, and
+    `services.configuration_requirements`: the modules and configuration checks a project is required to have, and
+    `services.link_gate`: whether a link that is being made may be made)."""
 
     LIFECYCLE = "lifecycle"
     APPROVAL = "approval"
@@ -85,6 +91,9 @@ class GovernanceSeam(str, Enum):
     BASELINE = "baseline"
     STAGE_WORKFLOW = "stage_workflow"
     PROJECT_DEFINITION = "project_definition"
+    LINK_REVIEW = "link_review"
+    CONFIGURATION_REQUIREMENTS = "configuration_requirements"
+    LINK = "link"
 
 
 @dataclass(frozen=True)
@@ -142,6 +151,26 @@ class DefinitionPolicy:
 
 
 @dataclass(frozen=True)
+class StaleRule:
+    """What the profiles that apply to a project ask for stale records of one type (or of every type): the thresholds
+    after which a record in a working state is reminded about and abandoned (`services.stale_policy`).
+
+    Attributes:
+        remind_after_days: Whole days without activity before the reminder, or `None` for none from any profile.
+        abandon_after_days: Whole days without activity before the automatic abandon, or `None` for none.
+        post_comment: Whether any profile also asks for the reminder to be posted as a comment.
+        abandon_reason_id: The end reason of the first profile (in precedence order) that names one, or `None`.
+        sources: The names of the profiles that contributed, in precedence order.
+    """
+
+    remind_after_days: int | None = None
+    abandon_after_days: int | None = None
+    post_comment: bool = False
+    abandon_reason_id: uuid.UUID | None = None
+    sources: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class LifecyclePolicy:
     """What governance policy adds to a project's lifecycles: the answer of `GovernanceSeam.LIFECYCLE`
     (`services.lifecycles` reads it for every type and for the rule on skipping steps).
@@ -151,10 +180,16 @@ class LifecyclePolicy:
             like an organisation's requirement: it cannot be turned off. Policies of several profiles are merged by
             union, so one profile never relaxes another.
         skip_forbidden_by: Names of the profiles that forbid skipping steps; any one forbids it for the project.
+        reinstate_window_days: The shortest reinstate window any applicable profile sets (`0` means never), or `None` when
+            none sets one; the shortest wins, so a profile can only shorten what another source allows.
+        stale: `{record type or "*": StaleRule}` merged over the applicable profiles (the shortest threshold wins, so a
+            profile can only shorten what another source allows); `"*"` is the rule for every type without its own.
     """
 
     required: Mapping[str, Mapping[str, tuple[str, ...]]] = field(default_factory=dict)
     skip_forbidden_by: tuple[str, ...] = ()
+    reinstate_window_days: int | None = None
+    stale: Mapping[str, StaleRule] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -405,6 +440,152 @@ class ReviewPolicy:
 
 
 @dataclass(frozen=True)
+class LinkReviewRule:
+    """One row of a link review policy: what happens to a link of one record type (the dependant, the record that holds
+    the link) when the record at its other end leaves force.
+
+    Attributes:
+        artefact_type: The dependant's registered type, or `None` for every type.
+        link_type_id: The link type the row covers, or `None` for every link type.
+        review_required: A marked link blocks the dependant's approval and baselines until a person handles it.
+        not_valid: A marked link is not counted by traceability rules and the record shows as incomplete.
+        notify: Whether the dependant's owner and the project managers are told; `None` states nothing.
+    """
+
+    artefact_type: str | None = None
+    link_type_id: uuid.UUID | None = None
+    review_required: bool = False
+    not_valid: bool = False
+    notify: bool | None = None
+
+
+@dataclass(frozen=True)
+class LinkReviewEffect:
+    """What applies to the marked links of one dependant type and link type.
+
+    Attributes:
+        review_required: Any matching row requires the review.
+        not_valid: Any matching row stops the link counting.
+        notify: The owner and managers are told: `True` unless a matching row says `False` and none says `True` (a project
+            with no policy notifies).
+    """
+
+    review_required: bool = False
+    not_valid: bool = False
+    notify: bool = True
+
+
+@dataclass(frozen=True)
+class LinkReviewPolicy:
+    """The answer of `GovernanceSeam.LINK_REVIEW` for a project: the merged rows of the profiles that apply and of the
+    project's own policy (`services.link_review` reads it).
+
+    Attributes:
+        rules: Every row that applies; a policy only tightens, so the rows of every source are kept and combined by `effect`.
+    """
+
+    rules: tuple[LinkReviewRule, ...] = ()
+
+    def effect(self, artefact_type: str, link_type_id: uuid.UUID | None) -> LinkReviewEffect:
+        """What applies to a link of `link_type_id` held by a record of `artefact_type`.
+
+        Args:
+            artefact_type: The dependant's registered type.
+            link_type_id: The link's type, `None` for an untyped link.
+
+        Returns:
+            The combined effect of every matching row.
+        """
+        review = invalid = False
+        says: list[bool] = []
+        for rule in self.rules:
+            if rule.artefact_type not in (None, artefact_type) or rule.link_type_id not in (None, link_type_id):
+                continue
+            review = review or rule.review_required
+            invalid = invalid or rule.not_valid
+            if rule.notify is not None:
+                says.append(rule.notify)
+        return LinkReviewEffect(review, invalid, True if not says else any(says))
+
+
+@dataclass(frozen=True)
+class ProposedLink:
+    """A link that is about to be made, as the `GovernanceSeam.LINK` guard reads it.
+
+    Attributes:
+        source_type: The registered type of the link's source record.
+        source_id: The source record.
+        source_project_id: The project that holds the source record.
+        target_type: The registered type of the link's target record.
+        target_id: The target record.
+        target_project_id: The project that holds the target record (the source's project for a link within one project).
+        link_type_id: The link type, `None` for an untyped link.
+    """
+
+    source_type: str
+    source_id: uuid.UUID
+    source_project_id: uuid.UUID
+    target_type: str
+    target_id: uuid.UUID
+    target_project_id: uuid.UUID
+    link_type_id: uuid.UUID | None
+
+
+@dataclass(frozen=True)
+class BlockingRecord:
+    """A record that stands in the way of a refused action: one a rule counts against its limit, or one a rule does not count
+    because it does not meet the rule's condition at the other end of a link.
+
+    Attributes:
+        artefact_type: The record's registered type.
+        artefact_id: The record's id.
+        reason: Formal phrase that completes "The record ..." (`is not approved`, `counts towards the limit`).
+    """
+
+    artefact_type: str
+    artefact_id: uuid.UUID
+    reason: str
+
+
+@dataclass(frozen=True)
+class LinkRefusal:
+    """Why a `LinkGuard` refuses a link.
+
+    Attributes:
+        message: The sentence returned to the person; it names the policy and never another record.
+        log: Keys and counts the application log records for the refusal (an id of the policy, the count and its limit),
+            never record content.
+        check_name: The policy's name, shown beside the refusal.
+        record: `(type, id)` of the record the policy judged (one end of the link), or `None`.
+        blockers: The records that stand in the way. The gate names only those the person may read.
+    """
+
+    message: str
+    log: Mapping[str, str | int] = field(default_factory=dict)
+    check_name: str = ""
+    record: tuple[str, uuid.UUID] | None = None
+    blockers: tuple[BlockingRecord, ...] = ()
+
+
+@dataclass(frozen=True)
+class LinkGuard:
+    """The answer of `GovernanceSeam.LINK` for a project: whether a link being made may be made (`services.link_gate`
+    reads it). The check runs in two steps because a rule that limits a count can be judged only by comparing the count
+    before the link with the count after it.
+
+    Attributes:
+        before: `before(db, project_id, link)` reads what the link could break for the records of `link` that `project_id`
+            holds, before the link exists. It returns an opaque snapshot, or `None` when nothing the module governs applies
+            to those records, in which case `refusal` is not called. It only reads.
+        refusal: `refusal(db, project_id, link, snapshot)` is called once the link exists (flushed, not
+            committed) and returns the refusal, or `None` to allow it. It only reads.
+    """
+
+    before: Callable[[Session, uuid.UUID, ProposedLink], Any | None]
+    refusal: Callable[[Session, uuid.UUID, ProposedLink, Any], LinkRefusal | None]
+
+
+@dataclass(frozen=True)
 class DueReview:
     """One record whose review falls due.
 
@@ -547,6 +728,22 @@ class ReviewAdapter:
 
 
 @dataclass(frozen=True)
+class ReviewDateSchedule:
+    """A record type that can be given a review date, kept in the shared `record_reviews` table
+    (`services.record_reviews`), with the review engine's adapter built for it.
+
+    Attributes:
+        closed_statuses: Further statuses (a working state) in which no review is due and no reminder is sent. A state of
+            an end kind (`LifecycleDefinition.state_kinds`) is always closed; an archived record is never reminded either.
+
+    The sub-component that serves the type (`registry.subcomponent_serving`) must also be effective in a project for the
+    review date to apply.
+    """
+
+    closed_statuses: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
 class BaselinePolicy:
     """What governance policy asks of a project's baselines and approvals: the answer of `GovernanceSeam.BASELINE`
     (`services.baseline` reads it before a baseline is written or a record is approved).
@@ -599,12 +796,14 @@ class BaselineCheckContext:
             its state path; no baseline is written and `actor_id` is `None`).
         actor_id: The person who triggered it (a project manager standing in for the product when `automated`).
         automated: The product is approving a stage because its review deadline passed.
+        target_state: For a `move`, the state the record is moving to; `None` otherwise.
     """
 
     project_id: uuid.UUID
     kind: Literal["stage", "manual", "approval", "move"]
     actor_id: uuid.UUID | None
     automated: bool = False
+    target_state: str | None = None
 
 
 @dataclass(frozen=True)
@@ -617,6 +816,8 @@ class BaselineCheckFailure:
         check_key: The `BaselineCheckProvider.key` that failed.
         message: Formal sentence naming what is missing; carries no personal data and does not repeat the code.
         code: The record's own code (`REQ-001`), shown beside the message; empty for a record with none.
+        blockers: The records that stand in the way of the failing record meeting the check; the refusal names only those
+            the person may read.
     """
 
     artefact_type: str
@@ -624,6 +825,7 @@ class BaselineCheckFailure:
     check_key: str
     message: str
     code: str = ""
+    blockers: tuple[BlockingRecord, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -640,6 +842,9 @@ class BaselineCheckProvider:
         sub_component: As `PolicyResolver.sub_component`.
         at_moves: Whether the check can also run when one record moves forward on its state path (`context.kind == "move"`,
             no actor, one record). A check that needs a baseline's whole record set leaves it `False`.
+        runs_at_moves: `(db, project_id) -> bool` for a check whose own settings ask it to run at a move, whatever the
+            project's baseline policy runs there (`at_moves` is then `True`). It is asked only when the module's
+            `GovernanceSeam.BASELINE` resolver answers `may_apply` for `move`, so that answer covers those settings too.
     """
 
     key: str
@@ -648,6 +853,7 @@ class BaselineCheckProvider:
     check: Callable[[Session, BaselineCheckContext, dict[str, Sequence[uuid.UUID]]], Sequence[BaselineCheckFailure]]
     sub_component: str | None = None
     at_moves: bool = False
+    runs_at_moves: Callable[[Session, uuid.UUID], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -690,6 +896,11 @@ class ProfileContributor:
             cannot remove through `warn`. It flushes and never commits. `None` when a kind cannot be removed by a file.
         remove_project: `remove_project(db, project, rows, warn)` does the same for a project's own rows (it pairs with
             `export_project` and `import_project`).
+        tables: The names of the tables with a `profile_id` column whose rows this contributor exports, so a test fails
+            for a profile-owned table that no contributor claims and `ModuleDefinition.profile_tables_not_in_file` does
+            not explain.
+        describe_row: `describe_row(row)` words one exported row for the readable policy summary, in formal terms
+            (what it requires, locks or sets); `None` shows the row's fields as `name: value` pairs.
     """
 
     key: str
@@ -707,6 +918,8 @@ class ProfileContributor:
     import_project: Callable[[Session, Project, Sequence[dict[str, Any]], Callable[[str], None]], None] | None = None
     remove_rows: Callable[[Session, uuid.UUID, Sequence[dict[str, Any]], Callable[[str], None]], None] | None = None
     remove_project: Callable[[Session, Project, Sequence[dict[str, Any]], Callable[[str], None]], None] | None = None
+    tables: tuple[str, ...] = ()
+    describe_row: Callable[[Mapping[str, Any]], str] | None = None
 
 
 @dataclass(frozen=True)
@@ -756,6 +969,144 @@ class HealthProvider:
     open_to_members: bool = False
 
 
+class ExpectationLevel(str, Enum):
+    """How strongly a project asks something of a record, strongest first."""
+
+    BLOCKING = "blocking"
+    WARNING = "warning"
+    NOTE = "note"
+
+
+@dataclass(frozen=True)
+class ExpectedLinkType:
+    """One way to make an expected link, in the terms a link is created with.
+
+    Attributes:
+        link_type_id: The link type.
+        direction: `outgoing` when the record is the link's source, `incoming` when it is the target.
+        phrase: How the link reads from the record.
+        other_types: The record types it reaches that the expectation accepts.
+    """
+
+    link_type_id: uuid.UUID
+    direction: Literal["outgoing", "incoming"]
+    phrase: str
+    other_types: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ExpectedRecord:
+    """A kind of record that satisfies an expected link.
+
+    Attributes:
+        artefact_type: Its record type.
+        subtype: The sub-type it must have, `None` for any.
+        conditions: What else must hold of it, each a phrase (`approved`, `owned by the organisation`).
+    """
+
+    artefact_type: str
+    subtype: str | None = None
+    conditions: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ExpectedLink:
+    """Links a record is expected to have.
+
+    Attributes:
+        label: What is asked, as a status view names it.
+        link_types: The ways to make the link; empty when none can be made as a general link from the record.
+        records: The records that satisfy it, any of them.
+        minimum: The fewest records at the other end.
+        maximum: The most, `None` for no limit.
+        found: How many the record has, `None` when no record was asked about.
+        projects: Where the other record may be (`this_project`, `parent_project`, `child_project`); empty for no limit.
+        more_link_types: How many further ways `link_types` leaves out.
+    """
+
+    label: str
+    link_types: tuple[ExpectedLinkType, ...]
+    records: tuple[ExpectedRecord, ...]
+    minimum: int = 1
+    maximum: int | None = None
+    found: int | None = None
+    projects: tuple[str, ...] = ()
+    more_link_types: int = 0
+
+
+@dataclass(frozen=True)
+class ExpectedField:
+    """A field a record is expected to have filled: its column key and its label."""
+
+    key: str
+    label: str
+
+
+@dataclass(frozen=True)
+class ExpectationGroup:
+    """Several needs together: every one of them (`all`) or any one of them (`any`)."""
+
+    match: Literal["all", "any"]
+    items: tuple[ExpectationNeed, ...]
+
+
+ExpectationNeed = ExpectationGroup | ExpectedLink | ExpectedField
+
+
+@dataclass(frozen=True)
+class RecordExpectation:
+    """One thing a project asks of a record.
+
+    Attributes:
+        source: What asks: a `rule` or a `policy`.
+        name: Its name.
+        level: How strongly it asks.
+        needs: What would satisfy it.
+        subtype: The sub-type of the record it is asked of, `None` for every record of the type.
+        applies_when: The condition under which it is asked, as a phrase; empty when it always is.
+        enforced_at: What is refused while it is not satisfied, as phrases; empty when nothing is.
+    """
+
+    source: Literal["rule", "policy"]
+    name: str
+    level: ExpectationLevel
+    needs: ExpectationNeed
+    subtype: str | None = None
+    applies_when: str = ""
+    enforced_at: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RecordExpectations:
+    """What one provider answers.
+
+    Attributes:
+        entries: The expectations: every one the record type may meet, or for one record those it does not satisfy.
+        unevaluated: The names of those that could not be judged.
+    """
+
+    entries: tuple[RecordExpectation, ...] = ()
+    unevaluated: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RecordExpectationProvider:
+    """What a module asks of a project's records, read before a record is created and again to see what it still lacks
+    (`services.record_expectations`).
+
+    Attributes:
+        key: Stable identifier, unique within its module.
+        expectations: `expectations(db, project, artefact_type, record_id, viewer)`. Without a record it returns everything
+            the type may be asked; with one, only what that record does not satisfy. The caller has checked that the
+            viewer may read the type and the record. It only reads, and never names a record the viewer may not open.
+        sub_component: As `PolicyResolver.sub_component`.
+    """
+
+    key: str
+    expectations: Callable[[Session, Project, str, uuid.UUID | None, User], RecordExpectations]
+    sub_component: str | None = None
+
+
 @dataclass(frozen=True)
 class ModuleHold:
     """Why a module is kept switched on for one project, whatever the project's own switches say.
@@ -794,6 +1145,242 @@ class ModuleHoldProvider:
     for_organization: Callable[[Session, uuid.UUID], Mapping[uuid.UUID, ModuleHold]]
 
 
+#: The levels a configuration requirement has, from the weakest: reported, highlighted, and refusing a baseline. The same
+#: words as a traceability rule's level.
+ConfigurationLevel = Literal["informational", "warning", "required"]
+CONFIGURATION_LEVELS: tuple[ConfigurationLevel, ...] = ("informational", "warning", "required")
+
+
+def configuration_level(value: str) -> ConfigurationLevel | None:
+    """`value` as a configuration level, or `None` when it is not one."""
+    return next((level for level in CONFIGURATION_LEVELS if level == value), None)
+
+
+@dataclass(frozen=True)
+class ModuleDemand:
+    """What a policy source asks of one module in one project: that it is on, and which of its parts.
+
+    Attributes:
+        sources: The names of the sources that ask, in display order; never empty.
+        sub_components: The module's own sub-component keys asked for. Whatever they require is asked for too.
+        binding: Whether the module is kept on (an Enforced source) or only reported when it is off.
+        source_label: What the sources are called, when not the provider's `source_label`.
+    """
+
+    sources: tuple[str, ...]
+    sub_components: frozenset[str] = frozenset()
+    binding: bool = False
+    source_label: str | None = None
+
+
+@dataclass(frozen=True)
+class ModuleDemandProvider:
+    """A module's demands on other modules (`ModuleDefinition.module_demands`): the modules and parts a policy source
+    asks to be on in a project. The registry merges the binding demands into each module's hold, so the hold shows on
+    the module switches and the warnings before an organisation switches the module off, and reports the rest.
+
+    The functions read the database only and must not ask whether a module or sub-component is enabled, which would
+    recurse into the resolution that is asking.
+
+    Attributes:
+        source_label: What one source is, in formal words ("Enforced governance profile").
+        for_project: `(db, project_id)` returns `{module key: demand}` for the project. It is asked only when a
+            module's stored state is off, so it must cost one read for an organisation with nothing to demand.
+        for_organization: `(db, organization_id)` returns `{project id: {module key: demand}}` for every project of the
+            organisation with a demand, in a number of reads that does not grow with the number of projects.
+    """
+
+    source_label: str
+    for_project: Callable[[Session, uuid.UUID], Mapping[str, ModuleDemand]]
+    for_organization: Callable[[Session, uuid.UUID], Mapping[uuid.UUID, Mapping[str, ModuleDemand]]]
+
+
+@dataclass(frozen=True)
+class ConfigurationFailure:
+    """One way a project's configuration falls short of what a check asks.
+
+    Attributes:
+        message: Formal sentence naming what is missing; carries no personal data.
+        artefact_type: The registered type of the record that falls short, or `None` for a fact about the project.
+        artefact_id: That record's id; set with `artefact_type`.
+        code: The record's own code, shown beside the message; empty when there is none.
+    """
+
+    message: str
+    artefact_type: str | None = None
+    artefact_id: uuid.UUID | None = None
+    code: str = ""
+
+
+@dataclass(frozen=True)
+class ProjectConfigurationCheck:
+    """A fact about how a project is configured that a policy can require (`ModuleDefinition.configuration_checks`):
+    a standard is assigned, every workflow has a diagram. Unlike a `BaselineCheckProvider`, which judges the records a
+    baseline holds, it judges the project.
+
+    Attributes:
+        key: Stable identifier, unique within its module; the registry namespaces it as `<module key>:<key>`.
+        name: Formal display name of what is required ("A standard is assigned").
+        description: One or two sentences saying what the check looks at and when it passes, for the screen that
+            chooses it.
+        check: `check(db, project_id)` returns every failure, none when the check passes. It reads only, in a number of
+            statements that does not grow with the records, and never commits.
+        sub_component: A sub-component of the registering module that must be in effect for the check to run; while it
+            is not, the requirement reports that the module is not enabled.
+        artefact_types: The registered record types the check reads. A health figure is shown only to a person who may
+            read all of them, so a count never reveals records they cannot open.
+        audit_entity_types: The audit entity types whose events change the answer, so a stored health snapshot goes
+            stale when one is recorded.
+    """
+
+    key: str
+    name: str
+    description: str
+    check: Callable[[Session, uuid.UUID], Sequence[ConfigurationFailure]]
+    sub_component: str | None = None
+    artefact_types: tuple[str, ...] = ()
+    audit_entity_types: tuple[str, ...] = ()
+
+
+#: What a requirement does beyond reporting: `check` reports a mismatch, `apply` writes the required value once (the
+#: project may change it later and the check then reports the drift), `lock` keeps the value in place and refuses the
+#: project's own change. Ordered from the weakest.
+Enforcement = Literal["check", "apply", "lock"]
+ENFORCEMENTS: tuple[Enforcement, ...] = ("check", "apply", "lock")
+
+
+def enforcement_of(value: str) -> Enforcement | None:
+    """`value` as an enforcement, or `None` when it is not one."""
+    return next((mode for mode in ENFORCEMENTS if mode == value), None)
+
+
+@dataclass(frozen=True)
+class SettingChoice:
+    """One value a setting accepts.
+
+    Attributes:
+        value: The stored value.
+        label: Formal display name.
+    """
+
+    value: str
+    label: str
+
+
+@dataclass(frozen=True)
+class SettingKey:
+    """One entry of a mapping setting (a terminology word, a scoring scheme's default model).
+
+    Attributes:
+        key: The entry's key.
+        label: Formal display name.
+        choices: The values the entry accepts; empty when it takes free text.
+    """
+
+    key: str
+    label: str
+    choices: tuple[SettingChoice, ...] = ()
+
+
+SettingValueType = Literal["choice", "set", "mapping"]
+
+
+@dataclass(frozen=True)
+class ProjectConfigurationSetting:
+    """A project setting a governance profile can require, apply or lock (`ModuleDefinition.configuration_settings`).
+
+    A value is a string (`choice`), a sorted list of strings (`set`) or a mapping of strings (`mapping`). How sources
+    combine follows the type and `ordered`: ordered choices take the stricter value, sets take the union, and an
+    unordered choice or the entry of a mapping takes the first source (an Enforced profile before others, then by name).
+
+    Attributes:
+        key: Stable identifier, unique within its module; the registry namespaces it as `<module key>:<key>`.
+        name: Formal display name.
+        description: One or two sentences saying what the setting changes, for the screen that chooses it.
+        value_type: `choice`, `set` or `mapping`.
+        read: `read(db, project)` returns the value in effect in the project (`None`, an empty list or an empty mapping
+            when nothing is chosen). Reads only.
+        write: `write(db, project, value, actor_id)` stores the project's own value (a full value of `value_type`) through
+            the setting's own audited writer, flushed and not committed. It does not apply the project lock: the lock is
+            the caller's concern (`services.configuration_enforcement`).
+        choices: `choices(db, organization_id)` lists the accepted values of a `choice` or `set` setting, from the weakest
+            to the strictest when `ordered`.
+        keys: `keys(db, organization_id)` lists the entries of a `mapping` setting.
+        ordered: Whether `choices` run from the weakest to the strictest, so the stricter value wins and a project that is
+            stricter already meets the requirement.
+        sub_component: A sub-component of the registering module that must be in effect for the setting to exist in a
+            project.
+        check_only_reason: When set, the setting can only be checked, never applied or locked, for this stated safety
+            reason (an approval gate, a secret).
+    """
+
+    key: str
+    name: str
+    description: str
+    value_type: SettingValueType
+    read: Callable[[Session, Project], Any]
+    write: Callable[[Session, Project, Any, uuid.UUID | None], None]
+    choices: Callable[[Session, uuid.UUID], Sequence[SettingChoice]] | None = None
+    keys: Callable[[Session, uuid.UUID], Sequence[SettingKey]] | None = None
+    ordered: bool = False
+    sub_component: str | None = None
+    check_only_reason: str | None = None
+
+
+ConfigurationKind = Literal["module", "check", "setting", "type"]
+
+
+@dataclass(frozen=True)
+class ConfigurationRequirement:
+    """One thing a project is required to have: a module (or a part of one) on, a configuration check passing, a
+    setting holding a value or a sub-type of a record type offered.
+
+    Attributes:
+        kind: `module`, `check`, `setting` or `type`.
+        key: The module's registry key, the namespaced check or setting key, or for a `type` the record type.
+        level: One of `CONFIGURATION_LEVELS`.
+        sub_component: For a `module` requirement, the part that must be on, `None` for the module as a whole; for a
+            `type`, the name of the sub-type (compared without case).
+        sources: The names of what asks for it (profiles, `project`), in display order; the strictest level of them
+            applies.
+        value: For a `setting`, the value required (a string, a sorted list or a mapping), `None` otherwise.
+        enforcement: What is done beyond reporting a mismatch (`ENFORCEMENTS`); the strongest of the sources applies.
+    """
+
+    kind: ConfigurationKind
+    key: str
+    level: ConfigurationLevel
+    sub_component: str | None = None
+    sources: tuple[str, ...] = ()
+    value: Any = None
+    enforcement: Enforcement = "check"
+
+
+@dataclass(frozen=True)
+class ConfigurationRequirementPolicy:
+    """The answer of `GovernanceSeam.CONFIGURATION_REQUIREMENTS` for a project (`services.configuration_requirements`
+    reads it).
+
+    Attributes:
+        requirements: Every requirement that applies, one per kind, key and part with the strictest level of its sources.
+    """
+
+    requirements: tuple[ConfigurationRequirement, ...] = ()
+
+
+@dataclass(frozen=True)
+class RuleConditionChoice:
+    """One value the rule editor offers for a condition property: the value stored in the rule and the label shown.
+
+    Attributes:
+        value: The value a rule stores and compares (a state key, a name).
+        label: Formal display name for the editor and for the rule described in words.
+    """
+
+    value: str
+    label: str
+
+
 @dataclass(frozen=True)
 class RuleConditionField:
     """One property of a record that a traceability rule's "applies when" condition may test.
@@ -806,7 +1393,12 @@ class RuleConditionField:
             project; a record with no value is absent (or maps to an empty list). A record may hold several values (a tag
             set), and a condition holds when any of them satisfies it.
         options: Optional `(db, project_id, artefact_type) -> value choices` the editor offers; `None` when any value may
-            be typed.
+            be typed. A choice is a plain string (stored and shown as it is) or a `RuleConditionChoice` (a stored value with
+            its own label). `project_id` is `None` for an organisation's profile rule, so a property read from a project's
+            own configuration offers no choices there.
+        options_per_type: The choices depend on the record type (the states of its lifecycle), so `options` is read for
+            each record type and the editor offers the ones of the rule's record type; otherwise `options` is read once
+            with an empty type.
         artefact_types: The record types the field applies to; empty means every registered type.
         sub_component: A sub-component of the registering module that must be in effect for the field to apply.
     """
@@ -815,9 +1407,110 @@ class RuleConditionField:
     label: str
     value_kind: Literal["text", "number"]
     values: Callable[[Session, uuid.UUID, str, Sequence[uuid.UUID]], Mapping[uuid.UUID, Sequence[str | int]]]
-    options: Callable[[Session, uuid.UUID, str], Sequence[str]] | None = None
+    options: Callable[[Session, uuid.UUID | None, str], Sequence[str | RuleConditionChoice]] | None = None
+    options_per_type: bool = False
     artefact_types: tuple[str, ...] = ()
     sub_component: str | None = None
+
+
+@dataclass(frozen=True)
+class RuleReference:
+    """One record a rule's target condition may name.
+
+    Attributes:
+        id: The record.
+        name: Its current name, as a person reads it.
+        organization_id: The owning organisation of a record the organisation owns, else `None`.
+        project_id: The owning project of a record a project owns, else `None`.
+        ended: It has left force, so an editor does not offer it; a rule that already names it keeps it.
+    """
+
+    id: uuid.UUID
+    name: str
+    organization_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    ended: bool = False
+
+
+@dataclass(frozen=True)
+class RuleReferenceSource:
+    """The records of one type a rule's target condition may name.
+
+    Attributes:
+        artefact_type: The record type, stored in the rule beside each id.
+        offered: `(db, organization_id, project_id) -> references` in display order: the organisation's records, with the
+            project's own when `project_id` is given.
+        named: `(db, ids) -> {id: reference}` whoever owns them; an id that no longer exists is absent.
+    """
+
+    artefact_type: str
+    offered: Callable[[Session, uuid.UUID, uuid.UUID | None], Sequence[RuleReference]]
+    named: Callable[[Session, Collection[uuid.UUID]], Mapping[uuid.UUID, RuleReference]]
+
+
+@dataclass(frozen=True)
+class RuleTargetCondition:
+    """A condition a traceability rule may put on the record at the other end of a link, beyond its owner and approval (an
+    engagement that covers a persona).
+
+    The rule stores the key and, where the condition names records or people, their type and id, so a rename changes no rule.
+
+    Attributes:
+        key: The stable key stored in rules; unique across every module.
+        label: Formal display name for the rule editor.
+        help: One or two sentences for the editor: what counts as meeting the condition.
+        phrase: What a record that meets it does, completing "a record that ..." before the names ("covers persona").
+        unmet: Why a record that does not meet it is not counted, before the names ("does not cover persona").
+        artefact_types: The record types at the other end it applies to.
+        matches: `(db, project_id, artefact_type, record_ids, references) -> the ids that meet it`, in a number of
+            statements that does not grow with the records. `references` are `(type, id)` pairs of which any one is enough,
+            empty for a condition that names nothing.
+        references: The records it names, or `None`.
+        names_principals: It names users, organisation groups and project groups instead (never together with `references`).
+    """
+
+    key: str
+    label: str
+    help: str
+    phrase: str
+    unmet: str
+    artefact_types: tuple[str, ...]
+    matches: Callable[
+        [Session, uuid.UUID, str, Collection[uuid.UUID], Collection[tuple[str, uuid.UUID]]], Collection[uuid.UUID]
+    ]
+    references: RuleReferenceSource | None = None
+    names_principals: bool = False
+
+
+_PAGE_READ_PLACEHOLDERS = frozenset({
+    "project_id", "organization_id", "artefact_type", "record_type", "record_id", "artefact_id", "requirement_id",
+})
+
+
+@dataclass(frozen=True)
+class PageRead:
+    """An existing GET route answered as one part of a combined read (`services.combined_reads`), because the page that
+    makes the combined read always asks for it.
+
+    The route runs as it does on its own, its own access checks included; a part that is refused is left out.
+
+    Attributes:
+        path: The route's path exactly as it is registered (`/api/v1/projects/{project_id}/nav-labels`).
+        query: Its query string, without the question mark; it may use the same placeholders as `path`.
+        live: The answer changes without anything the person does on the page (a notification arrives), so a client uses it
+            once and never answers a later refresh from it.
+        artefact_types: The record types whose page asks for it; empty for every type. Used by a record page read only.
+    """
+
+    path: str
+    query: str = ""
+    live: bool = False
+    artefact_types: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        unknown = set(re.findall(r"{(\w+)}", self.path + self.query)) - _PAGE_READ_PLACEHOLDERS
+        if unknown:
+            raise ValueError(f"Page read {self.path!r} names unknown placeholders: {', '.join(sorted(unknown))}.")
 
 
 RecordSubtypeResolver = Callable[[Session, uuid.UUID, Sequence[uuid.UUID]], dict[uuid.UUID, str]]
@@ -1091,3 +1784,54 @@ class ConfigurationSection:
     access: ConfigurationAccess
     read: Callable[[ConfigurationScope], Any]
     sub_component: str | None = None
+
+
+class JobFailure(Exception):
+    """A background job that cannot be produced; its message is shown to the requester, so it never quotes a record."""
+
+
+@dataclass(frozen=True)
+class JobOutput:
+    """The file a background job produced.
+
+    Attributes:
+        content: The bytes, or an open file (stored without being read whole into memory, then closed).
+        extension: The file name's extension, without a dot.
+        stem: The download name without its extension.
+        columns: Columns of the job's row to set when it finishes (the record of what was run).
+    """
+
+    content: bytes | IO[bytes]
+    extension: str
+    stem: str
+    columns: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class BackgroundJobKind:
+    """One kind of file prepared in the background (`services.report_run_jobs`): how it is run and who may have it.
+
+    Attributes:
+        key: Stable identifier stored on the job (at most 64 characters); a module's key starts with its module key.
+        noun: What a person calls the result ("report", "export"), used in messages.
+        run: `run(db, row, user, organization)` produces the file as the requester. It reads what was asked from the row,
+            raises `JobFailure` with a sentence for the requester, commits nothing and leaves no state behind on failure.
+        may_access: `may_access(db, user, row, organization)`: whether the person may have this file now. Asked when the job
+            runs, and again at each download. The queue has already checked the account and the organisation.
+        again: `again(db, user, row)` adds a fresh `queued` row for an expired or failed job's request and says whether what it
+            runs has changed since.
+        deadline_seconds: Longest a run may take; a job past it is stopped and marked failed.
+        max_output_bytes: Largest file that is kept.
+        too_large: The sentence for a file over that size.
+        audited: Whether the download and the deletion at expiry write audit events (the request is audited by its route).
+    """
+
+    key: str
+    noun: str
+    run: Callable[[Session, GeneratedReport, User, Organization], JobOutput]
+    may_access: Callable[[Session, User, GeneratedReport, Organization], bool]
+    again: Callable[[Session, User, GeneratedReport], tuple[GeneratedReport, bool]]
+    deadline_seconds: float
+    max_output_bytes: int
+    too_large: str
+    audited: bool = False

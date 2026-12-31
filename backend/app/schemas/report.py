@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import AliasChoices, BaseModel, Field
 
 from app.models.enums import RequirementStatus
 
@@ -24,7 +24,7 @@ class ReportRequest(BaseModel):
             PDF), `"odt"` and `"html"` (the same document), or the flat table as `"csv"`, `"xlsx"` or `"ods"` (R-F-02).
             `routers.reports.generate_report` dispatches on this: one endpoint
             per resource, with the format as a parameter.
-        include_archived: Whether archived requirements are included.
+        include_ended: Whether withdrawn and abandoned requirements are included (`include_archived` is accepted).
         component_id / category_id / status / keyword: Optional filters on
             which requirements are included (R-G-03).
         primary_places_only: When `False` (the default) a requirement that sits in further components and categories
@@ -41,7 +41,7 @@ class ReportRequest(BaseModel):
     """
 
     format: Literal["pdf", "docx", "odt", "html", "csv", "xlsx", "ods"]
-    include_archived: bool = False
+    include_ended: bool = Field(False, validation_alias=AliasChoices("include_ended", "include_archived"))
     component_id: UUID | None = None
     category_id: UUID | None = None
     status: RequirementStatus | None = None

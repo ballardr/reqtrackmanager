@@ -33,7 +33,7 @@ export const SavesPolicy: Story = {
     const canvas = within(canvasElement);
     await userEvent.selectOptions(canvas.getByLabelText("Assignment"), "manual");
     await userEvent.click(canvas.getByRole("checkbox", { name: "Always show the project code" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save project code policy" }));
     await expect(put).toHaveBeenCalledWith("/api/v1/orgs/org-1/code-policy", {
       kind: "alphanumeric", min_length: 2, max_length: 6, assignment: "manual", locked: false, enforce_code_everywhere: true,
     });
@@ -48,7 +48,7 @@ export const InvalidLengthsDisableSave: Story = {
     const longest = canvas.getByLabelText("Longest");
     await userEvent.clear(longest);
     await userEvent.type(longest, "1");
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Save project code policy" })).toBeDisabled();
   },
 };
 
@@ -58,7 +58,7 @@ export const LocksCodesAfterCreation: Story = {
     const put = spyOn(api, "put").mockResolvedValue({ ...ORG, project_code_policy: { ...ORG.project_code_policy, locked: true } });
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("checkbox", { name: "Lock codes after creation" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save project code policy" }));
     await expect(put).toHaveBeenCalledWith("/api/v1/orgs/org-1/code-policy", expect.objectContaining({ locked: true }));
   },
 };

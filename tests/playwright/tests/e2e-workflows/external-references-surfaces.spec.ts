@@ -1,3 +1,4 @@
+// module-ownership-ok: external references are a core mechanism; a Persona is the sample record
 import { expect, test } from "@playwright/test";
 
 import { chooseRecordAddition, installCleanupHook } from "./helpers";

@@ -41,8 +41,6 @@ from app.modules.stakeholders.models import (
     Persona,
     Stakeholder,
     StakeholderNeed,
-    StakeholderNeedComment,
-    StakeholderNeedCommentFile,
     StakeholderNeedFile,
     StakeholderNeedVersion,
 )
@@ -68,6 +66,7 @@ from app.modules.stakeholders.service import (
     transition_need,
 )
 from app.services import module_attachments as att
+from app.services import withdrawal
 from app.services.audit import log_event
 from app.services.current_versions import current_versions
 from app.services.permissions import encode_permission
@@ -80,8 +79,7 @@ NEED_MANAGE_PERMISSION = encode_permission(NEED_ARTEFACT_TYPE, PermissionLevel.M
 _TEXT_FIELDS = ("description", "rationale")
 
 NEED_ATTACHMENTS = att.AttachmentKit(
-    artefact_type=NEED_ARTEFACT_TYPE, label="Stakeholder Need", comment_model=StakeholderNeedComment,
-    comment_file_model=StakeholderNeedCommentFile, file_model=StakeholderNeedFile, fk="need_id",
+    artefact_type=NEED_ARTEFACT_TYPE, label="Stakeholder Need", file_model=StakeholderNeedFile, fk="need_id",
     comment_out=NeedCommentOut,
 )
 
@@ -91,9 +89,7 @@ def need_to_out(
 ) -> NeedOut:
     """Merges a need with its current version (`labels` is a pre-resolved batch for list endpoints)."""
     return NeedOut.model_validate(dict(
-        id=need.id, project_id=need.project_id, unique_code=need.unique_code, creator_id=need.creator_id,
-        is_archived=need.is_archived,
-        archived_at=need.archived_at, archived_by=need.archived_by, name=version.name,
+        id=need.id, project_id=need.project_id, unique_code=need.unique_code, creator_id=need.creator_id, name=version.name,
         description=version.description, rationale=version.rationale, status=version.status,
         version_number=version.version_number, created_at=need.created_at, updated_at=need.updated_at,
         **principals_of(
@@ -197,10 +193,16 @@ def update_need_from_payload(
 def transition_need_endpoint(
     db: Session, need: StakeholderNeed, new_status: NeedStatus, actor: User, *, action: str, comment: str | None
 ) -> NeedOut:
-    """Runs a lifecycle transition (409 if illegal), commits and returns the API shape."""
+    """Runs a lifecycle transition (409 if illegal), commits and returns the API shape. Moving to Withdrawn is a withdrawal
+    with the reason Retired and moving a withdrawn need to Active is a reinstatement (`services.withdrawal`)."""
     lock_row_for_update(db, StakeholderNeed, need.id)
     current = get_current_need_version(db, need.id)
-    apply_value_error_as_conflict(transition_need, db, need, current, new_status, actor, action=action, comment=comment)
+    if new_status == NeedStatus.WITHDRAWN:
+        withdrawal.withdraw(db, actor, "stakeholder_need", need.id, withdrawal.EndRequest(reason_kind="retired", note=comment))
+    elif current.status == NeedStatus.WITHDRAWN and new_status == NeedStatus.ACTIVE:
+        withdrawal.reinstate(db, actor, "stakeholder_need", need.id, comment or "Reinstated.")
+    else:
+        apply_value_error_as_conflict(transition_need, db, need, current, new_status, actor, action=action, comment=comment)
     db.commit()
     return need_to_out(db, need, get_current_need_version(db, need.id))
 
@@ -329,9 +331,9 @@ def add_comment(db: Session, need: StakeholderNeed, user: User, body: str, **sco
     return att.add_comment(db, NEED_ATTACHMENTS, need, user, body, **scope_ids)
 
 
-def list_comments(db: Session, need: StakeholderNeed) -> list[NeedCommentOut]:
+def list_comments(db: Session, need: StakeholderNeed, user: User) -> list[NeedCommentOut]:
     """Comments on a need, oldest first."""
-    return att.list_comments(db, NEED_ATTACHMENTS, need)
+    return att.list_comments(db, NEED_ATTACHMENTS, need, user)
 
 
 def edit_comment(
@@ -339,6 +341,11 @@ def edit_comment(
 ) -> NeedCommentOut:
     """Author-only edit; audit-logged."""
     return att.edit_comment(db, NEED_ATTACHMENTS, need, comment_id, user, body, **scope_ids)
+
+
+def delete_comment(db: Session, need: StakeholderNeed, comment_id: uuid.UUID, user: User, **scope_ids) -> None:
+    """Deletes a comment and its files (its author, or a person holding `manage` on the type); audit-logged."""
+    att.delete_comment(db, NEED_ATTACHMENTS, need, comment_id, user, **scope_ids)
 
 
 async def attach_to_comment(

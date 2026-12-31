@@ -4,7 +4,7 @@ Module: modules.product_feedback.record_tables
 The `RecordTableProvider` of the enhancement request (the organisation inbox is
 its `OrganizationRecordTable`): list columns exported to CSV, PDF and Word and
 imported from the same CSV. Create/edit use `_shared.stage_request`/
-`stage_request_update`; `status`, decline reason, demand, channels and score are
+`stage_request_update`; `status`, rejection reason, demand, channels and score are
 export-only. Levels are written by name (blank clears); `references`
 (`System:key`) only adds, never edits or removes.
 """
@@ -43,6 +43,7 @@ from app.modules.product_feedback.service import (
     filter_requests,
     list_organization_requests,
     list_project_requests,
+    live_requests,
     version_levels,
 )
 from app.modules.registry import (
@@ -52,6 +53,7 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
 )
 from app.services import tags as tag_service
 from app.services.external_references import EXTERNAL_SYSTEMS, check_web_url
@@ -63,6 +65,7 @@ from app.services.record_tables_core import (
     cached_lookup,
     count_rows,
     enum_filter,
+    includes_ended,
     list_cell,
     list_parser,
     person_parser,
@@ -109,6 +112,8 @@ class _Prepared:
         ctx = load_rating_context(db, organization_id, project_id)
         self.levels: dict[uuid.UUID, dict[str, uuid.UUID]] = {}
         self.scores = {}
+        self.model_scores: dict[uuid.UUID, Mapping[str, Any]] = {}
+        self.pain_points = {rid: len(links.pain_point_ids) for rid, links in extras.links.items()}
         self.requesters: dict[uuid.UUID, int] = {}
         self.weighted_demand: dict[uuid.UUID, float] = {}
         for rid, version in self.versions.items():
@@ -116,7 +121,8 @@ class _Prepared:
             self.requesters[rid] = demand.get(rid, EMPTY_DEMAND).count
             self.weighted_demand[rid] = weighted
             self.levels[rid] = {**derived_levels(ctx, stored[version.id], weighted), **stored[version.id]}
-            self.scores[rid] = score_levels(ctx, stored[version.id], weighted)[ctx.model.key]
+            self.model_scores[rid] = score_levels(ctx, stored[version.id], weighted)
+            self.scores[rid] = self.model_scores[rid][ctx.model.key]
 
 
 def _channel_mix(db: Session, records: list[Any], demand: dict[uuid.UUID, Any]) -> dict[uuid.UUID, str]:
@@ -162,7 +168,7 @@ def _list_project(db: Session, user: User, project_id: uuid.UUID, filters: Recor
     project = project_or_404(db, project_id)
     return _filtered(
         db, RecordOwner.of_project(project),
-        list_project_requests(db, project_id, include_archived=bool(filters.flag("include_archived"))), filters,
+        list_project_requests(db, project_id, include_archived=includes_ended(REQUEST_ARTEFACT_TYPE, filters)), filters,
     )
 
 
@@ -171,7 +177,7 @@ def _list_organization(
 ) -> list[EnhancementRequest]:
     return _filtered(
         db, RecordOwner(organization.id),
-        list_organization_requests(db, organization.id, include_archived=bool(filters.flag("include_archived"))),
+        list_organization_requests(db, organization.id, include_archived=includes_ended(REQUEST_ARTEFACT_TYPE, filters)),
         filters,
     )
 
@@ -298,7 +304,7 @@ def _columns(db: Session, owner: Project | Organization) -> list[RecordColumn]:
             "status", "Status", lambda t, r: REQUEST_STATUS_LABEL[t.versions[r.id].status.value], kind="enum",
             tones={REQUEST_STATUS_LABEL[value]: tone for value, tone in REQUEST_STATUS_TONE.items()},
         ),
-        RecordColumn("decline_reason", "Decline reason", lambda t, r: t.versions[r.id].decline_reason or ""),
+        RecordColumn("decline_reason", "Rejection reason", lambda t, r: t.versions[r.id].decline_reason or ""),
     ]
 
 
@@ -394,8 +400,24 @@ def _find_organization(db: Session, organization: Organization, code: str) -> En
     ))
 
 
+def _score_values(request: SortRequest) -> dict[uuid.UUID, float]:
+    """Each request's normalised score under the first scoring model the page shows, the default one when it names none."""
+    prepared: _Prepared = request.prepared
+    shown = parse_model_keys(request.filters.many("scoring_model"))
+    values: dict[uuid.UUID, float] = {}
+    for request_id, default in prepared.scores.items():
+        score = prepared.model_scores[request_id].get(shown[0]) if shown else default
+        if score is not None:
+            values[request_id] = float(score.normalised)
+    return values
+
+
 REQUEST_TABLE = RecordTableProvider(
     label="Enhancement requests",
+    sort_keys={
+        "demand": lambda t, r: t.weighted_demand.get(r.id, 0.0), "pain_points": lambda t, r: t.pain_points.get(r.id, 0),
+    },
+    sort_lookups={"score": _score_values},
     columns=_columns,
     list_records=_list_project,
     find=_find_project,
@@ -422,7 +444,7 @@ REQUEST_TABLE = RecordTableProvider(
         can_create=_may_create_organization,
         can_update=_may_manage_organization,
     ),
-    count=lambda db, user, project_id: count_rows(db, EnhancementRequest, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, EnhancementRequest, project_id, live=live_requests()),
 )
 
 RECORD_TABLES: dict[str, RecordTableProvider] = {REQUEST_ARTEFACT_TYPE: REQUEST_TABLE}

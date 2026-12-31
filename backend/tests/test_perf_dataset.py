@@ -15,17 +15,19 @@ from pathlib import Path
 
 import pytest
 import yaml
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
 from app.models.project import Project
 from app.models.requirement import Requirement
 from app.modules.registry import get_all_registered_artefact_types, get_no_perf_generator_types, get_perf_generators
 from app.services.perf_dataset import textgen
-from app.services.perf_dataset.build import RefusedToRun, check_integrity, generate_dataset, require_perf_stack
+from app.services.perf_dataset.build import RefusedToRun, check_integrity, require_perf_stack
 from app.services.perf_dataset.context import insert_rows, uuid_from
 from app.services.perf_dataset.spec import ProfileError, build_spec
 from tests.conftest import auth_headers, create_component_and_category, create_project
+from tests.perf_dataset_world import SMALL, generate_small, reset_database
+from tests.test_list_sort import SCREENS, SHARED_COLUMNS, needs_frontend_sources, screen_keys
 
 # One of the slowest files of the suite; a quick local run leaves it out with `-m "not slow"` (CI runs everything).
 pytestmark = pytest.mark.slow
@@ -35,35 +37,6 @@ _PROFILES_FILE = Path(__file__).resolve().parents[2] / "perf" / "datasets" / "pr
 #: Registered artefact types whose generator is still to be written. Shrinks only: a type that gains a generator
 #: (or a reason) must be removed from this set, and a new type must ship with one of the three.
 TRACKED_GAPS: frozenset[str] = frozenset()
-
-SMALL = {
-    "version": 1,
-    "tiers": {"T0": 30, "T1": 100},
-    "ratios": {
-        "actions": 0.3, "comments": 1.5, "tags_per_requirement": 1.2, "versions_per_requirement": 2.0, "tag_vocabulary": 8,
-        "placements_per_record": 1.0, "references_per_record": 1.0,
-        "records": {
-            "change_request": 0.3, "risk": 0.4, "decision": 0.3, "pain_point": 0.4, "strategy": 0.2, "future_state": 0.2,
-            "guiding_principle": 0.2, "open_question": 0.2, "persona": 0.2, "stakeholder": 0.3, "stakeholder_need": 0.3,
-            "stakeholder_group": 0.2, "engagement": 0.3, "research_finding": 0.4, "compliance_evidence": 0.2,
-            "enhancement_request": 0.3, "architecture_element": 0.3, "architecture_connection": 0.4,
-            "architecture_diagram": 0.3, "architecture_state_machine_diagram": 0.3, "architecture_state": 0.9,
-            "traceability_exception": 0.1, "workflow": 0.1, "workflow_step": 0.4,
-        },
-    },
-    "compliance": {"standards_per_org": 2, "requirements_per_standard": 6, "required_action_fraction": 0.5, "standards_per_project": 1},
-    "link_density": {"sparse": {"mean_degree": 1}, "typical": {"mean_degree": 3}},
-    "hub_exponent": 0.6,
-    "cross_level_link_fraction": 0.1,
-    "dormant_link_fraction": 0.2,
-    "hub_max_degree": 10,
-    "users_per_org": 3,
-    "breadth": {
-        "single": {"organisations": 1, "projects_per_org": 1},
-        "two": {"organisations": 1, "projects_per_org": 2},
-        "nested": {"organisations": 1, "nesting": {"depth": 2, "fanout": 2}},
-    },
-}
 
 
 needs_profiles = pytest.mark.skipif(not _PROFILES_FILE.is_file(), reason="perf/ is not available in this environment")
@@ -159,41 +132,8 @@ def test_generator_refuses_outside_the_performance_stack(monkeypatch):
 # --- generating a dataset --------------------------------------------------------------------------------
 
 
-def _reset(client) -> None:
-    """Empties the database and recreates the server administrator: a dataset is generated once per database."""
-    from app.database import Base
-    from app.database import engine as app_engine
-    from app.services.bootstrap import run_bootstrap
-
-    with app_engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE " + ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables) + " CASCADE"))
-    db = SessionLocal()
-    try:
-        run_bootstrap(db)
-    finally:
-        db.close()
-
-
-def _generate(client, breadth: str, *, density: str = "typical", seed: int = 1) -> dict:
-    spec = build_spec(SMALL, tier="T0", breadth=breadth, density=density, seed=seed)
-    db = SessionLocal()
-    try:
-        return generate_dataset(
-            db,
-            client,
-            spec,
-            admin_email="admin@example.com",
-            admin_password="ChangeMe123!",
-            user_password="Password123!",
-            say=lambda _line: None,
-            enforce_guard=False,
-        )
-    finally:
-        db.close()
-
-
 def test_generated_dataset_is_consistent_and_sized(client):
-    manifest = _generate(client, "two")
+    manifest = generate_small(client, "two")
     assert manifest["integrity_problems"] == []
     assert manifest["spec"]["total_requirements"] == 60
     rows = manifest["rows"]
@@ -201,8 +141,8 @@ def test_generated_dataset_is_consistent_and_sized(client):
     assert rows["requirement_versions"] >= 60  # at least one version each, more where edited
     assert rows["requirement_actions"] == 2 * round(30 * 0.3)
     assert rows["audit_events"] > rows["requirements"]
-    # Requirement comments plus the change requests' threads (they share one table).
-    assert rows["review_comments"] >= 2 * round(30 * 1.5)
+    # Requirement comments plus the change requests' threads (they share the record comment table).
+    assert rows["record_comments"] >= 2 * round(30 * 1.5)
     assert rows["change_requests"] == 2 * round(30 * 0.3)
     assert manifest["link_degree_histogram"]["links"] > 0
     db = SessionLocal()
@@ -218,11 +158,11 @@ def test_generated_dataset_is_consistent_and_sized(client):
 def test_every_generated_type_is_written_and_every_link_end_exists(client):
     """Each type with a ratio produces records, its counter is past its codes (the manifest reports none otherwise),
     and every link in the dataset joins two records that exist."""
-    manifest = _generate(client, "two")
+    manifest = generate_small(client, "two")
     assert manifest["integrity_problems"] == []
     rows = manifest["rows"]
     written = {
-        "change_requests", "risks", "decisions", "pain_points", "strategies", "future_states", "guiding_principles", "open_questions",
+        "change_requests", "risks", "decisions", "pain_points", "strategies", "guiding_principles", "open_questions",
         "personas", "stakeholders", "stakeholder_needs", "stakeholder_groups", "engagements", "research_findings",
         "compliance_evidence", "compliance_standards", "compliance_requirements", "project_compliance_requirements",
         "architecture_elements", "architecture_ports", "architecture_connections", "architecture_diagrams",
@@ -240,7 +180,7 @@ def test_every_generated_type_is_written_and_every_link_end_exists(client):
 
 
 def test_the_generated_people_can_sign_in_and_read_what_was_generated(client):
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     org = manifest["organisations"][0]
     token = client.post("/api/v1/auth/login", json={"email": org["member_emails"][0], "password": "Password123!"}).json()["access_token"]
     project_id = manifest["projects"][0]["id"]
@@ -249,17 +189,28 @@ def test_the_generated_people_can_sign_in_and_read_what_was_generated(client):
     assert 0 < len(listed.json()) <= 30  # archived requirements are hidden by default
 
 
+def _comments_path(project_id: str, artefact_type: str, record_id: str) -> str:
+    """The comment address of a record beneath `/api/v1`: the shared one where the type registers a comment provider,
+    else the one beneath the type's own detail."""
+    from app.modules.registry import get_record_comment_providers, get_scaling_probes
+
+    shared = artefact_type in get_record_comment_providers()
+    root = f"artefacts/{artefact_type}" if shared else get_scaling_probes()[artefact_type].list_path
+    return f"/projects/{project_id}/{root}/{record_id}/comments"
+
+
 def test_the_manifest_tells_the_load_generator_how_to_address_every_type(client):
     """`record_types` comes from the scaling probes (so a new module is covered with no edit) and every project lists
     sampled ids for each type it holds, so a scenario can address a record of any type without listing first."""
     from app.modules.registry import get_scaling_probes
 
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     assert set(manifest["record_types"]) == set(get_scaling_probes())
     assert manifest["record_types"]["risk"] == {
         "list_path": "modules/risk_management/risks", "has_detail": True, "has_comments": True, "importable": True,
-        "linkable": True,
+        "linkable": True, "shared_comments": False,
     }
+    assert manifest["record_types"]["workflow"]["shared_comments"] is True
     assert manifest["record_types"]["stakeholder_group"]["has_detail"] is False
     assert manifest["record_types"]["traceability_exception"]["linkable"] is False  # the link scenarios skip it
     project = manifest["projects"][0]
@@ -270,7 +221,7 @@ def test_the_manifest_tells_the_load_generator_how_to_address_every_type(client)
 def test_generated_placements_stay_inside_their_own_project_tree(client):
     """Every placement names a component (and a category under it) of the project that owns the record, for a type
     that has placements at all, and none is written for a requirement, which keeps its own component."""
-    manifest = _generate(client, "two")
+    manifest = generate_small(client, "two")
     assert manifest["integrity_problems"] == []
     assert manifest["rows"]["artefact_placements"] > 0
     db = SessionLocal()
@@ -295,7 +246,7 @@ def test_the_application_reads_every_generated_type(client):
     comments and its link graph answer 200 for an ordinary member, and the list holds the generated records."""
     from app.modules.registry import get_not_linkable_types, get_scaling_probes
 
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     org = manifest["organisations"][0]
     token = client.post("/api/v1/auth/login", json={"email": org["admin_email"], "password": "Password123!"}).json()["access_token"]
     headers = auth_headers(token)
@@ -311,7 +262,7 @@ def test_the_application_reads_every_generated_type(client):
             continue
         first = listed.json()[0]["id"]
         paths = [f"{base}/{first}"] if probe.has_detail else []
-        paths += [f"{base}/{first}/comments"] if probe.has_comments else []
+        paths += [f"/api/v1{_comments_path(project_id, artefact_type, first)}"] if probe.has_comments else []
         if artefact_type not in get_not_linkable_types():
             paths += [f"/api/v1/projects/{project_id}/artefacts/{artefact_type}/{first}/link-graph?depth=2"]
         paths += [f"/api/v1/projects/{project_id}/artefacts/{artefact_type}/{first}/placements"]
@@ -339,7 +290,7 @@ def test_links_have_planted_hubs_pair_statistics_dormant_links_and_a_part_one_vi
     largest hub per type pair and the most-linked records per type, sibling-project links are written (dormant: the
     application never shows them), and in a nested profile one member holds no role on the deepest projects, so the
     graph from a parent omits and counts what that member cannot open."""
-    manifest = _generate(client, "nested")
+    manifest = generate_small(client, "nested")
     assert manifest["integrity_problems"] == []
     pairs = manifest["link_pairs"]
     assert pairs["requirement>requirement"]["max_partner_degree"] >= 5
@@ -378,7 +329,7 @@ def test_links_have_planted_hubs_pair_statistics_dormant_links_and_a_part_one_vi
 
 
 def test_nested_profile_links_a_child_to_its_parent(client):
-    manifest = _generate(client, "nested")
+    manifest = generate_small(client, "nested")
     assert len(manifest["projects"]) == 3
     assert manifest["integrity_problems"] == []
     assert manifest["link_degree_histogram"].get("cross_level_links", 0) > 0
@@ -394,36 +345,26 @@ def test_nested_profile_links_a_child_to_its_parent(client):
 
 def test_many_cross_level_links_never_repeat_a_link(client):
     """A large nested tier draws the same child, parent and link type more than once; each link is written once."""
-    spec = build_spec(
-        {**SMALL, "cross_level_link_fraction": 40}, tier="T0", breadth="nested", density="typical", seed=3,
-    )
-    db = SessionLocal()
-    try:
-        manifest = generate_dataset(
-            db, client, spec, admin_email="admin@example.com", admin_password="ChangeMe123!", user_password="Password123!",
-            say=lambda _line: None, enforce_guard=False,
-        )
-    finally:
-        db.close()
+    manifest = generate_small(client, "nested", seed=3, profiles={**SMALL, "cross_level_link_fraction": 40})
     assert manifest["integrity_problems"] == []
     assert manifest["link_degree_histogram"]["cross_level_links"] > 0
 
 
 def test_same_spec_produces_the_same_shape(client):
-    first = _generate(client, "single", seed=7)
-    _reset(client)
-    second = _generate(client, "single", seed=7)
+    first = generate_small(client, "single", seed=7)
+    reset_database()
+    second = generate_small(client, "single", seed=7)
     assert first["rows"] == second["rows"]
     assert first["link_degree_histogram"] == second["link_degree_histogram"]
-    _reset(client)
-    different = _generate(client, "single", seed=8)
+    reset_database()
+    different = generate_small(client, "single", seed=8)
     assert different["rows"] != first["rows"] or different["link_degree_histogram"] != first["link_degree_histogram"]
 
 
 def test_density_scales_the_number_of_links(client):
-    sparse = _generate(client, "single", density="sparse")["link_degree_histogram"]["links"]
-    _reset(client)
-    typical = _generate(client, "single", density="typical")["link_degree_histogram"]["links"]
+    sparse = generate_small(client, "single", density="sparse")["link_degree_histogram"]["links"]
+    reset_database()
+    typical = generate_small(client, "single", density="typical")["link_degree_histogram"]["links"]
     assert typical > sparse * 2
 
 
@@ -446,7 +387,7 @@ def test_link_degree_has_a_heavy_tail():
 
 
 def test_check_integrity_flags_a_broken_dataset(client):
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     project_id = uuid.UUID(manifest["projects"][0]["id"])
     db = SessionLocal()
     try:
@@ -468,7 +409,7 @@ def test_check_integrity_flags_a_broken_dataset(client):
 
 
 def test_insert_rows_chunks_and_counts(client):
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     db = SessionLocal()
     try:
         from app.models.tag import Tag
@@ -543,7 +484,7 @@ def test_generator_populates_every_column_the_api_create_path_populates(client, 
         == 201
     )
 
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     generated = manifest["projects"][0]["id"]
     db = SessionLocal()
     try:
@@ -556,8 +497,8 @@ def test_generator_populates_every_column_the_api_create_path_populates(client, 
                 {"p": uuid.UUID(generated)},
             ),
             (
-                "review_comments",
-                "target_id IN (SELECT id FROM requirements WHERE project_id = :p)",
+                "record_comments",
+                "artefact_type = 'requirement' AND record_id IN (SELECT id FROM requirements WHERE project_id = :p)",
                 {"p": uuid.UUID(project["id"])},
                 {"p": uuid.UUID(generated)},
             ),
@@ -603,7 +544,7 @@ def test_generator_populates_every_column_the_api_create_path_populates(client, 
 #: Tables the module-type parity test leaves to the requirement test or that have no API-created counterpart.
 _PARITY_SKIPPED = frozenset({
     "requirements", "requirement_versions", "requirement_actions", "audit_events", "tags", "artefact_tags", "artefact_links",
-    "project_sequence_counters", "review_comments",
+    "project_sequence_counters",
 })
 
 
@@ -667,7 +608,7 @@ def test_every_generated_type_populates_the_columns_its_api_create_path_populate
             continue
         ids = probe.create(api, project_id, 0, 2)
         if probe.has_comments:
-            api.post(f"/projects/{project_id}/{probe.list_path}/{ids[0]}/comments", {"body": "A comment."})
+            api.post(_comments_path(project_id, artefact_type, ids[0]), {"body": "A comment."})
         api.post(
             f"/projects/{project_id}/artefacts/{artefact_type}/{ids[0]}/external-references",
             {"system_id": jira["id"], "key": "API-1", "note": "n", "role": "delivery", "url": "https://t.example/1"},
@@ -678,7 +619,7 @@ def test_every_generated_type_populates_the_columns_its_api_create_path_populate
         before = _row_ids(db)
     finally:
         db.close()
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     db = SessionLocal()
     try:
         from app.database import Base
@@ -735,7 +676,7 @@ def test_the_dataset_entry_the_runner_writes_passes_the_bundle_check(client, tmp
     from perf import run_profile
     from perf.lib import bundle
 
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     entry = run_profile.dataset_entry("T0", manifest, 12345, 1.5)
     assert entry["link_pairs"] and entry["rows"]
     written = bundle.write_bundle(
@@ -751,7 +692,7 @@ def test_every_overview_count_equals_the_rows_of_the_types_default_list(client, 
     from app.models.user import User
     from app.modules.registry import RecordFilters, get_record_table_providers
 
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     project_id = uuid.UUID(manifest["projects"][0]["id"])
     org = manifest["organisations"][0]
     db = SessionLocal()
@@ -788,3 +729,54 @@ def test_every_overview_type_has_a_count_hook(client):
 
     missing = [t for t, p in get_record_table_providers().items() if p.in_overview and p.count is None]
     assert not missing, f"record types counted by building their whole list: {sorted(missing)}"
+
+
+#: Sorts that give no generated record a value: the column is the same for every record of the type, or the generator makes
+#: nothing for it to show (no record is hidden from a project, no list is grouped by a stakeholder group, and a generated
+#: workflow has no pool, stage or call).
+_NO_VALUE_GENERATED = {"kind", "visibility", "group-by", "pool", "stage", "calls"}
+
+
+@needs_frontend_sources
+def test_every_sort_of_a_list_reads_a_value_in_a_fixed_number_of_statements(client):
+    """Each key a type's list sorts by is read for the records the generator wrote: it raises nothing, finds a value for
+    at least one record, and runs as many statements for half the records as for all of them."""
+    from app.models.user import User
+    from app.modules.registry import RecordFilters, SortRequest, get_record_table_providers
+    from app.services.record_tables import sort_value_reader
+
+    manifest = generate_small(client, "single")
+    statements: list[str] = []
+
+    def record_statement(_conn, _cursor, statement, _params, _context, _many) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record_statement)
+    db = SessionLocal()
+    try:
+        project = db.get(Project, uuid.UUID(manifest["projects"][0]["id"]))
+        user = db.scalar(select(User).where(User.id == uuid.UUID(manifest["organisations"][0]["user_ids"][0])))
+        assert project is not None and user is not None
+        problems = []
+        for artefact_type, screens in SCREENS.items():
+            provider = get_record_table_providers()[artefact_type]
+            records = provider.list_records(db, user, project.id, RecordFilters())
+            prepared = provider.prepare(db, project, records) if provider.prepare is not None else None
+            columns = provider.columns(db, project)
+            for key in sorted({k for screen in screens for k in screen_keys(screen)}):
+                if provider.sort_aliases.get(key, key) in SHARED_COLUMNS:
+                    continue  # added by the engine, not by the provider
+                counts = []
+                for held in (records[: len(records) // 2], records):
+                    statements.clear()
+                    reader = sort_value_reader(provider, columns, key, SortRequest(db, project, held, prepared, RecordFilters()))
+                    values = [reader(prepared, record) for record in held] if reader is not None else []
+                    counts.append(len(statements))
+                if len(records) > 3 and counts[1] > counts[0]:
+                    problems.append(f"{artefact_type}.{key}: {counts[0]} statements for half the records, {counts[1]} for all")
+                if records and key in provider.sort_lookups and key not in _NO_VALUE_GENERATED and not any(v not in (None, "") for v in values):
+                    problems.append(f"{artefact_type}.{key}: no record has a value")
+        assert not problems, problems
+    finally:
+        db.close()
+        event.remove(engine, "before_cursor_execute", record_statement)

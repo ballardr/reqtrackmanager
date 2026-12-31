@@ -11,7 +11,7 @@ import { chooseRecordAction } from "../../testing/recordActions";
 const STANDARD: ComplianceStandard = {
   id: "std-1", organization_id: "org-1", reference: "ISO-27001", name: "ISO 27001",
   description: "Information security management.", issuing_organisation: "ISO", owner: { type: "user", id: "user-1", label: "Demo User", member_count: null, exists: true },
-  creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null, applicability_default: "opt_in",
+  creator_id: "user-1", is_withdrawn: false, withdrawn_at: null, withdrawn_by: null, applicability_default: "opt_in",
   created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
 };
 const VERSION: ComplianceStandardVersion = {
@@ -40,6 +40,13 @@ function mockWorkspaceApis() {
     if (path.endsWith("/history")) return HISTORY;
     if (path.endsWith("/exclusions")) return [];
     if (path.endsWith("/project-summary")) return [];
+    if (path.endsWith("/reviews")) return [{
+      id: "rev-1", standard_id: STANDARD.id, standard_version_id: null, standard_reference: STANDARD.reference, standard_name: STANDARD.name,
+      version_label: null, project_compliance_id: null, frequency_label: "Annual audit of the standard", recurrence_days: 365,
+      next_due_date: "2027-01-31", owner: null, status: "scheduled", schedule_state: "upcoming", notes: "", outcome: null,
+      completed_at: null, completed_by: null, created_by: "user-1", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+      linked_evidence_ids: [],
+    }];
     if (path.startsWith("/api/v1/projects?")) return [];
     if (path.includes("/requirements") && !path.includes("required-actions")) return [];
     throw new Error(`unmocked GET: ${path}`);
@@ -68,7 +75,7 @@ export const Overview: Story = {
     await waitFor(() => expect(canvas.getByRole("heading", { name: /ISO-27001 — ISO 27001/ })).toBeInTheDocument());
     await expect(canvas.getByText("Information security management.")).toBeInTheDocument();
     await expect(canvas.getByText("Issued by ISO")).toBeInTheDocument();
-    await expect(canvas.getByRole("link", { name: "← Compliance Standards" })).toHaveAttribute("href", "/standards");
+    await expect(canvas.getByRole("link", { name: "← Compliance standards" })).toHaveAttribute("href", "/standards");
     // The applicability-default panel renders in Overview too.
     await waitFor(() => expect(canvas.getByRole("switch")).toHaveAttribute("aria-checked", "false"));
 
@@ -139,6 +146,20 @@ export const ProjectsSection: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("No projects match this filter.")).toBeInTheDocument());
+  },
+};
+
+/** The Reviews section lists the standard's own scheduled reviews, through the organisation routes. */
+export const ReviewsSection: Story = {
+  decorators: [withRouter(`/standards/${STANDARD.id}/reviews`, "/standards/:standardId/:section?/:versionId?")],
+  beforeEach: mockWorkspaceApis,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("Annual audit of the standard");
+    await expect(canvas.getByRole("button", { name: "Schedule review" })).toBeInTheDocument();
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(
+      `/api/v1/orgs/${STANDARD.organization_id}/modules/compliance/standards/${STANDARD.id}/reviews`,
+    ));
   },
 };
 

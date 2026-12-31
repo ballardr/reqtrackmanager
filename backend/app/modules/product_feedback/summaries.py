@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.product_feedback.labels import REQUEST_STATUS_LABEL
 from app.modules.product_feedback.models import EnhancementRequest, EnhancementRequestVersion
+from app.modules.product_feedback.service import live_requests
 from app.modules.registry import ArtefactSummary, ArtefactSummaryProvider, BrowseLevel
 from app.services.summary_facets import status_facet
 
@@ -37,7 +38,7 @@ def _build(pairs: Sequence[tuple[EnhancementRequest, EnhancementRequestVersion]]
     return [
         ArtefactSummary(
             id=request.id, project_id=request.project_id, label=f"{request.unique_code} {version.title}",
-            status=version.status.value, is_archived=request.is_archived, organization_id=request.organization_id,
+            status=version.status.value, organization_id=request.organization_id,
             facets={"status": status_facet(version.status.value, REQUEST_STATUS_LABEL)},
         )
         for request, version in pairs
@@ -50,7 +51,7 @@ def _get(db: Session, request_id: UUID) -> ArtefactSummary | None:
 
 
 def _list_for_project(db: Session, project_id: UUID) -> list[ArtefactSummary]:
-    pairs = db.execute(_query(EnhancementRequest.project_id == project_id, EnhancementRequest.is_archived.is_(False))).all()
+    pairs = db.execute(_query(EnhancementRequest.project_id == project_id, live_requests())).all()
     return sorted(_build([tuple(p) for p in pairs]), key=lambda s: s.label)
 
 

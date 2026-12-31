@@ -364,13 +364,15 @@ def test_archiving_preserves_history(client, admin_token, org_id):
     )
     assert resp.status_code == 204
 
-    listed = client.get(f"/api/v1/projects/{project['id']}/requirements", headers=auth_headers(admin_token)).json()
+    listed = client.get(f"/api/v1/projects/{project['id']}/requirements?open_only=true", headers=auth_headers(admin_token)).json()
     assert requirement["id"] not in [r["id"] for r in listed]
 
     history = client.get(
         f"/api/v1/projects/{project['id']}/requirements/{requirement['id']}/history", headers=auth_headers(admin_token)
     ).json()
-    assert len(history) == 1
+    # The original version stays and the end adds one.
+    assert sorted(v["version_number"] for v in history) == [1, 2]
+    assert {v["status"] for v in history if v["version_number"] == 2} == {"abandoned"}
 
 
 def test_unarchive_requirement_restores_it_and_is_idempotent(client, admin_token, org_id):
@@ -386,7 +388,7 @@ def test_unarchive_requirement_restores_it_and_is_idempotent(client, admin_token
     client.delete(
         f"/api/v1/projects/{project['id']}/requirements/{requirement['id']}", headers=auth_headers(admin_token)
     )
-    listed = client.get(f"/api/v1/projects/{project['id']}/requirements", headers=auth_headers(admin_token)).json()
+    listed = client.get(f"/api/v1/projects/{project['id']}/requirements?open_only=true", headers=auth_headers(admin_token)).json()
     assert requirement["id"] not in [r["id"] for r in listed]
 
     resp = client.post(
@@ -394,7 +396,7 @@ def test_unarchive_requirement_restores_it_and_is_idempotent(client, admin_token
         headers=auth_headers(admin_token),
     )
     assert resp.status_code == 200
-    assert resp.json()["is_archived"] is False
+    assert resp.json()["status"] == "draft"
 
     listed = client.get(f"/api/v1/projects/{project['id']}/requirements", headers=auth_headers(admin_token)).json()
     assert requirement["id"] in [r["id"] for r in listed]
@@ -405,7 +407,7 @@ def test_unarchive_requirement_restores_it_and_is_idempotent(client, admin_token
         headers=auth_headers(admin_token),
     )
     assert again.status_code == 200
-    assert again.json()["is_archived"] is False
+    assert again.json()["status"] == "draft"
 
 
 def test_unarchive_requirement_requires_manager_or_admin_role(client, admin_token, org_id):

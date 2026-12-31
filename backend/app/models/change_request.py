@@ -25,7 +25,6 @@ from app.models.enums import (
     ChangeRequestVoteChoice,
     ProposedLinkOutcome,
     RequirementLevel,
-    ReviewTargetType,
 )
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 
@@ -218,29 +217,6 @@ class ChangeRequestProposedLink(UUIDPKMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
     version: Mapped[ChangeRequestVersion] = relationship(back_populates="proposed_links")
-
-
-class ReviewComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion thread comment on a requirement or change request (C-R-01).
-
-    Kept separate from RequirementVersion/ChangeRequestVersion history so the
-    UI change log can exclude discussion comments as required (C-A-09
-    clarification).
-    """
-
-    __tablename__ = "review_comments"
-    # Every comment list and per-record comment count filters on (target_type, target_id); without this the
-    # planner reads the whole table for each list page (seen as a sequential scan in the PostgreSQL profile).
-    __table_args__ = (Index("ix_review_comments_target", "target_type", "target_id"),)
-
-    target_type: Mapped[ReviewTargetType] = mapped_column(str_enum(ReviewTargetType, 20))
-    target_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    # Set only by PATCH .../comments/{id} (author-only) when the body changes; null if never edited. Its own
-    # column because TimestampMixin's two `default=utcnow` callables can differ by microseconds on one
-    # INSERT, which would make a new comment read as edited.
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ChangeRequestTask(UUIDPKMixin, TimestampMixin, Base):

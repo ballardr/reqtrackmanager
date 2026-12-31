@@ -61,6 +61,8 @@ export function StakeholderListView({
   showLastEngaged = false,
   includeArchived,
   onIncludeArchivedChange,
+  statusFilter,
+  onStatusFilterChange,
   includeHidden = false,
   onIncludeHiddenChange,
   onShowHidden,
@@ -91,6 +93,9 @@ export function StakeholderListView({
   showLastEngaged?: boolean;
   includeArchived: boolean;
   onIncludeArchivedChange: (next: boolean) => void;
+  /** The Status filter, when the caller holds it; see `RecordListView`. */
+  statusFilter?: string;
+  onStatusFilterChange?: (next: string) => void;
   includeHidden?: boolean;
   /** Offered on the project page only; omit where there is nothing to hide. */
   onIncludeHiddenChange?: (next: boolean) => void;
@@ -137,7 +142,11 @@ export function StakeholderListView({
         records={visible}
         exportRecords={exportRecords && {
           ...exportRecords, recordType: "stakeholder",
-          extraParams: { ...(groupFilter ? { group_id: groupFilter } : {}), ...(groupFilter && directOnly ? { direct_only: "true" } : {}) },
+          extraParams: {
+            ...(groupFilter ? { group_id: groupFilter } : {}),
+            ...(groupFilter && directOnly ? { direct_only: "true" } : {}),
+            ...(groupBy ? { group_by: groupBy } : {}),
+          },
         }}
         ariaLabel={ariaLabel}
         sectionKey={sectionKey}
@@ -207,6 +216,8 @@ export function StakeholderListView({
         }
         includeArchived={includeArchived}
         onIncludeArchivedChange={onIncludeArchivedChange}
+        statusFilter={statusFilter}
+        onStatusFilterChange={onStatusFilterChange}
         includeHidden={includeHidden}
         onIncludeHiddenChange={onIncludeHiddenChange}
         onShowHidden={onShowHidden}

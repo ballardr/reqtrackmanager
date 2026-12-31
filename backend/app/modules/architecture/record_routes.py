@@ -63,6 +63,7 @@ from app.modules.architecture.service import (
     ELEMENT_SUBCOMPONENT_KEY,
 )
 from app.modules.architecture.visibility import Viewer
+from app.services.ended_filter import shows_ended
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_org_subcomponent_enabled, require_project_subcomponent_enabled
@@ -169,12 +170,16 @@ def add_record_routes(router: APIRouter) -> None:
         current_user: User = Depends(view_elements), db: Session = Depends(get_db),
         project_scope: ProjectScope = Depends(),
     ):
-        """The project's elements; archived ones only with `include_archived`. `parent_id` lists one element's
+        """The project's elements; ended ones only with `include_archived` or a status filter naming an ended state. `parent_id` lists one element's
         children, `roots_only` the top level, `open_only` leaves out retired elements."""
 
         def rows_for(pid: uuid.UUID) -> list[ElementOut]:
             found = filter_elements(
-                records.list_elements(db, pid, include_archived=include_archived),
+                records.list_elements(
+                    db, pid, include_archived=shows_ended(
+                        ELEMENT_ARTEFACT_TYPE, include_archived, status_filter.value if status_filter else None,
+                    ),
+                ),
                 status_=status_filter.value if status_filter else None, element_type_id=element_type_id,
                 parent_id=parent_id, roots_only=roots_only, open_only=open_only, search=search,
             )
@@ -218,30 +223,6 @@ def add_record_routes(router: APIRouter) -> None:
         element = as_http(lambda: records.change_element_status(
             db, ElementOwner.of_project(project), current_user, element_id, payload.version, payload.status,
         ))
-        db.commit()
-        return element_out(db, element)
-
-    @router.post("/elements/{element_id}/archive", response_model=ElementOut)
-    def archive_element(
-        project_id: uuid.UUID, element_id: uuid.UUID,
-        current_user: User = Depends(view_elements), db: Session = Depends(get_db),
-    ):
-        """Archives an element (every child must be retired or archived)."""
-        project = project_or_404(db, project_id)
-        require_architect(db, current_user, project, ELEMENT_MANAGE_PERMISSION)
-        element = as_http(lambda: records.set_element_archived(db, ElementOwner.of_project(project), current_user, element_id, True))
-        db.commit()
-        return element_out(db, element)
-
-    @router.post("/elements/{element_id}/unarchive", response_model=ElementOut)
-    def unarchive_element(
-        project_id: uuid.UUID, element_id: uuid.UUID,
-        current_user: User = Depends(view_elements), db: Session = Depends(get_db),
-    ):
-        """Restores an archived element."""
-        project = project_or_404(db, project_id)
-        require_architect(db, current_user, project, ELEMENT_MANAGE_PERMISSION)
-        element = as_http(lambda: records.set_element_archived(db, ElementOwner.of_project(project), current_user, element_id, False))
         db.commit()
         return element_out(db, element)
 
@@ -321,7 +302,11 @@ def add_record_routes(router: APIRouter) -> None:
 
         def rows_for(pid: uuid.UUID) -> list[ConnectionOut]:
             found = filter_connections(
-                records.list_connections(db, pid, include_archived=include_archived),
+                records.list_connections(
+                    db, pid, include_archived=shows_ended(
+                        CONNECTION_ARTEFACT_TYPE, include_archived, status_filter.value if status_filter else None,
+                    ),
+                ),
                 status_=status_filter.value if status_filter else None,
                 connection_type_ids=closure_of(db, [connection_type_id]) if connection_type_id else None,
                 element_id=element_id, open_only=open_only, search=search,
@@ -379,30 +364,6 @@ def add_record_routes(router: APIRouter) -> None:
         connection = as_http(lambda: records.change_connection_status(
             db, project, current_user, connection_id, payload.version, payload.status,
         ))
-        db.commit()
-        return connection_out(db, connection, current_user, project_id)
-
-    @router.post("/connections/{connection_id}/archive", response_model=ConnectionOut)
-    def archive_connection(
-        project_id: uuid.UUID, connection_id: uuid.UUID,
-        current_user: User = Depends(view_connections), db: Session = Depends(get_db),
-    ):
-        """Archives a connection."""
-        project = project_or_404(db, project_id)
-        require_architect(db, current_user, project, CONNECTION_MANAGE_PERMISSION)
-        connection = as_http(lambda: records.set_connection_archived(db, project, current_user, connection_id, True))
-        db.commit()
-        return connection_out(db, connection, current_user, project_id)
-
-    @router.post("/connections/{connection_id}/unarchive", response_model=ConnectionOut)
-    def unarchive_connection(
-        project_id: uuid.UUID, connection_id: uuid.UUID,
-        current_user: User = Depends(view_connections), db: Session = Depends(get_db),
-    ):
-        """Restores an archived connection (both ends must be unarchived)."""
-        project = project_or_404(db, project_id)
-        require_architect(db, current_user, project, CONNECTION_MANAGE_PERMISSION)
-        connection = as_http(lambda: records.set_connection_archived(db, project, current_user, connection_id, False))
         db.commit()
         return connection_out(db, connection, current_user, project_id)
 
@@ -471,7 +432,11 @@ def add_org_record_routes(router: APIRouter) -> None:
         """The organisation-owned elements the caller may read: all for an administrator, otherwise those shared with
         a group they belong to."""
         organization_or_404(db, organization_id)
-        rows = records.list_org_elements_for(db, current_user, organization_id, include_archived=include_archived)
+        rows = records.list_org_elements_for(
+            db, current_user, organization_id, include_archived=shows_ended(
+                ELEMENT_ARTEFACT_TYPE, include_archived, status_filter.value if status_filter else None,
+            ),
+        )
         found = filter_elements(
             rows, status_=status_filter.value if status_filter else None, element_type_id=element_type_id,
             parent_id=parent_id, roots_only=roots_only, open_only=open_only, search=search,
@@ -511,28 +476,6 @@ def add_org_record_routes(router: APIRouter) -> None:
         element = as_http(lambda: records.change_element_status(
             db, owner, current_user, element_id, payload.version, payload.status,
         ))
-        db.commit()
-        return element_out(db, element)
-
-    @router.post("/elements/{element_id}/archive", response_model=ElementOut)
-    def archive_org_element(
-        organization_id: uuid.UUID, element_id: uuid.UUID,
-        current_user: User = Depends(view_elements), db: Session = Depends(get_db),
-    ):
-        """Archives an organisation-owned element (every child must be retired or archived)."""
-        owner = owner_for_write(db, current_user, organization_id)
-        element = as_http(lambda: records.set_element_archived(db, owner, current_user, element_id, True))
-        db.commit()
-        return element_out(db, element)
-
-    @router.post("/elements/{element_id}/unarchive", response_model=ElementOut)
-    def unarchive_org_element(
-        organization_id: uuid.UUID, element_id: uuid.UUID,
-        current_user: User = Depends(view_elements), db: Session = Depends(get_db),
-    ):
-        """Restores an archived organisation-owned element."""
-        owner = owner_for_write(db, current_user, organization_id)
-        element = as_http(lambda: records.set_element_archived(db, owner, current_user, element_id, False))
         db.commit()
         return element_out(db, element)
 

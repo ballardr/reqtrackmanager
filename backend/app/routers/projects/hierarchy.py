@@ -45,6 +45,7 @@ from app.services.rbac import (
     get_group_inherited_project_roles,
     is_org_admin,
     lock_project_for_update,
+    memoize_user_lookups,
     require_project_manage,
     require_project_view,
     require_project_view_or_manage,
@@ -325,12 +326,14 @@ def get_effective_members(
     pre-slice total is returned via `X-Total-Count`.
 
     Pagination is application-level: `get_effective_project_members_with_provenance` resolves every candidate
-    user's full provenance in Python (it iterates every user in the organisation, for an admin view opened
-    occasionally), and `search`/`limit`/`offset` are applied as an in-memory slice after a deterministic sort
-    by `display_name` (case-insensitive), not pushed into SQL. This does not scale as a database-level
-    `LIMIT`/`OFFSET` would; it suits a project admin's realistic member-list size.
+    user's full provenance (a fixed number of statements, whatever the size of the organisation), and
+    `search`/`limit`/`offset` are applied as an in-memory slice after a deterministic sort by `display_name`
+    (case-insensitive), not pushed into SQL.
     """
-    provenance = get_effective_project_members_with_provenance(db, project_id)
+    with memoize_user_lookups():
+        provenance = get_effective_project_members_with_provenance(db, project_id)
+        roles_of = {user_id: get_effective_project_roles(db, user_id, project_id) for user_id in provenance}
+    users = {user.id: user for user in db.scalars(select(User).where(User.id.in_(list(provenance))))}  # query-order-ok: a mapping by id
     project_name_cache: dict[UUID, str] = {}
 
     def project_name(pid: UUID | None) -> str | None:
@@ -356,10 +359,10 @@ def get_effective_members(
     handle_of = handles.visible_handles(db, project.organization_id, provenance.keys())
     out: list[EffectiveMemberOut] = []
     for user_id, entries in provenance.items():
-        user = db.get(User, user_id)
+        user = users.get(user_id)
         if user is None:
             continue
-        effective_roles = get_effective_project_roles(db, user_id, project_id)
+        effective_roles = roles_of[user_id]
         if not effective_roles:
             continue
         effective_role = member_role_visibility.ranked_roles(effective_roles)[0]

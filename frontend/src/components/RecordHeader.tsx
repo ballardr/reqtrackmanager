@@ -12,7 +12,7 @@
  *   long title.
  * - The title, its code and `titleAddon` are one inline run: the code follows the title's last word and wraps with
  *   it, so its place never depends on the title's length.
- * - *Object actions* (Archive/Restore, Delete permanently, Export, Subscribe, and every state move other than the
+ * - *Object actions* (Copy, Archive/Restore, Delete permanently, Export, Subscribe, and every state move other than the
  *   next forward one) live in the menu, which renders even for a single action. The next forward move is Promote: the
  *   next step of the `LifecycleTrack` and the menu's first row (docs/ux-style-guide.md, "Pattern: lifecycle track and
  *   Promote").
@@ -34,6 +34,12 @@ import { LifecycleTrack, type LifecycleTrackProps } from "./LifecycleTrack";
 import { SelfApprovedBadge } from "./SelfApprovedBadge";
 import { useStrings } from "../context/TerminologyContext";
 import { withDetailRank } from "./detailCardOrder";
+import { LinkReviewNote } from "./LinkReviewNote";
+import { RecordOutcomeNote } from "./RecordOutcomeNote";
+import { RecordStaleNote } from "./RecordStaleNote";
+import type { RecordTablesApi } from "../api/recordTables";
+import { useCopyAction, type CopyTarget } from "../hooks/useCopyRecord";
+import { useEndStateActions, type EndStateTarget } from "../hooks/useEndStateActions";
 
 /**
  * @param recordLabel Singular record name; the menu is named "{recordLabel} actions".
@@ -52,6 +58,9 @@ import { withDetailRank } from "./detailCardOrder";
  * @param headingLevel `h1` (default) for a page; `h2` for a record opened inside a page that already has an `h1`.
  * @param onEdit Opens the edit form; omit when the user cannot edit.
  * @param lifecycle The record's states and its next forward move (`LifecycleTrack`), drawn under the title; omit for a record with no states. The move is also the first row of the actions menu.
+ * @param copy The record to offer **Copy** for (`useCopyAction`): its registered type, code and owner. The row is the menu's second entry (after Promote) and is absent when the server says the type cannot be copied or the person may not create it; omit it for a record that is not a registered type with a code.
+ * @param copyTables Injectable calls for the copy (stories); the real API by default.
+ * @param endState The record to offer **Withdraw**, **Reinstate**, **Restart** and **Reopen** for (`useEndStateActions`): its type, id and owner, the reload to run after a move and the labels of its states. Each row is present only when the server says the caller may make that move; omit it for a record with no end states.
  * @param actions Object actions for the menu; falsy entries are dropped.
  */
 export function RecordHeader({
@@ -71,6 +80,9 @@ export function RecordHeader({
   headingLevel = "h1",
   onEdit,
   lifecycle,
+  copy,
+  copyTables,
+  endState,
   actions = [],
 }: {
   recordLabel: string;
@@ -89,6 +101,9 @@ export function RecordHeader({
   headingLevel?: "h1" | "h2";
   onEdit?: () => void;
   lifecycle?: LifecycleTrackProps;
+  copy?: CopyTarget;
+  copyTables?: RecordTablesApi;
+  endState?: EndStateTarget;
   actions?: Array<ActionMenuItem | null | false | undefined>;
 }) {
   const strings = useStrings();
@@ -96,7 +111,9 @@ export function RecordHeader({
   const promoteRow: ActionMenuItem | null = lifecycle?.promote?.onPromote && promoteTarget
     ? { label: strings.lifecycle.promoteTo(promoteTarget.label), onSelect: lifecycle.promote.onPromote }
     : null;
-  const items = [promoteRow, ...actions].filter((a): a is ActionMenuItem => !!a);
+  const copyAction = useCopyAction(copy, recordLabel, copyTables);
+  const endActions = useEndStateActions(endState, recordLabel);
+  const items = [promoteRow, copyAction.item, ...endActions.items, ...actions].filter((a): a is ActionMenuItem => !!a);
   const Heading = headingLevel;
   const hasControls = onEdit || items.length > 0;
   return (
@@ -143,7 +160,12 @@ export function RecordHeader({
         </div>
       )}
       {subtitle && <p className="text-muted" style={{ margin: 0 }}>{subtitle}</p>}
+      <RecordOutcomeNote outcome={endActions.endState?.outcome ?? null} projectId={endState?.projectId} />
+      <RecordStaleNote stale={endActions.endState?.stale} />
+      {endState && <LinkReviewNote count={endActions.endState?.links_to_review ?? 0} recordId={endState.recordId} />}
       {lifecycle && <LifecycleTrack {...lifecycle} />}
+      {copyAction.dialog}
+      {endActions.dialog}
     </header>
   );
 }

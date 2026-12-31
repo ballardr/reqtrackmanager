@@ -22,6 +22,7 @@ from app.database import get_db
 from app.models.enums import PermissionLevel
 from app.models.project import Project
 from app.models.user import User
+from app.modules.registry import summary_is_dropped
 from app.modules.stakeholders import _shared as psh
 from app.modules.stakeholders import _stakeholder_shared as sh
 from app.modules.stakeholders import relationships as rel
@@ -82,7 +83,7 @@ def _viewable_types(db: Session, user: User, project: Project) -> set[str]:
 def _to_out(link, kind: rel.RelationshipKind, summary) -> RelationshipOut:
     return RelationshipOut(
         link_id=link.id, kind=kind.key, forward=kind.forward, target_type=link.target_type, target_id=summary.id,
-        label=summary.label, status=summary.status, is_archived=summary.is_archived,
+        label=summary.label, status=summary.status, is_ended=summary_is_dropped(link.target_type, summary),
     )
 
 

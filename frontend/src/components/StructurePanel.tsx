@@ -5,9 +5,10 @@
  * same collapsible folder tree the report lists use (`FolderTreeList`), with each row's actions in a menu and create and
  * edit in a side panel (`StructureNodeForm`).
  *
- * Responsibilities: load the tree and counts and reload after every change (`onChanged` refreshes what else reads it);
+ * Responsibilities: load the tree and counts and reload them, and nothing else on the page, after every change;
  * keep each person's open components (`useOpenFolders`), opening every match while searching and the component just
- * edited; offer Add component and per row Edit, Move up, Move down, Add category, Move to another component and Delete
+ * edited; put a component, or a category within its component, in order with the drag handle of its row (unavailable while
+ * searching); offer Add component and per row Edit, Add category, Move to another component and Delete
  * (a category in use opens the replacement dialog after a 409; a component is deleted only once it has no categories).
  *
  * Design decisions: component and category order is manual (the server's `sort_order`), so no header sorts. Every action
@@ -30,6 +31,8 @@ import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DeleteInUseDialog } from "./DeleteInUseDialog";
 import { FilteredList } from "./FilteredList";
+import { placeOf, reorderRowsOf } from "./reorderSlots";
+import { ReorderGrip, RowReorder, type RowMove } from "./RowReorder";
 import { FolderTreeList, type FolderTreeColumn } from "./FolderTreeList";
 import { FormActions } from "./FormActions";
 import { LabeledSelect } from "./LabeledSelect";
@@ -48,11 +51,8 @@ type Pending =
 /**
  * @param projectId The project whose structure is edited.
  * @param api The structure calls (injectable for stories).
- * @param onChanged Called after any change, so the page can reload what else shows components and categories.
  */
-export function StructurePanel({
-  projectId, api = structureApi, onChanged,
-}: { projectId: string; api?: StructureApi; onChanged?: () => void }) {
+export function StructurePanel({ projectId, api = structureApi }: { projectId: string; api?: StructureApi }) {
   const strings = useStrings();
   const text = strings.structure;
   const { showToast } = useToast();
@@ -76,35 +76,41 @@ export function StructurePanel({
 
   const searching = search.trim() !== "";
   const built = useMemo(() => (data ? buildStructureNodes(data.tree, search) : null), [data, search]);
-  const expanded = searching ? built?.opened ?? new Set<string>() : openIds;
+  const expanded = useMemo(() => (searching ? built?.opened ?? new Set<string>() : openIds), [searching, built, openIds]);
   const components = useMemo(() => data?.tree.components ?? [], [data]);
   const categories = useMemo(() => data?.tree.categories ?? [], [data]);
   const componentById = useMemo(() => new Map(components.map((c) => [c.id, c])), [components]);
-
-  async function changed() {
-    await reload();
-    onChanged?.();
-  }
 
   async function act(action: () => Promise<unknown>, success?: string) {
     try {
       await action();
       if (success) showToast(success);
-      await changed();
+      await reload();
     } catch (err) {
       showToast(toErrorMessage(err, strings.common.error), "error");
     }
   }
 
-  const move = (kind: "component" | "category", id: string, direction: "up" | "down") =>
-    act(() => api.move(projectId, kind, id, direction));
+  const orderRows = useMemo(() => (built ? reorderRowsOf(built.nodes, expanded) : []), [built, expanded]);
+  /** What a row of the tree is: its kind, its record's own id and its name. */
+  const rowOf = useMemo(() => new Map<string, { kind: "component" | "category"; id: string; name: string }>((built?.nodes ?? []).flatMap((folder) => [
+    [folder.id, { kind: "component", id: folder.path, name: folder.name }] as const,
+    ...folder.children.map((child) => [child.id, { kind: "category", id: child.item?.id ?? "", name: child.name }] as const),
+  ])), [built]);
+
+  function move(moved: RowMove) {
+    const row = rowOf.get(moved.id);
+    if (!row) return;
+    const position = placeOf(orderRows, moved);
+    void act(() => api.move(projectId, row.kind, row.id, position), strings.reorder.moved(row.name, position));
+  }
 
   /** Deletes a category; a category in use opens the replacement dialog with the server's own counts. */
   async function deleteCategory(category: Category) {
     try {
       await api.remove(projectId, "category", category.id);
       showToast(strings.mutation.success("{category}", strings.mutation.past.delete));
-      await changed();
+      await reload();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) setPending({ kind: "in-use", category, message: err.message });
       else showToast(toErrorMessage(err, strings.common.error), "error");
@@ -127,13 +133,10 @@ export function StructurePanel({
   function componentMenu(node: FolderNode<Category>): ActionMenuItem[] {
     const component = componentById.get(node.path);
     if (!component) return [];
-    const index = components.findIndex((c) => c.id === component.id);
     const hasCategories = (data?.counts.components[component.id]?.categories ?? 0) > 0;
     return [
       { label: text.edit, onSelect: () => setForm({ kind: "component", node: component }) },
       { label: text.addCategory(component.name), onSelect: () => setForm({ kind: "category", component }) },
-      { label: text.moveUp, disabled: index <= 0, onSelect: () => void move("component", component.id, "up") },
-      { label: text.moveDown, disabled: index === components.length - 1, onSelect: () => void move("component", component.id, "down") },
       {
         label: text.delete, danger: true, disabled: hasCategories, title: hasCategories ? text.deleteComponentBlocked : undefined,
         onSelect: () => setPending({ kind: "delete-component", component }),
@@ -142,13 +145,9 @@ export function StructurePanel({
   }
 
   function categoryMenu(category: Category): ActionMenuItem[] {
-    const siblings = categories.filter((c) => c.component_id === category.component_id);
-    const index = siblings.findIndex((c) => c.id === category.id);
     const noOther = components.length < 2;
     return [
       { label: text.edit, onSelect: () => openCategory(category) },
-      { label: text.moveUp, disabled: index <= 0, onSelect: () => void move("category", category.id, "up") },
-      { label: text.moveDown, disabled: index === siblings.length - 1, onSelect: () => void move("category", category.id, "down") },
       {
         label: text.moveToComponent, disabled: noOther, title: noOther ? text.noOtherComponent : undefined,
         onSelect: () => setPending({ kind: "move", category }),
@@ -166,7 +165,7 @@ export function StructurePanel({
   function saved(target: StructureNodeTarget) {
     const id = target.kind === "component" ? target.node?.id : target.component.id;
     if (id) setFolderOpen(componentNodeId(id), true);
-    void changed();
+    void reload();
   }
 
   if (failed) return <p className="text-muted">{strings.common.error}</p>;
@@ -183,6 +182,10 @@ export function StructurePanel({
           </button>
         )}
       >
+      <RowReorder
+        rows={orderRows} siblingsOnly enabled={!searching} disabledReason={strings.reorder.clearSearch} noun={strings.reorder.row}
+        labelOf={(id) => rowOf.get(id)?.name ?? ""} onMove={move}
+      >
       <FolderTreeList
         nodes={built.nodes}
         order="given"
@@ -195,12 +198,14 @@ export function StructurePanel({
         itemView={() => ({ icon: <Layers aria-hidden="true" />, iconLabel: strings.requirements.category })}
         onOpenItem={openCategory}
         columns={columns}
+        renderGrip={(node) => <ReorderGrip id={node.id} />}
         folderBadge={(node) => text.categoryCount(node.count)}
         emptyFolderText={text.emptyFolder}
         emptyText={components.length > 0 ? text.noMatch : text.emptyTree}
         renderFolderActions={(node) => <ActionMenu triggerLabel={text.actionsFor(node.name)} items={componentMenu(node)} />}
         renderItemActions={(category) => <ActionMenu triggerLabel={text.actionsFor(category.name)} items={categoryMenu(category)} />}
       />
+      </RowReorder>
       </FilteredList>
 
       {form && (
@@ -242,7 +247,7 @@ export function StructurePanel({
           onMove={async (replacementId) => {
             await api.remove(projectId, "category", pending.category.id, replacementId);
             showToast(strings.mutation.success("{category}", strings.mutation.past.delete));
-            await changed();
+            await reload();
           }}
           onClose={() => setPending(null)}
         />
@@ -254,7 +259,7 @@ export function StructurePanel({
             await api.moveCategoryTo(projectId, pending.category.id, componentId);
             showToast(text.moved);
             setFolderOpen(componentNodeId(componentId), true);
-            await changed();
+            await reload();
           }}
           onClose={() => setPending(null)}
         />

@@ -48,6 +48,10 @@ rules:
   # links) a matrix page 1.2-2.0 s and coverage 4.9 s; at T3 a matrix page 5.4 s and coverage 23 s. A 1 s budget would
   # need stored results.
   - {match: "matrix view", class: heavy}
+  # A whole policy as a file reads or writes every kind of policy and every rule: judged like the other files (Decided by: Agent).
+  # The statuses of one page, one record's results, a status change with its rule check and the combined page reads keep the
+  # interactive budget.
+  - {match: "policy file (", class: heavy}
   - {match: "traceability coverage", class: heavy}
   - {match: "matrix export", class: heavy}
   - {match: "baseline checks preview", class: heavy}

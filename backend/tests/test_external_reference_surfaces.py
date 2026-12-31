@@ -5,6 +5,8 @@ need. The references themselves (the table, systems, authority) are pinned in `t
 Each test builds its own organisation, so none depends on another's state.
 """
 
+# module-ownership-ok: external references are a core mechanism; a strategy record stands in for a module record
+
 from __future__ import annotations
 
 import csv

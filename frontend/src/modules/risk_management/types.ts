@@ -21,7 +21,9 @@ export type RiskStatus =
   | "avoided"
   | "realised"
   | "rejected"
-  | "closed";
+  | "completed"
+  | "withdrawn"
+  | "abandoned";
 
 export const RISK_STATUS_LABEL: Record<RiskStatus, string> = {
   identified: "Identified",
@@ -34,7 +36,9 @@ export const RISK_STATUS_LABEL: Record<RiskStatus, string> = {
   avoided: "Avoided",
   realised: "Realised",
   rejected: "Rejected",
-  closed: "Closed",
+  completed: "Completed",
+  withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 /** What each status means, the tooltip of its step in the lifecycle track. */
@@ -49,12 +53,14 @@ export const RISK_STATUS_DESCRIPTION: Record<RiskStatus, string> = {
   avoided: "The activity that gave rise to the risk has been removed.",
   realised: "The risk has occurred.",
   rejected: "The risk has been judged not to be a valid risk.",
-  closed: "The risk is no longer managed. It can be reopened for reassessment.",
+  completed: "The risk is no longer managed. It can be reopened for reassessment.",
+  withdrawn: "An accepted risk taken out of force, with a reason. It can be reinstated.",
+  abandoned: "Work on the risk was dropped before it was resolved, with a reason. It can be restarted.",
 };
 
 /** The statuses of a risk's main path, in order. */
 export const RISK_MAIN_PATH: readonly RiskStatus[] = [
-  "identified", "assessed", "treatment_planned", "treatment_in_progress", "mitigated", "closed",
+  "identified", "assessed", "treatment_planned", "treatment_in_progress", "mitigated", "completed",
 ];
 
 export type TreatmentStrategy = "mitigate" | "transfer" | "avoid" | "accept";
@@ -79,7 +85,9 @@ export const RISK_STATUS_TONE: Record<RiskStatus, BadgeTone> = {
   avoided: "accent",
   realised: "danger",
   rejected: "muted",
-  closed: "muted",
+  completed: "muted",
+  withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** The backend scoring-scheme key and its two models (`scoring.py`). */
@@ -148,9 +156,6 @@ export interface Risk extends RiskLevelIds, ProjectScopedRow {
   project_id: string;
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
   title: string;
   statement: string;
   cause: string;
@@ -217,12 +222,17 @@ export interface RiskVersion extends RiskLevelIds {
 export interface RiskComment {
   id: string;
   risk_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** One treatment link of a risk with its far end and verdict. */

@@ -51,13 +51,14 @@ def test_every_type_is_summarised_with_label_status_and_owner(client, admin_toke
     }
 
     for artefact_type in _TYPES:
-        found = _summaries(pid, artefact_type, [records[artefact_type]["id"]])
+        registered = "strategy" if artefact_type == "future_state" else artefact_type
+        found = _summaries(pid, registered, [records[artefact_type]["id"]])
         summary = found[uuid.UUID(records[artefact_type]["id"])]
         assert summary.label == expected_labels[artefact_type], artefact_type
-        assert summary.status and summary.project_id == uuid.UUID(pid) and summary.is_archived is False
+        assert summary.status and summary.project_id == uuid.UUID(pid)
 
 
-def test_other_projects_and_org_owned_records_are_not_visible_in_a_project(client, admin_token):
+def test_other_projects_are_not_visible_but_the_organisations_own_records_are(client, admin_token):
     org, project, token = _setup(client, admin_token, "Cs Summaries Isolation Co")
     other = create_project(client, token, org["id"], "Other")
     mine = _create_strategy(client, token, project["id"])
@@ -66,7 +67,7 @@ def test_other_projects_and_org_owned_records_are_not_visible_in_a_project(clien
 
     found = _summaries(project["id"], "strategy", [mine["id"], theirs["id"], org_owned["id"]])
 
-    assert set(found) == {uuid.UUID(mine["id"])}
+    assert set(found) == {uuid.UUID(mine["id"]), uuid.UUID(org_owned["id"])}
 
 
 def test_disabled_subcomponent_hides_only_that_type(client, admin_token):

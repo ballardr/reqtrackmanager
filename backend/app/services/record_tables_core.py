@@ -27,7 +27,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from app.metrics import requirements_created_total, requirements_updated_total
@@ -52,22 +52,29 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
 )
 from app.schemas.principal import PrincipalRef
+from app.services import action_results
 from app.services import actions as action_service
 from app.services import change_request_list as change_request_service
 from app.services import requirement_aliases as alias_service
 from app.services import requirements as requirement_service
 from app.services import tags as tag_service
 from app.services.audit import log_event
+from app.services.change_request_summary import CHANGE_REQUEST_STATUS_LABEL
 from app.services.custom_fields import validate_custom_field_values
+from app.services.ended_filter import live_flat, shows_ended
+from app.services.external_reference_surfaces import REFERENCES_COLUMN_KEY
 from app.services.labels import CHANGE_REQUEST_STATUS_TONE, REQUIREMENT_STATUS_TONE
+from app.services.lifecycles_core import ACTION_TYPE
 from app.services.placements import PlacementCells, PlacementPair
 from app.services.principals import principal_ref, validate_principal
 from app.services.project_hierarchy import resolve_effective_action_types
 from app.services.rbac import get_effective_project_roles
 from app.services.record_tables import PrincipalCells, find_many_by_code, parse_principal_cell
 from app.services.requirement_aliases import aliases_for_requirements
+from app.services.requirement_state import live_requirement
 from app.services.requirement_types import REQUIREMENT_TYPES
 from app.services.requirement_types import type_names as requirement_type_names
 from app.services.search_core import humanise_labels
@@ -223,6 +230,11 @@ def enum_filter(filters: RecordFilters, key: str, enum_class: type[enum.Enum]) -
         raise HTTPException(422, f"{key} is not a valid value.") from None
 
 
+def includes_ended(artefact_type: str, filters: RecordFilters) -> bool:
+    """Whether a list's rows include ended records, by `ended_filter.shows_ended` over its `include_archived` and `status`."""
+    return shows_ended(artefact_type, bool(filters.flag("include_archived")), filters.one("status"))
+
+
 def _may_edit(db: Session, user: User, project_id: uuid.UUID) -> bool:
     """The check the core create/edit endpoints make: a stakeholder, administrator or manager of the project."""
     return bool(get_effective_project_roles(db, user.id, project_id) & set(CAN_EDIT_ROLES))
@@ -270,7 +282,7 @@ def _list_requirements(db: Session, user: User, project_id: uuid.UUID, filters: 
     found = requirement_service.filter_requirements(
         db, project_id, user.id,
         requirement_service.RequirementFilters(
-            include_archived=bool(filters.flag("include_archived")), is_completed=filters.flag("is_completed"),
+            open_only=bool(filters.flag("open_only")) or not includes_ended("requirement", filters), is_completed=filters.flag("is_completed"),
             component_ids=uuid_filters(filters, "component_id"), category_ids=uuid_filters(filters, "category_id"),
             keyword=filters.one("keyword"), search=filters.one("search"),
             status=enum_filter(filters, "status", RequirementStatus), target_stage_id=uuid_filter(filters, "target_stage_id"),
@@ -301,11 +313,12 @@ ADDITIONAL_PLACES_KEY = "additional_places"
 
 def _requirement_columns(db: Session, project: Project) -> list[RecordColumn]:
     levels, statuses = label_map(RequirementLevel), label_map(RequirementStatus)
-    components = db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project.id).order_by(ProjectComponent.sort_order)).all()
+    components = db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project.id)
+        .order_by(ProjectComponent.sort_order, ProjectComponent.id)).all()
     category_prefixes = sorted({
         c.prefix for c in db.scalars(select(ProjectCategory).where(ProjectCategory.project_id == project.id))
     })
-    stages = db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id).order_by(ProjectStage.sort_order)).all()
+    stages = db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id).order_by(ProjectStage.sort_order, ProjectStage.id)).all()
     type_choices = tuple(e.name for e in REQUIREMENT_TYPES.resolve_effective(db, project.id, project.organization_id) if e.is_enabled)
 
     def version(t: _RequirementTable, r: Requirement) -> RequirementVersion:
@@ -379,7 +392,7 @@ def _custom_field_definitions(db: Session, project_id: uuid.UUID) -> list[Custom
     return list(db.scalars(
         select(CustomFieldDefinition)
         .where(CustomFieldDefinition.project_id == project_id, CustomFieldDefinition.entity_kind == CustomFieldEntityKind.REQUIREMENT)
-        .order_by(CustomFieldDefinition.sort_order)
+        .order_by(CustomFieldDefinition.sort_order, CustomFieldDefinition.id)
     ).all())
 
 
@@ -545,19 +558,27 @@ def _update_requirement(ctx: RecordImportContext, requirement: Requirement, valu
     requirements_updated_total.inc()
 
 
-def count_rows(db: Session, model: Any, project_id: uuid.UUID, *, live_only: bool) -> int:
-    """How many rows of `model` the project holds (archived ones left out when `live_only`): the overview's count.
+def count_rows(db: Session, model: Any, project_id: uuid.UUID, *, live: ColumnElement[bool] | None = None) -> int:
+    """How many rows of `model` the project holds, only those `live` keeps when given (`live_flat`, `live_versioned` or
+    `live_requirement`): the overview's count.
 
     One `COUNT(*)`; a record-table provider uses it for `count` so the overview does not build the type's whole list.
     Organisation-owned rows have no project, so they are never counted here.
     """
     query = select(func.count()).select_from(model).where(model.project_id == project_id)
-    if live_only:
-        query = query.where(model.is_archived.is_(False))
+    if live is not None:
+        query = query.where(live)
     return int(db.scalar(query) or 0)
 
 
+def _requirement_sort(key: str) -> Callable[[SortRequest], dict[uuid.UUID, Any]]:
+    """A sort of the requirements list whose value the database orders by (`requirements.requirement_sort_values`)."""
+    return lambda request: requirement_service.requirement_sort_values(request.db, [r.id for r in request.records], key)
+
+
 REQUIREMENT_TABLE = RecordTableProvider(
+    sort_aliases={"references": REFERENCES_COLUMN_KEY},
+    sort_lookups={key: _requirement_sort(key) for key in ("component", *requirement_service.ROW_ORDER_COLUMNS)},
     title_column="name",
     label="Requirements",
     columns=_requirement_columns,
@@ -568,12 +589,12 @@ REQUIREMENT_TABLE = RecordTableProvider(
     create=_create_requirement,
     update=_update_requirement,
     filter_params=frozenset({
-        "include_archived", "is_completed", "component_id", "category_id", "keyword", "search", "status",
+        "include_archived", "open_only", "is_completed", "component_id", "category_id", "keyword", "search", "status",
         "target_stage_id", "target_stage_from_id", "target_stage_to_id", "has_comments", "only_watched", "phase", "type",
     }),
     can_create=_may_edit,
     can_update=_may_edit,
-    count=lambda db, user, project_id: count_rows(db, Requirement, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, Requirement, project_id, live=live_requirement()),
     approval_gated=True,
     read_only_reason=lambda t, r: (
         "This requirement is approved; changes must be made via a change request."
@@ -592,12 +613,21 @@ class _ActionTable:
         type_ids = {a.action_type_id for a in actions}
         self.types = {t.id: t.name for t in db.scalars(select(ActionTypeDefinition).where(ActionTypeDefinition.id.in_(type_ids)))} if type_ids else {}
         self.people = PrincipalCells.load(db, [principal_ref(a.assignee_type, a.assignee_id) for a in actions])
+        ids = [a.id for a in actions]
+        self.uses, self.results = action_results.uses_of(db, ids), action_results.results_of(db, ids)
+
+    def results_text(self, action: RequirementAction) -> str:
+        """The action's results as one cell: how many uses have one, and how many Failed."""
+        summary = action_results.summarise(self.uses.get(action.id, []), self.results.get(action.id, []))
+        text = f"{summary.recorded} of {summary.uses} recorded"
+        return f"{text}, {summary.failed} Failed" if summary.failed else text
 
 
 def _list_actions(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[RequirementAction]:
     return action_service.list_actions_filtered(
         db, project_id, outcome_status=enum_filter(filters, "outcome_status", RequirementActionOutcome),
-        action_type_id=uuid_filter(filters, "action_type_id"), include_archived=bool(filters.flag("include_archived")),
+        action_type_id=uuid_filter(filters, "action_type_id"),
+        open_only=bool(filters.flag("open_only")) or not includes_ended(ACTION_TYPE, filters),
     )
 
 
@@ -610,7 +640,6 @@ def _action_type(ctx: RecordImportContext, name: str) -> uuid.UUID:
 
 
 def _action_columns(db: Session, project: Project) -> list[RecordColumn]:
-    outcomes = label_map(RequirementActionOutcome)
     type_names = tuple(t.name for t in resolve_effective_action_types(db, project.id))
     return [
         RecordColumn("title", "Title", lambda t, a: a.title, text_parser, editable=True, required=True),
@@ -619,20 +648,13 @@ def _action_columns(db: Session, project: Project) -> list[RecordColumn]:
             "action_type", "Action type", lambda t, a: t.types.get(a.action_type_id, ""), text_parser, kind="enum", required=True,
             choices=type_names,
         ),
-        RecordColumn(
-            "outcome", "Outcome", lambda t, a: outcomes[a.outcome_status.value],
-            enum_parser(RequirementActionOutcome, "Outcome", blank=RequirementActionOutcome.PENDING), kind="enum", editable=True,
-            choices=tuple(outcomes.values()),
-        ),
+        RecordColumn("results", "Results", lambda t, a: t.results_text(a), kind="text"),
         RecordColumn(
             "assignee", "Assignee", lambda t, a: t.people.text(a.assignee_type, a.assignee_id), person_parser("assignee"), kind="principal",
         ),
         RecordColumn(
             "due_date", "Due date", lambda t, a: a.due_date.isoformat() if a.due_date else "", date_parser("Due date"), kind="date",
             editable=True,
-        ),
-        RecordColumn(
-            "completed_at", "Completed at", lambda t, a: a.completed_at.isoformat() if a.completed_at else "", kind="instant",
         ),
     ]
 
@@ -642,9 +664,6 @@ def _create_action(ctx: RecordImportContext, values: Mapping[str, Any]) -> Requi
         ctx.db, ctx.project, ctx.user, title=values["title"], description=values.get("description", ""),
         action_type_id=_action_type(ctx, values["action_type"]), assignee=values.get("assignee"), due_date=values.get("due_date"),
     )
-    outcome = values.get("outcome")
-    if outcome is not None and outcome != RequirementActionOutcome.PENDING:
-        action_service.apply_outcome_transition(action, outcome, ctx.user)
     return action
 
 
@@ -654,7 +673,6 @@ def _update_action(ctx: RecordImportContext, action: RequirementAction, values: 
         action_type_id=_action_type(ctx, values["action_type"]) if "action_type" in values else None,
         assignee=values["assignee"] if "assignee" in values else action_service.UNSET,
         due_date=values["due_date"] if "due_date" in values else action_service.UNSET,
-        outcome_status=values.get("outcome"),
     )
 
 
@@ -662,7 +680,16 @@ def _find_action(db: Session, project: Project, code: str) -> RequirementAction 
     return db.scalar(select(RequirementAction).where(RequirementAction.project_id == project.id, RequirementAction.unique_code == code.upper()))
 
 
+def _outcome_text(t: _ActionTable, action: RequirementAction) -> str:
+    """The outcome the actions list shows, from the results recorded: any Failed, else all passed, else not recorded."""
+    summary = action_results.summarise(t.uses.get(action.id, []), t.results.get(action.id, []))
+    if summary.failed:
+        return "Has a failed result"
+    return "All passed" if summary.passed >= summary.uses else "Not recorded"
+
+
 ACTION_TABLE = RecordTableProvider(
+    sort_keys={"outcome_status": _outcome_text},
     label="Actions",
     columns=_action_columns,
     list_records=_list_actions,
@@ -671,10 +698,10 @@ ACTION_TABLE = RecordTableProvider(
     prepare=lambda db, project, records: _ActionTable(db, project, records),
     create=_create_action,
     update=_update_action,
-    filter_params=frozenset({"include_archived", "outcome_status", "action_type_id"}),
+    filter_params=frozenset({"include_archived", "open_only", "outcome_status", "action_type_id"}),
     can_create=_may_edit,
     can_update=_may_edit,
-    count=lambda db, user, project_id: count_rows(db, RequirementAction, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, RequirementAction, project_id, live=live_flat(ACTION_TYPE, RequirementAction.status)),
 )
 
 
@@ -752,7 +779,7 @@ def _change_request_custom_column(definition: CustomFieldDefinition) -> RecordCo
 
 
 def _change_request_columns(db: Session, project: Project) -> list[RecordColumn]:
-    kinds, statuses, levels = label_map(ChangeRequestKind), label_map(ChangeRequestStatus), label_map(RequirementLevel)
+    kinds, statuses, levels = label_map(ChangeRequestKind), dict(CHANGE_REQUEST_STATUS_LABEL), label_map(RequirementLevel)
 
     def target(t: _ChangeRequestTable, cr: ChangeRequest) -> tuple[str, str]:
         return t.requirements.get(cr.requirement_id, ("", "")) if cr.requirement_id else ("", "")
@@ -813,7 +840,23 @@ def _may_submit_change_request(db: Session, user: User, project_id: uuid.UUID) -
     return project is not None and change_request_service.may_submit_change_request(db, user, project)
 
 
+def _change_request_sort(key: str) -> Callable[[SortRequest], dict[uuid.UUID, Any]]:
+    """A sort of the change request list whose value is in no column of the request (`lookup_sort_values`)."""
+
+    def values(request: SortRequest) -> dict[uuid.UUID, Any]:
+        table: _ChangeRequestTable = request.prepared
+        return change_request_service.lookup_sort_values(request.db, [
+            change_request_service.SortedChangeRequest(
+                cr.id, cr.requirement_id, table.version(cr).proposed_target_stage_id, table.version(cr).proposed_level,
+            ) for cr in request.records
+        ], key)
+
+    return values
+
+
 CHANGE_REQUEST_TABLE = RecordTableProvider(
+    sort_keys={"proposed_name": lambda t, cr: t.version(cr).proposed_name},
+    sort_lookups={key: _change_request_sort(key) for key in change_request_service.LOOKUP_SORTS},
     label="Change requests",
     columns=_change_request_columns,
     list_records=_list_change_requests,
@@ -821,7 +864,7 @@ CHANGE_REQUEST_TABLE = RecordTableProvider(
     find_many=find_many_by_code(ChangeRequest, "project_id"),
     prepare=lambda db, project, records: _ChangeRequestTable(db, project, records),
     filter_params=frozenset({"cr_status", "active_only", "target_stage_id", "search"}),
-    count=lambda db, user, project_id: count_rows(db, ChangeRequest, project_id, live_only=False),
+    count=lambda db, user, project_id: count_rows(db, ChangeRequest, project_id),
     can_create=_may_submit_change_request,
     approval_gated=True,
 )
@@ -843,8 +886,12 @@ CORE_NOT_IMPORTABLE: dict[str, str] = {
     ),
 }
 
+#: `{core artefact type: reason}` for a core type that cannot be copied (none: a change request is copied through
+#: `services.change_request_copy`).
+CORE_NOT_COPYABLE: dict[str, str] = {}
+
 __all__ = [
-    "CORE_NOT_IMPORTABLE", "CORE_RECORD_TABLES", "bool_cell", "bool_parser", "cached_lookup", "date_parser", "enum_filter",
+    "CORE_NOT_COPYABLE", "CORE_NOT_IMPORTABLE", "CORE_RECORD_TABLES", "bool_cell", "bool_parser", "cached_lookup", "date_parser", "enum_filter",
     "enum_parser", "instant_cell", "int_parser", "label_map", "list_cell", "list_parser", "person_parser", "text_parser",
     "uuid_filter",
 ]

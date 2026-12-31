@@ -10,9 +10,11 @@ file so the sanitization and content types exist in exactly one place.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from urllib.parse import quote
 
 from fastapi import Response
+from fastapi.responses import StreamingResponse
 
 
 def filename_safe(name: str, *, fallback: str = "download") -> str:
@@ -62,6 +64,20 @@ _MEDIA_TYPES = {
     "html": "text/html; charset=utf-8",
     "zip": "application/zip",
 }
+
+
+def stream_response(pieces: Iterator[bytes], stem: str, ext: str, *, size: int | None = None) -> StreamingResponse:
+    """`file_response` for a file sent in pieces, so a large one is never whole in memory.
+
+    Args:
+        pieces: The file, in order.
+        stem / ext: As `file_response`; an unknown extension is sent as a plain download.
+        size: The file's size in bytes, when known, so a client can show progress.
+    """
+    headers = {"Content-Disposition": content_disposition("attachment", f"{stem}.{ext}")}
+    if size is not None:
+        headers["Content-Length"] = str(size)
+    return StreamingResponse(pieces, media_type=_MEDIA_TYPES.get(ext, "application/octet-stream"), headers=headers)
 
 
 def file_response(content: bytes, stem: str, ext: str) -> Response:

@@ -41,6 +41,7 @@ import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { REPORT_RUN_QUEUED_EVENT } from "../hooks/useActiveReportRuns";
 import { downloadBlob } from "../utils/download";
+import { DialogHeaderActions } from "./DialogHeaderActions";
 import { Badge } from "./Badge";
 import { LabeledSelect } from "./LabeledSelect";
 import { ReportVariablesForm } from "./ReportVariablesForm";
@@ -240,11 +241,11 @@ export function ReportPackRunner({
           ))}
         </div>
       )}
-      <div className="row">
+      <DialogHeaderActions>
         <button type="button" className="btn btn-primary" disabled={!canDownload} onClick={() => void download()}>
           {text.downloadZip}
         </button>
-      </div>
+      </DialogHeaderActions>
     </div>
   );
 }

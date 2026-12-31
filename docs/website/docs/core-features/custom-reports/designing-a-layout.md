@@ -10,7 +10,7 @@ The designer shows the layout in three views you can switch between at any time:
 
 | The text view: icon buttons for the blocks and the page setup, one block per line, problems listed by line, and a live preview beside it |
 | --- |
-| ![The layout designer in the text view with a requirements layout, the Fields tab and the preview](../../../static/img/screenshots/layout-designer-text.png) |
+| ![The layout designer in the Text view with a requirements layout beside the Preview tab, which shows the layout run on the project's records](../../../static/img/screenshots/layout-designer-text.png) |
 
 ```text
 @layout document
@@ -54,7 +54,7 @@ Between typing and a saved version your work sits in the layout's shared [draft]
 | --- |
 | ![The Insert snippet dialog listing the built-in snippets: cover page, logo, document details, document review and control and record images](../../../static/img/screenshots/report-snippet-picker.png) |
 
-- **Snippets** (the puzzle-piece button beside **Add block** in Blocks, and beside the block shortcuts in Text) opens a menu with **Insert snippet** and **Save as snippet**. **Save as snippet** is greyed out in Blocks until a block is selected. **Insert snippet** adds a ready-made piece to the layout: a cover page, a logo at the top right of the first page, record images, a document details table (title, project, organisation, version and date, filled in from the run), a document review and control table (version, date, author, reviewer and comments, with blank rows to write in), an approvals table (role, name, signature and date boxes), a landscape table section or, for a table layout, two linked sheets. The window lists the snippets by category with a search box, shows the output formats each is true in (PDF, Word, OpenDocument, HTML) and an outline of the blocks it adds, and asks for what it needs: a picture from the library, a kind of record, a short text. A snippet for the other kind of layout (a table snippet in a document) is shown greyed out with the reason. In **Blocks** it goes where the line beside **Add block** says, or at the start of the layout, and one **Ctrl+Z** removes all its blocks (a page style it added stays until you delete it); the new block is selected, so its settings are ready in the side panel. In **Text** the text is read as a layout first, so it must be free of problems; the snippet goes at the end or the start, and **Undo insertion** on the confirmation puts the text back while you have not edited it. Either way a pop-up confirmation appears in the corner, so nothing above your blocks moves. A plain insertion fades after a few seconds; when the snippet also added something ("Added page style "Cover"") or the layout already had problems, the pop-up lists it and stays until you dismiss it. A page style or variable the layout already has is reused rather than overwritten. A snippet is copied in: changing the layout later never changes the snippet, and the snippet never changes the layout again. A snippet cannot give anyone access to more than they could already read: its blocks run with the permissions of whoever runs the report.
+- **Snippets** (the puzzle-piece button beside **Add block** in Blocks, and beside the block shortcuts in Text) opens a menu with **Insert snippet** and **Save as snippet**. **Save as snippet** is unavailable in Blocks until a block is selected. **Insert snippet** adds a ready-made piece to the layout: a cover page, a logo at the top right of the first page, record images, a document details table (title, project, organisation, version and date, filled in from the run), a document review and control table (version, date, author, reviewer and comments, with blank rows to write in), an approvals table (role, name, signature and date boxes), a landscape table section or, for a table layout, two linked sheets. The window lists the snippets by category with a search box, shows the output formats each is true in (PDF, Word, OpenDocument, HTML) and an outline of the blocks it adds, and asks for what it needs: a picture from the library, a kind of record, a short text. A snippet for the other kind of layout (a table snippet in a document) is shown as unavailable with the reason. In **Blocks** it goes where the line beside **Add block** says, or at the start of the layout, and one **Ctrl+Z** removes all its blocks (a page style it added stays until you delete it); the new block is selected, so its settings are ready in the side panel. In **Text** the text is read as a layout first, so it must be free of problems; the snippet goes at the end or the start, and **Undo insertion** on the confirmation puts the text back while you have not edited it. Either way a pop-up confirmation appears in the corner, so nothing above your blocks moves. A plain insertion fades after a few seconds; when the snippet also added something ("Added page style "Cover"") or the layout already had problems, the pop-up lists it and stays until you dismiss it. A page style or variable the layout already has is reused rather than overwritten. A snippet is copied in: changing the layout later never changes the snippet, and the snippet never changes the layout again. A snippet cannot give anyone access to more than they could already read: its blocks run with the permissions of whoever runs the report.
 - **Save as snippet** (in the **Snippets** menu) keeps a piece you built so you can insert it into other layouts. In **Blocks**, select a block (a container is saved with everything inside it) and choose it; in **Text**, put the caret in a block or select several, and the top-level blocks you touched are saved. Give it a **Name**, an optional description and a **Category**, and choose where to keep it: this project (also shared with the projects below it) or, from a project, the organisation, which shares it with every project. The window says how many blocks it saves and which page styles and variables it carries along, so it works in a layout that has neither. A selection that needs something defined outside it (an alias of an enclosing "for each") cannot be saved, and a picture from a project's library cannot be kept for the organisation: the window names the picture. Saved snippets appear in **Insert snippet** beside the built-in ones, marked "Saved" with where they come from, and are copied in like any other. They have no parameters: edit the result after inserting.
 - **Report snippets** in **Reports** (and an organisation's **Reports**) lists the saved snippets with their source, block count and what they carry. **New snippet** makes one without opening a layout: choose its kind (document or table, fixed once the first block exists), give it a name, and build its blocks in the same **Blocks** and **Text** editors a layout uses; the window says what saving would store and refuses what the designer's **Save as snippet** would refuse. **Edit** changes a snippet you own, details and blocks together. **Make a copy** makes a snippet of your own from it (or **Copy to the organisation**), and **Delete** removes one you own after you type its name; layouts already built from it keep their blocks. A snippet shared from the organisation or a parent project is read-only: **Hide in this project** stops it being offered here, and **Add organisation defaults** brings it back. Snippets travel with the project and organisation exports.
 
@@ -91,7 +91,7 @@ stateDiagram-v2
 
 | History: any two versions compared line by line |
 | --- |
-| ![The History tab comparing two versions of a layout](../../../static/img/screenshots/layout-designer-history.png) |
+| ![The History tab of a layout, listing its versions with the note on each change and when it was made](../../../static/img/screenshots/layout-designer-history.png) |
 
 - Organisation administrators can design organisation layouts, and project administrators their own project's; others can run layouts but not open the designer.
 
@@ -276,7 +276,7 @@ Anything that has a colour in a layout (today a shape's fill and outline) is set
 
 | The Look group of the layout's settings: a colour scheme of named colours, then the body and heading fonts, size, weight and colour with a sample heading |
 | --- |
-| ![The Layout block's settings with the Look group open, listing the plate and highlight colours, the body font Serif at 11, the heading font Sans and the heading colour plate](../../../static/img/screenshots/layout-designer-layout-look.png) |
+| ![The Layout block's settings with the Header group and the Look group open, listing the margins, the three header cells and the plate and highlight colours](../../../static/img/screenshots/layout-designer-layout-look.png) |
 
 A colour you give a name is a **colour scheme**: set it once and use it by name wherever a colour is needed, so changing it changes the document.
 
@@ -289,7 +289,7 @@ A colour you give a name is a **colour scheme**: set it once and use it by name 
 
 ```mermaid
 flowchart LR
-  A[A block says "primary"] --> B{Layout's own colours}
+  A["A block says #quot;primary#quot;"] --> B{Layout's own colours}
   B -->|has it| Z[That colour]
   B -->|no| C{Organisation's colours}
   C -->|has it| Z
@@ -450,7 +450,7 @@ What each format shows:
 | OpenDocument | A real index, every entry written in and linked | None until you update the index (**Tools, Update, Update All Indexes**) |
 | HTML and the preview | A list of links | None (a web page has no pages) |
 
-Word and OpenDocument paginate with their own fonts and metrics, so a number worked out here would be wrong there; a missing number is shown rather than an estimate. After updating, the numbers and dot leaders follow the *Contents 1 to 3* styles.
+Word and OpenDocument paginate with their own fonts and metrics, so a number calculated here would be wrong there; a missing number is shown rather than an estimate. After updating, the numbers and dot leaders follow the *Contents 1 to 3* styles.
 
 In the text view it is one line: `@contents "Contents" levels 2 nonewpage`; every part is optional (`newpage` is the default).
 
@@ -531,7 +531,7 @@ In the text view an images column is one line inside the table: `@images names "
 
 ### The columns list
 
-A table or sheet block lists its columns as a short list: each row shows the column's name (its heading, or the field's name) with buttons to move it up or down, **Settings** (a gear) and **Remove** (an ×). **Add column** adds a row and opens its settings so you can choose the field at once. Everything else about a column is behind its gear: the field, its heading, its width, which record it reads in a sheet with joins, the sheet it links to and, for an images column, the picture rules. A gear with a coloured border has a setting changed from the default.
+A table or sheet block lists its columns as a short list: each row shows a drag handle, the column's name (its heading, or the field's name), **Settings** (a gear) and **Remove** (an ×). **Add column** adds a row and opens its settings so you can choose the field at once. Everything else about a column is behind its gear: the field, its heading, its width, which record it reads in a sheet with joins, the sheet it links to and, for an images column, the picture rules. A gear with a coloured border has a setting changed from the default.
 
 ### Fixing a column's width
 

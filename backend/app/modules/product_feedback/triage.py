@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models.file import FileAsset
 from app.models.project import Project
+from app.models.record_comment import RecordComment, RecordCommentFile
 from app.models.relationship import ArtefactLink
 from app.models.tag import ArtefactTag
 from app.models.user import User
@@ -25,8 +26,6 @@ from app.modules.product_feedback.enums import EnhancementRequestScope
 from app.modules.product_feedback.merge import has_active_merge
 from app.modules.product_feedback.models import (
     EnhancementRequest,
-    EnhancementRequestComment,
-    EnhancementRequestCommentFile,
     EnhancementRequestFile,
 )
 from app.modules.product_feedback.references import convert_to_project
@@ -110,14 +109,18 @@ def move_to_project(db: Session, request: EnhancementRequest, project: Project, 
 
     direct = select(EnhancementRequestFile.file_id).where(EnhancementRequestFile.request_id == request.id)
     on_comments = (
-        select(EnhancementRequestCommentFile.file_id)
-        .join(EnhancementRequestComment, EnhancementRequestComment.id == EnhancementRequestCommentFile.comment_id)
-        .where(EnhancementRequestComment.request_id == request.id)
+        select(RecordCommentFile.file_id)
+        .join(RecordComment, RecordComment.id == RecordCommentFile.comment_id)
+        .where(RecordComment.artefact_type == REQUEST_ARTEFACT_TYPE, RecordComment.record_id == request.id)
     )
     files = affected_rows(db.execute(
         update(FileAsset).where(FileAsset.id.in_(direct.union(on_comments)), FileAsset.is_org_resource.is_(True))
         .values(is_org_resource=False)
     ))
+
+    db.execute(update(RecordComment).where(
+        RecordComment.artefact_type == REQUEST_ARTEFACT_TYPE, RecordComment.record_id == request.id,
+    ).values(organization_id=None, project_id=project.id))
 
     references = convert_to_project(db, request, project)
     apply_new_version(

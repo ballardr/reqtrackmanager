@@ -110,6 +110,7 @@ from app.services.report_framework import (
     build_report_routers,
     tones_by_label,
 )
+from app.services.requirement_state import live_requirement
 
 MODULE_KEY = STAKEHOLDERS_MODULE_KEY
 PERSONA_SUBCOMPONENT = "persona"
@@ -183,7 +184,7 @@ def _current_stakeholders(db: Session, project: Project) -> list[tuple[Stakehold
     }
     return [
         (s, versions[s.id]) for s in stakeholders
-        if s.id in versions and versions[s.id].status != StakeholderStatus.RETIRED
+        if s.id in versions and versions[s.id].status != StakeholderStatus.WITHDRAWN
     ]
 
 
@@ -197,7 +198,7 @@ def _current_personas(db: Session, project: Project) -> list[tuple[Persona, Pers
             PersonaVersion.persona_id.in_([p.id for p in personas]), PersonaVersion.valid_to.is_(None),
         ))
     }
-    return [(p, versions[p.id]) for p in personas if p.id in versions and versions[p.id].status != PersonaStatus.RETIRED]
+    return [(p, versions[p.id]) for p in personas if p.id in versions and versions[p.id].status != PersonaStatus.WITHDRAWN]
 
 
 def _links(
@@ -557,7 +558,7 @@ def collect_persona_validation(db: Session, req: ReportContext) -> ReportResult:
     result = _result(req, "s2", "Persona validation", eligible=len(projects), notes=[
         "Covers Personas the project can see that are not archived or Retired. A Persona's engagements are those that cover "
         "it plus those with an anonymous participant tagged with it, dated today or earlier. A Persona with no linked "
-        "Stakeholder and no engagement is an assumption, and its weight still shapes Pain Point scoring.",
+        "Stakeholder and no engagement is an assumption, and its weight still shapes Pain point scoring.",
     ])
     result.sections = [
         ReportSection("evidence", "Evidence by Persona", columns, [
@@ -641,7 +642,7 @@ def collect_need_coverage(db: Session, req: ReportContext) -> ReportResult:
         requirements = db.execute(  # query-order-ok: `req.order_records` orders the rows below
             select(Requirement.id, Requirement.unique_code, Requirement.project_id, RequirementVersion.name, RequirementVersion.status)
             .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
-            .where(Requirement.project_id == project.id, Requirement.is_archived.is_(False), RequirementVersion.valid_to.is_(None))
+            .where(Requirement.project_id == project.id, live_requirement(), RequirementVersion.valid_to.is_(None))
         ).all()
         requirements = req.order_records(requirements, code=lambda r: r.unique_code, title=lambda r: r.name)
         requirement_ids = {r.id for r in requirements}
@@ -670,7 +671,7 @@ def collect_need_coverage(db: Session, req: ReportContext) -> ReportResult:
             if sid in names[st]:
                 holders[need_id].append(names[st][sid])
         active = [pair[0] for pair in req.order_records(
-            [(n, versions[n.id].name) for n in needs if n.id in versions and versions[n.id].status != NeedStatus.RETIRED],
+            [(n, versions[n.id].name) for n in needs if n.id in versions and versions[n.id].status != NeedStatus.WITHDRAWN],
             code=lambda pair: pair[0].unique_code, title=lambda pair: pair[1],
         )]
         need_tags = req.tag_text(db, NEED_ARTEFACT_TYPE, [n.id for n in active])

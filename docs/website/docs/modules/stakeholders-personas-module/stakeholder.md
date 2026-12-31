@@ -4,7 +4,7 @@ sidebar_position: 25
 
 # Stakeholder
 
-A Stakeholder is a specific person or group with a stake in the project: a regulator, a customer, a sponsor, a service team. Recording one gives the reasoning behind a Requirement an owner, so intent isn't lost between the people who asked for something and the Requirement that was written.
+A Stakeholder is a specific person or group with a stake in the project: a regulator, a customer, a sponsor, a service team. Recording one gives the reasoning behind a Requirement an owner, so intent isn't lost between the people who requested something and the Requirement that was written.
 
 Because a Stakeholder record holds contact details about an identifiable person, it is treated as personal data — see [Permanent deletion](#permanent-deletion).
 
@@ -80,11 +80,11 @@ flowchart TD
 
 ## Lifecycle
 
-Draft → Active → Retired (reactivatable), with no approval step, full version history, and a separate reversible **Archive**, exactly as for a [Persona](./persona.md#lifecycle).
+Draft → Active → Withdrawn (a reason such as Retired; reinstated within the reinstate window, or restarted as a new Draft copy) with **Abandoned** for a Draft that is dropped, no approval step and full version history, exactly as for a [Persona](./persona.md#lifecycle).
 
 ## Permanent deletion
 
-Retiring or archiving a Stakeholder keeps their data. When a person must be removed, an owner can choose **Delete permanently**. It is a two-step confirmation that requires typing the Stakeholder's exact name, and cannot be undone. It deletes the record, every version of it (contact information included), its comments, its attachments and files, and every link to or from it. Needs and Requirements they were linked to remain. The audit trail records only that a deletion happened and who did it, not who the person was. This is available only in the app, never through an AI assistant.
+Withdrawing or abandoning a Stakeholder keeps their data. When a person must be removed, an owner can choose **Delete permanently**. It is a two-step confirmation that requires typing the Stakeholder's exact name, and cannot be undone. It deletes the record, every version of it (contact information included), its comments, its attachments and files, and every link to or from it. Needs and Requirements they were linked to remain. The audit trail records only that a deletion happened and who did it, not who the person was. This is available only in the app, never through an AI assistant.
 
 ## Where this fits
 

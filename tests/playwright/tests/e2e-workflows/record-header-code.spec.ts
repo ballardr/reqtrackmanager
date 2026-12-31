@@ -28,6 +28,8 @@ test.describe("record header code", () => {
 
       const header = page.locator(".record-header");
       await expect(header.locator(".record-header__code")).toBeVisible();
+      // The menu is drawn once the moves of the record are known, after the title.
+      await expect(header.locator(".item-row__actions")).toBeVisible();
       const placement = await header.evaluate((el) => {
         const heading = el.querySelector(".record-header__heading")!;
         const range = document.createRange();

@@ -14,7 +14,7 @@ import { lazyComponent } from "../../utils/lazyComponent";
  * file; no core file is edited to add it.
  *
  * - `routes` (project-scoped, gated on the project's enabled modules): the Traceability page
- *   (`.../modules/traceability/overview`: coverage, matrices, hierarchy, exceptions), the path the backend
+ *   (`.../modules/traceability/overview`: coverage, matrices, rules, exceptions), the path the backend
  *   `frontend_manifest` nav entry points at, and one traceability exception's own page
  *   (`.../modules/traceability/exceptions/:exceptionId`).
  * - `projectPageTabs`: the Governance health tab of the core Project status page.
@@ -25,7 +25,8 @@ import { lazyComponent } from "../../utils/lazyComponent";
  *   exempt projects, the required groups in place with whether adding one needs the
  *   right to grant its roles, which links into parent and child projects status screens count and
  *   the default way of keeping governance health.
- * - `projectAdminSections`, all in the Governance group: the profiles that reach the project with its choices, the profiles
+ * - `projectAdminSections`, all in the Governance group, the Overview first so the group opens on it: every governance
+ *   setting of the project with its source, lock and the people who can change it; the profiles that reach the project with its choices, the profiles
  *   the project owns (each reaching it and the projects nested in it), the project's approval, review and baseline policy, its traceability rules and its health settings. Each section appears
  *   only while its sub-component is in effect. A profile's rules and matrices are tabs of the profile.
  * - `recordListColumns`: the Traceability status column on every record list.
@@ -35,6 +36,7 @@ import { lazyComponent } from "../../utils/lazyComponent";
  */
 
 const ExceptionDetailPage = lazyComponent(() => import("./ExceptionDetailPage"), "ExceptionDetailPage");
+const GovernanceOverviewPanel = lazyComponent(() => import("./GovernanceOverviewPanel"), "GovernanceOverviewPanel");
 const GovernanceHealthTab = lazyComponent(() => import("./GovernanceHealthTab"), "GovernanceHealthTab");
 const OrgCrossProjectPanel = lazyComponent(() => import("./OrgCrossProjectPanel"), "OrgCrossProjectPanel");
 const OrgProjectPolicyPanel = lazyComponent(() => import("./OrgProjectPolicyPanel"), "OrgProjectPolicyPanel");
@@ -51,13 +53,16 @@ const RecordExceptionsCard = lazyComponent(() => import("./RecordExceptionsCard"
 const RecordTraceabilityCard = lazyComponent(() => import("./RecordTraceabilityCard"), "RecordTraceabilityCard", { loading: () => null });
 const TraceabilityPage = lazyComponent(() => import("./TraceabilityPage"), "TraceabilityPage");
 const ProjectReviewPanel = lazyComponent(() => import("./ProjectReviewPanel"), "ProjectReviewPanel");
+const ProjectConfigurationPanel = lazyComponent(() => import("./ProjectConfigurationPanel"), "ProjectConfigurationPanel");
+const ProjectLinkReviewPanel = lazyComponent(() => import("./ProjectLinkReviewPanel"), "ProjectLinkReviewPanel");
 
 /** The module's settings share one expandable entry in the project and organisation admin menus. */
 const GOVERNANCE_ADMIN_GROUP = { key: "governance", label: "Governance" };
 
 /**
  * Draws a Governance settings panel as a headed card, like every core administration section, so its tables and forms
- * sit on the card surface (docs/ux-style-guide.md, Principle 1) and its sub-headings follow a section heading.
+ * sit on the card surface (docs/ux-style-guide.md, Principle 1) and its sub-headings follow a section heading. A section
+ * that also shows an opened record draws its own card (`RecordSectionCard`), because its heading depends on that.
  *
  * @param key The section's key.
  * @param title The section's heading.
@@ -65,13 +70,7 @@ const GOVERNANCE_ADMIN_GROUP = { key: "governance", label: "Governance" };
  * @returns The card element.
  */
 function inCard(key: string, title: string, panel: ReactNode): ReactNode {
-  return createElement(CollapsibleSection, { sectionKey: key, title, collapsible: false, children: panel });
-}
-
-/** A card with no heading, for a section whose panel opens a record page: that page's back link names the list, and a
- * heading with the same words above it would repeat it. */
-function inCardWithoutHeading(panel: ReactNode): ReactNode {
-  return createElement("div", { className: "card" }, panel);
+  return createElement(CollapsibleSection, { sectionKey: key, title, collapsible: false, headingActions: true, children: panel });
 }
 
 export const moduleDefinition: TierAModuleDefinition = {
@@ -83,7 +82,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     traceability_exception: exceptionListPath,
   },
   artefactStatusLabels: { traceability_exception: EXCEPTION_STATUS_LABEL },
-  artefactInactiveStatuses: { traceability_exception: ["rejected", "withdrawn", "revoked"] },
+  artefactInactiveStatuses: { traceability_exception: ["rejected", "withdrawn", "abandoned"] },
   recordListColumns: [
     {
       key: "status",
@@ -92,6 +91,10 @@ export const moduleDefinition: TierAModuleDefinition = {
       load: async (projectId, artefactType, recordIds) =>
         (await import("./statusColumn")).loadStatusCells(projectId, artefactType, recordIds),
     },
+  ],
+  recordPageReads: ({ projectId, artefactType, artefactId }) => [
+    `/api/v1/projects/${projectId}/modules/traceability/status/${artefactType}/${artefactId}`,
+    `/api/v1/projects/${projectId}/modules/traceability/exceptions?include_archived=true&record_id=${artefactId}`,
   ],
   recordDetailCards: [
     { key: "traceability", rank: "supporting", render: (record) => createElement(RecordTraceabilityCard, record) },
@@ -117,7 +120,7 @@ export const moduleDefinition: TierAModuleDefinition = {
       label: "Profiles",
       group: GOVERNANCE_ADMIN_GROUP,
       delegates: { permission: "manage_org_governance" },
-      render: ({ orgId }) => inCardWithoutHeading(createElement(OrgProfilesPanel, { orgId })),
+      render: ({ orgId }) => createElement(OrgProfilesPanel, { orgId }),
     },
     {
       key: "governance-project-policies",
@@ -156,6 +159,12 @@ export const moduleDefinition: TierAModuleDefinition = {
   ],
   projectAdminSections: [
     {
+      key: "governance-overview",
+      label: "Governance overview",
+      group: GOVERNANCE_ADMIN_GROUP,
+      render: ({ projectId }) => inCard("governance-overview", "Governance overview", createElement(GovernanceOverviewPanel, { projectId })),
+    },
+    {
       key: "governance-profiles",
       label: "Profiles",
       group: GOVERNANCE_ADMIN_GROUP,
@@ -165,7 +174,7 @@ export const moduleDefinition: TierAModuleDefinition = {
       key: "governance-own-profiles",
       label: "Own profiles",
       group: GOVERNANCE_ADMIN_GROUP,
-      render: ({ projectId }) => inCardWithoutHeading(createElement(ProjectOwnProfilesPanel, { projectId })),
+      render: ({ projectId }) => createElement(ProjectOwnProfilesPanel, { projectId }),
     },
     {
       key: "governance-approval",
@@ -182,11 +191,25 @@ export const moduleDefinition: TierAModuleDefinition = {
       render: ({ projectId }) => inCard("governance-review", "Review policy", createElement(ProjectReviewPanel, { projectId })),
     },
     {
+      key: "governance-link-review",
+      label: "Link review policy",
+      subComponent: "review_policies",
+      group: GOVERNANCE_ADMIN_GROUP,
+      render: ({ projectId }) => inCard("governance-link-review", "Link review policy", createElement(ProjectLinkReviewPanel, { projectId })),
+    },
+    {
       key: "governance-baseline",
       label: "Baseline policy",
       subComponent: "baseline_policies",
       group: GOVERNANCE_ADMIN_GROUP,
       render: ({ projectId }) => inCard("governance-baseline", "Baseline policy", createElement(ProjectBaselinePanel, { projectId })),
+    },
+    {
+      key: "governance-configuration",
+      label: "Configuration requirements",
+      subComponent: "baseline_policies",
+      group: GOVERNANCE_ADMIN_GROUP,
+      render: ({ projectId }) => inCard("governance-configuration", "Configuration requirements", createElement(ProjectConfigurationPanel, { projectId })),
     },
     {
       key: "traceability-rules",

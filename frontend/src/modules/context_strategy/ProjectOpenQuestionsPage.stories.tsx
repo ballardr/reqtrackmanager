@@ -6,7 +6,10 @@ import { buildRecordColumns } from "../../testing/recordTablesFixtures";
 import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildProject, buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectOpenQuestionsPage } from "./ProjectOpenQuestionsPage";
+import type { ModuleNavEntry } from "../../api/types";
+import { groupedModules } from "../../testing/navGroupFixtures";
 import type { OpenQuestion } from "./types";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
 const PROJECT_ID = "project-1";
@@ -14,15 +17,16 @@ const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).t
 
 function question(overrides: Partial<OpenQuestion> = {}): OpenQuestion {
   return {
-    id: "oq-1", project_id: PROJECT_ID, unique_code: "OQ-001", creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null,
+    id: "oq-1", project_id: PROJECT_ID, unique_code: "OQ-001", creator_id: "user-1",
     question: "Which regions are in scope?", context: "", evidence: "", priority: "high", status: "open",
     owner: null, due_date: null, is_locked: false, created_at: "2026-01-05T09:00:00Z", updated_at: "2026-01-05T09:00:00Z",
     ...overrides,
   };
 }
 
-function mockPageApis(questions: OpenQuestion[]) {
+function mockPageApis(questions: OpenQuestion[], modules: ModuleNavEntry[] = []) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === `/api/v1/projects/${PROJECT_ID}/enabled-modules`) return modules;
     if (path.endsWith("/records/open_question/columns")) return buildRecordColumns({ label: "Open questions" });
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path.startsWith(`/api/v1/projects/${PROJECT_ID}/modules/context_strategy/open-questions`)) return questions;
@@ -34,7 +38,7 @@ const QUESTIONS = [
   question({ id: "overdue-unowned", question: "Overdue and unowned", due_date: daysFromNow(-12) }),
   question({ id: "overdue-owned", question: "Overdue but owned", due_date: daysFromNow(-3), owner: { type: "user", id: "user-2", label: "Jamie Lee", member_count: null, exists: true } }),
   question({ id: "future-unowned", question: "Due later, unowned", due_date: daysFromNow(20) }),
-  question({ id: "resolved-overdue", question: "Resolved long ago", due_date: daysFromNow(-30), status: "resolved" }),
+  question({ id: "resolved-overdue", question: "Resolved long ago", due_date: daysFromNow(-30), status: "completed" }),
 ];
 
 const meta: Meta<typeof ProjectOpenQuestionsPage> = {
@@ -67,6 +71,12 @@ export const ListsOpenQuestions: Story = {
   },
 };
 
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListsOpenQuestions,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Open questions"),
+};
+
 /** The question cell shows the words without marks and draws an equation, never the TeX or the marks. */
 export const QuestionCellShowsPlainWordsWithEquationsDrawn: Story = {
   beforeEach: () => mockPageApis([question({ id: "oq-eq", question: "Is the **peak** load \\(\\sigma = F/A\\) within limits?" })]),
@@ -95,25 +105,24 @@ export const OpensOnOpenQuestionsByDefault: Story = {
   },
 };
 
-/** Open, investigating and ready for decision are open; resolved and withdrawn are not. */
+/** Open and investigating are open; completed and abandoned are not. */
 export const OpenStatusesAreTheUnresolvedOnes: Story = {
   beforeEach: () => mockPageApis(
-    (["open", "investigating", "ready_for_decision", "resolved", "withdrawn"] as const)
+    (["open", "investigating", "completed", "abandoned"] as const)
       .map((status, i) => question({ id: `q-${i}`, unique_code: `OQ-00${i + 1}`, question: `Question ${status}`, status })),
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Question open")).toBeInTheDocument());
     await expect(canvas.getByText("Question investigating")).toBeInTheDocument();
-    await expect(canvas.getByText("Question ready_for_decision")).toBeInTheDocument();
-    await expect(canvas.queryByText("Question resolved")).not.toBeInTheDocument();
-    await expect(canvas.queryByText("Question withdrawn")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Question completed")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Question abandoned")).not.toBeInTheDocument();
   },
 };
 
 /** A link that names a status shows that slice, so the default never produces an empty list. */
 export const AStatusLinkStartsWithOpenOnlyOff: Story = {
-  parameters: { query: "?status=resolved" },
+  parameters: { query: "?status=completed" },
   beforeEach: () => mockPageApis(QUESTIONS),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -125,7 +134,7 @@ export const AStatusLinkStartsWithOpenOnlyOff: Story = {
 
 /** When only the default hides everything, the empty state says why. */
 export const EmptyBecauseOfOpenOnlySaysSo: Story = {
-  beforeEach: () => mockPageApis([question({ status: "resolved" })]),
+  beforeEach: () => mockPageApis([question({ status: "completed" })]),
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(within(canvasElement).getByText(/^No open Open Questions\. Untick Open only/)).toBeInTheDocument());
   },
@@ -191,7 +200,7 @@ export const DueColumnIsOptionalAndOnByDefault: Story = {
   beforeEach: () => mockPageApis(QUESTIONS),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const table = await canvas.findByRole("table", { name: "Open Questions" });
+    const table = await canvas.findByRole("table", { name: "Open questions" });
     for (const name of ["Question", "Code", "Priority", "Status", "Due"]) {
       await expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     }
@@ -201,5 +210,18 @@ export const DueColumnIsOptionalAndOnByDefault: Story = {
     await expect(within(table).queryByRole("columnheader", { name: "Due" })).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(within(table).getByRole("columnheader", { name: "Due" })).toBeInTheDocument();
+  },
+};
+
+/** Open questions share a tab strip with Decisions (a page of another module), its own tab selected. */
+export const ShowsTheDecisionsGroupTabs: Story = {
+  parameters: { query: "?open=0" },
+  beforeEach: () => mockPageApis(QUESTIONS, groupedModules(PROJECT_ID)),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const tabs = await canvas.findAllByRole("tab");
+    await expect(tabs.map((tab) => tab.textContent)).toEqual(["Decisions", "Open questions"]);
+    await expect(canvas.getByRole("tab", { name: "Open questions" })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByRole("heading", { level: 1, name: "Open questions" })).toBeInTheDocument();
   },
 };

@@ -35,7 +35,7 @@ test.describe("Context & Strategy: Pain Point lifecycle and type vocabulary", ()
     const duplicatePainPointTitle = `Second report of the same problem ${suffix}`;
 
     // --- Disposable org + admin + project, via the API (same pattern as
-    // strategy-lifecycle.spec.ts/future-state-lifecycle.spec.ts).
+    // strategy-lifecycle.spec.ts).
     const serverAdminLoginResp = await page.request.post(`${API_BASE_URL}/api/v1/auth/login`, {
       data: { email: "admin@example.com", password: "ChangeMe123!" },
     });
@@ -73,7 +73,7 @@ test.describe("Context & Strategy: Pain Point lifecycle and type vocabulary", ()
     await setOrgModuleAvailability(page, "Context & Strategy", "default_on");
 
     await test.step("org tier: Market/User/Operator are seeded, and a new org type can be added", async () => {
-      await selectOrgAdminGroup(page, "Pain Point Types", "Pain Points");
+      await selectOrgAdminGroup(page, "Pain point types", "Pain points");
       await expect(inputWithValue(page, "Market")).toBeVisible();
       await expect(inputWithValue(page, "User")).toBeVisible();
       await expect(inputWithValue(page, "Operator")).toBeVisible();
@@ -84,7 +84,7 @@ test.describe("Context & Strategy: Pain Point lifecycle and type vocabulary", ()
 
     await test.step("project tier: the new org type appears in this project's effective list and can be overridden locally", async () => {
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Pain Point Types", "Pain Points");
+      await selectProjectAdminGroup(page, "Pain point types", "Pain points");
       // Scoped to this type's row: every untouched org default (Market/User/Operator, and this new org type before
       // its override) shares the "Org default" text, so a page-wide `getByText` would match several elements
       // (a Playwright strict-mode violation).
@@ -100,7 +100,7 @@ test.describe("Context & Strategy: Pain Point lifecycle and type vocabulary", ()
 
     // --- Navigate into the project's own new "Pain Point" nav entry.
     await page.goto(`/projects/${project.id}`);
-    await page.getByRole("link", { name: "Pain Point", exact: true }).click();
+    await page.getByRole("link", { name: "Pain points", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/pain-points(?:\\?.*)?$`));
 
     // --- Create the Pain Point (using the project-locally-overridden type)
@@ -116,52 +116,39 @@ test.describe("Context & Strategy: Pain Point lifecycle and type vocabulary", ()
     await page.getByRole("button", { name: painPointTitle }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/pain-points/[^/]+$`));
     await expect(page.getByRole("heading", { name: painPointTitle })).toBeVisible();
-    await expectCurrentStep(page, "Submitted");
+    await expectCurrentStep(page, "Under review");
 
-    await test.step("walk the lifecycle: Submitted -> Triaged -> Accepted -> Addressed -> Closed", async () => {
-      await promoteTo(page, "Triaged");
-      await expectCurrentStep(page, "Triaged");
-
+    await test.step("walk the lifecycle: Under review -> Accepted -> Completed", async () => {
       await promoteTo(page, "Accepted");
       const acceptDialog = page.getByRole("dialog", { name: "Accept this Pain Point?" });
       await acceptDialog.getByRole("button", { name: "Accept" }).click();
       await expectCurrentStep(page, "Accepted");
 
-      await promoteTo(page, "Addressed");
-      const addressDialog = page.getByRole("dialog", { name: "Mark this Pain Point addressed?" });
-      await addressDialog.getByRole("button", { name: "Address" }).click();
-      await expectCurrentStep(page, "Addressed");
-
-      await promoteTo(page, "Closed");
-      const closeDialog = page.getByRole("dialog", { name: "Close this Pain Point?" });
-      // `closeDialog.getByRole("button", { name: "Close" })` would be ambiguous: `Modal`'s header dismiss ("X")
-      // button also has `aria-label="Close"`, colliding with this action's `confirmLabel` ("Close"). The
-      // locator is scoped to the confirm button's class instead.
-      await closeDialog.locator("button.btn-danger").click();
-      await expectCurrentStep(page, "Closed");
+      await promoteTo(page, "Completed");
+      const closeDialog = page.getByRole("dialog", { name: "Complete this Pain Point?" });
+      // the confirm button is named by its label, which the `Modal` header dismiss ("Close") does not share.
+      await closeDialog.getByRole("button", { name: "Complete", exact: true }).click();
+      await expectCurrentStep(page, "Completed");
       await expectRecordLocked(page);
     });
 
     // --- Back on the list, the Pain Point shows its final status.
-    await page.getByRole("link", { name: "← Pain Points", exact: true }).click();
+    await page.getByRole("link", { name: "← Pain points", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/pain-points(?:\\?.*)?$`));
-    // The list opens on open Pain Points only, so a closed one appears once that filter is cleared.
+    // The list opens on open Pain Points only, so a completed one appears once that filter is cleared.
     await expect(page.getByRole("checkbox", { name: "Open only" })).toBeChecked();
     await expect(page.locator("tr", { hasText: painPointTitle })).toHaveCount(0);
     await page.getByRole("checkbox", { name: "Open only" }).uncheck();
     const row = page.locator("tr", { hasText: painPointTitle });
-    await expect(row.getByText("Closed", { exact: true })).toBeVisible();
+    await expect(row.getByText("Completed", { exact: true })).toBeVisible();
 
-    await test.step("Triaged -> Reject requires a comment", async () => {
+    await test.step("Under review -> Reject requires a comment", async () => {
       await page.getByRole("button", { name: "New Pain Point" }).click();
       const dialog = page.getByRole("dialog", { name: "New Pain Point" });
       await dialog.getByLabel("Type", { exact: true }).selectOption({ label: "Operator" });
       await dialog.getByLabel("Pain Point title").fill(duplicatePainPointTitle);
       await dialog.getByRole("button", { name: "Save" }).click();
       await page.getByRole("button", { name: duplicatePainPointTitle }).click();
-
-      await promoteTo(page, "Triaged");
-      await expectCurrentStep(page, "Triaged");
 
       await chooseRecordMenuAction(page, "Reject");
       const rejectDialog = page.getByRole("dialog", { name: "Reject this Pain Point?" });

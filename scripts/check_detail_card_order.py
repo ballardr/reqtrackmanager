@@ -8,7 +8,7 @@ page keeps the order only when:
 
 - its cards are direct children of `DetailLayout`, not inside a `<div className="stack">` written beside the
   `RecordHeader` (a wrapper hides them from the sort);
-- a `DetailCard` that holds a `CommentThread` says `rank="discussion"`, so the comments are the last card;
+- a `DetailCard` that holds a `ArtefactCommentsSection` says `rank="discussion"`, so the comments are the last card;
 - every `rank="..."` it writes is a rank that exists.
 
 A page whose person arranges the sections passes `orderCards={false}` and is skipped; it states why beside the prop.
@@ -58,7 +58,7 @@ def violations_in(text: str) -> list[tuple[int, str]]:
             found.append((line_of(match.start()), f'unknown rank "{rank.group(1)}"'))
         close = text.find("</DetailCard>", match.end())
         body = text[match.end(): close if close != -1 else len(text)]
-        if "<CommentThread" in body and not (rank and rank.group(1) == "discussion"):
+        if "<ArtefactCommentsSection" in body and not (rank and rank.group(1) == "discussion"):
             found.append((line_of(match.start()), 'a card with comments needs rank="discussion"'))
     return sorted(found)
 

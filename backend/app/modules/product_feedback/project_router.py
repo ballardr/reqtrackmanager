@@ -73,6 +73,8 @@ from app.schemas.scoring import ScoringSchemeOut
 from app.services import module_attachments as att
 from app.services import scoring
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
+from app.services.ended_filter import shows_ended
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_manage, require_project_subcomponent_enabled
 from app.services.tags import TagFilter
@@ -123,7 +125,7 @@ register_project_vocabulary(
 
 @router.get("/settings", response_model=FeedbackSettingsOut)
 def get_feedback_settings(project_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """The project's Product Feedback settings (any member can read them, so the UI knows whether to offer Submit)."""
+    """The project's Product feedback settings (any member can read them, so the UI knows whether to offer Submit)."""
     _project(db, project_id)
     return FeedbackSettingsOut(
         submission_policy=get_submission_policy(db, project_id), request_page_sections=get_request_page_sections(db, project_id),
@@ -141,7 +143,7 @@ def update_feedback_settings(
     project_id: UUID, payload: FeedbackSettingsUpdate, project: Project = Depends(require_project_manage),
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Changes the project's Product Feedback settings: who may submit requests and the default order of a request
+    """Changes the project's Product feedback settings: who may submit requests and the default order of a request
     page's sections. Only the fields sent change (`request_page_sections: null` returns to the built-in order).
     Needs project-settings management."""
     detail: dict[str, object] = {}
@@ -181,8 +183,8 @@ def list_requests(
     tag_filter: TagFilter = Depends(), current_user: User = Depends(_require_view), db: Session = Depends(get_db),
     project_scope: ProjectScope = Depends(),
 ):
-    """The project's requests; archived ones only with `include_archived`, narrowed by `status`, `open_only`
-    (new, under review or accepted) and a case-insensitive `search` of code, title and description.
+    """The project's requests; ended ones only with `include_archived` or a `status` that names an ended state,
+    narrowed by `status`, `open_only` (new, under review or accepted) and a case-insensitive `search` of code, title and description.
     `scoring_model` (repeat it, or comma-separate; `ice`, `rice`, `rice_demand`) picks the models scored, the first
     being the primary (default: the project's enabled models). `scored=unscored|scored` keeps requests with no
     level (or all levels) on the first model's manual axes; `missing_axis=<axis key>` keeps those lacking one axis, and
@@ -193,7 +195,9 @@ def list_requests(
         """This endpoint's rows for one project of the scope."""
         holder = _holder(db, pid)
         requests = tag_filter.keep(
-            db, pid, REQUEST_ARTEFACT_TYPE, list_project_requests(db, pid, include_archived=include_archived),
+            db, pid, REQUEST_ARTEFACT_TYPE, list_project_requests(
+                db, pid, include_archived=shows_ended(REQUEST_ARTEFACT_TYPE, include_archived, status),
+            ),
         )
         return sh.requests_to_out(
             db, filter_requests(
@@ -272,29 +276,11 @@ def transition(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Moves a request along its lifecycle (`RequestOut.allowed_next_statuses` lists the legal targets). Needs
-    the triager role. 409 for an illegal move, an archived request, or declining without a reason in `comment`."""
+    the triager role. 409 for an illegal move, an archived request, or rejecting without a reason in `comment`."""
     holder = _holder(db, project_id)
     request = _get(db, holder, request_id)
     sh.require_request_manage(db, current_user, holder)
     return sh.transition_from_payload(db, holder, request, payload.status, payload.comment, current_user)
-
-
-@router.post("/requests/{request_id}/archive", response_model=RequestOut)
-def archive(project_id: UUID, request_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """Soft-archives a request. Needs the triager role."""
-    holder = _holder(db, project_id)
-    request = _get(db, holder, request_id)
-    sh.require_request_manage(db, current_user, holder)
-    return sh.set_archived(db, holder, request, current_user, archived=True)
-
-
-@router.post("/requests/{request_id}/unarchive", response_model=RequestOut)
-def unarchive(project_id: UUID, request_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """Restores an archived request. Needs the triager role."""
-    holder = _holder(db, project_id)
-    request = _get(db, holder, request_id)
-    sh.require_request_manage(db, current_user, holder)
-    return sh.set_archived(db, holder, request, current_user, archived=False)
 
 
 # --- Merging and demand --------------------------------------------------------
@@ -339,7 +325,7 @@ def get_request_demand(
     project_id: UUID, request_id: UUID, limit: int = Query(sh.DEMAND_PAGE_SIZE, ge=1, le=sh.DEMAND_PAGE_MAX),
     offset: int = Query(0, ge=0), current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Who asked for the request: its distinct requesters (Stakeholders and Personas, including those reached through
+    """The requesters of the request: the distinct Stakeholders and Personas (including those reached through
     linked Engagements and through requests merged into it), the engagements it was raised in, and the count and
     weighted demand. Requesters are added with the generic "Requested by" link; names the caller may not view are
     withheld but still counted. The requesters come a page at a time (`limit`, `offset`; heaviest first); the totals
@@ -418,7 +404,7 @@ def remove_request_reference(
 
 @router.get("/close-the-loop", response_model=list[OpenLoopOut])
 def list_open_loops(project_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """The delivered or declined requests that still have a requester who has not been told the outcome, with those
+    """The delivered or rejected requests that still have a requester who has not been told the outcome, with those
     requesters (names withheld for records the caller may not view). Archived requests are left out."""
     return sh.open_loops_out(db, _project(db, project_id), current_user)
 
@@ -442,7 +428,7 @@ def set_requesters_informed(
 ):
     """Records that requesters were told the outcome (or withdraws that record with `informed: false`). Nothing is
     sent: the triager tells them and ticks them off. Needs the triager role; 409 unless the request is delivered or
-    declined (recording only), is not archived and every party is one of its current requesters."""
+    rejected (recording only), is not archived and every party is one of its current requesters."""
     project = _project(db, project_id)
     holder = RecordOwner.of_project(project)
     request = _get(db, holder, request_id)
@@ -468,7 +454,7 @@ def list_request_comments(
     project_id: UUID, request_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """A request's comments, oldest first, with attachments."""
-    return att.list_comments(db, sh.REQUEST_ATTACHMENTS, _get(db, _holder(db, project_id), request_id))
+    return att.list_comments(db, sh.REQUEST_ATTACHMENTS, _get(db, _holder(db, project_id), request_id), current_user)
 
 
 @router.patch("/requests/{request_id}/comments/{comment_id}", response_model=RequestCommentOut)
@@ -507,6 +493,21 @@ def remove_request_comment_attachment(
     att.remove_comment_attachment(
         db, sh.REQUEST_ATTACHMENTS, request, comment_id, file_id, current_user, project_id=project_id,
     )
+
+
+@router.delete("/requests/{request_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_request_comment(
+    project_id: UUID, request_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """Deletes a comment with its attachments. Its author or a manager of the project."""
+    sh.delete_comment(db, _get(db, _holder(db, project_id), request_id), comment_id, current_user, project_id=project_id)
+
+
+add_reaction_routes(
+    router, sh.REQUEST_ATTACHMENTS, collection="/requests", record_param="request_id", view=_require_view,
+    get_record=lambda db, ids, user: _get(db, _holder(db, ids["project_id"]), ids["request_id"]),
+)
 
 
 # --- Direct files (evidence) -------------------------------------------------

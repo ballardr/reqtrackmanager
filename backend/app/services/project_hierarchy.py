@@ -145,7 +145,7 @@ def resolve_effective_action_types(db: Session, project_id: UUID) -> list[Action
         own = db.scalars(
             select(ActionTypeDefinition)
             .where(ActionTypeDefinition.project_id == current_id)
-            .order_by(ActionTypeDefinition.sort_order)
+            .order_by(ActionTypeDefinition.sort_order, ActionTypeDefinition.id)
         ).all()
         if own:
             return list(own)

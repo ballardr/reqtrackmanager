@@ -99,7 +99,7 @@ def get_default_project_status_id(db: Session, organization_id: UUID) -> UUID:
     status_id = db.scalar(
         select(ProjectStatusDefinition.id)
         .where(ProjectStatusDefinition.organization_id == organization_id)
-        .order_by(ProjectStatusDefinition.sort_order.asc())
+        .order_by(ProjectStatusDefinition.sort_order.asc(), ProjectStatusDefinition.id)
     )
     if status_id is None:
         raise HTTPException(

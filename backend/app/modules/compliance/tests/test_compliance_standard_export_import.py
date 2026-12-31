@@ -170,7 +170,7 @@ def test_import_across_orgs_lands_draft_regardless_of_source_status(client, admi
     standard, version_id, parent, child, action_type, action = _build_standard_with_tree(client, admin_token, org_id, reference="PUB-STD")
     _publish_version(client, admin_token, org_id, standard["id"], version_id)
     doc = _export(client, admin_token, org_id, standard["id"])
-    assert doc["standard"]["versions"][0]["status"] == "published"
+    assert doc["standard"]["versions"][0]["status"] == "active"
 
     target_org, target_token = create_org_admin_in(client, admin_token, "Standard Import Target")
     resp = _import(client, target_token, target_org["id"], doc)

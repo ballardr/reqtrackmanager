@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/WorkflowReviewPanel
  *
- * The "Review" group of Workflow Settings on Project Admin and Organisation Admin: whether changes made to a workflow
+ * The "Review" group of Workflow settings on Project Admin and Organisation Admin: whether changes made to a workflow
  * during its review are guarded. A project follows its parent project or the organisation until it sets its own value;
  * the organisation sets the default and may stop projects choosing. A change saves at once and confirms with a toast;
  * the server enforces who may change it. The layout is `WorkflowTierSettings`.
@@ -39,6 +39,7 @@ export function ProjectWorkflowReviewPanel({
       load={async () => read(await client.project(projectId))}
       save={async (value) => read(await client.setProject(projectId, value === null ? null : value === "guarded"))}
       lockedNote="The organisation does not let projects change the review guard."
+      lockKey="workflow_capture:review_guard"
     />
   );
 }

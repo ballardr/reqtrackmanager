@@ -15,8 +15,9 @@ from sqlalchemy import select
 from app.database import SessionLocal
 from app.models.relationship import ArtefactLink
 from app.models.requirement import Requirement
-from app.modules.decisions.models import Decision, DecisionFile, DecisionTemplateDefinition, DecisionTypeDefinition
+from app.modules.decisions.models import Decision, DecisionFile, DecisionTemplateDefinition
 from app.modules.decisions.service import (
+    DECISION_TYPES,
     DecisionDecisionLinkKind,
     DecisionRequirementLinkKind,
     create_decision_decision_link,
@@ -25,6 +26,7 @@ from app.modules.decisions.service import (
 )
 from tests.conftest import auth_headers, create_component_and_category, create_org_admin_in, create_project
 from tests.db_helpers import must_get, must_scalar
+from tests.record_urls import end_record
 
 MODULE_KEY = "decisions"
 
@@ -84,9 +86,9 @@ def test_project_export_import_round_trips_decisions(client, admin_token):
     second = _post(client, token, base, {
         "title": "Use Postgres 17", "decision_statement": "Upgrade.", "decision_type_id": types["Architecture"],
     })
-    assert client.post(f"{base}/{second['id']}/propose", headers=h).status_code == 200
+    assert client.post(f"{base}/{second['id']}/submit-for-review", headers=h).status_code == 200
     dropped = _post(client, token, base, {"title": "Drop it", "decision_statement": "No.", "decision_type_id": types["Design"]})
-    assert client.post(f"{base}/{dropped['id']}/archive", headers=h).status_code == 200
+    assert end_record(client, f"{base}/{dropped['id']}", h).status_code == 200
     component_id, category_id = create_component_and_category(client, token, project["id"])
     requirement = _post(client, token, f"/api/v1/projects/{project['id']}/requirements", {
         "name": "Persistence", "component_id": component_id, "category_id": category_id,
@@ -118,9 +120,9 @@ def test_project_export_import_round_trips_decisions(client, admin_token):
         assert one.decision_statement == "We use PostgreSQL." and one.context == "Needs ACID." and one.rationale == "Known tech."
         assert one.decision_date is not None and one.decision_date.isoformat() == "2031-05-06"
         assert one.decision_maker_id == me and one.owner_id == me
-        assert must_get(db, DecisionTypeDefinition, one.decision_type_id).name == "Regulatory"
-        assert decisions["Use Postgres 17"].status.value == "proposed"
-        assert decisions["Drop it"].is_archived is True
+        assert DECISION_TYPES.display_name(db, org_type_id=None, project_type_id=one.decision_type_id) == "Regulatory"
+        assert decisions["Use Postgres 17"].status.value == "under_review"
+        assert decisions["Drop it"].status.value == "abandoned"
         assert sorted(d.unique_code for d in decisions.values()) == ["DEC-001", "DEC-002", "DEC-003"]  # numbered afresh
         assert db.scalar(select(DecisionFile).where(DecisionFile.decision_id == one.id)) is not None
 
@@ -138,7 +140,7 @@ def test_decision_using_an_inherited_type_gets_that_type_in_the_copy(client, adm
     org, _, token = _setup(client, admin_token, "Decision Inherit Co")
     parent = create_project(client, token, org["id"], "Decision Inherit Parent", can_be_parent=True)
     child = create_project(client, token, org["id"], "Decision Inherit Child", parent_project_id=parent["id"])
-    inherited = _types(client, token, child["id"])  # resolved from the parent: the child has no types of its own
+    inherited = _types(client, token, child["id"])  # resolved from the parent: the child has no configuration of its own
     assert "Architecture" in inherited
     _post(client, token, _base(child["id"]), {
         "title": "Inherited", "decision_statement": "Uses the parent's type.", "decision_type_id": inherited["Architecture"],
@@ -150,7 +152,7 @@ def test_decision_using_an_inherited_type_gets_that_type_in_the_copy(client, adm
     db = SessionLocal()
     try:
         decision = must_scalar(db, select(Decision).where(Decision.project_id == new_id))
-        assert must_get(db, DecisionTypeDefinition, decision.decision_type_id).name == "Architecture"
+        assert DECISION_TYPES.display_name(db, org_type_id=None, project_type_id=decision.decision_type_id) == "Architecture"
     finally:
         db.close()
 

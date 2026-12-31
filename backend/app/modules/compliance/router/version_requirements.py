@@ -39,7 +39,7 @@ from app.modules.compliance.schemas import (
     ComplianceRequirementUpdate,
 )
 from app.modules.compliance.service import COMPLIANCE_STANDARD_CONTENT_MANAGE_PERMISSION
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.services.audit import log_event
 from app.services.ordering import move_ordered
 from app.services.rbac import require_permission
@@ -111,7 +111,7 @@ def create_requirement(
     organization_id: UUID, standard_id: UUID, version_id: UUID, payload: ComplianceRequirementCreate,
     current_user: User = Depends(_require_standard_manage_or_contribute), db: Session = Depends(get_db),
 ):
-    """Creates a requirement under a version (§5). 409 if the version is no
+    """Creates a requirement under a version. 409 if the version is no
     longer a draft. `sort_order` is always append-to-end within the
     requirement's sibling group (same `standard_version_id` AND same
     `parent_requirement_id` — top-level requirements and each parent's own
@@ -161,7 +161,7 @@ def list_requirements(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Lists a version's requirements as a flat, depth-first-ordered list
-    with `parent_requirement_id` populated (§5's hierarchy) — see
+    with `parent_requirement_id` populated — see
     `_flatten_requirements_dfs`."""
     _, version = _get_version_or_404(db, organization_id, standard_id, version_id)
     requirements = db.scalars(
@@ -220,7 +220,7 @@ def clarify_requirement(
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
     """Applies a non-substantive correction or elaboration to a requirement of a `PUBLISHED` version: a narrower sibling
-    of `update_requirement` for the one case its `_require_draft_version` gate forbids. §4 and §31 forbid silently
+    of `update_requirement` for the one case its `_require_draft_version` gate forbids. The rule is against silently
     altering a published version's assessed wording, not every change, so this is restricted and audited:
 
     - 409 if the version is `DRAFT` (use `update_requirement`) or `RETIRED` (retired stays frozen).
@@ -235,7 +235,7 @@ def clarify_requirement(
     It does not call `service.invalidate_approval_if_in_flight`: a clarification does not change the compliance
     obligation, so an in-flight approval stands."""
     _, version, requirement = _get_requirement_or_404(db, organization_id, standard_id, version_id, requirement_id)
-    if version.status != ComplianceStandardVersionStatus.PUBLISHED:
+    if version.status != ComplianceStandardVersionStatus.ACTIVE:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Only a requirement on a published version can be clarified. Use the ordinary edit endpoint for a "
@@ -309,10 +309,10 @@ def delete_requirement(
     response_model=ComplianceRequirementOut,
 )
 def move_requirement(
-    organization_id: UUID, standard_id: UUID, version_id: UUID, requirement_id: UUID, payload: MoveDirection,
+    organization_id: UUID, standard_id: UUID, version_id: UUID, requirement_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_standard_manage_or_contribute), db: Session = Depends(get_db),
 ):
-    """Moves a requirement up/down among its siblings — same
+    """Changes a requirement's place among its siblings, by one place or to a position — same
     `standard_version_id` AND same `parent_requirement_id`. 409 if the
     owning version is no longer a draft (see `_require_draft_version`'s
     docstring for why reordering is treated as a content mutation too)."""
@@ -324,9 +324,11 @@ def move_requirement(
             ComplianceRequirement.standard_version_id == version.id,
             ComplianceRequirement.parent_requirement_id == requirement.parent_requirement_id,
         ],
-        requirement_id, payload.direction,
+        requirement_id, payload,
     )
-    log_event(db, entity_type="compliance_requirement", entity_id=requirement_id, action="reordered",
-              actor_id=current_user.id, organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="compliance_requirement", entity_id=requirement_id, action="reordered",
+                  actor_id=current_user.id, organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row

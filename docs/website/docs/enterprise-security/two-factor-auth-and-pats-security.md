@@ -14,7 +14,7 @@ An organisation can go further and **require** 2FA for every member (**Organisat
 
 ## Why personal access tokens, not shared credentials
 
-The alternative to a Personal Access Token (PAT) is sharing a real account's session credentials with a script or third-party tool — which has no expiry control, no way to scope it down to less than the account's full access, and no way to revoke just that one use without also logging the human out of everything else. A PAT addresses all three:
+The alternative to a Personal access token (PAT) is sharing a real account's session credentials with a script or third-party tool — which has no expiry control, no way to scope it down to less than the account's full access, and no way to revoke just that one use without also logging the human out of everything else. A PAT addresses all three:
 
 - **Scoped**: narrowed to one or more organisations, optionally further to specific projects — a token given to an automated tool or an AI assistant can be handed less access than the creating account actually has, not the same access under a different name.
 - **Expiring**: a mandatory expiry, with a server-enforced maximum lifetime an org admin controls — an abandoned token doesn't stay valid indefinitely.

@@ -4,7 +4,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 import { api } from "../api/client";
 import type { OrgPolicySettings, OrgPolicySummary, PolicySummary } from "../api/types";
 import { requiredCaptions } from "../testing/requiredMarkers";
-import { buildPolicy, buildPolicySummary, buildUser, withAuth, withStatefulAuth, withToast } from "../testing/storybook-helpers";
+import { buildPolicy, buildPolicyBody, buildPolicySummary, buildUser, withAuth, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { PoliciesPanel } from "./PoliciesPanel";
 
 const UNSET_PRIVACY: PolicySummary = buildPolicySummary({ id: null, key: "privacy", title: "Privacy policy", has_unpublished_changes: false, updated_at: null });
@@ -20,9 +20,15 @@ const REQUIRED_AGREEMENT = buildPolicySummary({
 });
 const LIST = [UNSET_PRIVACY, PUBLISHED_DATA, DRAFT_ACCEPTABLE, EDITED_PUBLISHED];
 
+const VERSION_ONE = {
+  version: 1, title: "Data policy", effective_from: null, published_at: "2026-11-01T00:00:00Z", change_note: "First version",
+  body: buildPolicyBody("The text as published in the first version."),
+};
+
 function mockReads(list: PolicySummary[] = LIST) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/v1/system/policies") return list;
+    if (path.includes("/versions/")) return VERSION_ONE;
     const id = path.split("/").pop();
     const row = list.find((r) => r.id === id);
     return buildPolicy({
@@ -170,6 +176,19 @@ export const HistoryListsVersions: Story = {
   },
 };
 
+/** A version's text opens read-only from the history, for audit, and is read from that version's own address. */
+export const HistoryOpensTheTextOfAVersion: Story = {
+  beforeEach: () => mockReads(),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Version history: Data policy" }));
+    const history = within(await within(document.body).findByRole("dialog"));
+    await userEvent.click(await history.findByRole("button", { name: "View the text of version 1" }));
+    await expect(await screen.findByText("The text as published in the first version.")).toBeInTheDocument();
+    await expect(screen.getByRole("dialog", { name: "Data policy, version 1" })).toBeInTheDocument();
+    await expect(api.get).toHaveBeenCalledWith("/api/v1/system/policies/data-1/versions/1");
+  },
+};
+
 const ORG_ID = "org-1";
 const ORG_BASE = `/api/v1/orgs/${ORG_ID}/policies`;
 const LIMITED: OrgPolicySummary = {
@@ -183,11 +202,25 @@ function mockOrganisationReads(settings: OrgPolicySettings = { allow_links: fals
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === ORG_BASE) return [LIMITED, OPEN];
     if (path === `${ORG_BASE}/settings`) return settings;
+    if (path.includes("/versions/")) return VERSION_ONE;
     const id = path.split("/").pop();
     const row = [LIMITED, OPEN].find((r) => r.id === id);
-    return { ...buildPolicy({ ...row, id: id as string }), audience: row?.audience ?? [] };
+    return { ...buildPolicy({ ...row, id: id as string, versions: [VERSION_ONE] }), audience: row?.audience ?? [] };
   });
 }
+
+/** An organisation's version text is read from the organisation's own address. */
+export const OrganisationHistoryOpensTheTextOfAVersion: Story = {
+  args: { scope: { kind: "organisation", organizationId: ORG_ID } },
+  beforeEach: () => mockOrganisationReads(),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Version history: Access policy" }));
+    const history = within(await within(document.body).findByRole("dialog"));
+    await userEvent.click(await history.findByRole("button", { name: "View the text of version 1" }));
+    await expect(await screen.findByText("The text as published in the first version.")).toBeInTheDocument();
+    await expect(api.get).toHaveBeenCalledWith(`${ORG_BASE}/access-1/versions/1`);
+  },
+};
 
 /** An organisation has no built-in policies; each row shows who it is limited to (every member when nobody is named). */
 export const OrganisationListsPoliciesWithTheirAudience: Story = {

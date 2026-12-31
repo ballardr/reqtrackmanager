@@ -52,10 +52,10 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules import registry
-from app.modules.traceability import rule_evaluation, rule_tree
+from app.modules.traceability import rule_evaluation, rule_references, rule_tree
 from app.modules.traceability._shared import RULE_DEFINITION_KIND, removal_actor_id
 from app.modules.traceability.cross_project import CrossProjectView
-from app.modules.traceability.enums import ProfileMode, RuleLevel
+from app.modules.traceability.enums import EnforcementPoint, ProfileMode, RuleLevel
 from app.modules.traceability.models import (
     RULE_DESCRIPTION_MAX_LENGTH,
     RULE_NAME_MAX_LENGTH,
@@ -137,6 +137,62 @@ def _clean_level(value: str) -> str:
         raise _unprocessable("The enforcement level must be informational, warning or required.") from None
 
 
+def clean_enforce_at(value: Any) -> list[str] | None:
+    """The points a rule names, in the order of `EnforcementPoint`, without repeats; `None` or an empty list means every
+    point the baseline policy enables.
+
+    Raises:
+        HTTPException: 422 for a value that is not an `EnforcementPoint`.
+    """
+    if value is None or (isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 0):
+        return None
+    if isinstance(value, str) or not isinstance(value, Sequence):
+        raise _unprocessable("Where a rule is enforced must be a list of points.")
+    known = {point.value for point in EnforcementPoint}
+    named = {point.value if isinstance(point, EnforcementPoint) else point for point in value}
+    if not named <= known:
+        raise _unprocessable("A rule can be enforced at stage baselines, manual baselines, manual approvals and automated approvals.")
+    return [point.value for point in EnforcementPoint if point.value in named]
+
+
+def forward_states(artefact_type: str) -> list[str]:
+    """The states a record of a type moves forward into along its state path; empty for a type with no such path."""
+    found = registry.get_lifecycles().get(artefact_type)
+    return [] if found is None else list(found[1].path[1:])
+
+
+def clean_refuse_move(artefact_type: str, refuse_move: Any, states: Any) -> tuple[bool, list[str] | None]:
+    """Whether a rule refuses a move of its records and the states whose entry it checks, in path order.
+
+    Args:
+        artefact_type: The rule's record type.
+        refuse_move: Whether the rule refuses moves.
+        states: The states named, or `None` (or an empty list) for every forward move; ignored when `refuse_move` is off.
+
+    Returns:
+        `(refuse_move, states)`, with `None` for every forward move.
+
+    Raises:
+        HTTPException: 422 for a type with no forward move, or a state that is not entered by one.
+    """
+    if not refuse_move:
+        return False, None
+    forward = forward_states(artefact_type)
+    label = registry.get_artefact_type_label(artefact_type)
+    if not forward:
+        raise _unprocessable(f"A rule for {label} cannot refuse a status change: the type has no forward status change.")
+    if states is None:
+        return True, None
+    if isinstance(states, str) or not isinstance(states, Sequence):
+        raise _unprocessable("The statuses a rule checks must be a list.")
+    unknown = sorted({str(s) for s in states} - set(forward))
+    if unknown:
+        raise _unprocessable(
+            f"A rule for {label} cannot check a change to {', '.join(unknown)}. The statuses it can check are: {', '.join(forward)}."
+        )
+    return True, [s for s in forward if s in states] or None
+
+
 def _clean_subtype(value: str | None) -> str | None:
     if value is None or not value.strip():
         return None
@@ -167,6 +223,7 @@ def vocabulary(db: Session, organization_id: uuid.UUID, project: Project | None,
         artefact_types=registry.get_linkable_artefact_types(),
         fields={key: (f.value_kind, f.artefact_types) for key, (_module, f) in registry.get_rule_condition_fields().items()},
         link_type_ids=link_type_ids_for(db, organization_id, project), source_type=source_type,
+        target_conditions=rule_references.shapes(),
     )
 
 
@@ -180,7 +237,9 @@ def parse_trees(
     """
     vocab = vocabulary(db, organization_id, project, source_type)
     try:
-        return rule_tree.parse_applies_when(applies_when, vocab), rule_tree.parse_requires(requires, vocab)
+        scope, requirement = rule_tree.parse_applies_when(applies_when, vocab), rule_tree.parse_requires(requires, vocab)
+        rule_references.check_owner(db, requirement, organization_id, project)
+        return scope, requirement
     except RuleTreeError as error:
         where = f" (part {error.path})" if error.path else ""
         raise _unprocessable(f"{error}{where}") from None
@@ -217,6 +276,8 @@ def _values(rule: GovernanceTraceabilityRule) -> dict[str, Any]:
         "name": rule.name, "description": rule.description, "source_type": rule.source_type,
         "source_subtype": rule.source_subtype, "level": rule.level, "enabled": rule.enabled,
         "sort_order": rule.sort_order, "applies_when": rule.applies_when, "requires": rule.requires,
+        "enforce_at": rule.enforce_at, "refuse_link": rule.refuse_link, "refuse_move": rule.refuse_move,
+        "refuse_move_states": rule.refuse_move_states,
     }
 
 
@@ -246,6 +307,7 @@ def _audit_visibility(
 def create_rule(
     db: Session, *, profile: GovernanceProfile | None = None, project: Project | None = None, actor_id: uuid.UUID | None, name: str,
     description: str, source_type: str, source_subtype: str | None, level: str, enabled: bool, applies_when: Any, requires: Any,
+    enforce_at: Any = None, refuse_link: bool = True, refuse_move: bool = False, refuse_move_states: Any = None,
     audited: bool = True,
 ) -> GovernanceTraceabilityRule:
     """Creates a rule owned by a profile or by a project (exactly one).
@@ -263,6 +325,11 @@ def create_rule(
         enabled: Whether the rule is evaluated.
         applies_when: The scope tree document, or `None`.
         requires: The requirement tree document.
+        enforce_at: The `EnforcementPoint` values the rule is enforced at, or `None` for every point the baseline policy enables.
+        refuse_link: Whether a link that would exceed a maximum of the rule is refused when it is made (a Blocking rule only).
+            A new rule refuses by default; an imported rule of an earlier export, which has no such field, is passed `False`.
+        refuse_move: Whether a record's forward change of status is refused while it does not meet the rule (a Blocking rule only).
+        refuse_move_states: The states whose entry `refuse_move` checks, or `None` for every forward move.
         audited: Whether to record an audit event; a bundle import passes `False` because the import is the recorded act.
 
     Returns:
@@ -279,6 +346,8 @@ def create_rule(
         raise ValueError("A rule has exactly one owner.")
     owner = {"profile_id": profile.id if profile is not None else None, "project_id": project.id if project is not None else None}
     cleaned = _clean_name(name)
+    source_type, retired_subtype = registry.resolve_retired_type(source_type)
+    source_subtype = source_subtype or retired_subtype
     _check_source(source_type)
     _require_unique_name(db, name=cleaned, **owner)
     if _owner_count(db, **owner) >= MAX_RULES_PER_OWNER:
@@ -288,12 +357,14 @@ def create_rule(
         GovernanceTraceabilityRule.profile_id == owner["profile_id"] if profile is not None
         else GovernanceTraceabilityRule.project_id == owner["project_id"]
     ))
+    refuses_move, move_states = clean_refuse_move(source_type, refuse_move, refuse_move_states)
     rule = GovernanceTraceabilityRule(
         **owner, name=cleaned, description=_clean_description(description), source_type=source_type,
         source_subtype=_clean_subtype(source_subtype), level=_clean_level(level), enabled=enabled,
         sort_order=0 if last is None else last + 1,
         applies_when=None if scope is None else rule_tree.to_json(scope), requires=rule_tree.to_json(requirement),
-        schema_version=rule_tree.SCHEMA_VERSION,
+        schema_version=rule_tree.SCHEMA_VERSION, enforce_at=clean_enforce_at(enforce_at),
+        refuse_link=bool(refuse_link), refuse_move=refuses_move, refuse_move_states=move_states,
     )
     db.add(rule)
     db.flush()
@@ -319,7 +390,9 @@ def update_rule(
     db: Session, *, rule: GovernanceTraceabilityRule, actor_id: uuid.UUID | None, changes: Mapping[str, Any], audited: bool = True,
 ) -> GovernanceTraceabilityRule:
     """Changes the fields named in `changes` (`name`, `description`, `source_type`, `source_subtype`, `level`, `enabled`,
-    `sort_order`, `applies_when`, `requires`); a field left out is kept, and `applies_when` set to `None` removes the scope.
+    `sort_order`, `applies_when`, `requires`, `enforce_at`, `refuse_link`, `refuse_move`, `refuse_move_states`); a field left out is
+    kept, `applies_when` set to `None` removes the scope, `enforce_at` set to `None` enforces the rule at every point and
+    `refuse_move_states` set to `None` checks every forward move.
     `audited` is `False` for a file or bundle import, whose own event is the recorded act.
 
     Raises:
@@ -329,6 +402,10 @@ def update_rule(
     before = _values(rule)
     new_type = changes.get("source_type", rule.source_type)
     if "source_type" in changes:
+        new_type, retired_subtype = registry.resolve_retired_type(new_type)
+        changes = {**changes, "source_type": new_type}
+        if retired_subtype is not None and not changes.get("source_subtype"):
+            changes["source_subtype"] = retired_subtype
         _check_source(new_type)
     if "name" in changes:
         cleaned = _clean_name(changes["name"])
@@ -344,6 +421,14 @@ def update_rule(
         rule.sort_order = int(changes["sort_order"])
     if "source_subtype" in changes:
         rule.source_subtype = _clean_subtype(changes["source_subtype"])
+    if "enforce_at" in changes:
+        rule.enforce_at = clean_enforce_at(changes["enforce_at"])
+    if "refuse_link" in changes:
+        rule.refuse_link = bool(changes["refuse_link"])
+    if {"source_type", "refuse_move", "refuse_move_states"} & set(changes):
+        rule.refuse_move, rule.refuse_move_states = clean_refuse_move(
+            new_type, changes.get("refuse_move", rule.refuse_move), changes.get("refuse_move_states", rule.refuse_move_states),
+        )
     trees_changed = {"source_type", "applies_when", "requires"} & set(changes)
     if trees_changed:
         scope, requirement = parse_trees(
@@ -481,7 +566,7 @@ def problems_for_rules(
     db: Session, rules: Sequence[GovernanceTraceabilityRule], organization_id: uuid.UUID, project: Project | None,
 ) -> dict[uuid.UUID, list[str]]:
     """Why each stored rule cannot be evaluated or does not match what exists: an unregistered record type or field, a link
-    type its owner cannot use, or a document that does not parse.
+    type its owner cannot use, a condition that names a deleted record, or a document that does not parse.
 
     Args:
         db: Active session (read only).
@@ -493,6 +578,7 @@ def problems_for_rules(
         `{rule id: problems}`; a rule with none is absent. The owner's vocabulary is read once for all the rules.
     """
     base = vocabulary(db, organization_id, project, "")
+    names = rule_references.names_of(db, rule_references.stored_references(rule.requires for rule in rules))
     found: dict[uuid.UUID, list[str]] = {}
     for rule in rules:
         vocab = replace(base, source_type=rule.source_type)
@@ -504,6 +590,10 @@ def problems_for_rules(
             continue
         if not record_summaries.has_summaries(rule.source_type):
             found[rule.id] = [f"The record type {rule.source_type!r} is not available."]
+            continue
+        missing = rule_references.missing_problem(rule.requires, names)
+        if missing is not None:
+            found[rule.id] = [missing]
     return found
 
 
@@ -515,17 +605,21 @@ def needs_cross_project(rule: GovernanceTraceabilityRule) -> bool:
 
 def evaluate(
     db: Session, project: Project, rule: GovernanceTraceabilityRule, *, view: CrossProjectView | None,
-    record_ids: Collection[uuid.UUID] | None = None,
+    record_ids: Collection[uuid.UUID] | None = None, assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None,
+    assume_status: str | None = None, ends: rule_evaluation.OtherEnds | None = None,
 ) -> rule_evaluation.RuleEvaluation:
     """Evaluates one rule for the project's records, or only `record_ids` (`rule_evaluation.evaluate_rule`), counting links
-    into other projects through `view`; a stored rule that no longer parses is reported as a problem."""
+    into other projects through `view`, the records of `assume_approved` as approved and every record as holding
+    `assume_status` when it is given; `ends` carries the linked records already read for other rules. A stored rule that no
+    longer parses is reported as a problem."""
     trees = parsed(rule)
     if trees is None:
         return rule_evaluation.RuleEvaluation(source_total=0, problems=("The rule's definition can no longer be read.",))
     scope, requirement = trees
     return rule_evaluation.evaluate_rule(
         db, project.id, source_type=rule.source_type, source_subtype=rule.source_subtype, applies_when=scope,
-        requires=requirement, record_ids=record_ids, cross_project=view,
+        requires=requirement, record_ids=record_ids, cross_project=view, assume_approved=assume_approved,
+        assume_status=assume_status, ends=ends,
     )
 
 
@@ -711,7 +805,8 @@ def _export_rule(rule: GovernanceTraceabilityRule, names: Mapping[uuid.UUID, str
     return {
         "name": rule.name, "description": rule.description, "source_type": rule.source_type,
         "source_subtype": rule.source_subtype, "level": rule.level, "enabled": rule.enabled, "sort_order": rule.sort_order,
-        "applies_when": rule.applies_when, "requires": _walk_link_types(rule.requires, to_names),
+        "applies_when": rule.applies_when, "requires": _walk_link_types(rule.requires, to_names), "enforce_at": rule.enforce_at,
+        "refuse_link": rule.refuse_link, "refuse_move": rule.refuse_move, "refuse_move_states": rule.refuse_move_states,
     }
 
 
@@ -729,14 +824,15 @@ def _link_type_ids_in(doc: Any) -> set[uuid.UUID]:
 
 def _export(db: Session, rules: Sequence[GovernanceTraceabilityRule]) -> list[dict[str, Any]]:
     names = _link_type_names(db, {i for rule in rules for i in _link_type_ids_in(rule.requires)})
-    return [_export_rule(rule, names) for rule in rules]
+    entries = [_export_rule(rule, names) for rule in rules]
+    return [{**entry, "requires": rule_references.to_portable(db, entry["requires"])} for entry in entries]
 
 
 def _import_rule(
     db: Session, entry: Mapping[str, Any], *, organization_id: uuid.UUID, profile: GovernanceProfile | None,
     project: Project | None, warn: Callable[[str], None],
 ) -> None:
-    """Writes one bundled rule, translating link type names to this organisation's ids. A rule of the same name (ignoring
+    """Writes one bundled rule, translating the names of link types and of what its conditions name to ids here. A rule of the same name (ignoring
     case) that the owner already holds is updated in place, so its exceptions keep their rule. A rule that cannot be
     written is reported and left out."""
     name = str(entry.get("name", ""))
@@ -759,6 +855,12 @@ def _import_rule(
     if missing:
         warn(f"The traceability rule {name!r} was not imported: the link type {missing[0]!r} does not exist here.")
         return
+    requires, not_found, emptied = rule_references.from_portable(db, requires, organization_id, project)
+    if emptied:
+        warn(f"The traceability rule {name!r} was not imported: a condition names {emptied[0]!r}, which does not exist here.")
+        return
+    for lost in not_found:
+        warn(f"The traceability rule {name!r} was imported without {lost!r} in a condition: it does not exist here.")
     owner_filter = (
         GovernanceTraceabilityRule.profile_id == profile.id if profile is not None
         else GovernanceTraceabilityRule.project_id == (project.id if project is not None else None)
@@ -773,6 +875,12 @@ def _import_rule(
                     "description": str(entry.get("description") or ""), "source_type": str(entry.get("source_type", "")),
                     "source_subtype": entry.get("source_subtype"), "level": str(entry.get("level", "")),
                     "enabled": bool(entry.get("enabled", True)), "applies_when": entry.get("applies_when"), "requires": requires,
+                    "enforce_at": entry.get("enforce_at"),
+                    **({"refuse_link": bool(entry["refuse_link"])} if "refuse_link" in entry else {}),
+                    **(
+                        {"refuse_move": bool(entry["refuse_move"]), "refuse_move_states": entry.get("refuse_move_states")}
+                        if "refuse_move" in entry else {}
+                    ),
                 },
             )
             return
@@ -781,7 +889,8 @@ def _import_rule(
             description=str(entry.get("description") or ""),
             source_type=str(entry.get("source_type", "")), source_subtype=entry.get("source_subtype"),
             level=str(entry.get("level", "")), enabled=bool(entry.get("enabled", True)), applies_when=entry.get("applies_when"),
-            requires=requires,
+            requires=requires, enforce_at=entry.get("enforce_at"), refuse_link=bool(entry.get("refuse_link", False)),
+            refuse_move=bool(entry.get("refuse_move", False)), refuse_move_states=entry.get("refuse_move_states"),
         )
     except HTTPException as error:
         warn(f"The traceability rule {name!r} was not imported: {error.detail}")

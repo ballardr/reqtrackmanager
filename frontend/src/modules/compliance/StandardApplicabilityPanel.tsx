@@ -5,7 +5,7 @@
  * Overview section. It is the secondary, org-wide-mandate surface: a project normally acquires a standard through
  * `ProjectCompliancePage.tsx`'s "Assign standard" flow (`createProjectComplianceAsProjectManager`, available to a plain Project
  * Manager), which this panel does not affect.
- * - A `ToggleSwitch` for `ComplianceStandard.applicability_default`, the control `MappingTypesPanel.tsx` uses for
+ * - A `ToggleField` for `ComplianceStandard.applicability_default`, the control `MappingTypesPanel.tsx` uses for
  *   `implies_equivalence` (one component per pattern).
  * - An excluded-projects `DirectoryTable` (small caller-owned rows, with no search or pagination because an exclusion list stays
  *   small), plus a Modal "Exclude a project" flow requiring a reason, in the shape of `EvidencePanel.tsx`'s `RevalidateModal`
@@ -15,12 +15,15 @@ import { useState } from "react";
 
 import type { OrgUser, ProjectListItem } from "../../api/types";
 import { api } from "../../api/client";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
+import { ToggleField } from "../../components/FormFields";
 import { Modal } from "../../components/Modal";
 import { Spinner } from "../../components/Spinner";
-import { ToggleSwitch } from "../../components/ToggleSwitch";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as complianceApi from "./api";
+import { COMPLIANCE_HELP } from "./help";
 import type { ComplianceStandard, ComplianceStandardDefaultExclusion } from "./types";
 import { userDisplayName } from "./types";
 import { TextAreaField } from "../../components/FormFields";
@@ -28,6 +31,7 @@ import { FormActions } from "../../components/FormActions";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useTableSort } from "../../hooks/useTableSort";
+import { useUrlText } from "../../hooks/useUrlFilter";
 import { useStrings } from "../../context/TerminologyContext";
 import { markdownPlainText } from "../../utils/markdownPlain";
 
@@ -46,6 +50,7 @@ export function StandardApplicabilityPanel({
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
   const [toggling, setToggling] = useState(false);
   const [excluding, setExcluding] = useState(false);
+  const [search, setSearch] = useUrlText("excluded_search");
 
   const appliesToAll = standard.applicability_default === "applies_to_all_projects";
 
@@ -118,16 +123,11 @@ export function StandardApplicabilityPanel({
   return (
     <div className="card stack">
       <h2 style={{ margin: 0, fontSize: "1rem" }}>Applicability default</h2>
-      <p className="text-muted" style={{ margin: 0 }}>
-        By default, projects opt in to this standard one at a time (the ordinary, everyday path — see "Assign
-        standard" on a project's own Compliance page). Switch this on to make it a centrally-mandated standard that
-        applies to every project in this organisation by default, except any you explicitly exclude below.
-      </p>
-      <ToggleSwitch
+      <ToggleField
         checked={appliesToAll}
         onChange={handleToggle}
-        disabled={toggling}
-        label="Applies to all projects by default"
+        disabled={toggling} // switch-reason-ok: unavailable only while its own request runs
+        label="Applies to all projects by default" help={COMPLIANCE_HELP.applicabilityDefault}
       />
       {appliesToAll && (
         <div className="stack">
@@ -140,15 +140,22 @@ export function StandardApplicabilityPanel({
           {exclusions === null ? (
             <Spinner />
           ) : (
-            <DirectoryTable
-              ariaLabel="Projects excluded from this standard's default"
-              columns={columns}
-              rows={table.rows}
-              sort={table.sort}
-              onSort={table.onSort}
-              rowKey={(row) => row.id}
-              emptyState={<p className="text-muted">No projects are excluded — every project in this organisation is in scope.</p>}
-            />
+            <FilteredRows
+              sectionKey="compliance.standardExclusions" rows={table.rows} noun="excluded projects" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+              searchPlaceholder="Search by project or reason" searchText={(row) => [projectName(row.project_id), markdownPlainText(row.reason)]}
+            >
+              {(matching) => (
+                <DirectoryTable
+                  ariaLabel="Projects excluded from this standard's default"
+                  columns={columns}
+                  rows={matching}
+                  sort={table.sort}
+                  onSort={table.onSort}
+                  rowKey={(row) => row.id}
+                  emptyState={<p className="text-muted">No projects are excluded — every project in this organisation is in scope.</p>}
+                />
+              )}
+            </FilteredRows>
           )}
         </div>
       )}

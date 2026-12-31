@@ -6,7 +6,7 @@ import { buildUser, withAuth, withRouter } from "../../testing/storybook-helpers
 import { ComplianceGlobalNavLink } from "./ComplianceGlobalNavLink";
 
 /**
- * The "Compliance Standards" top-level nav-rail link, registered through `module.ts`'s `globalNavItems` and never rendered by
+ * The "Compliance standards" top-level nav-rail link, registered through `module.ts`'s `globalNavItems` and never rendered by
  * `Layout.tsx` directly. It owns its visibility through `useComplianceNavVisibility()` (`GET /api/v1/compliance/nav-visibility`)
  * and renders nothing until that call resolves `true`.
  *
@@ -32,7 +32,7 @@ export const VisibleWhenGranted: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByRole("link", { name: "Compliance Standards" })).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Compliance standards" })).toBeInTheDocument());
   },
 };
 
@@ -44,7 +44,7 @@ export const HiddenWhenNotVisible: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/v1/compliance/nav-visibility"));
-    await expect(canvas.queryByRole("link", { name: "Compliance Standards" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("link", { name: "Compliance standards" })).not.toBeInTheDocument();
   },
 };
 
@@ -58,7 +58,7 @@ export const ActiveOnTheStandardsListPath: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const link = await waitFor(() => canvas.getByRole("link", { name: "Compliance Standards" }));
+    const link = await waitFor(() => canvas.getByRole("link", { name: "Compliance standards" }));
     await expect(link).toHaveClass("active");
   },
 };
@@ -72,7 +72,7 @@ export const NotActiveOnAStandardsSubRoute: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const link = await waitFor(() => canvas.getByRole("link", { name: "Compliance Standards" }));
+    const link = await waitFor(() => canvas.getByRole("link", { name: "Compliance standards" }));
     await expect(link).not.toHaveClass("active");
   },
 };
@@ -85,7 +85,7 @@ export const ActiveOnAStatusTab: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const link = await waitFor(() => canvas.getByRole("link", { name: "Compliance Standards" }));
+    const link = await waitFor(() => canvas.getByRole("link", { name: "Compliance standards" }));
     await expect(link).toHaveClass("active");
   },
 };

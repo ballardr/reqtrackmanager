@@ -7,15 +7,12 @@ import { buildRecordColumns } from "../../testing/recordTablesFixtures";
 import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildProject, buildUser, withStatefulAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { ProjectDecisionsPage } from "./ProjectDecisionsPage";
-import type { Decision, DecisionTypeDefinition } from "./types";
+import { DECISION_TYPES } from "./decisionTypeFixtures";
+import type { Decision } from "./types";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
 const PROJECT_ID = "project-1";
-
-const DECISION_TYPES: DecisionTypeDefinition[] = [
-  { id: "dt-1", project_id: PROJECT_ID, name: "Architecture", sort_order: 0 },
-  { id: "dt-2", project_id: PROJECT_ID, name: "Strategy", sort_order: 1 },
-];
 
 const USER_ALEX: Principal = { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true };
 const GROUP_PLATFORM: Principal = {
@@ -25,10 +22,10 @@ const GROUP_PLATFORM: Principal = {
 function decision(overrides: Partial<Decision> = {}): Decision {
   return {
     id: "decision-1", project_id: PROJECT_ID, unique_code: "DEC-001", title: "Adopt PostgreSQL for the new service",
-    decision_statement: "Use PostgreSQL as the backing store.", decision_type_id: "dt-1", status: "approved",
+    decision_statement: "Use PostgreSQL as the backing store.", decision_type_id: "dt-1", decision_type_name: "Architecture", status: "approved",
     decision_date: "2026-02-01", decision_maker: USER_ALEX, owner: GROUP_PLATFORM, context: null,
     options_considered: null, chosen_option: null, rationale: null, consequences: null, assumptions: null,
-    constraints: null, document: null, creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null,
+    constraints: null, document: null, creator_id: "user-1",
     is_locked: true, created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
     ...overrides,
   };
@@ -82,6 +79,12 @@ export const ListsDecisions: Story = {
   },
 };
 
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListsDecisions,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Decisions"),
+};
+
 /** A row is a link to the Decision page, in its own project for a row from a nested project. */
 export const RowsLinkToTheDecisionPage: Story = {
   parameters: { query: "?open=0" },
@@ -113,18 +116,17 @@ export const OpensOnOpenDecisionsByDefault: Story = {
   },
 };
 
-/** Draft, proposed and under review are open; approved, rejected and superseded are not. */
+/** Draft and under review are open; approved, rejected, withdrawn and abandoned are not. */
 export const OpenStatusesAreTheOnesNotYetDecided: Story = {
   beforeEach: () => mockPageApis(
-    (["draft", "proposed", "under_review", "approved", "rejected", "superseded"] as const)
+    (["draft", "under_review", "approved", "rejected", "withdrawn", "abandoned"] as const)
       .map((status, i) => decision({ id: `d-${i}`, unique_code: `DEC-00${i + 1}`, title: `Decision ${status}`, status })),
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Decision draft")).toBeInTheDocument());
-    await expect(canvas.getByText("Decision proposed")).toBeInTheDocument();
     await expect(canvas.getByText("Decision under_review")).toBeInTheDocument();
-    for (const done of ["approved", "rejected", "superseded"]) {
+    for (const done of ["approved", "rejected", "withdrawn", "abandoned"]) {
       await expect(canvas.queryByText(`Decision ${done}`)).not.toBeInTheDocument();
     }
   },

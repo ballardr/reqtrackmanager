@@ -14,7 +14,8 @@ Design decisions:
   project stops using one or it is disabled.
 - A vocabulary that classifies the records of a registered type (`subtype_of`) refuses to rename, delete or hide a type
   another module's settings name (an approval policy limited to one type), through
-  `registry.run_subtype_removal_hooks`, so the name never dangles. Disabling keeps the name and is allowed.
+  `registry.run_subtype_removal_hooks`, so the name never dangles. Disabling keeps the name and is
+  allowed unless a policy requires the project to offer the type (`registry.run_subtype_disabling_hooks`).
 - `EffectiveType.id` is an organisation type id or a project type row id; `get_or_create_project_type` resolves either,
   creating a passthrough row on first selection.
 - A project can hide an organisation type (`hide_org_type`, a `definition_suppression` tombstone) and restore it. Hidden
@@ -29,9 +30,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app.services import definition_suppression
+from app.models.project import Project
+from app.schemas.project import OrderMove
+from app.services import definition_suppression, record_subtypes
+from app.services.import_names import with_bundle_names
+from app.services.ordering import OrderedMove, move_effective, target_index
 
 #: How many ancestors `configuration_source` will walk (a guard against a corrupt tree).
 _ANCESTOR_CAP = 50
@@ -46,13 +52,13 @@ class EffectiveType:
     """One row of a project's merged type list.
 
     Attributes:
-        id: Org type id (`source == "org"`) or project type row id
-            (`"project_override"`/`"project_local"`).
+        id: The project type row's id, or the org type's while the project has no row for it.
         name: Effective display name.
         display_order: Effective picker order.
         is_enabled: Disabled types stay listed (so they can be re-enabled)
             but are rejected when selected.
-        source: `"org"`, `"project_override"` or `"project_local"`.
+        source: `"org"` (shown as the organisation set it, wherever the project placed it), `"project_override"` (the
+            project changed its name or settings) or `"project_local"`.
         extras: The vocabulary's `extra_columns` as effective here (an override's value, else the organisation's).
     """
 
@@ -88,6 +94,9 @@ class TypeVocabulary:
             artefact row references the project type row.
         subtype_of: The registered record type whose records this list classifies (a record's sub-type is the type's name),
             or `None`. A type that settings of another module name by that name cannot be renamed, deleted or hidden.
+        validate_extras: `(db, organization_id, project_id or None, extras) -> None`, raising `ValueError` for an
+            `extra_columns` value that is unusable in that scope (a value another setting already holds); run by the
+            endpoints before a value is stored (`check_extras`).
     """
 
     def __init__(
@@ -96,8 +105,10 @@ class TypeVocabulary:
         project_type_in_use: Callable[[Session, uuid.UUID], bool],
         inherit_from_ancestors: bool = False, extra_columns: tuple[str, ...] = (),
         clean_extra: Callable[[str, Any], Any] | None = None, subtype_of: str | None = None,
+        validate_extras: Callable[[Session, uuid.UUID, uuid.UUID | None, dict[str, Any]], None] | None = None,
     ) -> None:
         self.subtype_of = subtype_of
+        self.validate_extras = validate_extras
         self.inherit_from_ancestors = inherit_from_ancestors
         self.extra_columns = extra_columns
         self.clean_extra = clean_extra
@@ -109,6 +120,43 @@ class TypeVocabulary:
         self._org_type_in_use = org_type_in_use
         self._project_type_in_use = project_type_in_use
         definition_suppression.register_definition_kind(kind)
+        if subtype_of is not None:
+            record_subtypes.register(subtype_of, self)
+
+    def offered(self, db: Session, project: Project) -> list[str]:
+        """`record_subtypes.SubtypeList.offered`: the enabled entries of the project's effective list."""
+        return [e.name for e in self.resolve_effective(db, project.id, project.organization_id) if e.is_enabled]
+
+    def ensure(self, db: Session, project: Project, name: str) -> record_subtypes.EnsureOutcome:
+        """`record_subtypes.SubtypeList.ensure`: enables the entry called `name`, else restores the hidden organisation
+        entry, else adds an entry of the project's own."""
+        self.materialize_inherited(db, project.id)
+        for entry in self.resolve_effective(db, project.id, project.organization_id):
+            if record_subtypes.same_name(entry.name, name):
+                row = self.get_or_create_project_type(db, project.id, project.organization_id, entry.id)
+                self.set_override(db, row, is_enabled=True)
+                return "enabled"
+        hidden = {
+            t.id for t in self.list_hidden(db, project.id, project.organization_id)
+            if t.is_active and record_subtypes.same_name(t.name, name)
+        }
+        if hidden and self.restore_hidden(db, project.id, project.organization_id, hidden) and any(
+            record_subtypes.same_name(each, name) for each in self.offered(db, project)
+        ):
+            return "restored"
+        self.create_project_local(db, project.id, name.strip())
+        return "created"
+
+    def check_extras(
+        self, db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, extras: dict[str, Any],
+    ) -> None:
+        """Refuses `extras` that the list's `validate_extras` rejects in that scope.
+
+        Raises:
+            ValueError: With the reason.
+        """
+        if self.validate_extras is not None and extras:
+            self.validate_extras(db, organization_id, project_id, extras)
 
     def require_name_free(
         self, db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str,
@@ -129,6 +177,29 @@ class TypeVocabulary:
         from app.modules import registry
 
         message = registry.run_subtype_removal_hooks(db, self.subtype_of, organization_id, project_id, name)
+        if message is not None:
+            raise SubtypeInUse(message)
+
+    def require_name_not_required(
+        self, db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str,
+    ) -> None:
+        """Refuses to disable the entry called `name` while a policy requires the project, or a project the
+        organisation's list serves, to offer it.
+
+        Args:
+            db: Active session (read only).
+            organization_id: The organisation.
+            project_id: The project whose own list changes, `None` for the organisation's list.
+            name: The effective name that is disabled.
+
+        Raises:
+            SubtypeInUse: When a module's hook gives a reason.
+        """
+        if self.subtype_of is None:
+            return
+        from app.modules import registry
+
+        message = registry.run_subtype_disabling_hooks(db, self.subtype_of, organization_id, project_id, name)
         if message is not None:
             raise SubtypeInUse(message)
 
@@ -182,7 +253,7 @@ class TypeVocabulary:
         """The organisation's active types in their order: what an organisation-owned record may be typed as."""
         return list(db.scalars(
             select(self.org_model).where(self.org_model.organization_id == organization_id, self.org_model.is_active.is_(True))
-            .order_by(self.org_model.sort_order)
+            .order_by(self.org_model.sort_order, self.org_model.id)
         ).all())
 
     def has_own_configuration(self, db: Session, project_id: uuid.UUID) -> bool:
@@ -204,8 +275,6 @@ class TypeVocabulary:
         none of its own) its nearest ancestor with some, else itself (the organisation's list). Cycle-safe and capped."""
         if not self.inherit_from_ancestors or self.has_own_configuration(db, project_id):
             return project_id
-        from app.models.project import Project
-
         visited = {project_id}
         current = db.scalar(select(Project.parent_project_id).where(Project.id == project_id))
         for _ in range(_ANCESTOR_CAP):
@@ -284,7 +353,7 @@ class TypeVocabulary:
         project_id = self.configuration_source(db, project_id)
         org_types = db.scalars(
             select(self.org_model).where(self.org_model.organization_id == organization_id, self.org_model.is_active.is_(True))
-            .order_by(self.org_model.sort_order, self.org_model.name, self.org_model.id)
+            .order_by(self.org_model.sort_order, self.org_model.id)
         ).all()
         rows = db.scalars(
             select(self.project_model).where(self.project_model.project_id == project_id)
@@ -306,7 +375,7 @@ class TypeVocabulary:
                 effective.append(EffectiveType(
                     o.id, o.name_override if o.name_override is not None else org_type.name,
                     o.display_order_override if o.display_order_override is not None else org_type.sort_order,
-                    o.is_enabled, "project_override",
+                    o.is_enabled, "project_override" if self._is_changed(o) else "org",
                     {
                         c: getattr(o, c) if getattr(o, c) is not None else getattr(org_type, c)
                         for c in self.extra_columns
@@ -320,6 +389,34 @@ class TypeVocabulary:
                 ))
         effective.sort(key=lambda e: e.display_order)
         return effective
+
+    def _is_changed(self, row) -> bool:
+        """Whether a project's row for an organisation type changes its name or settings; a place alone does not."""
+        return (
+            row.name_override is not None or not row.is_enabled
+            or any(getattr(row, column) is not None for column in self.extra_columns)
+        )
+
+    def move_type(
+        self, db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, type_ref_id: uuid.UUID, move: OrderMove,
+    ) -> OrderedMove:
+        """Moves an entry of the project's effective list (`services.ordering.move_effective`). An inherited list is
+        copied into the project first, and only when the move changes its order. Flushed, not committed.
+
+        Raises:
+            LookupError: If the id is no entry of the list.
+            HTTPException: 400 if the position is beyond the last entry.
+        """
+        entries = self.resolve_effective(db, project_id, organization_id)
+        current = next((i for i, e in enumerate(entries) if e.id == type_ref_id), None)
+        if current is not None and target_index(current, len(entries), move) != current:
+            mapping = self.materialize_inherited(db, project_id)
+            if mapping or self.inherit_from_ancestors:
+                type_ref_id = mapping.get(type_ref_id, type_ref_id)
+                entries = self.resolve_effective(db, project_id, organization_id)
+        return move_effective(
+            db, entries=entries, project_model=self.project_model, project_id=project_id, type_ref_id=type_ref_id, move=move,
+        )
 
     def get_or_create_project_type(self, db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, type_ref_id: uuid.UUID):
         """Resolves an `EffectiveType.id` to a project row, creating a
@@ -341,10 +438,20 @@ class TypeVocabulary:
             return passthrough
         if org_type.id in definition_suppression.get_suppressed_ids(db, project_id, self.kind):
             raise ValueError(f"This {self.label} is hidden in this project.")
-        passthrough = self.project_model(project_id=project_id, org_type_id=org_type.id, is_enabled=True)
-        db.add(passthrough)
-        db.flush()
-        return passthrough
+        # A concurrent request may insert the same passthrough row first: the conflict is ignored and the winner read back.
+        inserted = db.scalars(
+            select(self.project_model).from_statement(
+                pg_insert(self.project_model)
+                .values(project_id=project_id, org_type_id=org_type.id, is_enabled=True)
+                .on_conflict_do_nothing()
+                .returning(self.project_model)
+            )
+        ).one_or_none()
+        if inserted is not None:
+            return inserted
+        return db.scalars(
+            select(self.project_model).where(self.project_model.project_id == project_id, self.project_model.org_type_id == org_type.id)
+        ).one()
 
     def remove_type(self, db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, type_ref_id: uuid.UUID) -> tuple[str, uuid.UUID]:
         """What "delete" means for a type in a project: a project-local type is
@@ -403,7 +510,7 @@ class TypeVocabulary:
         return list(db.scalars(
             select(self.org_model)
             .where(self.org_model.organization_id == organization_id, self.org_model.id.in_(hidden))
-            .order_by(self.org_model.sort_order)
+            .order_by(self.org_model.sort_order, self.org_model.id)
         ).all())
 
     def restore_hidden(
@@ -428,9 +535,9 @@ class TypeVocabulary:
         Returns:
             The names the organisation has no type for (skipped).
         """
-        by_name = {
+        by_name = with_bundle_names({
             t.name: t for t in db.scalars(select(self.org_model).where(self.org_model.organization_id == organization_id))
-        }
+        }, self.org_model)
         missing: list[str] = []
         for name in names:
             org_type = by_name.get(name)
@@ -457,8 +564,6 @@ class TypeVocabulary:
         ) is not None:
             raise ValueError(f"A project-local {self.label} named {name!r} already exists for this project.")
         if display_order is None:
-            from app.models.project import Project
-
             organization_id = db.scalar(select(Project.organization_id).where(Project.id == project_id))
             listed = self.resolve_effective(db, project_id, organization_id) if organization_id is not None else []
             display_order = max((e.display_order for e in listed), default=-1) + 1
@@ -496,8 +601,6 @@ class TypeVocabulary:
             ValueError: If an artefact still references the row.
         """
         if self.subtype_of is not None:
-            from app.models.project import Project
-
             organization_id = db.scalar(select(Project.organization_id).where(Project.id == row.project_id))
             if organization_id is not None:
                 self.require_name_free(db, organization_id, row.project_id, self.row_name(db, row))
@@ -529,12 +632,22 @@ class TypeVocabulary:
         Returns:
             `{(org_type_id, project_type_id): name}` for each reference given (an untyped one maps to `None`).
         """
+        return self._names_and_rows(db, refs)[0]
+
+    def _names_and_rows(
+        self, db: Session, refs: Iterable[tuple[uuid.UUID | None, uuid.UUID | None]]
+    ) -> tuple[dict[tuple[uuid.UUID | None, uuid.UUID | None], str | None], dict[uuid.UUID, Any]]:
+        """`display_names` and the project rows it read, so a caller that needs both asks the database once.
+
+        Returns:
+            `(names, project rows by id)`.
+        """
         wanted = set(refs)
         project_ids = {p for _o, p in wanted if p is not None}
-        rows = {r.id: r for r in db.scalars(select(self.project_model).where(self.project_model.id.in_(project_ids)))} if project_ids else {}
+        rows = {r.id: r for r in db.scalars(select(self.project_model).where(self.project_model.id.in_(sorted(project_ids))))} if project_ids else {}
         org_ids = {o for o, p in wanted if p is None and o is not None}
         org_ids |= {r.org_type_id for r in rows.values() if r.name_override is None and r.org_type_id is not None}
-        org_types = {t.id: t for t in db.scalars(select(self.org_model).where(self.org_model.id.in_(org_ids)))} if org_ids else {}
+        org_types = {t.id: t for t in db.scalars(select(self.org_model).where(self.org_model.id.in_(sorted(org_ids))))} if org_ids else {}
         names: dict[tuple[uuid.UUID | None, uuid.UUID | None], str | None] = {}
         for org_type_id, project_type_id in wanted:
             if project_type_id is not None:
@@ -549,7 +662,7 @@ class TypeVocabulary:
             else:
                 org_type = org_types.get(org_type_id) if org_type_id is not None else None
                 names[(org_type_id, project_type_id)] = org_type.name if org_type is not None else None
-        return names
+        return names, rows
 
     def prime_display_names(self, db: Session, refs: Iterable[tuple[uuid.UUID | None, uuid.UUID | None]]) -> None:
         """Reads many types' names in bulk for `display_name` to answer from, inside an export's
@@ -559,14 +672,11 @@ class TypeVocabulary:
         memo = module_state_memo()
         if memo is None:
             return
-        refs = list(refs)
-        for (org_type_id, project_type_id), name in self.display_names(db, refs).items():
+        names, rows = self._names_and_rows(db, list(refs))
+        for (org_type_id, project_type_id), name in names.items():
             memo[("type_display_name", self.project_model.__name__, org_type_id, project_type_id)] = name
-        project_ids = {p for _o, p in refs if p is not None}
-        if project_ids:
-            # query-order-ok: fills a memo keyed by id
-            for row in db.scalars(select(self.project_model).where(self.project_model.id.in_(project_ids))):
-                memo[("type_is_local", self.project_model.__name__, row.id)] = row.org_type_id is None
+        for row_id, row in rows.items():
+            memo[("type_is_local", self.project_model.__name__, row_id)] = row.org_type_id is None
 
     def is_project_local(self, db: Session, project_type_id: uuid.UUID) -> bool:
         """Whether a project type row is the project's own (no organisation type behind it)."""

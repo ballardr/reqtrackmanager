@@ -111,7 +111,7 @@ export function ApplicabilityTree({
                 {pcr.effective_applicability === "applicable" && (
                   <Badge>{COMPLIANCE_STATUS_LABEL[pcr.compliance_status]}</Badge>
                 )}
-                {pcr.approval_state !== "not_assessed" && (
+                {pcr.approval_state !== "needs_assessment" && (
                   <Badge>{COMPLIANCE_APPROVAL_STATE_LABEL[pcr.approval_state]}</Badge>
                 )}
               </div>

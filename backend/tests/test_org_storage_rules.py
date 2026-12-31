@@ -130,8 +130,10 @@ def test_a_change_is_audited_with_old_and_new_values_and_the_role_and_no_file_da
         ).one()
         assert event.organization_id == uuid.UUID(org["id"])
         assert event.detail["role_used"] == "server_admin"
-        assert event.detail["before"] == {"file_uploads_enabled": True, "storage_quota_bytes": None}
-        assert event.detail["after"] == {"file_uploads_enabled": False, "storage_quota_bytes": 5000}
+        assert event.detail["before"] == {"file_uploads_enabled": True, "storage_quota_bytes": None, "storage_quota_unlimited": False}
+        assert event.detail["after"] == {
+            "file_uploads_enabled": False, "storage_quota_bytes": 5000, "storage_quota_unlimited": False,
+        }
 
 
 def test_a_negative_limit_is_rejected(client, admin_token):

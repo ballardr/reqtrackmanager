@@ -51,6 +51,13 @@ READ_ONLY_TOOLS = {
     "list_requirement_types",
     "get_artefact_external_references", "find_artefacts_by_external_reference", "get_record_by_code", "search_records",
     "get_record_list_report",
+    # Generic record tools: the record types and their fields, and listing and reading records of any type.
+    "list_record_types", "describe_record_type", "list_records", "get_record", "list_record_comments",
+    # Generic parts, settings, vocabularies and reports of the modules, and the search over the tools themselves.
+    "list_record_parts", "get_record_part", "list_settings", "get_setting", "list_vocabularies", "list_vocabulary_entries",
+    "list_reports", "run_report", "find_tools",
+    # The end state of a record of any type: the moves it offers and the reasons the organisation allows.
+    "get_record_end_state", "list_lifecycle_parts",
     # Custom report layouts: listing, reading, running, and the two text-view converters (which store nothing).
     "list_report_layouts", "get_report_layout", "run_custom_report", "get_report_layout_variables",
     "parse_report_layout_text", "format_report_layout_text", "list_report_widgets",
@@ -62,7 +69,11 @@ READ_ONLY_TOOLS = {
     "export_report_file", "list_report_packs", "get_report_pack_form", "preview_report_pack", "get_report_run",
 }
 WRITE_TOOLS = {
-    "create_requirement", "update_requirement", "create_artefact_link", "delete_artefact_link",
+    "create_record", "update_record", "transition_record", "add_record_comment", "restart_record", "reopen_record",
+    "create_record_part", "update_record_part", "delete_record_part", "update_setting", "create_vocabulary_entry",
+    "update_vocabulary_entry", "delete_vocabulary_entry",
+    "create_requirement", "update_requirement", "create_artefact_link", "delete_artefact_link", "copy_record", "abandon_record",
+    "confirm_artefact_link", "replace_artefact_link", "request_artefact_link_change",
     "create_component", "update_component", "move_component", "delete_component",
     "create_category", "update_category", "move_category", "move_category_to_component", "delete_category",
     "remove_requirement_alias", "promote_requirement_alias", "make_requirement_alias_independent",
@@ -76,7 +87,9 @@ WRITE_TOOLS = {
 # AI approval via MCP (docs/decisions.md): approval-type tools, always
 # present when write mode is on (each additionally gated at call time on a
 # live org+project allow_ai_approvals setting — see the tests below).
-APPROVAL_TOOLS = {"approve_requirement", "decide_change_request", "complete_requirement"}
+APPROVAL_TOOLS = {
+    "approve_requirement", "decide_change_request", "complete_requirement", "withdraw_record", "archive_record", "reinstate_record",
+}
 
 requires_write_mode = pytest.mark.skipif(
     not MCP_WRITES_ENABLED, reason="MCP_WRITES_ENABLED is not set on the server under test"
@@ -434,6 +447,36 @@ async def test_create_requirement_creates_a_real_draft_requirement(admin_token):
     # Always starts in draft — no way to create pre-approved (see this
     # tool's own docstring).
     assert created.data["status"] == "draft"
+
+
+@pytest.mark.asyncio
+@requires_write_mode
+async def test_copy_record_makes_a_new_draft_and_refuses_what_cannot_be_copied(admin_token):
+    """A copy has a code and title of its own and the source's content; bad arguments and a type with no copy fail clearly."""
+    project_id, component_id, category_id = _create_test_project(admin_token)
+    async with _client(admin_token) as client:
+        source = (await client.call_tool(
+            "create_requirement",
+            {"project_id": project_id, "name": "Source", "component_id": component_id, "category_id": category_id, "reasoning": "Why."},
+        )).data
+        copied = (await client.call_tool(
+            "copy_record", {"project_id": project_id, "record_type": "requirement", "code": source["unique_code"]},
+        )).data
+        assert copied["artefact_type"] == "requirement" and copied["code"] != source["unique_code"]
+        renamed = (await client.call_tool(
+            "copy_record",
+            {"project_id": project_id, "record_type": "requirement", "code": source["unique_code"], "title": "Renamed copy"},
+        )).data
+        assert renamed["id"] != copied["id"]
+        with pytest.raises(ToolError, match="code must not be empty"):
+            await client.call_tool("copy_record", {"project_id": project_id, "record_type": "requirement", "code": " "})
+        with pytest.raises(ToolError, match="cannot change"):
+            await client.call_tool(
+                "copy_record",
+                {"project_id": project_id, "record_type": "requirement", "code": source["unique_code"], "overrides": {"no_such_column": "x"}},
+            )
+        with pytest.raises(ToolError):
+            await client.call_tool("copy_record", {"project_id": project_id, "record_type": "requirement", "code": "NOPE-999"})
 
 
 def _create_empty_test_project(admin_token: str) -> str:

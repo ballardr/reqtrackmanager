@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { Spinner } from "../../components/Spinner";
 
 import { LabeledSelect } from "../../components/LabeledSelect";
+import { FormActions } from "../../components/FormActions";
 import { Modal } from "../../components/Modal";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as complianceApi from "./api";
@@ -101,7 +102,7 @@ export function RequirementMappingsModal({ orgId, standardId, versionId, require
 
   async function handleArchiveToggle(mapping: ComplianceRequirementMapping) {
     try {
-      if (mapping.is_archived) await complianceApi.unarchiveRequirementMapping(orgId, mapping.id);
+      if (mapping.is_withdrawn) await complianceApi.unarchiveRequirementMapping(orgId, mapping.id);
       else await complianceApi.archiveRequirementMapping(orgId, mapping.id);
       await reload();
     } catch (err) {
@@ -136,13 +137,13 @@ export function RequirementMappingsModal({ orgId, standardId, versionId, require
             </thead>
             <tbody>
               {mappings.map((m) => (
-                <tr key={m.id} style={m.is_archived ? { opacity: 0.55 } : undefined}>
+                <tr key={m.id} style={m.is_withdrawn ? { opacity: 0.55 } : undefined}>
                   <td>{relationshipTypeName(m.relationship_type_id)}</td>
                   <td className="text-muted" style={{ fontSize: "0.8rem" }}>{otherSideId(m)}</td>
                   <td><MarkdownView text={m.notes} /></td>
                   <td>
                     <button className="btn" onClick={() => handleArchiveToggle(m)}>
-                      {m.is_archived ? "Unarchive" : "Archive"}
+                      {m.is_withdrawn ? "Reinstate" : "Withdraw"}
                     </button>
                   </td>
                 </tr>
@@ -183,12 +184,7 @@ export function RequirementMappingsModal({ orgId, standardId, versionId, require
           />
         </div>
         <TextField helpNotNeeded label="Notes" value={notes} onChange={setNotes} />
-        <div className="row" style={{ justifyContent: "flex-end" }}>
-          <button className="btn" onClick={onClose}>Close</button>
-          <button className="btn btn-primary" disabled={!targetRequirementId || !relationshipTypeId} onClick={handleCreate}>
-            Add mapping
-          </button>
-        </div>
+        <FormActions onCancel={onClose} saveLabel="Add mapping" saveDisabled={!targetRequirementId || !relationshipTypeId} onSave={handleCreate} />
       </div>
     </Modal>
   );

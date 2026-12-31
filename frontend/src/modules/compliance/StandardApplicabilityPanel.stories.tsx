@@ -5,7 +5,7 @@ import type { OrgUser } from "../../api/types";
 import { api } from "../../api/client";
 import { expectHeaderSorts } from "../../testing/sortHelpers";
 import { buildProjectListItem } from "../../testing/storybook-helpers";
-import { withToast } from "../../testing/storybook-helpers";
+import { withRouter, withToast } from "../../testing/storybook-helpers";
 import { StandardApplicabilityPanel } from "./StandardApplicabilityPanel";
 import type { ComplianceStandard, ComplianceStandardDefaultExclusion } from "./types";
 
@@ -15,7 +15,7 @@ function standard(overrides: Partial<ComplianceStandard> = {}): ComplianceStanda
   return {
     id: "std-1", organization_id: ORG_ID, reference: "ISO-27001", name: "ISO 27001",
     description: "", issuing_organisation: "ISO", owner: { type: "user", id: "user-1", label: "Demo User", member_count: null, exists: true }, creator_id: "user-1",
-    is_archived: false, archived_at: null, archived_by: null,
+    is_withdrawn: false, withdrawn_at: null, withdrawn_by: null,
     applicability_default: "opt_in", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
     ...overrides,
   };
@@ -81,7 +81,7 @@ function mockApis(options: { exclusions?: ComplianceStandardDefaultExclusion[] }
 const meta: Meta<typeof StandardApplicabilityPanel> = {
   title: "Modules/Compliance/StandardApplicabilityPanel",
   component: StandardApplicabilityPanel,
-  decorators: [withToast()],
+  decorators: [withToast(), withRouter("/")],
 };
 export default meta;
 

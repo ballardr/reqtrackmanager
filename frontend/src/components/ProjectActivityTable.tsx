@@ -53,6 +53,7 @@ export function ProjectActivityTable({
   const allColumns = useActivityColumns(projectId, onSort !== undefined);
 
   const table = (
+    // filter-not-needed: the History page holds the filters, and the overview shows a capped feed
     <DirectoryTable
       ariaLabel={ariaLabel} columns={columns ?? allColumns} rows={rows} rowKey={(row) => row.key} sort={sort} onSort={onSort}
       total={total} onLoadMore={onLoadMore} emptyState={emptyState}

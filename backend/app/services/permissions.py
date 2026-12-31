@@ -81,6 +81,15 @@ role can give it to a user or an organisation group, so an auditor needs no admi
 _ADMINISTRATIVE_LABELS = {"view_org_audit_log": "View Organisation Audit Log"}
 """Display names that differ from the key written in title case."""
 
+_LEVEL_LABELS: dict[PermissionLevel, str] = {
+    PermissionLevel.VIEW: "View",
+    PermissionLevel.PROPOSE_CREATE: "Propose/create",
+    PermissionLevel.MANAGE: "Manage",
+    PermissionLevel.LINK: "Link",
+    PermissionLevel.APPROVE_BASELINE: "Approve/baseline",
+}
+"""The words a permission level is shown as, the same as `PERMISSION_LEVEL_LABEL` in the frontend."""
+
 ALL_ARTEFACT_TYPES = "*"
 """The `artefact_type` of an "every record type" atom (`*:link:`): held once, it
 covers every artefact type registered now or later, so a module enabled next month
@@ -117,8 +126,8 @@ class Permission:
             `CustomRolePermission.permission`/`ModuleRoleDefinition.
             permissions` entry actually stores.
         label: Human-readable label for the Role Management UI's
-            permission-atom picker, e.g. `"decision — approve_
-            baseline (Architecture)"` or `"Grant Roles"`.
+            permission-atom picker, e.g. `"Decision: Approve/baseline
+            (Architecture)"` or `"Grant Roles"`.
         artefact_type: The artefact type this atom applies to, or `None`
             for an administrative permission.
         level: The `PermissionLevel` value, or `None` for an administrative
@@ -156,12 +165,12 @@ def get_all_permissions(db: Session, organization_id: uuid.UUID) -> list[Permiss
         `PermissionLevel`'s own declaration order, wildcard before any
         specific sub-type), followed by the administrative permissions.
     """
-    from app.modules.registry import get_all_registered_artefact_types, get_subtypes
+    from app.modules.registry import get_all_registered_artefact_types, get_artefact_type_label, get_subtypes
 
     permissions: list[Permission] = [
         Permission(
             key=encode_permission(ALL_ARTEFACT_TYPES, level.value),
-            label=f"all record types — {level.value}",
+            label=f"All record types: {_LEVEL_LABELS[level]}",
             artefact_type=ALL_ARTEFACT_TYPES,
             level=level.value,
             subtype=None,
@@ -173,7 +182,7 @@ def get_all_permissions(db: Session, organization_id: uuid.UUID) -> list[Permiss
             permissions.append(
                 Permission(
                     key=encode_permission(artefact_type, level.value),
-                    label=f"{artefact_type} — {level.value}",
+                    label=f"{get_artefact_type_label(artefact_type)}: {_LEVEL_LABELS[level]}",
                     artefact_type=artefact_type,
                     level=level.value,
                     subtype=None,
@@ -183,7 +192,7 @@ def get_all_permissions(db: Session, organization_id: uuid.UUID) -> list[Permiss
                 permissions.append(
                     Permission(
                         key=encode_permission(artefact_type, level.value, subtype),
-                        label=f"{artefact_type} — {level.value} ({subtype})",
+                        label=f"{get_artefact_type_label(artefact_type)}: {_LEVEL_LABELS[level]} ({subtype})",
                         artefact_type=artefact_type,
                         level=level.value,
                         subtype=subtype,

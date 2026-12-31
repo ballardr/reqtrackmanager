@@ -30,19 +30,18 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from app.models.audit import AuditEvent
-from app.models.change_request import ReviewComment
 from app.models.enums import (
     ArtefactType,
     PrincipalType,
     RequirementActionOutcome,
     RequirementLevel,
     RequirementStatus,
-    ReviewTargetType,
 )
 from app.models.project import Project
+from app.models.record_comment import RecordComment
 from app.models.relationship import ArtefactLink
 from app.models.requirement import Requirement, RequirementVersion
-from app.models.requirement_action import RequirementAction
+from app.models.requirement_action import RequirementAction, RequirementActionResult
 from app.models.requirement_alias import RequirementAlias
 from app.models.tag import ArtefactTag, Tag
 from app.services.perf_dataset import textgen
@@ -54,9 +53,9 @@ from app.services.requirement_types import REQUIREMENT_TYPES
 #: Final-status mix of generated requirements.
 _STATUS_MIX = (
     (RequirementStatus.DRAFT, 0.35),
-    (RequirementStatus.REVIEWED, 0.15),
+    (RequirementStatus.UNDER_REVIEW, 0.15),
     (RequirementStatus.APPROVED, 0.45),
-    (RequirementStatus.ARCHIVED, 0.05),
+    (RequirementStatus.WITHDRAWN, 0.05),
 )
 _OUTCOME_MIX = ((RequirementActionOutcome.PENDING, 0.6), (RequirementActionOutcome.COMPLETED, 0.35), (RequirementActionOutcome.FAILED, 0.05))
 _TAG_WORDS = (
@@ -157,7 +156,7 @@ def _at(rng: random.Random, earliest: datetime, latest: datetime) -> datetime:
 def generate_requirements(ctx: PerfProjectContext) -> dict[str, int]:
     """Writes the project's requirements and everything hanging off them.
 
-    Writes `requirements`, `requirement_versions`, `tags`, `artefact_tags`, `review_comments`, requirement-to-
+    Writes `requirements`, `requirement_versions`, `tags`, `artefact_tags`, `record_comments`, requirement-to-
     requirement `artefact_links` (including links to the parent project when nested) and their audit events, and
     advances `Project.next_requirement_seq`. Records the ids in `ctx.shared["requirement"]` and the realised link
     degree histogram in `ctx.histogram`.
@@ -197,7 +196,7 @@ def generate_requirements(ctx: PerfProjectContext) -> dict[str, int]:
         created_times.append(created)
         final_status = _weighted(rng, _STATUS_MIX)
         extra = extra_versions(rng, spec.ratios.versions_per_requirement)
-        archived = final_status is RequirementStatus.ARCHIVED
+        archived = final_status is RequirementStatus.WITHDRAWN
         completed = final_status is RequirementStatus.APPROVED and rng.random() < 0.25
         requirement_rows.append(
             {
@@ -235,7 +234,7 @@ def generate_requirements(ctx: PerfProjectContext) -> dict[str, int]:
                     name = textgen.title(rng)
                 reasoning = textgen.paragraphs(rng, empty_chance=0.05, short_max=3)
                 audit.add("requirement", requirement_id, "updated", author, valid_from, detail={"change_note": "Reworded."})
-            status = final_status if last else (RequirementStatus.REVIEWED if number == extra and rng.random() < 0.3 else RequirementStatus.DRAFT)
+            status = final_status if last else (RequirementStatus.UNDER_REVIEW if number == extra and rng.random() < 0.3 else RequirementStatus.DRAFT)
             approver = rng.choice(ctx.user_ids) if status is RequirementStatus.APPROVED else None
             if approver and last:
                 audit.add("requirement", requirement_id, "approved", approver, valid_from + timedelta(minutes=5))
@@ -400,8 +399,11 @@ def _generate_comments(ctx: PerfProjectContext, requirement_ids: list[uuid.UUID]
         rows.append(
             {
                 "id": uuid_from(rng),
-                "target_type": ReviewTargetType.REQUIREMENT,
-                "target_id": requirement_ids[index],
+                "project_id": ctx.project_uuid,
+                "organization_id": None,
+                "artefact_type": ArtefactType.REQUIREMENT.value,
+                "record_id": requirement_ids[index],
+                "pin_id": None,
                 "author_id": rng.choice(ctx.user_ids),
                 "body": textgen.sentences(rng, rng.randint(1, 4)),
                 "edited_at": None,
@@ -409,7 +411,7 @@ def _generate_comments(ctx: PerfProjectContext, requirement_ids: list[uuid.UUID]
                 "updated_at": at,
             }
         )
-    ctx.add_count("review_comments", insert_rows(ctx.db, ReviewComment, rows))
+    ctx.add_count("record_comments", insert_rows(ctx.db, RecordComment, rows))
 
 
 def _generate_links(ctx: PerfProjectContext, audit: AuditBuffer, requirement_ids: list[uuid.UUID], created: list[datetime]) -> None:
@@ -557,7 +559,7 @@ def generate_actions(ctx: PerfProjectContext) -> dict[str, int]:
     start_counts = dict(ctx.counts)
     audit = AuditBuffer(ctx)
     org_id = ctx.organization_uuid
-    actions, links = [], []
+    actions, links, results = [], [], []
     for index in range(total):
         action_id = uuid_from(rng)
         creator = rng.choice(ctx.user_ids)
@@ -574,12 +576,9 @@ def generate_actions(ctx: PerfProjectContext) -> dict[str, int]:
                 "action_type_id": rng.choice(ctx.action_type_ids),
                 "title": title,
                 "description": textgen.paragraphs(rng, empty_chance=0.3, short_max=3),
-                "outcome_status": outcome,
                 "assignee_type": PrincipalType.USER.value if assignee else None,
                 "assignee_id": assignee,
                 "due_date": date(2026, 1, 1) + timedelta(days=rng.randrange(0, 600)) if rng.random() < 0.6 else None,
-                "completed_at": created + timedelta(days=10) if done else None,
-                "completed_by": assignee or creator if done else None,
                 "creator_id": creator,
                 "is_archived": False,
                 "archived_at": None,
@@ -598,6 +597,20 @@ def generate_actions(ctx: PerfProjectContext) -> dict[str, int]:
             detail={"unique_code": f"ACT-{index + 1:03d}", "title": title},
         )
         for requirement_id in rng.sample(requirement_ids, min(rng.randint(1, 3), len(requirement_ids))):
+            if done:
+                results.append(
+                    {
+                        "id": uuid_from(rng),
+                        "action_id": action_id,
+                        "requirement_id": requirement_id,
+                        "result": "passed" if outcome is RequirementActionOutcome.COMPLETED else "failed",
+                        "note": None,
+                        "recorded_by": assignee or creator,
+                        "recorded_at": created + timedelta(days=10),
+                        "created_at": created,
+                        "updated_at": created,
+                    }
+                )
             links.append(
                 {
                     "id": uuid_from(rng),
@@ -615,6 +628,7 @@ def generate_actions(ctx: PerfProjectContext) -> dict[str, int]:
             )
     ctx.add_count("requirement_actions", insert_rows(db, RequirementAction, actions))
     ctx.add_count("artefact_links", insert_rows(db, ArtefactLink, links))
+    ctx.add_count("requirement_action_results", insert_rows(db, RequirementActionResult, results))
     audit.flush()
     db.query(Project).filter(Project.id == ctx.project_uuid).update({Project.next_action_seq: total + 1})
     return {table: ctx.counts.get(table, 0) - start_counts.get(table, 0) for table in ctx.counts}

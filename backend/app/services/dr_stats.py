@@ -31,8 +31,9 @@ import re
 from typing import Any
 
 from pydantic import BaseModel, Field
-from sqlalchemy import String, cast, func, select, text
+from sqlalchemy import String, cast, func, select, table, text
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import quoted_name
 
 import app.models  # noqa: F401  (populates Base.metadata)
 from app.database import Base
@@ -55,8 +56,6 @@ STATS_VERSION = 1
 
 MAX_LISTED_IDS = 50
 """Cap on file-record ids named in a failing probe, so a mass loss does not produce a huge document."""
-
-_SAFE_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class UserStats(BaseModel):
@@ -145,24 +144,6 @@ class StatsMismatch(BaseModel):
     actual: Any
 
 
-def _quote(identifier: str) -> str:
-    """Quotes a catalogue identifier for interpolation.
-
-    Args:
-        identifier: A table name read from `information_schema`.
-
-    Returns:
-        The double-quoted identifier.
-
-    Raises:
-        ValueError: If it contains a character outside `[A-Za-z0-9_]` (catalogue names here are fixed by
-            migrations; anything else is refused rather than escaped).
-    """
-    if not _SAFE_IDENTIFIER.match(identifier):
-        raise ValueError(f"Unexpected table name in catalogue: {identifier!r}")
-    return f'"{identifier}"'
-
-
 def _alembic_revision(db: Session, tables: dict[str, int]) -> str | None:
     """Reads the single Alembic revision, or None when the version table is absent or empty."""
     if tables.get("alembic_version", 0) == 0:
@@ -182,7 +163,7 @@ def table_counts(db: Session) -> dict[str, int]:
     names = db.execute(
         text("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name")
     ).scalars()
-    return {name: db.execute(text(f"SELECT count(*) FROM {_quote(name)}")).scalar_one() for name in list(names)}
+    return {name: db.execute(select(func.count()).select_from(table(quoted_name(name, quote=True)))).scalar_one() for name in list(names)}
 
 
 def _record_counts(db: Session) -> tuple[dict[str, int], list[str]]:

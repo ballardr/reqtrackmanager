@@ -1,7 +1,7 @@
 """
 Module: modules.context_strategy.perf_dataset
 
-Dataset generators for the five Context & Strategy types: identity and version
+Dataset generators for the four Context & Strategy types: identity and version
 rows, pain point scores, comments, tags, links, audit events and the sequence
 counter. Project-scoped records only; each type links to types generated
 earlier (`PerfDatasetGenerator.order`).
@@ -14,8 +14,6 @@ from datetime import date, timedelta
 from typing import Any
 
 from app.modules.context_strategy.enums import (
-    FutureStateScope,
-    FutureStateStatus,
     GuidingPrinciplePriority,
     GuidingPrincipleScope,
     GuidingPrincipleStatus,
@@ -29,27 +27,21 @@ from app.modules.context_strategy.enums import (
     StrategyTimeHorizon,
 )
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateComment,
-    FutureStateVersion,
     GuidingPrinciple,
-    GuidingPrincipleComment,
     GuidingPrincipleVersion,
     OpenQuestion,
-    OpenQuestionComment,
     PainPoint,
-    PainPointComment,
     PainPointScore,
     PainPointScoreAxis,
     PainPointTypeDefinition,
     ProjectPainPointType,
+    ProjectStrategyType,
     Strategy,
-    StrategyComment,
+    StrategyTypeDefinition,
     StrategyVersion,
 )
 from app.modules.context_strategy.scoring import PAIN_POINT_SCORING_SCHEME_KEY
 from app.modules.context_strategy.service import (
-    FUTURE_STATE_CODE_PREFIX,
     GUIDING_PRINCIPLE_CODE_PREFIX,
     OPEN_QUESTION_CODE_PREFIX,
     PAIN_POINT_CODE_PREFIX,
@@ -59,8 +51,9 @@ from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import PerfProjectContext, uuid_from
 from app.services.perf_dataset.core import extra_versions
 from app.services.perf_dataset.records import (
+    Partner,
     RecordBatch,
-    add_comments,
+    add_record_comments,
     add_tags,
     at_between,
     created_at,
@@ -70,24 +63,23 @@ from app.services.perf_dataset.records import (
 )
 from app.services.scoring import list_levels
 
-STRATEGY, FUTURE_STATE = "strategy", "future_state"
+STRATEGY = "strategy"
 GUIDING_PRINCIPLE, PAIN_POINT, OPEN_QUESTION = "guiding_principle", "pain_point", "open_question"
 
 _LIFECYCLE_MIX = (
-    ("draft", 0.2), ("proposed", 0.1), ("under_review", 0.1), ("approved", 0.1), ("active", 0.4), ("superseded", 0.05),
-    ("retired", 0.05),
+    ("draft", 0.2), ("under_review", 0.2), ("active", 0.4), ("withdrawn", 0.1), ("abandoned", 0.1),
 )
-_PRINCIPLE_MIX = (("draft", 0.2), ("proposed", 0.1), ("approved", 0.1), ("active", 0.5), ("superseded", 0.05), ("retired", 0.05))
+_PRINCIPLE_MIX = (("draft", 0.2), ("under_review", 0.1), ("active", 0.5), ("withdrawn", 0.1), ("abandoned", 0.1))
 _PER_PERSONA_AXES = ("severity", "frequency", "confidence", "value")
 _AXES = (*_PER_PERSONA_AXES, "time_criticality", "risk_reduction", "job_size")
 _PRIORITY_MIX = (("low", 0.25), ("medium", 0.5), ("high", 0.25))
 _PAIN_STATUS_MIX = tuple((s, w) for s, w in (
-    (PainPointStatus.SUBMITTED, 0.25), (PainPointStatus.TRIAGED, 0.15), (PainPointStatus.ACCEPTED, 0.25),
-    (PainPointStatus.ADDRESSED, 0.15), (PainPointStatus.CLOSED, 0.1), (PainPointStatus.REJECTED, 0.05), (PainPointStatus.DUPLICATE, 0.05),
+    (PainPointStatus.UNDER_REVIEW, 0.4), (PainPointStatus.ACCEPTED, 0.25), (PainPointStatus.COMPLETED, 0.2),
+    (PainPointStatus.REJECTED, 0.05), (PainPointStatus.WITHDRAWN, 0.05), (PainPointStatus.ABANDONED, 0.05),
 ))
 _QUESTION_MIX = tuple((s, w) for s, w in (
-    (OpenQuestionStatus.OPEN, 0.4), (OpenQuestionStatus.INVESTIGATING, 0.2), (OpenQuestionStatus.READY_FOR_DECISION, 0.1),
-    (OpenQuestionStatus.RESOLVED, 0.25), (OpenQuestionStatus.WITHDRAWN, 0.05),
+    (OpenQuestionStatus.OPEN, 0.4), (OpenQuestionStatus.INVESTIGATING, 0.3), (OpenQuestionStatus.COMPLETED, 0.25),
+    (OpenQuestionStatus.ABANDONED, 0.05),
 ))
 
 
@@ -97,9 +89,9 @@ def _delta(ctx: PerfProjectContext, start: dict[str, int]) -> dict[str, int]:
 
 def _versioned(
     ctx: PerfProjectContext, *, artefact_type: str, prefix: str, identity: Any, version_model: Any, fk: str,
-    comment_model: Any, scope: Any, status_mix: Any, status_enum: Any, content: Any, partners: Any,
+    scope: Any, status_mix: Any, status_enum: Any, content: Any, partners: Any,
 ) -> dict[str, int]:
-    """Shared body of the three versioned types.
+    """Shared body of the versioned types.
 
     `content(rng, n)` returns the type's text columns for one version (`n` is the version number) and its display
     title for the audit event.
@@ -113,12 +105,10 @@ def _versioned(
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         final = status_enum(pick_weighted(rng, status_mix))
-        archived = rng.random() < 0.03
         record_id = batch.new_id()
         _columns, title = content(rng, 1)
         batch.add(
-            {"id": record_id, "scope": scope, "organization_id": None, "is_archived": archived,
-             "archived_at": created + timedelta(days=90) if archived else None, "archived_by": creator if archived else None},
+            {"id": record_id, "scope": scope, "organization_id": None},
             creator=creator, at=created, title=title,
         )
         extra = extra_versions(rng, ctx.spec.ratios.versions_per_requirement)
@@ -138,13 +128,22 @@ def _versioned(
             })
             valid_from = next_from
     batch.write()
-    add_comments(ctx, batch, comment_model, fk)
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, partners)
     return _delta(ctx, start)
 
 
-def _strategy_content(rng, number):
+def _strategy_content_factory(type_ids: list[uuid.UUID]):
+    """The content of one Strategy version, in one of the project's Strategy types."""
+
+    def content(rng, number):
+        return _strategy_content(rng, number, rng.choice(type_ids) if type_ids else None)
+
+    return content
+
+
+def _strategy_content(rng, number, type_id: uuid.UUID | None):
     title = textgen.title(rng)
     return {
         "title": title, "objective": textgen.sentences(rng, 2), "current_state": textgen.paragraphs(rng, empty_chance=0.2, short_max=2),
@@ -155,38 +154,20 @@ def _strategy_content(rng, number):
         "measures_of_success": textgen.paragraphs(rng, empty_chance=0.3, short_max=2),
         "priority": StrategyPriority(pick_weighted(rng, _PRIORITY_MIX)),
         "time_horizon": rng.choice(list(StrategyTimeHorizon)),
+        "target_date": date(2026, 1, 1) + timedelta(days=rng.randrange(0, 900)) if rng.random() < 0.7 else None,
+        "assumptions": textgen.paragraphs(rng, empty_chance=0.4, short_max=2),
+        "project_strategy_type_id": type_id,
     }, title
 
 
 def generate_strategies(ctx: PerfProjectContext) -> dict[str, int]:
-    """Writes the project's strategies (see the module docstring)."""
+    """Writes the project's strategies (see the module docstring), each in one of the project's Strategy types."""
+    type_ids = project_type_ids(ctx, ProjectStrategyType, StrategyTypeDefinition)
     return _versioned(
         ctx, artefact_type=STRATEGY, prefix=STRATEGY_CODE_PREFIX, identity=Strategy, version_model=StrategyVersion,
-        fk="strategy_id", comment_model=StrategyComment, scope=StrategyScope.PROJECT, status_mix=_LIFECYCLE_MIX,
-        status_enum=StrategyStatus, content=_strategy_content,
-        partners=[("decision", 0.4), ("risk", 0.3), (PAIN_POINT, 0.3)],
-    )
-
-
-def _future_state_content(rng, number):
-    title = textgen.title(rng)
-    return {
-        "title": title, "current_state": textgen.paragraphs(rng, empty_chance=0.2, short_max=2),
-        "desired_state": textgen.paragraphs(rng, empty_chance=0.1, short_max=3),
-        "target_date": date(2026, 1, 1) + timedelta(days=rng.randrange(0, 900)) if rng.random() < 0.7 else None,
-        "outcomes": textgen.paragraphs(rng, empty_chance=0.3, short_max=2),
-        "success_measures": textgen.paragraphs(rng, empty_chance=0.3, short_max=2),
-        "constraints": textgen.paragraphs(rng, empty_chance=0.4, short_max=2),
-        "assumptions": textgen.paragraphs(rng, empty_chance=0.4, short_max=2),
-    }, title
-
-
-def generate_future_states(ctx: PerfProjectContext) -> dict[str, int]:
-    """Writes the project's future states."""
-    return _versioned(
-        ctx, artefact_type=FUTURE_STATE, prefix=FUTURE_STATE_CODE_PREFIX, identity=FutureState, version_model=FutureStateVersion,
-        fk="future_state_id", comment_model=FutureStateComment, scope=FutureStateScope.PROJECT, status_mix=_LIFECYCLE_MIX,
-        status_enum=FutureStateStatus, content=_future_state_content, partners=[(STRATEGY, 0.6), ("requirement", 0.4)],
+        fk="strategy_id", scope=StrategyScope.PROJECT, status_mix=_LIFECYCLE_MIX,
+        status_enum=StrategyStatus, content=_strategy_content_factory(type_ids),
+        partners=[("decision", 0.3), Partner("decision", 0.2, record_is_target=True), ("risk", 0.2), (PAIN_POINT, 0.3)],
     )
 
 
@@ -207,7 +188,7 @@ def generate_guiding_principles(ctx: PerfProjectContext) -> dict[str, int]:
     """Writes the project's guiding principles."""
     return _versioned(
         ctx, artefact_type=GUIDING_PRINCIPLE, prefix=GUIDING_PRINCIPLE_CODE_PREFIX, identity=GuidingPrinciple,
-        version_model=GuidingPrincipleVersion, fk="guiding_principle_id", comment_model=GuidingPrincipleComment,
+        version_model=GuidingPrincipleVersion, fk="guiding_principle_id",
         scope=GuidingPrincipleScope.PROJECT, status_mix=_PRINCIPLE_MIX, status_enum=GuidingPrincipleStatus,
         content=_principle_content_factory(ctx), partners=[("decision", 0.5), (STRATEGY, 0.5)],
     )
@@ -226,7 +207,6 @@ def generate_pain_points(ctx: PerfProjectContext) -> dict[str, int]:
     batch = RecordBatch.start(ctx, PAIN_POINT, PAIN_POINT_CODE_PREFIX, PainPoint)
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
-        archived = rng.random() < 0.03
         title = textgen.title(rng)
         owner = rng.choice(ctx.user_ids) if rng.random() < 0.6 else None
         record_id = batch.add(
@@ -238,8 +218,6 @@ def generate_pain_points(ctx: PerfProjectContext) -> dict[str, int]:
                 "priority": PainPointPriority(pick_weighted(rng, _PRIORITY_MIX)), "status": pick_weighted(rng, _PAIN_STATUS_MIX),
                 "owner_type": "user" if owner else None, "owner_id": owner,
                 "date_identified": (created + timedelta(days=rng.randint(0, 5))).date(), "is_intentional": rng.random() < 0.05,
-                "is_archived": archived, "archived_at": created + timedelta(days=90) if archived else None,
-                "archived_by": creator if archived else None,
             },
             creator=creator, at=created, title=title,
         )
@@ -261,9 +239,10 @@ def generate_pain_points(ctx: PerfProjectContext) -> dict[str, int]:
                             "id": uuid_from(rng), "score_id": score_id, "axis_key": axis, "level_id": rng.choice(levels[axis]),
                         })
     batch.write()
-    add_comments(ctx, batch, PainPointComment, "pain_point_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [("requirement", 0.5), ("persona", 0.2), ("stakeholder_need", 0.2), ("risk", 0.1)])
+    link_to_earlier(ctx, batch, [Partner("persona", 1, record_is_target=True)], degree_scale=0.3)
     return _delta(ctx, start)
 
 
@@ -277,7 +256,6 @@ def generate_open_questions(ctx: PerfProjectContext) -> dict[str, int]:
     batch = RecordBatch.start(ctx, OPEN_QUESTION, OPEN_QUESTION_CODE_PREFIX, OpenQuestion)
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
-        archived = rng.random() < 0.03
         question = textgen.title(rng) + "?"
         owner = rng.choice(ctx.user_ids) if rng.random() < 0.6 else None
         batch.add(
@@ -287,14 +265,13 @@ def generate_open_questions(ctx: PerfProjectContext) -> dict[str, int]:
                 "priority": OpenQuestionPriority(pick_weighted(rng, _PRIORITY_MIX)), "status": pick_weighted(rng, _QUESTION_MIX),
                 "owner_type": "user" if owner else None, "owner_id": owner,
                 "due_date": date(2026, 1, 1) + timedelta(days=rng.randrange(0, 700)) if rng.random() < 0.5 else None,
-                "is_archived": archived, "archived_at": created + timedelta(days=90) if archived else None,
-                "archived_by": creator if archived else None,
             },
             creator=creator, at=created, title=question,
         )
     batch.write()
-    add_comments(ctx, batch, OpenQuestionComment, "open_question_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [("decision", 0.5), ("requirement", 0.3), ("risk", 0.2)])
+    link_to_earlier(ctx, batch, [Partner("decision", 1, forward_name="Resolves", record_is_target=True)], degree_scale=0.2)
     return _delta(ctx, start)
 

@@ -3,8 +3,8 @@ Module: modules.product_feedback.models
 
 Product Feedback's data model: `EnhancementRequest` (identity row; project- or
 organisation-owned, one `scope` discriminator), `EnhancementRequestVersion`
-(temporal content, including status) with per-axis scores, module-local comment
-and file tables, `EnhancementRequestMerge`, `EnhancementRequestInformed`, the
+(temporal content, including status) with per-axis scores, a module-local
+file table (comments use the shared `record_comments`), `EnhancementRequestMerge`, `EnhancementRequestInformed`, the
 request channel vocabulary and per-requester channels, and `ProjectFeedbackSettings`
 (default policy `SubmissionPolicy.MEMBERS`). `unique_code` is numbered per owner.
 """
@@ -39,7 +39,6 @@ class EnhancementRequest(UUIDPKMixin, TimestampMixin, Base):
         project_id: Set (and `organization_id` null) for a project-owned request.
         unique_code: Human-readable code (e.g. `"ENH-003"`), numbered per owner and never reused.
         creator_id: Who created the record.
-        is_archived / archived_at / archived_by: Soft-delete.
     """
 
     __tablename__ = "enhancement_requests"
@@ -62,9 +61,6 @@ class EnhancementRequest(UUIDPKMixin, TimestampMixin, Base):
     )
     unique_code: Mapped[str] = mapped_column(String(64))
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
     versions: Mapped[list[EnhancementRequestVersion]] = relationship(
         back_populates="request", order_by="EnhancementRequestVersion.version_number"
@@ -83,7 +79,7 @@ class EnhancementRequestVersion(UUIDPKMixin, Base):
             `models.principal`) looking after the request; both null when unowned. No foreign
             key; `services.principals.validate_principal` checks it on write and `module.py`'s
             `principal_references` guard group deletion.
-        decline_reason: Why the request was declined (mandatory when the status is `DECLINED`).
+        decline_reason: Why the request was rejected (mandatory when the status is `DECLINED`).
         A version's scoring levels are `EnhancementRequestVersionScore` rows, one per axis it has a level on
             (`scoring.py`); an axis with no row is unscored. A score is derived from them on every read under
             the model chosen when viewing, never stored.
@@ -145,38 +141,6 @@ class EnhancementRequestVersionScore(UUIDPKMixin, Base):
     )
     axis_key: Mapped[str] = mapped_column(String(64))
     level_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("scoring_levels.id", ondelete="CASCADE"))
-
-
-class EnhancementRequestComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on an `EnhancementRequest`.
-
-    Attributes:
-        request_id: The commented-on request.
-        author_id: Who wrote it.
-        body: Comment text.
-        edited_at: Set only when the body changed after creation.
-    """
-
-    __tablename__ = "enhancement_request_comments"
-
-    request_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("enhancement_requests.id", ondelete="CASCADE")
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class EnhancementRequestCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to an `EnhancementRequestComment`."""
-
-    __tablename__ = "enhancement_request_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("enhancement_request_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
 class EnhancementRequestFile(UUIDPKMixin, Base):
@@ -335,7 +299,7 @@ class EnhancementRequestRequesterChannel(UUIDPKMixin, TimestampMixin, Base):
 
 
 class ProjectFeedbackSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
-    """A project's Product Feedback settings (a row exists only once a project administrator has set one).
+    """A project's Product feedback settings (a row exists only once a project administrator has set one).
 
     Attributes:
         project_id: The project (one row at most).

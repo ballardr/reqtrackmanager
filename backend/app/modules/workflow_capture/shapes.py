@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.user import User
 from app.modules.workflow_capture import outline, workflow_types
+from app.modules.workflow_capture.enums import ENDED_STATUSES
 from app.modules.workflow_capture.models import (
     Workflow,
     WorkflowArea,
@@ -182,7 +183,7 @@ def _step_out(step: WorkflowStep, held: Loaded, names: Mapping[str, str]) -> Ste
     )
 
 
-def _names(held: Loaded) -> dict[str, str]:
+def names_of(held: Loaded) -> dict[str, str]:
     """`{id: name}` of the lanes, areas and stages of a workflow."""
     return {
         **{str(lane.id): lane.name for lane in held.lanes}, **{str(a.id): a.name for a in held.areas},
@@ -198,7 +199,7 @@ def step_outs(db: Session, steps: Sequence[WorkflowStep]) -> list[StepOut]:
         select(Workflow).where(Workflow.id.in_({s.workflow_id for s in steps})).order_by(Workflow.id)
     ))
     loaded = load_many(db, workflows, with_flows=False)
-    names = {workflow_id: _names(held) for workflow_id, held in loaded.items()}
+    names = {workflow_id: names_of(held) for workflow_id, held in loaded.items()}
     return [_step_out(step, loaded[step.workflow_id], names[step.workflow_id]) for step in steps]
 
 
@@ -234,7 +235,7 @@ def flow_out(flow: WorkflowFlow) -> FlowOut:
 def content_out(db: Session, workflow: Workflow) -> ContentOut:
     """A workflow's live content with the outline read, in a fixed number of statements."""
     held = load(db, workflow)
-    names = _names(held)
+    names = names_of(held)
     return ContentOut(
         workflow_id=workflow.id, lane_label=workflow.lane_label, line_names=workflow.line_names,
         connection_routing=workflow.connection_routing, boundary_symbol=workflow.boundary_symbol,
@@ -327,7 +328,7 @@ def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> lis
             connection_routing=w.connection_routing, boundary_symbol=w.boundary_symbol,
             boundary_position=w.boundary_position, workflow_type_id=typed[w.id].id, workflow_type_name=typed[w.id].name,
             hidden_views=sorted(w.hidden_views),
-            status=w.status, has_pending_revision=w.approved_version_id is not None,
+            status=w.status, has_pending_revision=w.approved_version_id is not None, is_ended=w.status in ENDED_STATUSES,
             owner=label_of(owners, w.owner_type, w.owner_id), step_count=steps.get(w.id, 0), version_count=kept.get(w.id, 0),
             row_version=w.row_version,
             created_at=w.created_at, updated_at=w.updated_at,

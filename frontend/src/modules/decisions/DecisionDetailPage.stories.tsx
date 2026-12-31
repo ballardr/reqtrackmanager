@@ -9,14 +9,11 @@ import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures"
 import { buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { DecisionDetailPage } from "./DecisionDetailPage";
-import type { Decision, DecisionTypeDefinition } from "./types";
+import { DECISION_TYPES } from "./decisionTypeFixtures";
+import type { Decision } from "./types";
 
 const PROJECT_ID = "project-1";
 const DECISION_ID = "decision-1";
-
-const DECISION_TYPES: DecisionTypeDefinition[] = [
-  { id: "dt-1", project_id: PROJECT_ID, name: "Architecture", sort_order: 0 },
-];
 
 const ORG_USERS: OrgUser[] = [
   {
@@ -33,12 +30,11 @@ const GROUP_PLATFORM: Principal = {
 function decision(overrides: Partial<Decision> = {}): Decision {
   return {
     id: DECISION_ID, project_id: PROJECT_ID, unique_code: "DEC-001", title: "Adopt PostgreSQL for the new service",
-    decision_statement: "Use PostgreSQL as the backing store for the billing service.", decision_type_id: "dt-1",
+    decision_statement: "Use PostgreSQL as the backing store for the billing service.", decision_type_id: "dt-1", decision_type_name: "Architecture",
     status: "under_review", decision_date: "2026-02-01", decision_maker: USER_ALEX, owner: GROUP_PLATFORM,
     context: "The legacy MySQL cluster is nearing end of life.", options_considered: "PostgreSQL, MySQL 8, CockroachDB.",
     chosen_option: "PostgreSQL", rationale: "Best fit for our existing operational tooling.", consequences: null,
-    assumptions: null, constraints: null, document: null, creator_id: "user-1", is_archived: false, archived_at: null,
-    archived_by: null, is_locked: false, created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
+    assumptions: null, constraints: null, document: null, creator_id: "user-1", is_locked: false, created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
     ...overrides,
   };
 }
@@ -83,7 +79,7 @@ export const UnderReviewShowsPromoteToApprovedAndReject: Story = {
     await waitFor(() => expect(canvas.getByText("Adopt PostgreSQL for the new service")).toBeInTheDocument());
     await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Under review");
     await expect(canvas.getByRole("button", { name: "Next step: Approved" })).toBeInTheDocument();
-    await expect(await recordActionNames(canvas, "Decision")).toEqual(["Promote to Approved", "Reject", "Archive"]);
+    await expect(await recordActionNames(canvas, "Decision")).toEqual(["Promote to Approved", "Reject"]);
     // Owner (a group, with its kind and size) and decision maker (a user) are shown.
     await expect(canvas.getByText("Platform Architecture")).toBeInTheDocument();
     await expect(canvas.getByText("Organisation group, 3 members")).toBeInTheDocument();
@@ -117,20 +113,19 @@ export const NoDocumentNoCard: Story = {
   },
 };
 
-/** With Proposed and Under review turned off, Draft promotes straight to Approved through the approval dialog. */
+/** With Under review turned off, Draft promotes straight to Approved through the approval dialog. */
 export const ReviewStepsTurnedOffPromoteDraftToApproved: Story = {
   beforeEach: () => mockDetailApis(
     decision({ status: "draft" }),
     buildDecisionLifecycle({
-      disabled: ["proposed", "under_review"], own_disabled: ["proposed", "under_review"], source: "project",
-      transitions: { draft: ["approved", "rejected"], approved: ["superseded"] },
+      disabled: ["under_review"], own_disabled: ["under_review"], source: "project",
+      transitions: { draft: ["approved", "rejected"], approved: ["withdrawn"] },
     }),
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Next step: Approved" }));
     await expect(await within(document.body).findByRole("button", { name: "Promote to Approved" })).toBeInTheDocument();
-    await expect(canvas.queryByText("Proposed")).not.toBeInTheDocument();
     await expect(canvas.queryByText("Under review")).not.toBeInTheDocument();
   },
 };
@@ -150,7 +145,7 @@ export const SkipStepsMovesDraftToApproved: Story = {
     await chooseRecordAction(canvas, "Decision", "Skip steps…");
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Skip steps of this Decision" }));
     const select = dialog.getByRole("combobox", { name: /Move to/ });
-    await expect(within(select).getByRole("option", { name: "Approved (skips Proposed, Under review)" })).toBeInTheDocument();
+    await expect(within(select).getByRole("option", { name: "Approved (skips Under review)" })).toBeInTheDocument();
     await userEvent.selectOptions(select, "approved");
     await userEvent.type(dialog.getByLabelText(/Reason/), "Agreed in the design review");
     await userEvent.click(dialog.getByRole("button", { name: "Skip steps" }));
@@ -161,23 +156,18 @@ export const SkipStepsMovesDraftToApproved: Story = {
   },
 };
 
-/** Draft and Proposed each promote straight to the next step, with no dialog. */
-export const DraftPromotesToProposedThenUnderReview: Story = {
+/** Draft promotes to Under review with no dialog. */
+export const DraftPromotesToUnderReview: Story = {
   beforeEach: () => {
     mockDetailApis(decision({ status: "draft" }));
     spyOn(api, "post").mockImplementation(async (path: string) => {
-      if (path.endsWith("/propose")) return decision({ status: "proposed" });
       if (path.endsWith("/submit-for-review")) return decision({ status: "under_review" });
       throw new Error(`Unmocked POST: ${path}`);
     });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Next step: Proposed" }));
-    await userEvent.click(await within(document.body).findByRole("button", { name: "Promote to Proposed" }));
-    await waitFor(() => expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Proposed"));
-    await expect(await recordActionNames(canvas, "Decision")).toEqual(["Promote to Under review", "Archive"]);
-    await userEvent.click(canvas.getByRole("button", { name: "Next step: Under review" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Next step: Under review" }));
     await userEvent.click(await within(document.body).findByRole("button", { name: "Promote to Under review" }));
     await waitFor(() => expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Under review"));
   },
@@ -189,7 +179,7 @@ export const ApprovedIsLockedAndUnEditable: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Adopt PostgreSQL for the new service")).toBeInTheDocument());
     await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    await expect(canvas.getByRole("img", { name: /Locked: approved and superseded/ })).toBeInTheDocument();
+    await expect(canvas.getByRole("img", { name: /Locked: approved and withdrawn/ })).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: /Next step/ })).not.toBeInTheDocument();
     await expect(canvas.getByText(/new attachments can no longer be added/)).toBeInTheDocument();
   },
@@ -228,6 +218,33 @@ export const ApproveDecision: Story = {
       { comment: null }
     ));
     await waitFor(() => expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Approved"));
+  },
+};
+
+/** A comment's author deletes it after a confirmation; the request goes to the comment's own address. */
+export const DeletesOwnCommentAfterConfirmation: Story = {
+  beforeEach: () => {
+    mockDetailApis(decision());
+    const base = spyOn(api, "get").getMockImplementation();
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.includes("/comments")) {
+        return [{
+          id: "comment-1", decision_id: DECISION_ID, author_id: "user-1", author_display_name: "Alex Morgan", body: "Check the licence.",
+          created_at: "2026-02-02T10:00:00Z", edited_at: null, attachments: [], can_delete: true,
+        }];
+      }
+      return base!(path);
+    });
+    spyOn(api, "delete").mockImplementation(async () => undefined);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Delete comment" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog", { name: "Delete comment" })).getByRole("button", { name: "Delete comment" }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith(
+      `/api/v1/projects/${PROJECT_ID}/modules/decisions/${DECISION_ID}/comments/comment-1`,
+    ));
+    await waitFor(() => expect(canvas.queryByText("Check the licence.")).toBeNull());
   },
 };
 

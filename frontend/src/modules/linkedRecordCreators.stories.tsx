@@ -83,7 +83,6 @@ export const Decision: Story = opensItsCreateForm("decision");
 export const Risk: Story = opensItsCreateForm("risk");
 export const PainPoint: Story = opensItsCreateForm("pain_point");
 export const Strategy: Story = opensItsCreateForm("strategy");
-export const FutureState: Story = opensItsCreateForm("future_state");
 export const GuidingPrinciple: Story = opensItsCreateForm("guiding_principle");
 export const OpenQuestion: Story = opensItsCreateForm("open_question");
 export const Persona: Story = opensItsCreateForm("persona");

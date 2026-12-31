@@ -6,9 +6,10 @@
  * maps in its own directory, as `modules/decisions/types.ts` does, and every enum value rendered anywhere goes
  * through one of these maps, never a raw backend string. One file holds every artefact's shapes.
  *
- * Future State follows Strategy's conventions (the backend `FutureState*` mirrors `Strategy*`; see `schemas.py`).
+ * A Future State is a Strategy of the type "Future state" (`FUTURE_STATE_TYPE_NAME`): the Strategy type list is a
+ * two-tier vocabulary (`api.ts`, `orgStrategyTypeApi` and `projectStrategyTypeApi`).
  *
- * Pain Point differs from Strategy and Future State in two ways: it is project-scoped only (no `scope` /
+ * Pain Point differs from Strategy in two ways: it is project-scoped only (no `scope` /
  * `organization_id` discriminator, no organisation twin shapes), and it has a two-tier type vocabulary
  * (`PainPointTypeDefinition` organisation-scoped, `ProjectPainPointType` / `EffectivePainPointType` project-scoped).
  * See `PainPoint` below and `api.ts` (`projectPainPointApi`, `orgPainPointTypeApi`) for why it uses two plain objects
@@ -54,43 +55,37 @@ export const STRATEGY_TIME_HORIZON_LABEL: Record<StrategyTimeHorizon, string> = 
   long_term: "Long term",
 };
 
-export type StrategyStatus = "draft" | "proposed" | "under_review" | "approved" | "active" | "superseded" | "retired";
+export type StrategyStatus = "draft" | "under_review" | "active" | "withdrawn" | "abandoned";
 
 export const STRATEGY_STATUS_LABEL: Record<StrategyStatus, string> = {
   draft: "Draft",
-  proposed: "Proposed",
   under_review: "Under review",
-  approved: "Approved",
   active: "Active",
-  superseded: "Superseded",
-  retired: "Retired",
+  withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 // Tone convention as `DECISION_STATUS_TONE` (modules/decisions/types.ts): muted = not yet actionable or no longer
-// current, info = awaiting a decision, accent = in force. `RETIRED` is `muted`, not `danger`: retirement is an
-// end-of-life outcome, not a negative one.
+// current, info = awaiting a decision, accent = in force. `withdrawn` and `abandoned` are `muted`, not `danger`: they are
+// end-of-life outcomes with a reason (superseded, retired, not needed), not negative ones.
 export const STRATEGY_STATUS_TONE: Record<StrategyStatus, import("../../api/types").BadgeTone> = {
   draft: "muted",
-  proposed: "info",
   under_review: "info",
-  approved: "accent",
   active: "accent",
-  superseded: "muted",
-  retired: "muted",
+  withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** What each Strategy state means; the lifecycle track shows it as the step's tooltip. */
 export const STRATEGY_STATUS_DESCRIPTION: Record<StrategyStatus, string> = {
   draft: "The Strategy is being written and its content can be edited.",
-  proposed: "The Strategy has been put forward and awaits submission for review.",
   under_review: "An approver is reviewing the Strategy; it can still be sent back to Draft.",
-  approved: "The Strategy has been formally approved and awaits activation.",
-  active: "The Strategy is currently in force.",
-  superseded: "Another Strategy has replaced this one; it is no longer current.",
-  retired: "The Strategy's lifecycle has ended.",
+  active: "The Strategy is approved and currently in force.",
+  withdrawn: "The Strategy was taken out of force with a reason (superseded, retired or revoked).",
+  abandoned: "The Strategy was dropped before it was approved, with a reason.",
 };
 
-/** Why a Strategy, Future State or Guiding Principle past review cannot be edited; the lifecycle track shows it beside the padlock. */
+/** Why a Strategy or Guiding Principle past review cannot be edited; the lifecycle track shows it beside the padlock. */
 export const REVIEWED_LOCKED_REASON = "Locked: approved content can no longer be edited.";
 
 // --- Relationship kinds -----------------------------------------
@@ -99,14 +94,51 @@ export type StrategyLinkKind =
   | "drives_requirement"
   | "defines_future_state"
   | "requires_resolution_of_open_question"
-  | "contributes_to_strategy";
+  | "contributes_to_strategy"
+  | "related_to_pain_point"
+  | "related_to_requirement"
+  | "related_to_guiding_principle";
 
 export const STRATEGY_LINK_KIND_LABEL: Record<StrategyLinkKind, string> = {
   drives_requirement: "Drives a Requirement",
-  defines_future_state: "Defines a Future State",
+  defines_future_state: "Defines a Strategy",
   requires_resolution_of_open_question: "Requires resolution of an Open Question",
   contributes_to_strategy: "Contributes to another Strategy",
+  related_to_pain_point: "Related to a Pain Point",
+  related_to_requirement: "Related to a Requirement",
+  related_to_guiding_principle: "Related to a Guiding Principle",
 };
+
+/** The Strategy types every organisation starts with; the second is the type a former Future State holds. */
+export const STRATEGY_TYPE_NAME = "Strategy";
+export const FUTURE_STATE_TYPE_NAME = "Future state";
+
+/** One Strategy type of the organisation's list (`/strategy-types` on the organisation's router). */
+export interface StrategyTypeDefinition {
+  id: string;
+  organization_id: string;
+  name: string;
+  sort_order: number;
+  is_active: boolean;
+  /** The prefix the type's records are numbered with; null for the Strategy prefix. */
+  code_prefix: string | null;
+}
+
+/** One entry of a project's Strategy type list (`/strategy-types` on the project's router). */
+export interface EffectiveStrategyType {
+  id: string;
+  name: string;
+  display_order: number;
+  is_enabled: boolean;
+  source: "org" | "project_override" | "project_local";
+  code_prefix: string | null;
+}
+
+/** A Strategy type a form can choose: an entry of the owner's list that is enabled. */
+export interface StrategyTypeChoice {
+  id: string;
+  name: string;
+}
 
 // --- Strategies ------------------------------------------------------------
 
@@ -118,9 +150,6 @@ export interface Strategy extends ProjectScopedRow {
   /** Human-readable code (`PER-003`), numbered per owner; qualified by the owning project's or organisation's code where shown (`RecordCode`). */
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
 
   title: string;
   objective: string;
@@ -130,6 +159,10 @@ export interface Strategy extends ProjectScopedRow {
   expected_outcomes: string;
   constraints: string;
   measures_of_success: string;
+  target_date: string | null;
+  assumptions: string;
+  strategy_type_id: string | null;
+  strategy_type_name: string | null;
   priority: StrategyPriority;
   time_horizon: StrategyTimeHorizon;
   status: StrategyStatus;
@@ -143,6 +176,8 @@ export interface Strategy extends ProjectScopedRow {
 /** The editable content fields shared by create (`StrategyCreate`) and full replace (`StrategyUpdate`). `change_note` is update-only (a new Strategy has no prior version), so it is typed as always present (default `""`) and not sent on create. */
 export interface StrategyFieldValues {
   title: string;
+  /** An entry of the owner's Strategy type list; `null` keeps the record's type (an edit) or takes the default type (a create). */
+  strategy_type_id: string | null;
   objective: string;
   current_state: string;
   desired_future_state: string;
@@ -150,6 +185,9 @@ export interface StrategyFieldValues {
   expected_outcomes: string;
   constraints: string;
   measures_of_success: string;
+  /** A date (`YYYY-MM-DD`) the Strategy aims to be reached by; an empty date sends `null`, which clears it. */
+  target_date: string | null;
+  assumptions: string;
   priority: StrategyPriority;
   time_horizon: StrategyTimeHorizon;
   change_note: string;
@@ -169,6 +207,9 @@ export interface StrategyVersion {
   expected_outcomes: string;
   constraints: string;
   measures_of_success: string;
+  target_date: string | null;
+  assumptions: string;
+  strategy_type_name: string | null;
   priority: StrategyPriority;
   time_horizon: StrategyTimeHorizon;
   status: StrategyStatus;
@@ -177,17 +218,22 @@ export interface StrategyVersion {
   created_at: string;
 }
 
-// --- Comments (no reaction mechanism — mirrors StrategyCommentOut's own docstring) -
+// --- Comments ---
 
 export interface StrategyComment {
   id: string;
   strategy_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 // --- Relationships ------------------------------------------------
@@ -210,125 +256,9 @@ export interface ContextStrategyLink {
   created_at: string;
 }
 
-// --- Future State -----------------------------------------------
-//
-// `FutureState*` mirrors `Strategy*` field for field except its content fields (no `priority` or `time_horizon`) and
-// `target_date` (nullable: an empty date input sends `null`, which the backend's `PUT` treats as an explicit clear; see
-// `api.ts` for why no "explicitly set" flag is needed).
-
-export type FutureStateScope = StrategyScope;
-
-export const FUTURE_STATE_SCOPE_LABEL: Record<FutureStateScope, string> = STRATEGY_SCOPE_LABEL;
-
-export type FutureStateStatus = StrategyStatus;
-
-// Same seven-state lifecycle as `StrategyStatus`. The backend keeps `FutureStateStatus` as its own enum (`enums.py`)
-// with textually identical values, so the frontend label and tone maps are reused.
-export const FUTURE_STATE_STATUS_LABEL: Record<FutureStateStatus, string> = STRATEGY_STATUS_LABEL;
-export const FUTURE_STATE_STATUS_TONE: Record<FutureStateStatus, import("../../api/types").BadgeTone> = STRATEGY_STATUS_TONE;
-
-/** What each Future State state means; the lifecycle track shows it as the step's tooltip. */
-export const FUTURE_STATE_STATUS_DESCRIPTION: Record<FutureStateStatus, string> = {
-  draft: "The Future State is being written and its content can be edited.",
-  proposed: "The Future State has been put forward and awaits submission for review.",
-  under_review: "An approver is reviewing the Future State; it can still be sent back to Draft.",
-  approved: "The Future State has been formally approved and awaits activation.",
-  active: "The Future State is the current target.",
-  superseded: "Another Future State has replaced this one; it is no longer current.",
-  retired: "The Future State's lifecycle has ended.",
-};
-
-// --- Future State relationship kinds ------------------------------
-
-export type FutureStateLinkKind = "related_to_pain_point" | "related_to_requirement" | "related_to_guiding_principle";
-
-export const FUTURE_STATE_LINK_KIND_LABEL: Record<FutureStateLinkKind, string> = {
-  related_to_pain_point: "Related to a Pain Point",
-  related_to_requirement: "Related to a Requirement",
-  related_to_guiding_principle: "Related to a Guiding Principle",
-};
-
-// --- Future States -----------------------------------------------------------
-
-export interface FutureState extends ProjectScopedRow {
-  id: string;
-  scope: FutureStateScope;
-  organization_id: string | null;
-  project_id: string | null;
-  /** Human-readable code (`PER-003`), numbered per owner; qualified by the owning project's or organisation's code where shown (`RecordCode`). */
-  unique_code: string;
-  creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
-
-  title: string;
-  current_state: string;
-  desired_state: string;
-  target_date: string | null;
-  outcomes: string;
-  success_measures: string;
-  constraints: string;
-  assumptions: string;
-  status: FutureStateStatus;
-  version_number: number;
-  is_locked: boolean;
-
-  created_at: string;
-  updated_at: string;
-}
-
-/** The editable content fields shared by create (`FutureStateCreate`) and
- * full replace (`FutureStateUpdate`) — same `change_note`-is-update-only
- * convention as `StrategyFieldValues`. */
-export interface FutureStateFieldValues {
-  title: string;
-  current_state: string;
-  desired_state: string;
-  target_date: string | null;
-  outcomes: string;
-  success_measures: string;
-  constraints: string;
-  assumptions: string;
-  change_note: string;
-}
-
-export interface FutureStateVersion {
-  id: string;
-  future_state_id: string;
-  version_number: number;
-  valid_from: string;
-  valid_to: string | null;
-  title: string;
-  current_state: string;
-  desired_state: string;
-  target_date: string | null;
-  outcomes: string;
-  success_measures: string;
-  constraints: string;
-  assumptions: string;
-  status: FutureStateStatus;
-  change_note: string;
-  created_by: string;
-  created_at: string;
-}
-
-// --- Comments (no reaction mechanism — mirrors StrategyComment's own docstring) ---
-
-export interface FutureStateComment {
-  id: string;
-  future_state_id: string;
-  author_id: string;
-  author_display_name: string;
-  body: string;
-  created_at: string;
-  edited_at: string | null;
-  attachments: import("../../api/types").FileAsset[];
-}
-
 // --- Pain Point --------------------------------------------------
 //
-// Project-scoped only: unlike Strategy, Future State and Guiding Principle there is no organisation-scoped Pain
+// Project-scoped only: unlike Strategy and Guiding Principle there is no organisation-scoped Pain
 // Point, so no shape carries a `scope` / `organization_id` discriminator. `PainPoint` is a single mutable row (no
 // `PainPointVersion`, see `models.py`).
 
@@ -372,40 +302,37 @@ export interface OrgPainPointSubmissionSettings {
   submission_policy: PainPointSubmissionPolicy | null;
 }
 
-export type PainPointStatus = "submitted" | "triaged" | "rejected" | "duplicate" | "accepted" | "addressed" | "closed";
+export type PainPointStatus = "under_review" | "rejected" | "accepted" | "completed" | "withdrawn" | "abandoned";
 
 export const PAIN_POINT_STATUS_LABEL: Record<PainPointStatus, string> = {
-  submitted: "Submitted",
-  triaged: "Triaged",
+  under_review: "Under review",
   rejected: "Rejected",
-  duplicate: "Duplicate",
   accepted: "Accepted",
-  addressed: "Addressed",
-  closed: "Closed",
+  completed: "Completed",
+  withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 // muted = not yet actionable or terminal-but-neutral, info = awaiting a decision or in progress, accent = a positive
-// outcome, danger = a negative terminal outcome, as `STRATEGY_STATUS_TONE` and `DECISION_STATUS_TONE`. `DUPLICATE` is
-// `muted`: it is a bookkeeping outcome, not a negative judgement (`PainPointLinkKind.DUPLICATE_OF`).
+// outcome, danger = a negative terminal outcome, as `STRATEGY_STATUS_TONE` and `DECISION_STATUS_TONE`. A duplicate is
+// `rejected` with the original as its successor (`PainPointLinkKind.DUPLICATE_OF`).
 export const PAIN_POINT_STATUS_TONE: Record<PainPointStatus, import("../../api/types").BadgeTone> = {
-  submitted: "muted",
-  triaged: "info",
+  under_review: "info",
   rejected: "danger",
-  duplicate: "muted",
   accepted: "info",
-  addressed: "info",
-  closed: "accent",
+  completed: "accent",
+  withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** What each Pain Point state means; the lifecycle track shows it as the step's tooltip. */
 export const PAIN_POINT_STATUS_DESCRIPTION: Record<PainPointStatus, string> = {
-  submitted: "The Pain Point has been raised and awaits triage.",
-  triaged: "The Pain Point has been assessed and awaits a decision to accept, reject or mark as a duplicate.",
-  rejected: "The Pain Point was rejected and will not be worked on.",
-  duplicate: "The Pain Point repeats another Pain Point and is tracked there.",
+  under_review: "The Pain Point has been raised and awaits a decision to accept, reject or mark as a duplicate.",
+  rejected: "The Pain Point was rejected, or repeats another Pain Point that tracks it, and will not be worked on.",
   accepted: "The Pain Point is accepted and is in active work.",
-  addressed: "The underlying problem has been dealt with and awaits closure.",
-  closed: "The Pain Point's lifecycle has ended.",
+  completed: "The Pain Point's work is complete.",
+  withdrawn: "The Pain Point was taken out of force with a reason.",
+  abandoned: "The Pain Point was dropped before a decision, with a reason.",
 };
 
 /** Why a Pain Point or Open Question at a terminal outcome cannot be edited; the lifecycle track shows it beside the padlock. */
@@ -424,7 +351,7 @@ export const PAIN_POINT_LINK_KIND_LABEL: Record<PainPointLinkKind, string> = {
   drives_strategy: "Drives a Strategy",
   motivates_requirement: "Motivates a Requirement",
   raises_open_question: "Raises an Open Question",
-  related_to_future_state: "Related to a Future State",
+  related_to_future_state: "Related to a Strategy",
   duplicate_of: "Duplicate of another Pain Point",
 };
 
@@ -474,9 +401,6 @@ export interface PainPoint extends ProjectScopedRow {
   pain_point_type_id: string;
   pain_point_type_name: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
 
   title: string;
   description: string;
@@ -512,7 +436,7 @@ export interface PainPointFieldValues {
   scores?: PainPointScoreInput[];
 }
 
-// --- Pain Point scoring --------------------------------------------
+// --- Pain point scoring --------------------------------------------
 
 /** How per-persona scores combine into one (`pain_point_scores.RollupMethod`). */
 export type PainPointRollup = "weighted_average" | "worst_case" | "average";
@@ -606,25 +530,30 @@ export interface PainPointScoreInput {
   levels: Record<string, string | null>;
 }
 
-// --- Comments (no reaction mechanism — same shape as StrategyComment/FutureStateComment) -
+// --- Comments ---
 
 export interface PainPointComment {
   id: string;
   pain_point_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 // --- Guiding Principle -------------------------------------------
 //
-// Organisation- or project-scoped, like Strategy and Future State, with its own three-value priority enum (a separate
-// backend `enum.Enum`; the frontend reuses `STRATEGY_PRIORITY_LABEL`'s content) and a shorter six-state lifecycle:
-// `Draft -> Proposed -> Approved -> Active -> Superseded/Retired`. There is no `under_review` step (`PROPOSED` moves
-// straight to `APPROVED`), and `PROPOSED` can send back to `DRAFT` with a mandatory comment.
+// Organisation- or project-scoped, like Strategy, with its own three-value priority enum (a separate
+// backend `enum.Enum`; the frontend reuses `STRATEGY_PRIORITY_LABEL`'s content) and the same lifecycle as Strategy:
+// `Draft -> Under review -> Active`, then Withdrawn or Abandoned. A Principle under review can send back to `DRAFT`
+// with a mandatory comment.
 
 export type GuidingPrincipleScope = StrategyScope;
 
@@ -634,37 +563,32 @@ export type GuidingPrinciplePriority = "low" | "medium" | "high";
 
 export const GUIDING_PRINCIPLE_PRIORITY_LABEL: Record<GuidingPrinciplePriority, string> = STRATEGY_PRIORITY_LABEL;
 
-export type GuidingPrincipleStatus = "draft" | "proposed" | "approved" | "active" | "superseded" | "retired";
+export type GuidingPrincipleStatus = "draft" | "under_review" | "active" | "withdrawn" | "abandoned";
 
 export const GUIDING_PRINCIPLE_STATUS_LABEL: Record<GuidingPrincipleStatus, string> = {
   draft: "Draft",
-  proposed: "Proposed",
-  approved: "Approved",
+  under_review: "Under review",
   active: "Active",
-  superseded: "Superseded",
-  retired: "Retired",
+  withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
-// Same tone convention as `STRATEGY_STATUS_TONE` — `RETIRED` is `muted`
-// (end-of-life, not a negative outcome), `SUPERSEDED` is also `muted` (no
-// longer current, but not a rejection).
+// Same tone convention as `STRATEGY_STATUS_TONE`: `withdrawn` and `abandoned` are `muted` (no longer in force, not a rejection).
 export const GUIDING_PRINCIPLE_STATUS_TONE: Record<GuidingPrincipleStatus, import("../../api/types").BadgeTone> = {
   draft: "muted",
-  proposed: "info",
-  approved: "accent",
+  under_review: "info",
   active: "accent",
-  superseded: "muted",
-  retired: "muted",
+  withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** What each Guiding Principle state means; the lifecycle track shows it as the step's tooltip. */
 export const GUIDING_PRINCIPLE_STATUS_DESCRIPTION: Record<GuidingPrincipleStatus, string> = {
   draft: "The Guiding Principle is being written and its content can be edited.",
-  proposed: "The Guiding Principle has been put forward and awaits approval; it can still be sent back to Draft.",
-  approved: "The Guiding Principle has been formally approved and awaits activation.",
-  active: "The Guiding Principle is currently in force.",
-  superseded: "Another Guiding Principle has replaced this one; it is no longer current.",
-  retired: "The Guiding Principle's lifecycle has ended.",
+  under_review: "The Guiding Principle awaits approval; it can still be sent back to Draft.",
+  active: "The Guiding Principle is approved and currently in force.",
+  withdrawn: "The Guiding Principle was taken out of force with a reason (superseded, retired or revoked).",
+  abandoned: "The Guiding Principle was dropped before it was approved, with a reason.",
 };
 
 // --- Guiding Principle relationship kinds -------------------------
@@ -689,9 +613,6 @@ export interface GuidingPrinciple extends ProjectScopedRow {
   /** Human-readable code (`PER-003`), numbered per owner; qualified by the owning project's or organisation's code where shown (`RecordCode`). */
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
 
   name: string;
   principle_statement: string;
@@ -732,17 +653,22 @@ export interface GuidingPrincipleVersion {
   created_at: string;
 }
 
-// --- Comments (no reaction mechanism — same shape as StrategyComment/FutureStateComment/PainPointComment) ---
+// --- Comments ---
 
 export interface GuidingPrincipleComment {
   id: string;
   guiding_principle_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 // --- Open Question ------------------------------------------------
@@ -754,36 +680,32 @@ export type OpenQuestionPriority = "low" | "medium" | "high";
 
 export const OPEN_QUESTION_PRIORITY_LABEL: Record<OpenQuestionPriority, string> = STRATEGY_PRIORITY_LABEL;
 
-// A branching lifecycle with two branch points: `WITHDRAWN` is reachable from both `INVESTIGATING` and
-// `READY_FOR_DECISION` (a question can turn moot while under investigation), and `OPEN` only advances to
-// `INVESTIGATING`. See `service.OpenQuestionStatus` for the backend account.
-export type OpenQuestionStatus = "open" | "investigating" | "ready_for_decision" | "resolved" | "withdrawn";
+// `ABANDONED` is reachable from `OPEN` and `INVESTIGATING` (a question can turn moot while under investigation), and
+// `OPEN` only advances to `INVESTIGATING`. See `service.OpenQuestionStatus` for the backend account.
+export type OpenQuestionStatus = "open" | "investigating" | "completed" | "abandoned";
 
 export const OPEN_QUESTION_STATUS_LABEL: Record<OpenQuestionStatus, string> = {
   open: "Open",
   investigating: "Investigating",
-  ready_for_decision: "Ready for Decision",
-  resolved: "Resolved",
-  withdrawn: "Withdrawn",
+  completed: "Completed",
+  abandoned: "Abandoned",
 };
 
-// Same tone convention as `PAIN_POINT_STATUS_TONE`: `WITHDRAWN` is `muted` (a question that turned moot or was
-// answered elsewhere, not a negative judgement) and `RESOLVED` is the positive terminal outcome.
+// Same tone convention as `PAIN_POINT_STATUS_TONE`: `ABANDONED` is `muted` (a question that turned moot or was
+// answered elsewhere, not a negative judgement) and `COMPLETED` is the positive terminal outcome.
 export const OPEN_QUESTION_STATUS_TONE: Record<OpenQuestionStatus, import("../../api/types").BadgeTone> = {
   open: "muted",
   investigating: "info",
-  ready_for_decision: "info",
-  resolved: "accent",
-  withdrawn: "muted",
+  completed: "accent",
+  abandoned: "muted",
 };
 
 /** What each Open Question state means; the lifecycle track shows it as the step's tooltip. */
 export const OPEN_QUESTION_STATUS_DESCRIPTION: Record<OpenQuestionStatus, string> = {
   open: "The question has been raised and awaits investigation.",
   investigating: "The question is being investigated.",
-  ready_for_decision: "Investigation is complete and a decision can be made.",
-  resolved: "A decision has been reached and the question is answered.",
-  withdrawn: "The question was withdrawn because it is no longer relevant or was answered elsewhere.",
+  completed: "A decision has been reached and the question is answered.",
+  abandoned: "The question was dropped because it is no longer relevant or was answered elsewhere.",
 };
 
 // --- Open Question relationship kinds -----------------------------
@@ -805,9 +727,6 @@ export interface OpenQuestion extends ProjectScopedRow {
   project_id: string;
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
 
   question: string;
   context: string;
@@ -831,24 +750,29 @@ export interface OpenQuestionFieldValues {
   due_date: string | null;
 }
 
-// --- Comments (no reaction mechanism — same shape as every other artefact's own comment type) ---
+// --- Comments ---
 
 export interface OpenQuestionComment {
   id: string;
   open_question_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
-/** Pain Points still being worked (not rejected, duplicate, addressed or closed); mirrors the report's `OPEN_PAIN_POINT_STATUSES`. */
-export const PAIN_POINT_OPEN_STATUSES: readonly PainPointStatus[] = ["submitted", "triaged", "accepted"];
+/** Pain Points still being worked (not rejected, completed, withdrawn or abandoned); mirrors the report's `OPEN_PAIN_POINT_STATUSES`. */
+export const PAIN_POINT_OPEN_STATUSES: readonly PainPointStatus[] = ["under_review", "accepted"];
 
 /** Open Questions still unresolved; mirrors the report's `OPEN_QUESTION_OPEN_STATUSES`. */
-export const OPEN_QUESTION_OPEN_STATUSES: readonly OpenQuestionStatus[] = ["open", "investigating", "ready_for_decision"];
+export const OPEN_QUESTION_OPEN_STATUSES: readonly OpenQuestionStatus[] = ["open", "investigating"];
 
-/** Future States still expected to arrive (not superseded or retired); mirrors the report's `ROADMAP_FUTURE_STATE_STATUSES`. */
-export const FUTURE_STATE_ROADMAP_STATUSES: readonly FutureStateStatus[] = ["draft", "proposed", "under_review", "approved", "active"];
+/** Strategies still expected to arrive (not withdrawn or abandoned); mirrors the report's `ROADMAP_FUTURE_STATE_STATUSES`. */
+export const FUTURE_STATE_ROADMAP_STATUSES: readonly StrategyStatus[] = ["draft", "under_review", "active"];

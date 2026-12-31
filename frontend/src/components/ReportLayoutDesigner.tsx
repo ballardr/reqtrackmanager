@@ -55,9 +55,11 @@ import { toErrorMessage, useToast } from "../context/ToastContext";
 import { DRAFT_AUTOSAVE_DELAY_MS, useLayoutDraft } from "../hooks/useLayoutDraft";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useRequestSequence } from "../hooks/useRequestSequence";
+import { useSaveShortcut } from "../hooks/useSaveShortcut";
 import { useSnippetToast } from "../hooks/useSnippetToast";
 import { useTallerThanViewport } from "../hooks/useTallerThanViewport";
 import { useUiPreference } from "../hooks/useUiPreference";
+import { useUnsavedWarning } from "../hooks/useUnsavedWarning";
 import {
   aliasesInScope, asBlock, insertAt, insertionRange, lineOfOffset, offsetOfLine,
 } from "../utils/reportLayoutText";
@@ -73,6 +75,7 @@ import { LayoutDraftCompare } from "./LayoutDraftCompare";
 import { LayoutDraftConflict } from "./LayoutDraftConflict";
 import { LayoutDraftNotice } from "./LayoutDraftNotice";
 import { LayoutDraftStatus } from "./LayoutDraftStatus";
+import { Notice } from "./Notice";
 import { ReportDuplicateDialog } from "./ReportDuplicateDialog";
 import { ReportFileExportDialog } from "./ReportFileExportDialog";
 import { ReportLayoutBlockToolbar } from "./ReportLayoutBlockToolbar";
@@ -372,12 +375,9 @@ export function ReportLayoutDesigner({
 
   /** The editor holds changes the shared draft does not (with autosave on, only while a write is pending or has failed). */
   const dirty = loaded && session.pending;
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
+
+  useSaveShortcut(() => void saveDraft(), dirty && !session.saving);
 
   if (loadFailed && !detail) return <p className="text-muted" role="alert">{loadFailed}</p>;
   if (!detail) return <Spinner />;
@@ -784,11 +784,7 @@ export function ReportLayoutDesigner({
           className={`layout-designer${treeEditing ? " layout-designer--blocks" : ""}${view === "json" ? " layout-designer--single" : ""}${panelFolded ? " layout-designer--panel-folded" : ""}`}
         >
           <div className="stack">
-            {!editable && (
-              <div className="card" role="note">
-                <span className="text-muted">{text.readOnlyNotice(originLabel.toLowerCase())}</span>
-              </div>
-            )}
+            {!editable && <Notice>{text.readOnlyNotice(originLabel.toLowerCase())}</Notice>}
             {conflict !== null && (
               <div className="card stack" role="alert">
                 <span style={{ color: "var(--color-danger)" }}>{text.conflict(conflict)}</span>

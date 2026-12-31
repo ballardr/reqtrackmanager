@@ -26,8 +26,10 @@ from __future__ import annotations
 import csv
 import io
 import random
+import time
 import uuid
 
+import gevent
 from gevent.lock import Semaphore
 from locust import HttpUser, constant, constant_throughput, task
 
@@ -96,13 +98,19 @@ class PerfUser(HttpUser):
     def on_start(self) -> None:
         """Picks a persona and a project from the manifest and installs the persona's token."""
         shared = self.environment.shared
-        self.persona = shared.next_persona(admin=self.needs_admin)
+        self.persona = shared.next_persona(admin=self.needs_admin, tenant=self.tenant)
         self.client.headers["Authorization"] = f"Bearer {self.persona['token']}"
-        self.project = shared.pick_project(self.persona, nested_root=self.needs_nested_root)
+        self.project = shared.pick_project(self.persona, nested_root=self.needs_nested_root, governed=self.prefers_governed)
         self.created: list[str] = []
 
     needs_admin = False
     needs_nested_root = False
+    #: Act in a project the run's governance policy reaches, where there is one.
+    prefers_governed = False
+    #: The position of the organisation this person belongs to, or None for any of them.
+    tenant: int | None = None
+    #: People of another organisation who work at the same time, as many as this scenario's own.
+    neighbour: type[PerfUser] | None = None
 
     @property
     def base(self) -> str:
@@ -120,6 +128,48 @@ class PerfUser(HttpUser):
     def get(self, path: str, name: str, **kwargs):
         """GET with the endpoint template as the statistics name."""
         return self.client.get(path, name=name, **kwargs)
+
+    def bundle_file(self, exports: str, name: str) -> bytes:
+        """Asks for a project or organisation export and waits for its file, the way the page does.
+
+        A large export is prepared in the background. `name` (the statistics name) then carries the time from the request to
+        the downloaded file, and the requests that wait for it are reported apart; a small one carries its direct download.
+
+        Args:
+            exports: The address the export is asked at (`POST .../exports`).
+            name: The statistics name.
+
+        Returns:
+            The file, empty when the request, the preparation or the download failed.
+        """
+        started = time.monotonic()
+        with self.client.post(exports, name=f"{name} asked", timeout=LONG_TIMEOUT, catch_response=True) as asked:
+            if asked.status_code == 429:
+                asked.failure(THROTTLED)
+            if asked.status_code != 200:
+                return b""
+        answer = asked.json()
+        run = answer["run"]
+        if run is None:
+            return self.get(answer["download_path"], name, timeout=LONG_TIMEOUT).content or b""
+        while run["status"] in ("queued", "running") and time.monotonic() - started < LONG_TIMEOUT:
+            gevent.sleep(1)
+            response = self.get(f"/api/v1/report-runs/{run['id']}", f"{name} waiting")
+            if response.status_code == 200:
+                run = response.json()
+        ready = run["status"] == "ready"
+        content = self.get(f"/api/v1/report-runs/{run['id']}/download", f"{name} file", timeout=LONG_TIMEOUT).content if ready else b""
+        self.environment.events.request.fire(
+            request_type="GET", name=self.reported_name(name), response_time=(time.monotonic() - started) * 1000,
+            response_length=len(content or b""), exception=None if ready else RuntimeError(f"export {run['status']}"), context={},
+        )
+        # The next request of the same person would be given this file again.
+        self.client.delete(f"/api/v1/report-runs/{run['id']}", name=f"{name} deleted")
+        return content or b""
+
+    def reported_name(self, name: str) -> str:
+        """The statistics name of a figure this scenario measures itself."""
+        return name
 
     def overview(self, query: str, label: str, **kwargs) -> None:
         """Loads the project overview the way the page does: the layout, then every built-in widget's figure in one
@@ -309,16 +359,18 @@ class Edit(PerfUser):
 
 class WriteSteps(PerfUser):
     """Records taken through their write steps one request at a time, as a person or a client loading records does:
-    a decision is created, tagged, proposed, submitted and approved; a requirement created, edited, tagged, approved and
+    a decision is created, tagged, proposed for review and approved; a requirement created, edited, tagged, approved and
     completed; a change request created, submitted and decided (which notifies the project's members)."""
 
     needs_admin = True
     wait_time = constant_throughput(1)
 
     def on_start(self) -> None:
-        """Reads the decision type new decisions take."""
+        """Reads the decision type new decisions take: one no governance policy of the profiles asks anything of, so the same
+        steps succeed with and without a policy in force."""
         super().on_start()
-        self.decision_type = self.client.get(f"{self.base}/modules/decisions/decision-types", name="setup: read").json()[0]["id"]
+        types = self.client.get(f"{self.base}/modules/decisions/decision-types", name="setup: read").json()
+        self.decision_type = next(t["id"] for t in types if t["name"] not in ("Architecture", "Product"))
 
     def _step(self, method: str, path: str, name: str, **kwargs) -> dict | None:
         """One write; the response body, or `None` (recorded as a failure) when it is refused."""
@@ -342,7 +394,7 @@ class WriteSteps(PerfUser):
         if made is None:
             return
         self._tag("decision", made["id"])
-        for step, body in (("propose", None), ("submit-for-review", None), ("approve", {"comment": "Load test."})):
+        for step, body in (("submit-for-review", None), ("approve", {"comment": "Load test."})):
             if self._step("POST", f"{url}/{made['id']}/{step}", f"POST /decisions/{{id}}/{step}", json=body) is None:
                 return
 
@@ -462,7 +514,7 @@ class BundleExport(PerfUser):
 
     @task
     def export(self) -> None:
-        self.get(f"{self.base}/export", "GET /projects/{id}/export (bundle)", timeout=LONG_TIMEOUT)
+        self.bundle_file(f"{self.base}/exports", "GET /projects/{id}/export (bundle)")
 
 
 class BundleImport(PerfUser):
@@ -473,7 +525,7 @@ class BundleImport(PerfUser):
 
     def on_start(self) -> None:
         super().on_start()
-        self.bundle = self.client.get(f"{self.base}/export", name="setup: export", timeout=LONG_TIMEOUT).content
+        self.bundle = self.bundle_file(f"{self.base}/exports", "setup: export")
 
     @task
     def import_bundle(self) -> None:
@@ -548,7 +600,9 @@ class _TypeReads(PerfUser):
         types = [t for t in self.typed() if self.environment.shared.record_types[t]["has_comments"]]
         if types:
             t = random.choice(types)
-            self.get(f"{self.list_path(t)}/{self.record_of(t)}/comments", f"GET {t} (comments)")
+            shared = self.environment.shared.record_types[t]["shared_comments"]
+            root = f"{self.base}/artefacts/{t}" if shared else self.list_path(t)
+            self.get(f"{root}/{self.record_of(t)}/comments", f"GET {t} (comments)")
 
 
 class ListsByType(_TypeReads):
@@ -928,6 +982,203 @@ class TraceabilityCrossProject(_Traceability):
         self.get(f"{self.base}/records/requirement/extensions?{self.sample(50)}", "GET records extensions (parent, page of 50)")
 
 
+class _Governed(_Traceability):
+    """The shared setup of the scenarios about a governance policy in force: an organisation administrator in a project the
+    policy reaches, where the run has one, without the rules and matrices the other traceability scenarios add."""
+
+    abstract = True
+    prefers_governed = True
+
+    def _configure(self) -> dict:
+        """Nothing to write: what is measured is the policy the run put in force."""
+        return {}
+
+    def named(self, path: str, name: str) -> dict | None:
+        """The row of a list called `name`, or `None`."""
+        return next((row for row in self._setup_get(path) if row["name"] == name), None)
+
+    def option(self, source: tuple[str, str], other_type: str, forward_name: str | None = None) -> dict:
+        """A link type a record may be linked to `other_type` with, from the record: the one named, or the first."""
+        found = self._setup_get(f"{self.base}/artefacts/{source[0]}/{source[1]}/link-types?other_type={other_type}")
+        return next(o for o in found if o["direction"] == "outgoing" and forward_name in (None, o["forward_name"]))
+
+
+class PolicyMoves(_Governed):
+    """Changes of status a rule checks: an Architecture decision approved once it names a Product Requirement and an
+    engagement that covers the people the policy names, one refused because it names neither, and an open question completed by
+    a decision. In a project no policy reaches, the same changes are made and the refused ones are left out."""
+
+    def prepare(self) -> None:
+        types = {t["name"]: t["id"] for t in self._setup_get(f"{self.base}/modules/decisions/decision-types")}
+        requirement_types = {t["name"]: t["id"] for t in self._setup_get(f"{self.base}/requirement-types")}
+        self.decision_type = types["Architecture"]
+        requirement = self._made(f"{self.base}/requirements", {
+            "name": f"Perf product {uuid.uuid4().hex[:8]}", "reasoning": "Linked by the load generator.",
+            "component_id": self.project["component_id"], "category_id": self.project["category_id"],
+            "type_id": requirement_types["Product Requirement"],
+        })
+        persona = self.named(f"/api/v1/orgs/{self.persona['org_id']}/modules/stakeholders/personas", "Field Inspector")
+        engagement = self._made(f"{self.base}/modules/stakeholders/engagements", {
+            "title": f"Perf briefing {uuid.uuid4().hex[:8]}", "channel": "meeting", "engagement_date": "2026-01-15",
+            "persona_ids": [persona["id"]],
+        })
+        self.linked = (("requirement", requirement["id"]), ("engagement", engagement["id"]))
+        sample = ("decision", self._decision("setup: write")["id"])
+        self.options = {
+            other: self.option(sample, other, name)
+            for other, name in (("requirement", None), ("engagement", None), ("open_question", "Resolves"))
+        }
+
+    def _made(self, path: str, body: dict) -> dict:
+        return self._checked(self.client.post(path, json=body, name="setup: write", timeout=LONG_TIMEOUT))
+
+    def _step(self, path: str, name: str, statuses: tuple[int, ...] = (200, 201), body: dict | None = None) -> dict | None:
+        """One write, or `None` when its answer is not one of `statuses`."""
+        response = self.expect("POST", path, name, statuses, json=body)
+        return response.json() if response.status_code in statuses else None
+
+    def _decision(self, name: str) -> dict:
+        return self._step(f"{self.base}/modules/decisions", name, body={
+            "title": f"Perf governed {uuid.uuid4().hex[:8]}", "decision_statement": "Decided by the load generator.",
+            "decision_type_id": self.decision_type, "rationale": "Measured.",
+        }) or {}
+
+    def _in_review(self) -> str | None:
+        """A new Architecture decision in review."""
+        made = self._decision("POST /decisions (create, governed type)")
+        if not made or self._step(f"{self.base}/modules/decisions/{made['id']}/submit-for-review", "POST /decisions/{id}/submit-for-review") is None:
+            return None
+        return made["id"]
+
+    def _link(self, decision_id: str, other_type: str, other_id: str) -> None:
+        option = self.options[other_type]
+        self._step(f"{self.base}/artefacts/decision/{decision_id}/links", f"POST link (decision to {other_type})", (201, 409), {
+            "link_type_id": option["link_type_id"], "direction": option["direction"], "other_type": other_type, "other_id": other_id,
+        })
+
+    @task(3)
+    def approve_and_resolve(self) -> None:
+        decision_id = self._in_review()
+        if decision_id is None:
+            return
+        for other_type, other_id in self.linked:
+            self._link(decision_id, other_type, other_id)
+        approved = self._step(
+            f"{self.base}/modules/decisions/{decision_id}/approve", "POST /decisions/{id}/approve (rules met)", body={"comment": "Load test."},
+        )
+        if approved is None:
+            return
+        questions = f"{self.base}/modules/context_strategy/open-questions"
+        question = self._step(questions, "POST /open-questions (create)", body={"question": f"Perf question {uuid.uuid4().hex[:8]}?"})
+        if question is None:
+            return
+        self._step(f"{questions}/{question['id']}/investigate", "POST /open-questions/{id}/investigate", body={})
+        self._link(decision_id, "open_question", question["id"])
+        self._step(f"{questions}/{question['id']}/resolve", "POST /open-questions/{id}/resolve (rules met)", body={})
+
+    @task(1)
+    def refused(self) -> None:
+        if not self.project.get("governed"):
+            return
+        decision_id = self._in_review()
+        if decision_id is not None:
+            self._step(
+                f"{self.base}/modules/decisions/{decision_id}/approve", "POST /decisions/{id}/approve (refused by a rule)", (409,),
+                {"comment": "Load test."},
+            )
+
+
+class PolicyReads(_Governed):
+    """What the policy's screens and a governed type's lists read: the rules in force and the editor's options, from which the
+    diagram is drawn; the profiles and the overview; and, for each type, a page's statuses, link columns and a record's results."""
+
+    def prepare(self) -> None:
+        rules = self._setup_get(f"{self.trace}/rules")["rules"]
+        judged = sorted({r["source_type"] for r in rules})
+        self.judged = [t for t in judged if self.project["type_samples"].get(t)]
+
+    @task(3)
+    def diagram(self) -> None:
+        self.get(f"{self.trace}/rules", "GET traceability rules (project)")
+        self.get(f"{self.trace}/rules/options", "GET traceability rule options")
+        self.get(f"{self.trace}/rules/hierarchy", "GET traceability rules hierarchy")
+
+    @task(2)
+    def overview(self) -> None:
+        self.get(f"{self.trace}/profiles", "GET governance profiles (project)")
+        self.get(f"{self.trace}/governance-overview", "GET governance overview (project)")
+        self.get(f"{self.trace}/configuration-requirements", "GET configuration requirements (project)")
+
+    def _page(self, artefact_type: str) -> str:
+        """`record_id=` query parameters naming up to 50 records of the type."""
+        ids = self.project["type_samples"][artefact_type]
+        return "&".join(f"record_id={i}" for i in random.sample(ids, min(50, len(ids))))
+
+    @task(6)
+    def governed_page(self) -> None:
+        artefact_type = random.choice(self.judged)
+        self.get(f"{self.trace}/status/{artefact_type}?{self._page(artefact_type)}", f"GET {artefact_type} traceability status (page)")
+        self.get(f"{self.base}/records/{artefact_type}/extensions?{self._page(artefact_type)}", f"GET {artefact_type} extensions (page)")
+
+    @task(4)
+    def governed_record(self) -> None:
+        artefact_type = random.choice(self.judged)
+        self.expect(
+            "GET", f"{self.trace}/status/{artefact_type}/{self.record_of(artefact_type)}", f"GET {artefact_type} traceability status (record)",
+            (200, 404),  # 404: an archived sample has no status
+        )
+
+
+class PolicyFiles(_Governed):
+    """A whole policy as a file: exported, previewed unchanged, and imported as a new profile that reaches no project, which is
+    then deleted."""
+
+    wait_time = constant(1)
+
+    def prepare(self) -> None:
+        self.files = f"/api/v1/orgs/{self.persona['org_id']}/modules/traceability/policy-files"
+        self.profiles = f"/api/v1/orgs/{self.persona['org_id']}/modules/traceability/profiles"
+
+    @task
+    def round_trip(self) -> None:
+        file = self.get(f"{self.files}/export", "GET policy file (export)", timeout=LONG_TIMEOUT).json()
+        self.client.post(f"{self.files}/preview", json={"file": file}, name="POST policy file (preview, unchanged)", timeout=LONG_TIMEOUT)
+        name = f"Perf imported {uuid.uuid4().hex[:8]}"
+        copied = {**file, "profiles": [
+            {**file["profiles"][0], "name": name, "target_kind": "selected_projects", "targets": [], "exemptions": []},
+        ]}
+        plan = self.client.post(f"{self.files}/preview", json={"file": copied}, name="POST policy file (preview, new)", timeout=LONG_TIMEOUT).json()
+        self.client.post(
+            f"{self.files}/apply", json={"file": copied, "preview_digest": plan["digest"]}, name="POST policy file (apply, new)",
+            timeout=LONG_TIMEOUT,
+        )
+        for profile in self.client.get(self.profiles, name="GET governance profiles (organisation)").json():
+            if profile["name"] == name:
+                self.client.delete(f"{self.profiles}/{profile['id']}", name="DELETE governance profile", timeout=LONG_TIMEOUT)
+
+
+class PageReads(PerfUser):
+    """The combined reads a page makes when it opens: the application shell, a project's shell and a record's panels."""
+
+    @task(1)
+    def shell(self) -> None:
+        self.get("/api/v1/me/page-shell", "GET /me/page-shell")
+
+    @task(2)
+    def project_shell(self) -> None:
+        self.get(f"{self.base}/page-shell", "GET /projects/{id}/page-shell")
+
+    @task(5)
+    def panels(self) -> None:
+        types = [t for t in self.typed(exclude=()) if self.environment.shared.record_types[t]["has_detail"]]
+        artefact_type = random.choice(types)
+        self.get(f"{self.base}/artefacts/{artefact_type}/{self.record_of(artefact_type)}/page-panels", f"GET {artefact_type} page-panels")
+
+    @task(1)
+    def hub_panels(self) -> None:
+        self.get(f"{self.base}/artefacts/requirement/{self.hub_id()}/page-panels", "GET requirement page-panels (hub)")
+
+
 class _LinkReads(PerfUser):
     """The link system's reads across types: the graph from a hub or an ordinary record at depth 1 to 3, link candidates
     and the browse step for a type pair, the link types a record offers, and the activity timeline (which reads the
@@ -1113,7 +1364,7 @@ class OrgBundleExport(PerfUser):
 
     @task
     def export(self) -> None:
-        self.get(f"/api/v1/orgs/{self.persona['org_id']}/export", "GET /orgs/{id}/export (bundle)", timeout=LONG_TIMEOUT)
+        self.bundle_file(f"/api/v1/orgs/{self.persona['org_id']}/exports", "GET /orgs/{id}/export (bundle)")
 
 
 class Soak(Browse):
@@ -1172,6 +1423,78 @@ class CapacityMixed(Browse, Edit, _TypeReads, _LinkReads):
         self.client.request = lambda method, url, **kwargs: request(method, url, **{"timeout": CAPACITY_TIMEOUT, **kwargs})
 
 
+class TenantAlone(Browse, Edit, _TypeReads, _LinkReads):
+    """One organisation's people at work (the `capacity_mixed` mix) while the other organisation on the server is idle: what the
+    two scenarios below are compared with. One request in about thirty asks for a project of the other organisation, which the
+    server must refuse."""
+
+    tenant = 0
+    wait_time = constant_throughput(1)
+
+    @task(3)
+    def other_tenant_is_closed(self) -> None:
+        """Asks for a project of another organisation; any answer but a refusal is a failure."""
+        other = self.environment.shared.project_of_another_tenant(self.persona)
+        with self.client.get(f"/api/v1/projects/{other['id']}", name="GET another organisation's project (refused)", catch_response=True) as response:
+            if response.status_code in (403, 404):
+                response.success()
+            else:
+                response.failure(f"{response.status_code}")
+
+
+class _Neighbour(PerfUser):
+    """People of the second organisation; their requests are reported apart, with `(neighbour)` after the name."""
+
+    abstract = True
+    tenant = 1
+
+    def on_start(self) -> None:
+        super().on_start()
+        request = self.client.request
+        self.client.request = lambda method, url, name=None, **kwargs: request(
+            method, url, name=name if name is None or name.startswith("setup:") else f"{name} (neighbour)", **kwargs,
+        )
+
+    def reported_name(self, name: str) -> str:
+        """The name with `(neighbour)`, as the wrapped client reports it."""
+        return f"{name} (neighbour)"
+
+
+class _BusyNeighbour(_Neighbour, TenantAlone):
+    """The second organisation doing the same work as the first."""
+
+
+class _HeavyNeighbour(_Neighbour, _TypeReads):
+    """The second organisation running what costs most: whole lists as files, a project bundle and an unpaged list, without pause."""
+
+    needs_admin = True
+    wait_time = constant(0.5)
+
+    @task(6)
+    def export(self) -> None:
+        self.get(f"{self.base}/records/requirement/export", "GET /records/requirement/export (csv)", timeout=LONG_TIMEOUT)
+
+    @task(4)
+    def bundle(self) -> None:
+        self.bundle_file(f"{self.base}/exports", "GET /projects/{id}/export (bundle)")
+
+    @task(6)
+    def unpaged(self) -> None:
+        self.get(f"{self.base}/requirements", "GET /projects/{id}/requirements (unpaged)", timeout=LONG_TIMEOUT)
+
+
+class TenantBesideBusy(TenantAlone):
+    """The first organisation's work with as many people of the second organisation doing the same."""
+
+    neighbour = _BusyNeighbour
+
+
+class TenantBesideHeavy(TenantAlone):
+    """The first organisation's work with as many people of the second organisation exporting without pause."""
+
+    neighbour = _HeavyNeighbour
+
+
 SCENARIOS: dict[str, type[PerfUser]] = {
     "browse": Browse,
     "list_unpaged": ListUnpaged,
@@ -1206,4 +1529,11 @@ SCENARIOS: dict[str, type[PerfUser]] = {
     "governance_health_checks": GovernanceHealthChecks,
     "governance_health_snapshot": GovernanceHealthSnapshot,
     "traceability_cross_project": TraceabilityCrossProject,
+    "policy_moves": PolicyMoves,
+    "policy_reads": PolicyReads,
+    "policy_files": PolicyFiles,
+    "page_reads": PageReads,
+    "tenant_alone": TenantAlone,
+    "tenant_beside_busy": TenantBesideBusy,
+    "tenant_beside_heavy": TenantBesideHeavy,
 }

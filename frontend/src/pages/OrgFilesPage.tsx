@@ -27,12 +27,12 @@ import { Spinner } from "../components/Spinner";
 import { Tabs, tabPanelProps } from "../components/Tabs";
 import { useOrgLabel, useOrgLabelCapitalized } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
-import { useFileFilters } from "../hooks/useFileFilters";
+import { FILE_SORT_KEYS, fileSortBody, useFileFilters } from "../hooks/useFileFilters";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useOrgResources } from "../hooks/useOrgResources";
 import { useRestoredRowCount } from "../hooks/useListPosition";
 import { useResetOnChange } from "../hooks/useResetOnChange";
-import { useUrlChoice, useUrlFlag, useUrlText } from "../hooks/useUrlFilter";
+import { useUrlChoice, useUrlFlag, useUrlSort, useUrlText } from "../hooks/useUrlFilter";
 
 const PAGE_SIZE = 50;
 const TABS = ["files", "resources"] as const;
@@ -49,6 +49,7 @@ export function OrgFilesPage() {
   const [uploaders, setUploaders] = useState<ProjectFileUploader[]>([]);
   const [projects, setProjects] = useState<OrganizationFileProject[]>([]);
   const filters = useFileFilters();
+  const [sort, setSort] = useUrlSort(FILE_SORT_KEYS);
   const [tabParam, setTabParam] = useUrlChoice("tab", TABS);
   const tab = tabParam || "files";
   const [resourceSearch, setResourceSearch] = useUrlText("resource_q");
@@ -63,7 +64,7 @@ export function OrgFilesPage() {
     const request = ++latestRequest.current;
     const page = await api.postPage<ProjectFile>(
       `/api/v1/orgs/${orgId}/files/search?limit=${limitFor(offset)}&offset=${offset}`,
-      { ...filters.body(), project_ids: project ? [project] : [], include_archived: archived },
+      { ...filters.body(), ...fileSortBody(sort), project_ids: project ? [project] : [], include_archived: archived },
     );
     if (request !== latestRequest.current) return;
     setFiles((prev) => (append && prev ? [...prev, ...page.items] : page.items));
@@ -71,7 +72,7 @@ export function OrgFilesPage() {
     setTruncated(Boolean(page.truncated));
   }
 
-  const filterKey = [orgId, project, archived, ...filters.key];
+  const filterKey = [orgId, project, archived, ...filters.key, sort?.key ?? "", sort?.direction ?? ""];
   useResetOnChange(filterKey, () => setFiles(null));
   useLoadOnChange(() => loadFiles(0, false), filterKey);
   useLoadOnChange(async () => {
@@ -167,7 +168,7 @@ export function OrgFilesPage() {
           {!files && <Spinner />}
           {files && truncated && <p className="text-muted" role="status">{strings.files.projectsTruncated}</p>}
           {files && files.length === 0 && <p className="text-muted">{filtered ? strings.files.emptyFiltered : strings.files.orgEmpty}</p>}
-          {files && files.length > 0 && <FilesTable files={files} showProject />}
+          {files && files.length > 0 && <FilesTable files={files} sort={sort} onSortChange={setSort} showProject />}
           {files && <LoadMoreButton loaded={files.length} total={total} onClick={() => loadFiles(files.length, true)} />}
         </>
       )}

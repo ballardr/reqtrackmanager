@@ -26,6 +26,7 @@ import type {
   ProjectRules,
   RecordStatus,
   Rule,
+  RuleCounts,
   RuleEvaluation,
   RuleOptions,
   RuleValues,
@@ -63,6 +64,9 @@ export const ruleApi = {
     api.post<EffectiveRule>(`${projectBase(projectId)}/rules`, values).then(changed),
   update: (projectId: string, ruleId: string, values: Partial<RuleValues>) =>
     api.patch<EffectiveRule>(`${projectBase(projectId)}/rules/${ruleId}`, values).then(changed),
+  /** What a rule would find in the project today, without storing it. */
+  preview: (projectId: string, values: RuleValues) =>
+    api.post<RuleCounts>(`${projectBase(projectId)}/rules/preview`, values),
   remove: (projectId: string, ruleId: string) => api.delete<void>(`${projectBase(projectId)}/rules/${ruleId}`).then(changed),
   hide: (projectId: string, ruleId: string) =>
     api.post<EffectiveRule>(`${projectBase(projectId)}/rules/${ruleId}/hide`).then(changed),
@@ -95,6 +99,7 @@ export const statusApi = {
       total: parts.reduce((sum, part) => sum + part.total, 0),
       unevaluated_rules: [...new Set(parts.flatMap((part) => part.unevaluated_rules))],
       cross_project_counting: parts[0]?.cross_project_counting ?? null,
+      links_left_out: parts.some((part) => part.links_left_out),
     };
   },
   /** One page of a type's records, filtered and ordered by the server, which judges only what the page needs. */

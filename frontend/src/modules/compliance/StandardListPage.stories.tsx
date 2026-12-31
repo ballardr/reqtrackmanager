@@ -25,7 +25,7 @@ function standard(overrides: Partial<ComplianceStandard> = {}): ComplianceStanda
   return {
     id: "std-1", organization_id: "org-1", reference: "ISO-27001", name: "ISO 27001",
     description: "", issuing_organisation: "ISO", owner: { type: "user", id: "user-1", label: "Demo User", member_count: null, exists: true }, creator_id: "user-1",
-    is_archived: false, archived_at: null, archived_by: null, applicability_default: "opt_in",
+    is_withdrawn: false, withdrawn_at: null, withdrawn_by: null, applicability_default: "opt_in",
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", ...overrides,
   };
 }
@@ -208,7 +208,7 @@ export const EveryColumnHeaderSortsTheList: Story = {
       [org(), org({ id: "org-2", name: "Beta Industries" }), org({ id: "org-3", name: "Cyan Labs" })],
       {
         "org-1": [standard({ id: "std-1", organization_id: "org-1", reference: "B-2", name: "Zebra", issuing_organisation: "ISO" })],
-        "org-2": [standard({ id: "std-2", organization_id: "org-2", reference: "C-3", name: "Alpha", issuing_organisation: "IEC", is_archived: true })],
+        "org-2": [standard({ id: "std-2", organization_id: "org-2", reference: "C-3", name: "Alpha", issuing_organisation: "IEC", is_withdrawn: true })],
         "org-3": [standard({ id: "std-3", organization_id: "org-3", reference: "A-1", name: "Mango", issuing_organisation: null })],
       },
     ),
@@ -221,7 +221,7 @@ export const EveryColumnHeaderSortsTheList: Story = {
     await expectHeaderSorts(table, "Name", ["Alpha", "Mango", "Zebra"]);
     await expectHeaderSorts(table, "Organisation", ["Acme Corp", "Beta Industries", "Cyan Labs"]);
     await expectHeaderSorts(table, "Issuing organisation", ["IEC", "ISO", "—"]);
-    await expectHeaderSorts(table, "Status", ["Active", "Active", "Archived"]);
+    await expectHeaderSorts(table, "Status", ["Active", "Active", "Withdrawn"]);
     await expectHeaderSorts(table, "Reference", ["A-1", "B-2", "C-3"]);
   },
 };

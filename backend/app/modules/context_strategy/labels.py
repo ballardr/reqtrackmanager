@@ -13,63 +13,55 @@ from __future__ import annotations
 
 PRIORITY_LABEL: dict[str, str] = {"low": "Low", "medium": "Medium", "high": "High"}
 
-# Strategy, Future State and Guiding Principle share their lifecycle wording.
+# Strategy and Guiding Principle share their lifecycle wording.
 LIFECYCLE_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft",
-    "proposed": "Proposed",
     "under_review": "Under review",
-    "approved": "Approved",
     "active": "Active",
-    "superseded": "Superseded",
-    "retired": "Retired",
+    "withdrawn": "Withdrawn",
+    "abandoned": "Abandoned",
 }
 
 # Badge tones, mirroring the `*_STATUS_TONE` maps in `frontend/src/modules/context_strategy/types.ts` by hand (a test
-# pins them). Strategy, Future State and Guiding Principle share one set.
+# pins them). Strategy and Guiding Principle share one set.
 LIFECYCLE_STATUS_TONE: dict[str, str] = {
     "draft": "muted",
-    "proposed": "info",
     "under_review": "info",
-    "approved": "accent",
     "active": "accent",
-    "superseded": "muted",
-    "retired": "muted",
+    "withdrawn": "muted",
+    "abandoned": "muted",
 }
 
 PAIN_POINT_STATUS_LABEL: dict[str, str] = {
-    "submitted": "Submitted",
-    "triaged": "Triaged",
+    "under_review": "Under review",
     "rejected": "Rejected",
-    "duplicate": "Duplicate",
     "accepted": "Accepted",
-    "addressed": "Addressed",
-    "closed": "Closed",
+    "completed": "Completed",
+    "withdrawn": "Withdrawn",
+    "abandoned": "Abandoned",
 }
 
 PAIN_POINT_STATUS_TONE: dict[str, str] = {
-    "submitted": "muted",
-    "triaged": "info",
+    "under_review": "info",
     "rejected": "danger",
-    "duplicate": "muted",
     "accepted": "info",
-    "addressed": "info",
-    "closed": "accent",
+    "completed": "accent",
+    "withdrawn": "muted",
+    "abandoned": "muted",
 }
 
 OPEN_QUESTION_STATUS_LABEL: dict[str, str] = {
     "open": "Open",
     "investigating": "Investigating",
-    "ready_for_decision": "Ready for Decision",
-    "resolved": "Resolved",
-    "withdrawn": "Withdrawn",
+    "completed": "Completed",
+    "abandoned": "Abandoned",
 }
 
 OPEN_QUESTION_STATUS_TONE: dict[str, str] = {
     "open": "muted",
     "investigating": "info",
-    "ready_for_decision": "info",
-    "resolved": "accent",
-    "withdrawn": "muted",
+    "completed": "accent",
+    "abandoned": "muted",
 }
 
 SCOPE_LABEL: dict[str, str] = {"organization": "Organisation", "project": "Project"}

@@ -16,11 +16,21 @@ import {
   type ProjectFileKind,
   type ProjectFileSource,
 } from "../api/types";
+import type { FileSortKey } from "../components/FilesTable";
+import type { SortState } from "../components/sortState";
 import { localDayWindow } from "../utils/localDate";
 import { useUrlChoice, useUrlText } from "./useUrlFilter";
 
 /** The file types the page filters by, in the order the filter offers them. */
 export const FILE_KINDS: readonly ProjectFileKind[] = ["image", "document", "other"];
+
+/** The columns a Files page is ordered by; the server orders the whole list before it cuts the page. */
+export const FILE_SORT_KEYS: readonly FileSortKey[] = ["filename", "project", "origin", "uploaded_by", "uploaded_at", "size"];
+
+/** The part of the search body that carries the order; empty for the default (newest upload first). */
+export function fileSortBody(sort: SortState<FileSortKey> | null): Record<string, string> {
+  return sort ? { sort: sort.key, order: sort.direction } : {};
+}
 
 /** The Files filters and the request body they produce. */
 export interface FileFilterState {

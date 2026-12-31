@@ -87,7 +87,8 @@ def phases_of(db: Session, workflow_id: uuid.UUID) -> list[StageWorkflowPhase]:
     """The workflow's phases in order (the first is the starting phase)."""
     return list(
         db.scalars(
-            select(StageWorkflowPhase).where(StageWorkflowPhase.workflow_id == workflow_id).order_by(StageWorkflowPhase.sort_order)
+            select(StageWorkflowPhase).where(StageWorkflowPhase.workflow_id == workflow_id)
+                .order_by(StageWorkflowPhase.sort_order, StageWorkflowPhase.id)
         ).all()
     )
 
@@ -98,7 +99,8 @@ def phases_by_workflow(db: Session, workflow_ids: Sequence[uuid.UUID]) -> dict[u
     if not workflow_ids:
         return result
     for phase in db.scalars(
-        select(StageWorkflowPhase).where(StageWorkflowPhase.workflow_id.in_(workflow_ids)).order_by(StageWorkflowPhase.sort_order)
+        select(StageWorkflowPhase).where(StageWorkflowPhase.workflow_id.in_(workflow_ids))
+            .order_by(StageWorkflowPhase.sort_order, StageWorkflowPhase.id)
     ):
         result[phase.workflow_id].append(phase)
     return result
@@ -111,7 +113,8 @@ def start_phase(db: Session, workflow_id: uuid.UUID) -> StageWorkflowPhase:
         ValueError: If the workflow has no phases (it cannot be written that way).
     """
     phase = db.scalar(
-        select(StageWorkflowPhase).where(StageWorkflowPhase.workflow_id == workflow_id).order_by(StageWorkflowPhase.sort_order).limit(1)
+        select(StageWorkflowPhase).where(StageWorkflowPhase.workflow_id == workflow_id)
+            .order_by(StageWorkflowPhase.sort_order, StageWorkflowPhase.id).limit(1)
     )
     if phase is None:
         raise ValueError("The workflow has no statuses.")
@@ -203,7 +206,7 @@ def default_workflow(db: Session, project: Project) -> StageWorkflow:
     existing = db.scalar(
         select(StageWorkflow).where(
             StageWorkflow.organization_id == project.organization_id, StageWorkflow.project_id.is_(None)
-        ).order_by(StageWorkflow.sort_order).limit(1)
+        ).order_by(StageWorkflow.sort_order, StageWorkflow.id).limit(1)
     )
     return existing if existing is not None else seed_stage_workflow(db, project.organization_id)
 

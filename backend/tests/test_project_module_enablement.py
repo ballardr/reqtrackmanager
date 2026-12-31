@@ -21,6 +21,8 @@ project created before the module was registered.
 Uses a fake `ModuleDefinition` (as `test_module_registry.py`'s `fake_module` does), not
 a real content module."""
 
+# module-ownership-ok: module enablement is a core mechanism; Decisions is the sample module
+
 import uuid as uuid_lib
 from types import SimpleNamespace
 

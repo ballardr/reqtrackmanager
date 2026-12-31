@@ -10,8 +10,7 @@ Design decisions:
 - Cross-references use portable keys: the holder's name and scope, a Requirement's unique code, and for
   any other target the label its owning module's summary provider gives it. A label matching no record,
   or more than one, is skipped with a warning.
-- Runs last among this module's import steps, after Stakeholders, Personas, Requirements and the other
-  modules' hooks have created their records.
+- Imported by the module's `import_late` hook, once every module has created its records.
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.requirement import Requirement
 from app.models.user import User
+from app.modules.registry import resolve_retired_type_name
 from app.modules.stakeholders import relationships as rel
 from app.modules.stakeholders.enums import PersonaScope, StakeholderScope
 from app.modules.stakeholders.models import Persona, Stakeholder
@@ -32,9 +32,11 @@ from app.modules.stakeholders.service import (
     STAKEHOLDER_ARTEFACT_TYPE,
     get_current_persona_version,
     get_current_stakeholder_version,
+    prime_people,
 )
 from app.services.bundle_common import BundleImportWarnings, UserResolver
 from app.services.codes import label_title
+from app.services.relationships import prime_links
 
 _KEY = "project_stakeholder_relationships"
 
@@ -42,15 +44,18 @@ _KEY = "project_stakeholder_relationships"
 def _visible_holders(db: Session, project: Project) -> list[tuple[str, Stakeholder | Persona, str]]:
     """`(kind, record, name)` for every Stakeholder/Persona the project can see."""
     out: list[tuple[str, Stakeholder | Persona, str]] = []
-    for s in db.scalars(select(Stakeholder).where(
+    stakeholders = db.scalars(select(Stakeholder).where(
         ((Stakeholder.organization_id == project.organization_id) & (Stakeholder.scope == StakeholderScope.ORGANIZATION))
         | ((Stakeholder.project_id == project.id) & (Stakeholder.scope == StakeholderScope.PROJECT))
-    ).order_by(Stakeholder.created_at, Stakeholder.id)):
-        out.append((STAKEHOLDER_ARTEFACT_TYPE, s, get_current_stakeholder_version(db, s.id).name))
-    for p in db.scalars(select(Persona).where(
+    ).order_by(Stakeholder.created_at, Stakeholder.id)).all()
+    personas = db.scalars(select(Persona).where(
         ((Persona.organization_id == project.organization_id) & (Persona.scope == PersonaScope.ORGANIZATION))
         | ((Persona.project_id == project.id) & (Persona.scope == PersonaScope.PROJECT))
-    ).order_by(Persona.created_at, Persona.id)):
+    ).order_by(Persona.created_at, Persona.id)).all()
+    prime_people(db, stakeholder_ids=[s.id for s in stakeholders], persona_ids=[p.id for p in personas])
+    for s in stakeholders:
+        out.append((STAKEHOLDER_ARTEFACT_TYPE, s, get_current_stakeholder_version(db, s.id).name))
+    for p in personas:
         out.append((PERSONA_ARTEFACT_TYPE, p, get_current_persona_version(db, p.id).name))
     return out
 
@@ -58,7 +63,12 @@ def _visible_holders(db: Session, project: Project) -> list[tuple[str, Stakehold
 def export_project_data(db: Session, project: Project) -> dict[str, Any]:
     """The project's stakeholder/persona relationships to its own records."""
     out = []
-    for kind, record, name in _visible_holders(db, project):
+    holders = _visible_holders(db, project)
+    for holder_type in (STAKEHOLDER_ARTEFACT_TYPE, PERSONA_ARTEFACT_TYPE):
+        ids = [record.id for kind, record, _ in holders if kind == holder_type]
+        prime_links(db, holder_type, ids)
+        rel.prime_targets(db, project, holder_type, ids)
+    for kind, record, name in holders:
         for link, relationship, summary in rel.list_relationships(db, project, kind, record.id):
             link_target_type = link.target_type
             if link_target_type == rel.REQUIREMENT_TARGET:
@@ -94,7 +104,7 @@ def import_project_data(
         if holder_id is None or kind is None:
             warnings.add(f"{context}: holder or relationship kind not found — skipped.")
             continue
-        target_type = entry["target_type"]
+        target_type = resolve_retired_type_name(entry["target_type"])
         if target_type == rel.REQUIREMENT_TARGET:
             target = rel.resolve_target(db, project, target_type, requirement_ids[entry["target_ref"]]) \
                 if entry["target_ref"] in requirement_ids else None

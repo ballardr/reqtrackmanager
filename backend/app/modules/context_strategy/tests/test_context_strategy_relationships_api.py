@@ -80,16 +80,26 @@ def _create_org_strategy(client, token, org_id, **extra) -> dict:
     return resp.json()
 
 
+def _future_state_type_id(client, token, base: str) -> str:
+    """The id of the Future state type in the Strategy type list at `base`."""
+    rows = client.get(base + "/strategy-types", headers=auth_headers(token)).json()
+    return next(row["id"] for row in rows if row["name"] == "Future state")
+
+
 def _create_future_state(client, token, project_id, **extra) -> dict:
-    payload = {"title": "Fully automated inspections", **extra}
-    resp = client.post(_project_base(project_id) + "/future-states", json=payload, headers=auth_headers(token))
+    """A project Strategy of the type Future state."""
+    type_id = _future_state_type_id(client, token, _project_base(project_id))
+    payload = {"title": "Fully automated inspections", "strategy_type_id": type_id, **extra}
+    resp = client.post(_project_base(project_id) + "/strategies", json=payload, headers=auth_headers(token))
     assert resp.status_code == 201, resp.text
     return resp.json()
 
 
 def _create_org_future_state(client, token, org_id, **extra) -> dict:
-    payload = {"title": "Org future state", **extra}
-    resp = client.post(_org_base(org_id) + "/future-states", json=payload, headers=auth_headers(token))
+    """An organisation Strategy of the type Future state."""
+    type_id = _future_state_type_id(client, token, _org_base(org_id))
+    payload = {"title": "Org future state", "strategy_type_id": type_id, **extra}
+    resp = client.post(_org_base(org_id) + "/strategies", json=payload, headers=auth_headers(token))
     assert resp.status_code == 201, resp.text
     return resp.json()
 
@@ -137,7 +147,7 @@ def _create_requirement(client, token, project_id, component_id, category_id, na
 
 def _advance_strategy_to_active(client, token, project_id, strategy_id) -> None:
     base = f"{_project_base(project_id)}/strategies/{strategy_id}"
-    for action in ("propose", "submit-for-review", "approve", "activate"):
+    for action in ("submit-for-review", "approve"):
         resp = client.post(f"{base}/{action}", json={}, headers=auth_headers(token))
         assert resp.status_code == 200, resp.text
 
@@ -250,7 +260,7 @@ def test_future_state_related_to_pain_point_is_untyped(client, admin_token):
     pain_point = _create_pain_point(client, token, project["id"])
 
     resp = client.post(
-        f"{_project_base(project['id'])}/future-states/{future_state['id']}/relationships",
+        f"{_project_base(project['id'])}/strategies/{future_state['id']}/relationships",
         json={"kind": "related_to_pain_point", "target_id": pain_point["id"]}, headers=auth_headers(token),
     )
     assert resp.status_code == 201, resp.text
@@ -345,7 +355,7 @@ def test_strategy_supersession_creates_link_and_supersedes_old_strategy(client, 
         f"{_project_base(project['id'])}/strategies/{old_strategy['id']}", headers=auth_headers(token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "superseded"
+    assert resp.json()["status"] == "withdrawn"
 
 
 def test_strategy_supersession_of_non_active_strategy_is_409(client, admin_token):
@@ -372,7 +382,6 @@ def test_approve_strategy_via_mcp_requires_ai_approvals_enabled(client, admin_to
     org, project, token = _setup(client, admin_token, "Relationships MCP Approve Co")
     strategy = _create_strategy(client, token, project["id"])
     base = f"{_project_base(project['id'])}/strategies/{strategy['id']}"
-    client.post(f"{base}/propose", json={}, headers=auth_headers(token))
     client.post(f"{base}/submit-for-review", json={}, headers=auth_headers(token))
 
     # MCP-originated, neither flag enabled yet: rejected.
@@ -382,14 +391,13 @@ def test_approve_strategy_via_mcp_requires_ai_approvals_enabled(client, admin_to
     # A plain UI/API call is unaffected by the flags either way.
     resp = client.post(f"{base}/approve", json={}, headers=auth_headers(token))
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
+    assert resp.json()["status"] == "active"
 
 
 def test_approve_strategy_via_mcp_succeeds_once_both_flags_enabled(client, admin_token):
     org, project, token = _setup(client, admin_token, "Relationships MCP Approve Enabled Co")
     strategy = _create_strategy(client, token, project["id"])
     base = f"{_project_base(project['id'])}/strategies/{strategy['id']}"
-    client.post(f"{base}/propose", json={}, headers=auth_headers(token))
     client.post(f"{base}/submit-for-review", json={}, headers=auth_headers(token))
 
     _set_org_ai_approvals(client, token, org["id"], True)
@@ -397,7 +405,7 @@ def test_approve_strategy_via_mcp_succeeds_once_both_flags_enabled(client, admin
 
     resp = client.post(f"{base}/approve", json={}, headers=_mcp_headers(token))
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
+    assert resp.json()["status"] == "active"
 
 
 def test_deleting_the_org_removes_its_artefact_links_and_type_overrides(client, admin_token):

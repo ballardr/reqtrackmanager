@@ -16,6 +16,7 @@ from app.models.custom_role import CustomRoleDefinition, CustomRolePermission, U
 from app.modules.registry import get_scoring_targets
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
+from tests.record_urls import end_record, restore_record
 
 MODULE_KEY = "stakeholders"
 
@@ -166,10 +167,10 @@ def test_archive_hides_from_default_list(client, admin_token):
     _, project, token = _setup(client, admin_token, "Persona Archive Co")
     persona = _create_project_persona(client, token, project["id"])
     base = f"{_project_base(project['id'])}/personas"
-    assert client.post(f"{base}/{persona['id']}/archive", headers=auth_headers(token)).json()["is_archived"] is True
+    assert end_record(client, f"{base}/{persona['id']}", auth_headers(token)).json()["state"] == "abandoned"
     assert client.get(base, headers=auth_headers(token)).json() == []
     assert len(client.get(base + "?include_archived=true", headers=auth_headers(token)).json()) == 1
-    assert client.post(f"{base}/{persona['id']}/unarchive", headers=auth_headers(token)).json()["is_archived"] is False
+    assert restore_record(client, f"{base}/{persona['id']}", auth_headers(token)).json()["state"] == "draft"
 
 
 # --- Lifecycle ---------------------------------------------------------------
@@ -183,13 +184,13 @@ def test_lifecycle_transitions_and_illegal_409(client, admin_token):
 
     assert client.post(base + "/activate", headers=h).json()["status"] == "active"
     assert client.post(base + "/activate", headers=h).status_code == 409  # already active
-    assert client.post(base + "/retire", json={"comment": "obsolete"}, headers=h).json()["status"] == "retired"
+    assert client.post(base + "/retire", json={"comment": "obsolete"}, headers=h).json()["status"] == "withdrawn"
     assert client.post(base + "/retire", headers=h).status_code == 409
     assert client.post(base + "/activate", headers=h).json()["status"] == "active"  # reactivation
     # Content stays editable in every status (no approval gate / lock).
     assert client.put(base, json={"goals": "still editable"}, headers=h).status_code == 200
     versions = client.get(base + "/versions", headers=h).json()
-    assert [v["status"] for v in versions] == ["draft", "active", "retired", "active", "active"]
+    assert [v["status"] for v in versions] == ["draft", "active", "withdrawn", "active", "active"]
 
 
 # --- Types -------------------------------------------------------------------
@@ -203,7 +204,7 @@ def test_new_org_gets_default_persona_types(client, admin_token):
 
 
 def test_org_type_crud_and_in_use_blocking(client, admin_token):
-    org, project, token = _setup(client, admin_token, "Persona Types Co")
+    org, project, token = _setup(client, admin_token, "Persona types Co")
     h = auth_headers(token)
     base = _org_base(org["id"]) + "/persona-types"
 
@@ -258,8 +259,8 @@ def test_project_type_override_local_and_disabled(client, admin_token):
 
 
 def test_persona_type_from_another_org_is_rejected(client, admin_token):
-    _, project, token = _setup(client, admin_token, "Persona Types Iso A Co")
-    other, other_token = create_org_admin_in(client, admin_token, "Persona Types Iso B Co")
+    _, project, token = _setup(client, admin_token, "Persona types Iso A Co")
+    other, other_token = create_org_admin_in(client, admin_token, "Persona types Iso B Co")
     _enable_module(client, other_token, other["id"])
     foreign = client.get(_org_base(other["id"]) + "/persona-types", headers=auth_headers(other_token)).json()[0]["id"]
     resp = client.post(
@@ -466,14 +467,15 @@ def test_scoring_target_provider_lists_active_personas_with_weights(client, admi
     client.post(f"{_org_base(org['id'])}/personas/{active['id']}/activate", headers=h)
     _create_project_persona(client, token, project["id"], name="Draft one")
     archived = _create_project_persona(client, token, project["id"], name="Archived one")
-    client.post(f"{_project_base(project['id'])}/personas/{archived['id']}/archive", headers=h)
+    end_record(client, f"{_project_base(project['id'])}/personas/{archived['id']}", h)
     client.put(f"{_project_base(project['id'])}/personas/{active['id']}/weight", json={"weight": 4.0}, headers=h)
 
     with SessionLocal() as db:
         targets = {t.label: t for t in get_scoring_targets(db, uuid.UUID(project["id"]), "persona")}
-    assert set(targets) == {"Active one", "Draft one"}  # archived excluded
+    assert set(targets) == {"Active one", "Draft one", "Archived one"}  # an ended persona stays listed, not counted
     assert targets["Active one"].is_active is True and targets["Active one"].weight == 4.0
     assert targets["Draft one"].is_active is False and targets["Draft one"].weight is None
+    assert targets["Archived one"].is_active is False
 
 
 def test_scoring_target_provider_is_empty_when_module_disabled(client, admin_token):
@@ -519,8 +521,8 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
     client.put(pid, json={"goals": "x"}, headers=h)
     client.post(pid + "/activate", headers=h)
     client.post(pid + "/retire", headers=h)
-    client.post(pid + "/archive", headers=h)
-    client.post(pid + "/unarchive", headers=h)
+    end_record(client, pid, h)
+    restore_record(client, pid, h)
     client.put(pid + "/weight", json={"weight": 2}, headers=h)
     client.delete(pid + "/weight", headers=h)
     comment = client.post(pid + "/comments", json={"body": "a"}, headers=h).json()
@@ -545,7 +547,7 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
             for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_type.in_(["project_persona_type", "persona_type_definition"])))
         }
     assert persona_actions >= {
-        "created", "updated", "activated", "retired", "archived", "unarchived", "weight_override_set",
+        "created", "updated", "activated", "withdrawn", "weight_override_set",
         "weight_override_cleared", "comment_added", "comment_edited", "comment_file_attached", "comment_file_removed",
         "file_attached", "file_unlinked",
     }

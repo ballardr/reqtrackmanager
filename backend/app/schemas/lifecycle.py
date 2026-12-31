@@ -189,6 +189,7 @@ class ProjectSeparationOut(BaseModel):
         exempt: Whether the organisation requires one but this project is exempt.
         separate: Whether a person other than the creator must approve now.
         self_approval_org_admins_only: Only an organisation administrator may approve a record of the type they submitted.
+        specific: Whether the type has a choice or rule of its own rather than following the general ones.
     """
 
     artefact_type: str
@@ -201,6 +202,7 @@ class ProjectSeparationOut(BaseModel):
     required: bool
     exempt: bool
     separate: bool
+    specific: bool
     self_approval_org_admins_only: bool
 
 
@@ -227,6 +229,7 @@ class OrgSeparationOut(BaseModel):
         label: The record type's singular name.
         module_key: The module that owns the type, empty for a core type.
         module_name: That module's display name, empty for a core type.
+        own: The organisation's rule for the type itself, `null` when it follows the general rule.
         required: Whether a separate approver is required in every project that is not exempt.
         exemptions: The projects the requirement does not bind.
         self_approval_org_admins_only: Only an organisation administrator may approve a record of the type they submitted.
@@ -236,15 +239,17 @@ class OrgSeparationOut(BaseModel):
     label: str
     module_key: str
     module_name: str
+    own: bool | None
     required: bool
     exemptions: list[ExemptionOut]
     self_approval_org_admins_only: bool
 
 
 class OrgSeparationSet(BaseModel):
-    """Whether the organisation requires a separate approver for one type."""
+    """The organisation's rule for one type on requiring a separate approver; `null` removes it, so the type follows the
+    general rule."""
 
-    required: bool
+    required: bool | None
 
 
 class ApprovalStatusOut(BaseModel):

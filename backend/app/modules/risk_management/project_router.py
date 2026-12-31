@@ -20,12 +20,13 @@ from app.database import get_db
 from app.deps import get_request_channel
 from app.models.project import Project
 from app.models.user import User
+from app.modules.registry import summary_is_dropped
 from app.modules.risk_management import _shared as sh
-from app.modules.risk_management.enums import RiskStatus
+from app.modules.risk_management.enums import ENDED_STATUSES, RiskStatus
 from app.modules.risk_management.models import Risk, RiskReview, RiskVersion
 from app.modules.risk_management.ratings import load_rating_context
 from app.modules.risk_management.reports import REPORT_ROUTERS
-from app.modules.risk_management.reviews import count_stale_treatments, list_reviews, record_review
+from app.modules.risk_management.reviews import count_stale_treatments, list_reviews, record_risk_review
 from app.modules.risk_management.schemas import (
     RiskCommentCreate,
     RiskCommentOut,
@@ -47,10 +48,8 @@ from app.modules.risk_management.service import (
     RISK_MODULE_KEY,
     RISK_SUBCOMPONENT_KEY,
     RISK_TYPES,
-    archive_risk,
     get_current_risk_version,
     list_project_risks,
-    unarchive_risk,
 )
 from app.modules.risk_management.treatment import (
     TreatmentLink,
@@ -60,6 +59,7 @@ from app.modules.risk_management.treatment import (
     list_treatment_links,
 )
 from app.schemas.file import FileAssetOut
+from app.schemas.project import OrderMove
 from app.schemas.scoring import ScoringSchemeOut
 from app.schemas.type_vocabulary import (
     EffectiveTypeOut,
@@ -72,6 +72,7 @@ from app.schemas.type_vocabulary import (
 )
 from app.services import approval_separation, review_engine, scoring
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.current_versions import current_versions
 from app.services.lifecycles import lifecycle_for
 from app.services.lookups import project_or_404
@@ -79,7 +80,12 @@ from app.services.principals import principal_ref
 from app.services.project_scope import ProjectScope
 from app.services.rbac import lock_row_for_update, require_ai_approvals_enabled, require_project_subcomponent_enabled
 from app.services.tags import TagFilter
-from app.services.type_vocabulary_routes import list_hidden_types, remove_project_type, restore_hidden_types
+from app.services.type_vocabulary_routes import (
+    list_hidden_types,
+    move_project_type,
+    remove_project_type,
+    restore_hidden_types,
+)
 
 router = APIRouter(prefix=f"/api/v1/projects/{{project_id}}/modules/{RISK_MODULE_KEY}", tags=["risk-management-project"])
 
@@ -153,6 +159,19 @@ def override_project_risk_type(
     return row
 
 
+@router.post("/risk-types/{type_ref_id}/move", response_model=list[EffectiveTypeOut])
+def move_project_risk_type(
+    project_id: UUID, type_ref_id: UUID, payload: OrderMove, current_user: User = Depends(_require_view),
+    db: Session = Depends(get_db),
+):
+    """Moves a type in this project's list, one place up or down or to a position, and returns the list. The
+    organisation's order is unchanged."""
+    project = _project(db, project_id)
+    sh.require_risk_manage(db, current_user, project)
+    move_project_type(db, RISK_TYPES, project, type_ref_id, payload, current_user, "project_risk_type")
+    return RISK_TYPES.resolve_effective(db, project_id, project.organization_id)
+
+
 @router.delete("/risk-types/{type_ref_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project_risk_type(
     project_id: UUID, type_ref_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
@@ -208,8 +227,8 @@ def get_risk_scoring_scheme(project_id: UUID, current_user: User = Depends(_requ
 def create_risk(
     project_id: UUID, payload: RiskCreate, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Proposes a risk in `IDENTIFIED`. Any project member may do so (overview
-    §11.7); assessing and managing it afterwards needs the Risk Manager role."""
+    """Proposes a risk in `IDENTIFIED`. Any project member may do so;
+    assessing and managing it afterwards needs the Risk Manager role."""
     project = _project(db, project_id)
     return sh.create_risk_from_payload(db, payload, current_user, project)
 
@@ -312,32 +331,6 @@ def transition(
     )
 
 
-@router.post("/risks/{risk_id}/archive", response_model=RiskOut)
-def archive(project_id: UUID, risk_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """Soft-archives a risk. Needs the Risk Manager role."""
-    project = _project(db, project_id)
-    risk = _get(db, project_id, risk_id)
-    sh.require_risk_manage(db, current_user, project)
-    archive_risk(risk, current_user)
-    log_event(db, entity_type=RISK_ARTEFACT_TYPE, entity_id=risk.id, action="archived", actor_id=current_user.id,
-              project_id=project_id)
-    db.commit()
-    return sh.current_risk_out(db, risk, project)
-
-
-@router.post("/risks/{risk_id}/unarchive", response_model=RiskOut)
-def unarchive(project_id: UUID, risk_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """Restores an archived risk. Needs the Risk Manager role."""
-    project = _project(db, project_id)
-    risk = _get(db, project_id, risk_id)
-    sh.require_risk_manage(db, current_user, project)
-    unarchive_risk(risk)
-    log_event(db, entity_type=RISK_ARTEFACT_TYPE, entity_id=risk.id, action="unarchived", actor_id=current_user.id,
-              project_id=project_id)
-    db.commit()
-    return sh.current_risk_out(db, risk, project)
-
-
 # --- Treatment links and their assessment ------------------------------------
 
 
@@ -348,7 +341,7 @@ def _treatment_out(treatment: TreatmentLink) -> TreatmentOut:
         link_id=treatment.link.id, relationship=treatment.phrase, other_type=treatment.other_type,
         other_type_label=far_type_label(treatment), other_id=treatment.other.id,
         other_project_id=treatment.other.project_id, label=treatment.other.label,
-        other_status=treatment.other.status, other_is_archived=treatment.other.is_archived,
+        other_status=treatment.other.status, other_is_ended=summary_is_dropped(treatment.other_type, treatment.other),
         status=treatment.status, rationale=verdict.rationale if verdict else "",
         reassessment_reason=verdict.reassessment_reason if verdict else "",
         assessed_by=verdict.assessed_by if verdict else None, assessed_at=verdict.assessed_at if verdict else None,
@@ -380,15 +373,15 @@ def assess_risk_treatment(
     """Records whether one treatment link effectively reduces the risk. The risk's
     owner (or a member of its owner group) or a Risk Manager may assess. `effective` and `ineffective` need a
     rationale (409 otherwise); 404 for a link that is not a visible treatment link
-    of this risk; 409 on an archived risk."""
+    of this risk; 409 on an ended risk."""
     project = _project(db, project_id)
     risk = _get(db, project_id, risk_id)
     if not sh.is_risk_owner(db, get_current_risk_version(db, risk.id), current_user.id):
         sh.require_risk_manage(db, current_user, project)
     lock_row_for_update(db, Risk, risk.id)
     db.refresh(risk)
-    if risk.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "An archived risk's treatments cannot be assessed; unarchive it first.")
+    if get_current_risk_version(db, risk.id).status in ENDED_STATUSES:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The treatments of an ended risk cannot be assessed; restart it first.")
     items, _hidden = list_treatment_links(db, project, risk.id, current_user.id)
     target = next((t for t in items if t.link.id == link_id), None)
     if target is None:
@@ -436,7 +429,7 @@ def create_risk_review(
     db.refresh(risk)
     current = get_current_risk_version(db, risk.id)
     review = sh.apply_value_error_as_conflict(
-        record_review, db, risk, current, current_user, load_rating_context(db, project),
+        record_risk_review, db, risk, current, current_user, load_rating_context(db, project),
         outcome=payload.outcome, notes=payload.notes, next_review_date=payload.next_review_date,
     )
     log_event(
@@ -489,7 +482,7 @@ def add_risk_comment(
 def list_risk_comments(project_id: UUID, risk_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
     """A risk's comments, oldest first, with attachments."""
     _project(db, project_id)
-    return sh.list_comments(db, _get(db, project_id, risk_id))
+    return sh.list_comments(db, _get(db, project_id, risk_id), current_user)
 
 
 @router.patch("/risks/{risk_id}/comments/{comment_id}", response_model=RiskCommentOut)
@@ -500,6 +493,22 @@ def edit_risk_comment(
     """Edits a comment. Author only."""
     _project(db, project_id)
     return sh.edit_comment(db, _get(db, project_id, risk_id), comment_id, current_user, payload.body, project_id=project_id)
+
+
+@router.delete("/risks/{risk_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_risk_comment(
+    project_id: UUID, risk_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """Deletes a comment and its files. The comment's author, or a person with `manage` on Risks."""
+    _project(db, project_id)
+    sh.delete_comment(db, _get(db, project_id, risk_id), comment_id, current_user, project_id=project_id)
+
+
+add_reaction_routes(
+    router, sh.RISK_ATTACHMENTS, collection="/risks", record_param="risk_id", view=_require_view,
+    get_record=lambda db, ids, user: (_project(db, ids["project_id"]), _get(db, ids["project_id"], ids["risk_id"]))[1],
+)
 
 
 @router.post("/risks/{risk_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

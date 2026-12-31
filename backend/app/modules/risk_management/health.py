@@ -6,8 +6,8 @@ reached a handled outcome.
 
 Responsibilities:
 - Count the project's own risks by the status of their current version in one grouped statement. A risk is handled once it
-  is mitigated, accepted, transferred, avoided or closed; a rejected risk and an archived one are left out of the total.
-  A realised risk stays in the total until it is closed, because it has happened and is not yet dealt with.
+  is mitigated, accepted, transferred, avoided, completed or withdrawn; a rejected risk and an archived one are left out of the total.
+  A realised risk stays in the total until it is completed, because it has happened and is not yet dealt with.
 
 Dependencies: `models`, `enums`, `services.health_core`.
 """
@@ -26,7 +26,7 @@ from app.services.health_core import measure_from_counts, versioned_status_count
 
 _HANDLED = {
     RiskStatus.MITIGATED.value, RiskStatus.ACCEPTED.value, RiskStatus.TRANSFERRED.value, RiskStatus.AVOIDED.value,
-    RiskStatus.CLOSED.value,
+    RiskStatus.COMPLETED.value, RiskStatus.WITHDRAWN.value,
 }
 _COUNTED = _HANDLED | {
     RiskStatus.IDENTIFIED.value, RiskStatus.ASSESSED.value, RiskStatus.TREATMENT_PLANNED.value,
@@ -45,7 +45,7 @@ def measure_risks(db: Session, project_id: uuid.UUID) -> HealthMeasure:
         The total of counted risks and how many are handled.
     """
     counts = versioned_status_counts(
-        db, Risk, RiskVersion, "risk_id", RiskVersion.status, Risk.project_id == project_id, Risk.is_archived.is_(False),
+        db, Risk, RiskVersion, "risk_id", RiskVersion.status, Risk.project_id == project_id,
     )
     return measure_from_counts(counts, _COUNTED, _HANDLED)
 

@@ -7,6 +7,7 @@ import { buildRecordColumns } from "../../testing/recordTablesFixtures";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectWorkflowsPage } from "./ProjectWorkflowsPage";
 import type { Workflow } from "./types";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { buildVersion, buildWorkflow, PROJECT_ID, TYPE_OPTIONS, WORKFLOWS } from "./workflowFixtures";
 
 function mockApis(workflows: Workflow[] = WORKFLOWS) {
@@ -56,6 +57,12 @@ export const ListsWorkflowsWithExportAndImport: Story = {
   },
 };
 
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListsWorkflowsWithExportAndImport,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Workflows"),
+};
+
 /** A workflow with kept versions opens them under its row; each links to the workflow at that version. Steps is off by default. */
 export const AWorkflowOpensItsVersionsInPlace: Story = {
   beforeEach: () => mockApis(),
@@ -80,7 +87,7 @@ export const AWorkflowOpensItsVersionsInPlace: Story = {
 export const ARevisionReadsApprovedWithItsStage: Story = {
   beforeEach: () => mockApis([
     buildWorkflow({ id: "workflow-3", unique_code: "WFL-003", title: "Revised draft", status: "draft", has_pending_revision: true }),
-    buildWorkflow({ id: "workflow-4", unique_code: "WFL-004", title: "Revised in review", status: "in_review", has_pending_revision: true }),
+    buildWorkflow({ id: "workflow-4", unique_code: "WFL-004", title: "Revised under review", status: "under_review", has_pending_revision: true }),
     buildWorkflow({ id: "workflow-5", unique_code: "WFL-005", title: "Plain draft", status: "draft" }),
   ]),
   play: async ({ canvasElement }) => {
@@ -90,7 +97,7 @@ export const ARevisionReadsApprovedWithItsStage: Story = {
     await expect(row("WFL-003").getByText("Draft revision")).toBeInTheDocument();
     await expect(row("WFL-003").queryByText("Draft")).not.toBeInTheDocument();
     await expect(row("WFL-004").getByText("Approved")).toBeInTheDocument();
-    await expect(row("WFL-004").getByText("Revision in review")).toBeInTheDocument();
+    await expect(row("WFL-004").getByText("Revision under review")).toBeInTheDocument();
     await expect(row("WFL-005").getByText("Draft")).toBeInTheDocument();
     await expect(row("WFL-005").queryByText("Approved")).not.toBeInTheDocument();
   },

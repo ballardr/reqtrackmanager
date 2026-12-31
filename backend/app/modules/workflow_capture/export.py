@@ -106,6 +106,7 @@ from app.services.bundle_record_links import ReferenceLookup, link_key, referenc
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
+from app.services.record_reviews import prime_record_reviews, record_review_entry, restore_record_review
 from app.services.sequences import generate_unique_code
 from app.services.tags import prime_record_tag_names, record_tag_names, restore_record_tags
 from app.services.template_reset import fresh_drafts, keeping_history, keeps_history
@@ -209,6 +210,7 @@ def _export_workflows(
     for artefact_type, record_ids in ((WORKFLOW_ARTEFACT_TYPE, ids), (STEP_ARTEFACT_TYPE, step_ids)):
         prime_record_tag_names(db, artefact_type, record_ids)
         prime_record_references(db, artefact_type, record_ids)
+        prime_record_reviews(db, artefact_type, record_ids)
         if project_owned:
             prime_record_placements(db, artefact_type, record_ids)
     prime_file_links(db, WorkflowFile, "workflow_id", ids)
@@ -222,6 +224,7 @@ def _export_workflows(
             "link_key": link_key(artefact_type, record.id),
             "tags": record_tag_names(db, artefact_type, record.id),
             "placements": record_placements(db, artefact_type, record.id) if project_owned else [],
+            "review": record_review_entry(db, artefact_type, record.id),
             "external_references": record_references(db, artefact_type, record.id),
         }
 
@@ -261,7 +264,7 @@ def _export_workflows(
             "line_names": w.line_names, "connection_routing": w.connection_routing,
             "boundary_symbol": w.boundary_symbol, "boundary_position": w.boundary_position,
             "type_name": typed[w.id].name,
-            "status": w.status, "is_archived": w.status == WorkflowStatus.ARCHIVED.value,
+            "status": w.status,
             "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
             "published_from_workflow_id": str(w.published_from_workflow_id) if w.published_from_workflow_id else None,
             **common(w, WORKFLOW_ARTEFACT_TYPE), **comments.get(w.id, {}),
@@ -315,6 +318,10 @@ class _Importer:
                 self.db, project_id=owner.project.id, actor_id=actor_id, artefact_type=artefact_type,
                 artefact_id=record_id, entries=entry.get("placements"),
             )
+        restore_record_review(
+            self.db, organization_id=owner.organization_id, project_id=owner.project_id, actor_id=actor_id,
+            artefact_type=artefact_type, artefact_id=record_id, entry=entry.get("review"),
+        )
         restore_record_references(
             self.db, organization_id=owner.organization_id, record_project_id=owner.project_id, actor_id=actor_id,
             artefact_type=artefact_type, artefact_id=record_id, entries=entry.get("external_references"),
@@ -351,7 +358,8 @@ class _Importer:
             connection_routing=_value(ConnectionRouting, entry.get("connection_routing"), ConnectionRouting.MERGE.value),
             boundary_symbol=_value(BoundarySymbol, entry.get("boundary_symbol"), BoundarySymbol.CROSS.value),
             boundary_position=_value(BoundaryPosition, entry.get("boundary_position"), BoundaryPosition.ON_EDGE.value),
-            status=WorkflowStatus.DRAFT.value, creator_id=creator_id,
+            status=(WorkflowStatus.ABANDONED if entry.get("is_archived") is True else WorkflowStatus.DRAFT).value,
+            creator_id=creator_id,
             **self._type_columns(entry.get("type_name"), context),
             **principal_columns_from_bundle(
                 self.db, entry, "owner", organization_id=owner.organization_id, project_id=owner.project_id,

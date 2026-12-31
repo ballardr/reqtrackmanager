@@ -16,20 +16,25 @@ import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
+import { HeadingToolbar } from "../../components/headingActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { cycleSort } from "../../components/sortState";
 import { Spinner } from "../../components/Spinner";
 import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useAddRequest } from "../../hooks/useAddRequest";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
-import { useUrlSort } from "../../hooks/useUrlFilter";
+import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows } from "../../utils/sortRows";
 import { MatrixFormModal } from "./MatrixFormModal";
 import type { Matrix, MatrixOptions, MatrixValues } from "./ruleTypes";
 import { TemplateChooserModal } from "./TemplateChooserModal";
 import { matrixTemplates } from "./templates";
 import { profileMatrixApi } from "./traceabilityApi";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 type Dialog =
   | { kind: "create"; draft?: MatrixValues }
@@ -44,13 +49,16 @@ const SORT_KEYS = ["name", "description"] as const;
  * @param profileId The profile.
  */
 export function ProfileMatricesTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.matrices], "matrices");
   const run = useMutation();
   const { showToast } = useToast();
   const [matrices, setMatrices] = useState<Matrix[] | null>(null);
   const [options, setOptions] = useState<MatrixOptions | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const addRequest = useAddRequest();
+  const [dialog, setDialog] = useState<Dialog | null>(addRequest === "matrix" ? { kind: "create" } : null);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const [search, setSearch] = useUrlText("matrix_search");
 
   const load = useCallback(async () => {
     try {
@@ -108,19 +116,27 @@ export function ProfileMatricesTab({ orgId, profileId }: { orgId: string; profil
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
+      <HeadingToolbar>
         <SplitButtonTrigger
           icon={<Plus size={16} aria-hidden="true" />} label="New matrix" onDefaultAction={() => setDialog({ kind: "create" })}
           menuTitle="Add a matrix" moreOptionsLabel="More ways to add a matrix"
           alternatives={[{ label: "New matrix from template", onSelect: () => setDialog({ kind: "template" }) }]}
         />
-      </div>
-      <DirectoryTable
-        ariaLabel="Profile matrices" columns={columns} rowKey={(m) => m.id}
-        rows={sortRows(matrices, sort, { name: (m) => m.name, description: (m) => m.description || null })}
-        sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof SORT_KEYS)[number]))}
-        emptyState={<p className="text-muted">This profile holds no matrix.</p>}
-      />
+        <ListMenuItems items={exportItems} />
+      </HeadingToolbar>
+      <FilteredRows
+        sectionKey="traceability.profileMatrices" rows={matrices} noun="matrices" search={search} onSearch={setSearch}
+        searchPlaceholder="Search by name or description" searchText={(matrix) => [matrix.name, matrix.description]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel="Profile matrices" columns={columns} rowKey={(m) => m.id}
+            rows={sortRows(matching, sort, { name: (m) => m.name, description: (m) => m.description || null })}
+            sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof SORT_KEYS)[number]))}
+            emptyState={<p className="text-muted">This profile holds no matrix.</p>}
+          />
+        )}
+      </FilteredRows>
       {(dialog?.kind === "create" || dialog?.kind === "edit") && (
         <MatrixFormModal
           options={options} title={dialog.kind === "edit" ? "Edit matrix" : "New matrix"}

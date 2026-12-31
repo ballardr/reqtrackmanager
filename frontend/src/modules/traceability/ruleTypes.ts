@@ -8,14 +8,15 @@
  * Dependencies: `api/types` (badge tones), `api/projectScope`.
  */
 import type { ProjectScopedRow } from "../../api/projectScope";
-import type { BadgeTone } from "../../api/types";
+import type { RefusalBlocker } from "../../api/refusal";
+import type { BadgeTone, PrincipalType } from "../../api/types";
 
 export type RuleLevel = "informational" | "warning" | "required";
 
 export const RULE_LEVEL_LABEL: Record<RuleLevel, string> = {
-  informational: "Informational",
+  informational: "Note",
   warning: "Warning",
-  required: "Required",
+  required: "Blocking",
 };
 
 export const RULE_LEVEL_TONE: Record<RuleLevel, BadgeTone> = { informational: "muted", warning: "warning", required: "danger" };
@@ -70,8 +71,12 @@ export const ENFORCEMENT_POINT_LABEL: Record<EnforcementPoint, string> = {
   automated_approval: "Automated approvals",
 };
 
+/** Every point a Blocking rule can be enforced at, in the order the screens list them. */
+export const ENFORCEMENT_POINTS: readonly EnforcementPoint[] = ["stage_baseline", "manual_baseline", "manual_approval", "automated_approval"];
+
 export type NotEnforcedReason =
-  | "baseline_policies_off" | "check_not_enabled" | "type_not_covered" | "rule_not_active" | "cross_project_off";
+  | "baseline_policies_off" | "check_not_enabled" | "type_not_covered" | "rule_not_active" | "cross_project_off"
+  | "rule_points_not_running";
 
 export const NOT_ENFORCED_LABEL: Record<NotEnforcedReason, string> = {
   baseline_policies_off: "Baseline policies are off",
@@ -79,6 +84,7 @@ export const NOT_ENFORCED_LABEL: Record<NotEnforcedReason, string> = {
   type_not_covered: "No enabled check covers this record type",
   rule_not_active: "The rule is switched off or hidden",
   cross_project_off: "The rule needs cross-project traceability, which is off",
+  rule_points_not_running: "The baseline policy does not run the check at any point the rule is enforced at",
 };
 
 /** Where a rule or a matrix in effect comes from. */
@@ -140,10 +146,65 @@ export const OPERATOR_LABEL: Record<ConditionOperator, string> = {
 
 export const VALUELESS_OPERATORS: readonly ConditionOperator[] = ["is_set", "is_not_set"];
 
-/** A record type, optionally narrowed to a sub-type. */
+/** Who owns the record at the other end of a link. */
+export type OwnerScope = "any" | "organisation" | "project";
+
+export const OWNER_SCOPE_LABEL: Record<OwnerScope, string> = {
+  any: "Any owner",
+  organisation: "Organisation",
+  project: "Project",
+};
+
+/** Whether the record at the other end of a link has passed its approval. */
+export type ApprovalCondition = "any" | "approved" | "not_approved";
+
+export const APPROVAL_CONDITION_LABEL: Record<ApprovalCondition, string> = {
+  any: "Any state",
+  approved: "Approved",
+  not_approved: "Not approved",
+};
+
+/** A record, person or group a target condition names; `label` and `exists` are filled in for display and ignored by the server. */
+export interface ConditionReference {
+  type: string;
+  id: string;
+  label?: string;
+  exists?: boolean;
+}
+
+/** The kinds of reference that are a person or a group rather than a record. */
+export const PRINCIPAL_REFERENCE_TYPES: readonly string[] = ["user", "org_group", "project_group"] satisfies PrincipalType[];
+
+/** A registered condition on the record at the other end of a link; any one of its references is enough. */
+export interface TargetCondition {
+  key: string;
+  references?: ConditionReference[] | null;
+}
+
+/** A condition a rule may put on a linked record of the listed types, as its module registers it. */
+export interface TargetConditionOption {
+  key: string;
+  label: string;
+  help: string;
+  /** Completes "a record that ...". */
+  phrase: string;
+  artefact_types: string[];
+  /** What it may name; empty for a condition that names nothing. */
+  reference_types: string[];
+  /** The records it may name; `null` for a condition that names nothing or names people and groups. */
+  choices: ConditionReference[] | null;
+}
+
+/**
+ * A record type, optionally narrowed to a sub-type, to who owns it, to whether it has passed its approval and to the
+ * conditions its module registers, every one of which must hold.
+ */
 export interface TypeTarget {
   artefact_type: string;
   subtype?: string | null;
+  owner_scope?: OwnerScope | null;
+  approval?: ApprovalCondition | null;
+  conditions?: TargetCondition[] | null;
 }
 
 export interface LinkTypesChoice {
@@ -180,6 +241,14 @@ export interface Rule {
   sort_order: number;
   applies_when: RuleNode | null;
   requires: RuleNode;
+  /** The points a Blocking rule is enforced at; `null` for every point the baseline policy enables. */
+  enforce_at: EnforcementPoint[] | null;
+  /** A link that would take a requirement past its maximum is refused when it is made (a Blocking rule only). */
+  refuse_link: boolean;
+  /** A forward change of status is refused while the record does not meet the rule (a Blocking rule only). */
+  refuse_move: boolean;
+  /** The statuses whose entry is checked; `null` for every forward change. */
+  refuse_move_states: string[] | null;
   problems: string[];
   created_at: string;
   updated_at: string;
@@ -194,6 +263,8 @@ export interface EffectiveRule extends Rule {
   can_hide: boolean;
   enforced_at: EnforcementPoint[];
   not_enforced_reason: NotEnforcedReason | null;
+  /** Whether a forward change of status is refused in this project for a record that does not meet the rule. */
+  refuses_moves: boolean;
   /** `false` for the project's own rule kept without effect while it may not define rules. */
   in_effect?: boolean;
 }
@@ -212,6 +283,18 @@ export interface RuleValues {
   enabled: boolean;
   applies_when: RuleNode | null;
   requires: RuleNode;
+  enforce_at?: EnforcementPoint[] | null;
+  /** Defaults to `true` for a new rule. */
+  refuse_link?: boolean;
+  /** Defaults to `false` for a new rule. */
+  refuse_move?: boolean;
+  refuse_move_states?: string[] | null;
+}
+
+/** One value a condition may name: the stored value and its label. */
+export interface RuleChoice {
+  value: string;
+  label: string;
 }
 
 export interface FieldOption {
@@ -220,7 +303,10 @@ export interface FieldOption {
   value_kind: "text" | "number";
   operators: ConditionOperator[];
   artefact_types: string[];
-  options: string[] | null;
+  /** The closed set of values, or null when any value may be typed (or the choices depend on the record type). */
+  options: RuleChoice[] | null;
+  /** For a property whose values depend on the record type (a status): the choices of each type that has any. */
+  options_by_type: Record<string, RuleChoice[]>;
 }
 
 export interface TypeOption {
@@ -230,6 +316,8 @@ export interface TypeOption {
   can_be_source: boolean;
   /** The module serving the type is in effect for the owner. */
   available: boolean;
+  /** The statuses a record of the type moves forward into; none for a type with no forward change of status. */
+  move_states?: RuleChoice[];
 }
 
 export interface LinkTypeOption {
@@ -243,9 +331,17 @@ export interface EditorOptions {
   types: TypeOption[];
   fields: FieldOption[];
   link_types: LinkTypeOption[];
+  /** The conditions a rule may put on a linked record; a matrix has none. */
+  target_conditions?: TargetConditionOption[];
+  organization_id?: string;
+  project_id?: string | null;
 }
 
 export interface RuleOptions extends EditorOptions {
+  organization_id: string;
+  /** The project whose rule it is; `null` for a rule of an organisation's profile. */
+  project_id: string | null;
+  target_conditions: TargetConditionOption[];
   levels: RuleLevel[];
   max_depth: number;
   max_nodes: number;
@@ -276,6 +372,8 @@ export interface RuleProjectCounts extends RuleCounts, ProjectScopedRow {
 
 export interface RuleEvaluation extends RuleCounts {
   cross_project_counting: StatusCounting | null;
+  /** A link into a parent or child project was not counted because the viewer may not open the record it leads to. */
+  links_left_out: boolean;
   projects: RuleProjectCounts[];
 }
 
@@ -287,6 +385,10 @@ export interface LeafStatus {
   minimum: number;
   maximum: number | null;
   state: TraceabilityState;
+  /** For a requirement that is not met, the linked records in the way that the caller may open. */
+  blocking: RefusalBlocker[];
+  /** How many records in the way are not named because the caller may not open them. */
+  hidden_blocking: number;
 }
 
 export interface CoveringException {
@@ -306,6 +408,12 @@ export interface RuleStatus {
   state: TraceabilityState;
   enforced_at: EnforcementPoint[];
   not_enforced_reason: NotEnforcedReason | null;
+  /** Whether a link that would break the rule is refused when it is made. */
+  refuses_links?: boolean;
+  /** Whether a forward change of status is refused while the record does not meet the rule. */
+  refuses_moves?: boolean;
+  /** The labels of the statuses whose entry is checked; `null` for every forward change. */
+  refuse_move_states?: string[] | null;
   leaves: LeafStatus[];
   excepted_by: CoveringException | null;
 }
@@ -317,6 +425,8 @@ export interface RecordStatus {
   rules: RuleStatus[];
   unevaluated_rules: string[];
   cross_project_counting: StatusCounting | null;
+  /** A link into a parent or child project was not counted because the viewer may not open the record it leads to. */
+  links_left_out: boolean;
 }
 
 export interface RecordStatusSummary extends ProjectScopedRow {
@@ -338,6 +448,8 @@ export interface TypeStatus {
   total: number;
   unevaluated_rules: string[];
   cross_project_counting: StatusCounting | null;
+  /** A link into a parent or child project was not counted because the viewer may not open the record it leads to. */
+  links_left_out: boolean;
 }
 
 /** How the server orders a page of record statuses. */
@@ -524,6 +636,8 @@ export interface MatrixCoverage {
 
 export interface Coverage {
   cross_project_counting: StatusCounting | null;
+  /** A link into a parent or child project was not counted because the viewer may not open the record it leads to. */
+  links_left_out: boolean;
   rules_available: boolean;
   types: TypeCoverage[];
   matrices: MatrixCoverage[];

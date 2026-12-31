@@ -260,6 +260,8 @@ export interface GraphCanvasEdge {
   target: string;
   /** Text on the line; a line break starts a new line of text. Never interpreted as markup. */
   label?: string;
+  /** Where the middle of the text sits, in canvas units, for a consumer whose layout reserved room for it; the middle of the line when omitted. Applies to a line with `points` or exact ends. */
+  labelAt?: LinePoint;
   /** Draws the line dashed (a bridged or rolled-up connection). */
   dashed?: boolean;
   /** An SVG dash pattern in place of the usual one ("2 3" for a dotted line). */

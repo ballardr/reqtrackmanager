@@ -6,6 +6,8 @@ Each test builds its own organisation (`tests.link_world.World`), so none depend
 state left by another test or run.
 """
 
+# module-ownership-ok: link authoring is a core mechanism; a Decision is the sample linkable record
+
 from __future__ import annotations
 
 import uuid
@@ -525,6 +527,24 @@ def test_approved_requirement_needs_a_change_request_when_the_project_requires_i
         f"/api/v1/projects/{project['id']}/artefacts/{DEC}/{dec[1]}/links/{link_id}", headers=auth_headers(world.token)
     )
     assert blocked_delete.status_code == 409
+
+
+def test_a_refused_removal_names_the_link_permission_as_the_way_forward(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from fastapi import HTTPException
+
+    from app.services import link_authoring
+
+    monkeypatch.setattr(link_authoring, "is_locked_requirement", lambda *_args: True)
+    ends = [(REQ, uuid.uuid4())]
+    with pytest.raises(HTTPException) as adding:
+        link_authoring.require_unlocked_for_role(MagicMock(), link_authoring.DEFAULT_ROLE_AUTHORITY, ends)
+    with pytest.raises(HTTPException) as removing:
+        link_authoring.require_unlocked_for_role(MagicMock(), link_authoring.DEFAULT_ROLE_AUTHORITY, ends, adding=False)
+    assert adding.value.status_code == removing.value.status_code == 403
+    assert "propose the change in a change request" in adding.value.detail
+    assert "cannot remove or confirm a link" in removing.value.detail and "Link permission" in removing.value.detail
 
 
 # --- deleting a link type that is in use ------------------------------------------------------

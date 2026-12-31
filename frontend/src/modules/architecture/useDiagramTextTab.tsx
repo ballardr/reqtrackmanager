@@ -8,8 +8,9 @@
  * - The draft is keyed by diagram, so opening another diagram in the same page never shows the previous diagram's text.
  * - Only a switch to the Text tab is gated: every other tab keeps the unsaved drawing, as before.
  */
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 
+import { useUnsavedWarning } from "../../hooks/useUnsavedWarning";
 import { DrawingChangesDialog } from "./DrawingChangesDialog";
 import { isDraftChanged, type DiagramTextDraft } from "./diagramTextModel";
 
@@ -40,12 +41,7 @@ export function useDiagramTextTab(
   const [saving, setSaving] = useState(false);
 
   const unapplied = isDraftChanged(draft);
-  useEffect(() => {
-    if (!unapplied) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unapplied]);
+  useUnsavedWarning(unapplied);
 
   const choose = useCallback((next: string, go: () => void) => {
     if (next === "text" && dirty) setGate({ go });

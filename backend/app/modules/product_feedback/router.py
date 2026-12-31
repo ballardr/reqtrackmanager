@@ -50,6 +50,7 @@ from app.modules.product_feedback.service import (
     EXTERNAL_REFERENCES_SUBCOMPONENT_KEY,
     ORGANIZATION_REQUESTS_SUBCOMPONENT_KEY,
     PRODUCT_FEEDBACK_MODULE_KEY,
+    REQUEST_ARTEFACT_TYPE,
     RecordOwner,
     filter_requests,
     list_organization_requests,
@@ -60,6 +61,8 @@ from app.schemas.file import FileAssetOut
 from app.schemas.scoring import ScoringSchemeOut
 from app.services import module_attachments as att
 from app.services import scoring
+from app.services.comment_reaction_routes import add_reaction_routes
+from app.services.ended_filter import shows_ended
 from app.services.rbac import require_org_module_enabled, require_org_subcomponent_enabled
 
 router = APIRouter(
@@ -125,14 +128,16 @@ def list_org_requests(
     scored: ScoredFilter | None = None, missing_axis: str | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """The organisation's inbox; archived requests only with `include_archived`, narrowed by `status`,
+    """The organisation's inbox; ended requests only with `include_archived` or a `status` that names an ended state, narrowed by `status`,
     `open_only` and a case-insensitive `search` of code, title and description.
     `scoring_model` (repeat it, or comma-separate; `ice`, `rice`, `rice_demand`) picks the models scored, the first
     being the primary (default: the project's enabled models). `scored=unscored|scored` keeps requests with no
     level (or all levels) on the first model's manual axes; `missing_axis=<axis key>` keeps those lacking one axis, and
     `missing_axis=any` those not rated on every criterion."""
     holder = _holder(db, organization_id)
-    requests = list_organization_requests(db, organization_id, include_archived=include_archived)
+    requests = list_organization_requests(
+        db, organization_id, include_archived=shows_ended(REQUEST_ARTEFACT_TYPE, include_archived, status),
+    )
     return sh.requests_to_out(
         db, filter_requests(
             db, holder, requests, status=status, open_only=open_only, search=search, scored=scored,
@@ -202,33 +207,11 @@ def transition_org_request(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Moves an inbox request along its lifecycle. Needs the organisation triager role; 409 for an illegal move,
-    an archived request, or declining without a reason in `comment`."""
+    an archived request, or rejecting without a reason in `comment`."""
     holder = _holder(db, organization_id)
     request = _get(db, holder, request_id)
     sh.require_request_manage(db, current_user, holder)
     return sh.transition_from_payload(db, holder, request, payload.status, payload.comment, current_user)
-
-
-@router.post("/requests/{request_id}/archive", response_model=RequestOut)
-def archive_org_request(
-    organization_id: UUID, request_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    """Soft-archives an inbox request. Needs the organisation triager role."""
-    holder = _holder(db, organization_id)
-    request = _get(db, holder, request_id)
-    sh.require_request_manage(db, current_user, holder)
-    return sh.set_archived(db, holder, request, current_user, archived=True)
-
-
-@router.post("/requests/{request_id}/unarchive", response_model=RequestOut)
-def unarchive_org_request(
-    organization_id: UUID, request_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    """Restores an archived inbox request. Needs the organisation triager role."""
-    holder = _holder(db, organization_id)
-    request = _get(db, holder, request_id)
-    sh.require_request_manage(db, current_user, holder)
-    return sh.set_archived(db, holder, request, current_user, archived=False)
 
 
 @router.post("/requests/{request_id}/merge", response_model=RequestOut)
@@ -340,7 +323,7 @@ def list_org_request_comments(
     organization_id: UUID, request_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """A request's comments, oldest first, with attachments."""
-    return att.list_comments(db, sh.REQUEST_ATTACHMENTS, _get(db, _holder(db, organization_id), request_id))
+    return att.list_comments(db, sh.REQUEST_ATTACHMENTS, _get(db, _holder(db, organization_id), request_id), current_user)
 
 
 @router.patch("/requests/{request_id}/comments/{comment_id}", response_model=RequestCommentOut)
@@ -380,6 +363,23 @@ def remove_org_request_comment_attachment(
     att.remove_comment_attachment(
         db, sh.REQUEST_ATTACHMENTS, request, comment_id, file_id, current_user, organization_id=organization_id,
     )
+
+
+@router.delete("/requests/{request_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_org_request_comment(
+    organization_id: UUID, request_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """Deletes a comment with its attachments. Its author or a manager of the inbox."""
+    sh.delete_comment(
+        db, _get(db, _holder(db, organization_id), request_id), comment_id, current_user, organization_id=organization_id,
+    )
+
+
+add_reaction_routes(
+    router, sh.REQUEST_ATTACHMENTS, collection="/requests", record_param="request_id", view=_require_view,
+    get_record=lambda db, ids, user: _get(db, _holder(db, ids["organization_id"]), ids["request_id"]),
+)
 
 
 @router.post("/requests/{request_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

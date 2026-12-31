@@ -75,7 +75,7 @@ def test_a_retired_element_is_not_suggested(client, admin_token):
     for record in (element, kept):
         _place(client, world, project, record, project["component_id"])
     version = element["version"]
-    for target in ("active", "retired"):
+    for target in ("active", "withdrawn"):
         resp = client.post(
             f"{project_base(project['id'])}/elements/{element['id']}/status", json={"status": target, "version": version},
             headers=auth_headers(world.token),

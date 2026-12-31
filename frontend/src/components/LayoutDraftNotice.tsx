@@ -9,6 +9,7 @@
  */
 import type { ReportLayoutDraftSummary } from "../api/reportLayouts";
 import { useStrings } from "../context/TerminologyContext";
+import { Notice } from "./Notice";
 
 /**
  * @param summary The draft.
@@ -26,17 +27,17 @@ export function LayoutDraftNotice({
 }) {
   const text = useStrings().layoutDraft;
   return (
-    <div className="card stack" role="note" aria-label={text.noticeLabel}>
-      <span>
-        {text.notice(summary.updated_by_name ?? text.noticeUnknownAuthor, new Date(summary.updated_at).toLocaleString(), summary.base_version)}
-        {summary.base_version < currentVersion && <> {text.behind(currentVersion)}</>}
-      </span>
-      {(onDiscard || onShowSaved) && (
-        <div className="row">
+    <Notice
+      label={text.noticeLabel}
+      action={(onDiscard || onShowSaved) && (
+        <>
           {onShowSaved && <button type="button" className="btn btn-sm" onClick={onShowSaved}>{text.showSaved}</button>}
           {onDiscard && <button type="button" className="btn btn-sm btn-danger" onClick={onDiscard}>{text.discardDraft}</button>}
-        </div>
+        </>
       )}
-    </div>
+    >
+      {text.notice(summary.updated_by_name ?? text.noticeUnknownAuthor, new Date(summary.updated_at).toLocaleString(), summary.base_version)}
+      {summary.base_version < currentVersion && <> {text.behind(currentVersion)}</>}
+    </Notice>
   );
 }

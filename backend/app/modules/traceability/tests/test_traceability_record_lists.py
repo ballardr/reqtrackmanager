@@ -11,8 +11,9 @@ import uuid
 
 from sqlalchemy import event
 
-from app.database import engine
+from app.database import SessionLocal, engine
 from app.modules.traceability.tests.test_traceability_rules import Scenario, _member
+from app.services import relationships
 from tests.conftest import auth_headers
 from tests.link_world import ACTION, REQ
 
@@ -217,6 +218,27 @@ def test_a_link_to_an_archived_record_leaves_an_orphan_and_an_untyped_link_does_
     assert resp.status_code in (200, 204), resp.text
 
     assert [r["id"] for r in _listed(scenario, "?record_filter=orphans").json()] == [str(child)]
+
+
+def test_one_live_record_behind_many_archived_ones_is_no_orphan_and_few_links_are_read_to_find_out(client, admin_token):
+    scenario = Scenario(client, admin_token, "Orphan Many Links Org")
+    derives = _derives_from(scenario)
+    source = scenario.requirement("Project Requirement", "Source")
+    others = [scenario.requirement("Business Requirement", f"Need {n}") for n in range(6)]
+    for other in others:
+        scenario.world.link((REQ, source), (REQ, other), derives)
+    for other in others[:-1]:
+        scenario.client.delete(
+            f"/api/v1/projects/{scenario.project['id']}/requirements/{other}", headers=auth_headers(scenario.world.token),
+        )
+
+    assert _listed(scenario, "?record_filter=orphans").json() == []
+    with SessionLocal() as db:
+        first = relationships.first_link_rows_by_record(db, REQ, [source, others[0]], first=2)
+        every = relationships.link_rows_by_record(db, REQ, [source, others[0]])
+        actions_only = relationships.first_link_rows_by_record(db, REQ, [source], first=2, other_types=(ACTION,))
+    assert first[source] == every[source][:2] and first[others[0]] == every[others[0]]
+    assert actions_only == {}
 
 
 def test_other_record_lists_take_the_same_filter(client, admin_token):

@@ -8,7 +8,7 @@ project), including a profile's lifecycle policy and the approval, review and ba
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -25,10 +25,12 @@ from app.modules.traceability.enums import (
 from app.modules.traceability.models import (
     EXEMPTION_REASON_MAX_LENGTH,
     PROFILE_DESCRIPTION_MAX_LENGTH,
-    PROFILE_NAME_MAX_LENGTH,
     REQUIRED_GROUP_NAME_MAX_LENGTH,
+    GovernanceProfile,
 )
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
+from app.schemas.stale_policy import StaleReasonOut, StaleRowOut, StaleTypeOut
 
 
 class ProfileTargetIn(BaseModel):
@@ -60,7 +62,7 @@ class ProfileCreate(BaseModel):
         targets: The reached projects of a `selected_projects` profile.
     """
 
-    name: str = Field(min_length=1, max_length=PROFILE_NAME_MAX_LENGTH)
+    name: Annotated[str, name_of(GovernanceProfile.name)]
     description: str = Field(default="", max_length=PROFILE_DESCRIPTION_MAX_LENGTH)
     mode: ProfileMode
     target_kind: ProfileTargetKind = ProfileTargetKind.ALL_PROJECTS
@@ -70,7 +72,7 @@ class ProfileCreate(BaseModel):
 class ProfileUpdate(BaseModel):
     """Changes a profile's name, description or mode; a field left out is unchanged."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=PROFILE_NAME_MAX_LENGTH)
+    name: Annotated[str, name_of(GovernanceProfile.name)] | None = None
     description: str | None = Field(default=None, max_length=PROFILE_DESCRIPTION_MAX_LENGTH)
     mode: ProfileMode | None = None
 
@@ -97,10 +99,11 @@ class ExemptionSet(BaseModel):
 
 
 class ProfileExemptionOut(BaseModel):
-    """An exemption with the project's name."""
+    """An exemption with the project's name and code."""
 
     project_id: UUID
     project_name: str
+    project_code: str
     include_children: bool
     reason: str
 
@@ -147,6 +150,7 @@ class ProfileProjectOut(BaseModel):
     Attributes:
         project_id: The project.
         project_name: Its name.
+        project_code: Its code.
         outcome: The profile's `ProfileOutcome` for it.
         applies: Whether the profile's policy applies to the project.
         choice: The project's stored choice (`True` opted in, `False` opted out), or `None`.
@@ -157,6 +161,7 @@ class ProfileProjectOut(BaseModel):
 
     project_id: UUID
     project_name: str
+    project_code: str
     outcome: ProfileOutcome
     applies: bool
     choice: bool | None
@@ -285,10 +290,16 @@ class ProfileLifecycleOut(BaseModel):
     Attributes:
         types: Every record type with optional states that the organisation can use.
         skip_forbidden: Whether the profile forbids skipping steps.
+        stale: The stale thresholds the profile sets, by record type (`*` for every type).
+        stale_types: The record types a stale threshold may be set for.
+        stale_reasons: The organisation reasons an automatic abandon may name.
     """
 
     types: list[LifecycleTypePolicyOut]
     skip_forbidden: bool
+    stale: list[StaleRowOut] = Field(default_factory=list)
+    stale_types: list[StaleTypeOut] = Field(default_factory=list)
+    stale_reasons: list[StaleReasonOut] = Field(default_factory=list)
 
 
 class LifecycleRequiredSet(BaseModel):
@@ -549,8 +560,10 @@ class ProjectApprovalTypeOut(ApprovalTypeOut):
         restricted_by: The sources that say so.
         covers_change_requests: With a restriction, change requests need one of the approvers too.
         no_approver: Nobody in the project may approve the type.
+        specific: Whether an applicable profile or project gives the type a row of its own, rather than the general one.
     """
 
+    specific: bool
     own: ApprovalPolicyOut | None
     inherited_from: str | None
     effective: list[ApproverSourceOut]
@@ -669,8 +682,10 @@ class ProjectReviewTypeOut(ReviewTypeOut):
         own: The project's own settings, `null` when it has no row.
         inherited_from: Name of the ancestor project whose row applies, `null` when none does.
         effective: What applies, with its sources.
+        specific: Whether an applicable profile or project gives the type a row of its own, rather than the general one.
     """
 
+    specific: bool
     own: ReviewSettingsOut | None
     inherited_from: str | None
     effective: EffectiveReviewOut
@@ -1039,6 +1054,15 @@ class HealthReviewOut(BaseModel):
     due: int
 
 
+class HealthStaleOut(BaseModel):
+    """Records without activity for one record type: those past the reminder threshold and those past the abandon one."""
+
+    artefact_type: str
+    label: str
+    stale: int
+    due_to_abandon: int
+
+
 class HealthCheckTypeOut(BaseModel):
     """One baseline check's result for one record type: records covered, failing and the share passing (rounded down)."""
 
@@ -1091,7 +1115,7 @@ class HealthOut(BaseModel):
         computed_at: When the figures were read.
         stale: A change is not yet reflected because another refresh is running.
         can_refresh: Whether the caller may press Refresh now (a snapshot mode and `manage_project_governance`).
-        categories, reviews, checks: Only the types the viewer may read.
+        categories, reviews, stale_records, checks: Only the types the viewer may read.
         approval_warnings: Record types nobody can approve, as the approval policy stands now (never from a snapshot).
     """
 
@@ -1102,6 +1126,7 @@ class HealthOut(BaseModel):
     can_refresh: bool
     categories: list[HealthCategoryOut]
     reviews: list[HealthReviewOut]
+    stale_records: list[HealthStaleOut] = Field(default_factory=list)
     checks: HealthChecksOut
     approval_warnings: list[HealthApprovalWarningOut] = Field(default_factory=list)
 
@@ -1244,6 +1269,24 @@ class AccessPreviewOut(BaseModel):
     projects: list[ProjectAccessChangeOut]
 
 
+class DefinitionGeneralSetting(BaseModel):
+    """The organisation's general rule: what a kind with no setting of its own takes.
+
+    Attributes:
+        allowed: Whether projects may define their own.
+        inherit: When not allowed, whether a project still takes the rows of a parent project that may define them.
+    """
+
+    allowed: bool = True
+    inherit: bool = False
+
+
+class DefinitionGeneralSettingOut(DefinitionGeneralSetting):
+    """The general rule with whether the caller may change it (needs the permission of every kind)."""
+
+    can_change: bool
+
+
 class DefinitionKindSetting(BaseModel):
     """The organisation's setting for one kind of project policy.
 
@@ -1279,29 +1322,37 @@ class DefinitionExemptionIn(BaseModel):
 
 
 class DefinitionControlIn(BaseModel):
-    """The whole control, saved together. A kind left out is allowed."""
+    """The whole control, saved together. A kind left out follows `general`, which allows every kind when left out."""
 
+    general: DefinitionGeneralSetting = Field(default_factory=DefinitionGeneralSetting)
     settings: list[DefinitionKindSetting] = Field(max_length=20)
     exemptions: list[DefinitionExemptionIn] = Field(default_factory=list, max_length=200)
 
 
 class DefinitionKindSettingOut(DefinitionKindSetting):
-    """One kind's setting with its name and whether the caller may change it."""
+    """What applies to one kind, with its name and whether the caller may change it.
 
+    Attributes:
+        own: Whether the kind has a setting of its own; otherwise the values are the general rule's.
+    """
+
+    own: bool
     label: str
     can_change: bool
     inheritable: bool = True
 
 
 class DefinitionExemptionOut(DefinitionExemptionIn):
-    """An exemption with its project's name."""
+    """An exemption with its project's name and code."""
 
     project_name: str
+    project_code: str
 
 
 class DefinitionControlOut(BaseModel):
-    """The organisation's control over what its projects define."""
+    """The organisation's control over what its projects define: the general rule and every kind."""
 
+    general: DefinitionGeneralSettingOut
     settings: list[DefinitionKindSettingOut]
     exemptions: list[DefinitionExemptionOut]
 
@@ -1343,3 +1394,320 @@ class DefinitionPreviewOut(BaseModel):
     changes: list[DefinitionEffectOut]
     switched_on: list[DefinitionSwitchedOnOut]
     access: list[ProjectAccessChangeOut]
+
+
+class LinkReviewRuleIO(BaseModel):
+    """One row of a link review policy.
+
+    Attributes:
+        artefact_type: The dependant's record type (the record that holds the link), `None` for every type.
+        link_type_id: The link type, `None` for every link type.
+        review_required: A marked link refuses the dependant's approval and baselines until a person handles it.
+        not_valid: A marked link is not counted by traceability rules.
+        notify: Whether the owner and project managers are told; `None` states nothing (they are told).
+    """
+
+    artefact_type: str | None = None
+    link_type_id: UUID | None = None
+    review_required: bool = False
+    not_valid: bool = False
+    notify: bool | None = None
+
+
+class LinkReviewRulesSet(BaseModel):
+    """The rows a profile or a project gives, replacing its present ones.
+
+    Attributes:
+        rules: The rows; a project sends `null` to follow its nearest ancestor project instead.
+    """
+
+    rules: list[LinkReviewRuleIO] | None = Field(default=None, max_length=100)
+
+
+class LinkReviewRecordTypeOut(BaseModel):
+    """A record type a link review row may name."""
+
+    artefact_type: str
+    label: str
+
+
+class LinkReviewLinkTypeOut(BaseModel):
+    """A link type a link review row may name."""
+
+    id: UUID
+    forward_name: str
+    reverse_name: str
+
+
+class LinkReviewSourcedRuleOut(BaseModel):
+    """A row in effect and where it came from (a profile name, `project` or `parent_project`)."""
+
+    rule: LinkReviewRuleIO
+    source: str
+
+
+class ProfileLinkReviewOut(BaseModel):
+    """A profile's link review policy with the record types and link types a row may name."""
+
+    rules: list[LinkReviewRuleIO]
+    record_types: list[LinkReviewRecordTypeOut]
+    link_types: list[LinkReviewLinkTypeOut]
+
+
+class ProjectLinkReviewOut(BaseModel):
+    """A project's link review policy.
+
+    Attributes:
+        can_manage: Whether the caller may change the project's own rows.
+        own: The project's own rows, `None` when it follows its nearest ancestor project.
+        inherited_from: The name of the ancestor project whose rows apply, `None` otherwise.
+        effective: Every row in effect, with its source.
+    """
+
+    can_manage: bool
+    own: list[LinkReviewRuleIO] | None
+    inherited_from: str | None
+    effective: list[LinkReviewSourcedRuleOut]
+    record_types: list[LinkReviewRecordTypeOut]
+    link_types: list[LinkReviewLinkTypeOut]
+
+
+class ConfigurationRequirementIO(BaseModel):
+    """One configuration requirement of a policy.
+
+    Attributes:
+        kind: `module` (a module, or a part of one, is on), `check` (a registered configuration check passes), `setting`
+            (a registered project setting holds a value; a profile's rows only) or `type` (a record type offers a sub-type).
+        key: The module's registry key, the namespaced check or setting key, or for a `type` the record type.
+        sub_component: For a `module` requirement, the part that must be on, `None` for the whole module; for a `type`, the
+            name of the sub-type; `None` for a check and a setting.
+        level: `informational`, `warning` or `required` (`required` refuses stage and manual baselines).
+        enforcement: `check` reports a mismatch, `apply` writes the value once (switches the module on, adds the
+            sub-type), `lock` keeps it and refuses the project's own change; a check takes `check` only.
+        value: For a `setting`, the value required: text, a list of text or a mapping of text, as the setting's type says.
+    """
+
+    kind: Literal["module", "check", "setting", "type"]
+    key: str = Field(max_length=128)
+    sub_component: str | None = Field(default=None, max_length=128)
+    level: Literal["informational", "warning", "required"] = "required"
+    enforcement: Literal["check", "apply", "lock"] = "check"
+    value: str | list[str] | dict[str, str] | None = None
+
+
+class ConfigurationRequirementsSet(BaseModel):
+    """The requirements a profile or a project gives, replacing its present ones.
+
+    Attributes:
+        rows: The requirements; a project sends `null` to follow its nearest ancestor project instead.
+    """
+
+    rows: list[ConfigurationRequirementIO] | None = Field(default=None, max_length=100)
+
+
+class ConfigurationPartOut(BaseModel):
+    """A part of a module a requirement may name."""
+
+    key: str
+    name: str
+
+
+class ConfigurationModuleOut(BaseModel):
+    """A module a requirement may name, with its parts."""
+
+    key: str
+    name: str
+    parts: list[ConfigurationPartOut]
+
+
+class ConfigurationCheckOut(BaseModel):
+    """A configuration check a requirement may name: what it looks at and which module provides it."""
+
+    key: str
+    name: str
+    description: str
+    module_name: str
+
+
+class ConfigurationChoiceOut(BaseModel):
+    """A value a setting accepts."""
+
+    value: str
+    label: str
+
+
+class ConfigurationEntryOut(BaseModel):
+    """An entry of a mapping setting; no choices means free text."""
+
+    key: str
+    label: str
+    choices: list[ConfigurationChoiceOut]
+
+
+class ConfigurationSettingOut(BaseModel):
+    """A project setting a requirement may name.
+
+    Attributes:
+        key: The namespaced setting key.
+        name: Display name.
+        description: What the setting changes.
+        module_name: The module that provides it, or `Core`.
+        value_type: `choice`, `set` or `mapping`.
+        ordered: Whether the stricter choice wins (and the choices run from the weakest).
+        choices: The accepted values of a choice or set.
+        entries: The entries of a mapping.
+        check_only_reason: Why the setting can only be checked, `None` when it can be applied and locked.
+    """
+
+    key: str
+    name: str
+    description: str
+    module_name: str
+    value_type: Literal["choice", "set", "mapping"]
+    ordered: bool
+    choices: list[ConfigurationChoiceOut]
+    entries: list[ConfigurationEntryOut]
+    check_only_reason: str | None = None
+
+
+class ConfigurationSourcedRowOut(BaseModel):
+    """A requirement in effect and where it came from (a profile name, `project` or `parent_project`)."""
+
+    requirement: ConfigurationRequirementIO
+    source: str
+
+
+class ConfigurationFindingOut(BaseModel):
+    """One way a requirement is not met.
+
+    Attributes:
+        message: What is missing.
+        artefact_type: The record that falls short, `None` for a fact about the project.
+        artefact_id: That record's id.
+        code: That record's code.
+    """
+
+    message: str
+    artefact_type: str | None = None
+    artefact_id: UUID | None = None
+    code: str = ""
+
+
+class ConfigurationResultOut(BaseModel):
+    """How one requirement stands in a project.
+
+    Attributes:
+        kind / key / sub_component / level / enforcement: The requirement.
+        name: What is required, as a person reads it.
+        required: For a setting, the value required in words, else empty.
+        current: For a setting, the value in the project in words, else empty.
+        sources: What asks for it (profile names, the project's own rows), the strictest level applying.
+        state: `met`, `not_met`, `module_off` (the module it needs is not enabled) or `unavailable` (no module provides
+            the check).
+        failures: What is missing.
+    """
+
+    kind: Literal["module", "check", "setting", "type"]
+    key: str
+    sub_component: str | None = None
+    level: str
+    enforcement: Literal["check", "apply", "lock"] = "check"
+    name: str
+    required: str = ""
+    current: str = ""
+    sources: list[str]
+    state: Literal["met", "not_met", "module_off", "unavailable"]
+    failures: list[ConfigurationFindingOut]
+
+
+class ConfigurationTypeOut(BaseModel):
+    """A record type whose sub-types a requirement may name.
+
+    Attributes:
+        key: The record type.
+        name: Its display name.
+        names: The sub-types there are now; a requirement may name another, which is then added where it applies.
+    """
+
+    key: str
+    name: str
+    names: list[str]
+
+
+class RuleDemandOut(BaseModel):
+    """A module, part or sub-type the traceability rules ask a project to have.
+
+    Attributes:
+        requirement: The row that would ask for the same.
+        name: What it is, as a person reads it.
+        level: `required` (a Blocking rule cannot be met without it, so it is in effect and locked) or `recommended`.
+        rules: The rules that name it.
+        available: Whether the organisation has the module it needs; one it does not have is not in effect.
+        covered: Whether a configuration requirement in effect already names it.
+    """
+
+    requirement: ConfigurationRequirementIO
+    name: str
+    level: Literal["required", "recommended"]
+    rules: list[str]
+    available: bool
+    covered: bool
+
+
+class ProfileConfigurationOut(BaseModel):
+    """A profile's configuration requirements with the modules, checks, settings and record types a row may name, and what
+    its traceability rules ask for."""
+
+    rows: list[ConfigurationRequirementIO]
+    rule_demands: list[RuleDemandOut]
+    modules: list[ConfigurationModuleOut]
+    checks: list[ConfigurationCheckOut]
+    settings: list[ConfigurationSettingOut]
+    types: list[ConfigurationTypeOut]
+
+
+class ProjectConfigurationOut(BaseModel):
+    """A project's configuration requirements.
+
+    Attributes:
+        can_manage: Whether the caller may change the project's own rows and read what each requirement finds.
+        own: The project's own rows, `None` when it follows its nearest ancestor project.
+        inherited_from: The name of the ancestor project whose rows apply, `None` otherwise.
+        effective: Every row in effect, with its source.
+        results: How each requirement stands now; empty for a caller who may not manage the project's governance, since a
+            failure names records.
+        rule_demands: What the traceability rules in effect ask for.
+    """
+
+    can_manage: bool
+    own: list[ConfigurationRequirementIO] | None
+    inherited_from: str | None
+    effective: list[ConfigurationSourcedRowOut]
+    results: list[ConfigurationResultOut]
+    rule_demands: list[RuleDemandOut]
+    modules: list[ConfigurationModuleOut]
+    checks: list[ConfigurationCheckOut]
+    settings: list[ConfigurationSettingOut]
+    types: list[ConfigurationTypeOut]
+
+
+class ConfigurationApplyResultOut(BaseModel):
+    """What re-applying requirements did to one project.
+
+    Attributes:
+        project_id: The project.
+        key: The setting key, or the module key of a module requirement.
+        outcome: `applied`, `unchanged`, `skipped` or `failed`.
+        message: Why a requirement was skipped or failed, empty otherwise.
+    """
+
+    project_id: UUID
+    key: str
+    outcome: Literal["applied", "unchanged", "skipped", "failed"]
+    message: str = ""
+
+
+class ConfigurationApplyOut(BaseModel):
+    """The outcome of "Apply now": one entry per requirement acted on."""
+
+    results: list[ConfigurationApplyResultOut]

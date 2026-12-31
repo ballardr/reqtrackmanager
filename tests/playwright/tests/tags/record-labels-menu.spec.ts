@@ -1,3 +1,4 @@
+// module-ownership-ok: record labels are a core mechanism; a Persona is the sample record
 import { expect, test } from "@playwright/test";
 
 import { chooseRecordAddition, installCleanupHook, loginAs, logout, PASSWORD } from "../e2e-workflows/helpers";

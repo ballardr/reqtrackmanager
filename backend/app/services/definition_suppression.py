@@ -22,6 +22,7 @@ Design decisions:
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -59,6 +60,20 @@ def get_suppressed_ids(db: Session, project_id: uuid.UUID, kind: str) -> set[uui
             )
         ).all()
     )
+
+
+def get_suppressed_ids_by_project(
+    db: Session, project_ids: Collection[uuid.UUID], kind: str,
+) -> dict[uuid.UUID, frozenset[uuid.UUID]]:
+    """`get_suppressed_ids` for many projects in one read; a project that hides nothing is absent."""
+    found: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for project_id, definition_id in db.execute(  # query-order-ok: fills a set per project
+        select(ProjectDefinitionSuppression.project_id, ProjectDefinitionSuppression.org_definition_id).where(
+            ProjectDefinitionSuppression.project_id.in_(project_ids), ProjectDefinitionSuppression.definition_kind == kind,
+        )
+    ).tuples():
+        found.setdefault(project_id, set()).add(definition_id)
+    return {project_id: frozenset(ids) for project_id, ids in found.items()}
 
 
 def hide_definition(db: Session, project_id: uuid.UUID, kind: str, org_definition_id: uuid.UUID) -> bool:

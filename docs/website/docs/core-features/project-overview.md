@@ -48,7 +48,9 @@ Choosing **Customise overview** turns the page into the editor, with the figures
 - **Resize** a widget by dragging its bottom-right corner, or focus the corner and use the arrow keys. A widget is 1 to 12 columns wide and at least 1 to 12 rows tall; a row grows if the content needs more room.
 - The other buttons open the widget's **settings** (title, width and height, scope, and what its type needs), **hide** or show it (a hidden widget stays in place, dimmed, and loads no data) and **remove** it.
 - **Add widget** in the bar above the page adds one of the types in the table; its settings open at once.
-- **Save** gives the project its own layout and **Cancel** leaves (asking first when there are changes). **Restore default** appears once the project has its own layout and removes it, so the project follows what it would otherwise inherit.
+- With **Auto-save** on (a personal setting that applies to every diagram, workflow and overview editor, on until you turn it off), the layout is stored a few seconds after editing stops, so everyone who opens the overview sees each stored change, and **Done** leaves the editor. With it off, **Save** gives the project its own layout and **Cancel** leaves (asking first when there are changes). Cmd+S (Mac) or Ctrl+S saves in either case. The status line beside the controls says where your work is.
+- Changes that are not stored stay as a draft in this browser, so a reload or leaving the page does not lose them, and they come back when you open **Customise overview** again. If someone else changed the overview after the draft was made, the editor says so and offers **Reload overview**, which discards your draft.
+- **Restore default** appears once the project has its own layout and removes it, so the project follows what it would otherwise inherit.
 
 The overview adapts to the screen: twelve columns on a laptop, six on a tablet, and two on a phone, where the small tiles sit two to a row and every other widget takes the full width. Dragging the corner is available on a laptop-sized screen; the width and height boxes in a widget's settings work everywhere.
 

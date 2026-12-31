@@ -57,7 +57,7 @@ flowchart LR
 **Why:** `shared_buffers` 512 MB lifted the T3 cache hit rate from 73% to 99.99% but is advice only; `work_mem` 4 MB makes the bundle exports spill about 500 MiB each; and 97 connections allowed to clients is the wall for more than six workers, because the live-update listener and the startup lock use the request engine and cannot sit behind a transaction-mode pooler. **Risk addressed:** a deployment on defaults that is slower than it needs to be, and no route past six workers. **Outcome:** tested defaults the compose file sets (with the database memory limit following them), and a measured pooler configuration or a stated decision not to support one.
 
 - Re-run the exports and the soak at `shared_buffers` 256, 512 MB and 1 GB and `work_mem` 16 and 32 MB; set the best as compose defaults, overridable, and size `DB_MEM_LIMIT` to match (the database reached 2.7 GiB at T4 and 1.7-2.7 GiB at T3 with 512 MB/16 MB).
-- A direct connection URL for the two session connections, then a PgBouncer run at 8 and 12 workers (this changes access to the database: review against the SOC 2 policies and record it).
+- **Moved to Phase 4 of [horizontal-scaling-and-saas-plan.md](horizontal-scaling-and-saas-plan.md):** a direct connection URL for the two session connections, then a PgBouncer run at 8 and 12 workers (this changes access to the database: review against the SOC 2 policies and record it).
 - Tests: the settings reach PostgreSQL; the session connections ignore the pooler URL.
 
 ## Phase 4 — Smaller and other hosts

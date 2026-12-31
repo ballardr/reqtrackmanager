@@ -5,9 +5,10 @@ import { expect, userEvent, within } from "storybook/test";
 import { buildRuleOptions } from "./ruleFixtures";
 import { newGroup } from "./ruleTree";
 import { RuleTreeEditor, type TreeEditorProps } from "./RuleTreeEditor";
+import type { RuleNode } from "./ruleTypes";
 
-function Harness(props: Pick<TreeEditorProps, "kind" | "maxParts">) {
-  const [value, setValue] = useState(() => newGroup("all"));
+function Harness(props: Pick<TreeEditorProps, "kind" | "maxParts"> & { start?: RuleNode }) {
+  const [value, setValue] = useState(() => props.start ?? newGroup("all"));
   return (
     <RuleTreeEditor
       name={props.kind === "scope" ? "Applies when" : "Requires"} kind={props.kind} maxParts={props.maxParts}
@@ -32,6 +33,49 @@ export const ConditionsCanBeNegated: Story = {
     await userEvent.click(canvas.getByRole("checkbox", { name: "Applies when 1: negate" }));
     await expect(canvas.getByRole("checkbox", { name: "Applies when 1: negate" })).toBeChecked();
     await expect(canvas.getByRole("combobox", { name: "Applies when 1: value" })).toHaveValue("Software");
+  },
+};
+
+/** A status is chosen by its label; the rule stores the state key. */
+export const StatusIsChosenByLabel: Story = {
+  args: { kind: "scope" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Applies when: add condition" }));
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Applies when 1: property" }), "status");
+    const value = canvas.getByRole("combobox", { name: "Applies when 1: value" });
+    await expect(within(value).getAllByRole("option").map((o) => o.textContent)).toEqual(["Select…", "Draft", "Under review", "Approved", "Withdrawn"]);
+    await userEvent.selectOptions(value, "Under review");
+    await expect(value).toHaveValue("under_review");
+  },
+};
+
+/** "Is one of" offers the same choices as a list to tick, never typed text. */
+export const StatusInIsChosenFromTheSet: Story = {
+  args: {
+    kind: "scope",
+    start: newGroup("all", [{ op: "condition", field: "status", operator: "in", value: ["draft"] }]),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("textbox", { name: "Applies when 1: values" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: /Applies when 1: values/ }));
+    const list = within(within(canvasElement.ownerDocument.body).getByRole("dialog"));
+    await userEvent.click(list.getByRole("checkbox", { name: "Approved" }));
+    await expect(list.getByRole("checkbox", { name: "Approved" })).toBeChecked();
+    await expect(list.getByRole("checkbox", { name: "Draft" })).toBeChecked();
+  },
+};
+
+/** A value typed before the set was offered stays chosen and listed, so editing never blanks it. */
+export const AStoredValueOutsideTheSetIsKept: Story = {
+  args: {
+    kind: "scope",
+    start: newGroup("all", [{ op: "condition", field: "status", operator: "equals", value: "Old text" }]),
+  },
+  play: async ({ canvasElement }) => {
+    const value = within(canvasElement).getByRole("combobox", { name: "Applies when 1: value" });
+    await expect(value).toHaveValue("Old text");
   },
 };
 

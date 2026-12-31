@@ -27,6 +27,7 @@ import { useViewMode, ViewToggle } from "../components/ViewToggle";
 import { useStrings, useTerm } from "../context/TerminologyContext";
 import { useLatest } from "../hooks/useLatest";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../hooks/usePageListEmpty";
 import { useRequestSequence } from "../hooks/useRequestSequence";
 import { Badge } from "../components/Badge";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
@@ -40,12 +41,13 @@ import { SortField } from "../components/SortField";
 import { addSortParams, TIME_SORT_KEYS, useListSort } from "../hooks/useListSort";
 import { useUrlChoice, useUrlText } from "../hooks/useUrlFilter";
 import { addSharedListFilters } from "../utils/listFilterParams";
+import { LEGACY_STATUS_PARAMS } from "../utils/legacyStatus";
 
 const PAGE_SIZE = 30;
 const SORT_KEYS = ["unique_code", "proposed_name", "status", "target", "level", "places", "references", ...TIME_SORT_KEYS] as const;
 
 const CR_STATUS_OPTIONS: ChangeRequestStatus[] = [
-  "draft", "submitted", "in_review", "approved", "rejected", "withdrawn",
+  "draft", "under_review", "approved", "rejected", "withdrawn", "abandoned",
 ];
 const STATUS_PARAMS: readonly (ChangeRequestStatus | "all")[] = [...CR_STATUS_OPTIONS, "all"];
 
@@ -76,7 +78,7 @@ export function ChangeRequestsPage() {
   // The list's filters, search and sort live in the URL (`useUrlFilter`), so it comes back as it was left
   // after a visit to a record; the dashboard's CR tiles link here with `status`. "Active" (the default)
   // is no parameter, "all statuses" is `status=all`.
-  const [statusParam, setStatusParam] = useUrlChoice("status", STATUS_PARAMS);
+  const [statusParam, setStatusParam] = useUrlChoice("status", STATUS_PARAMS, LEGACY_STATUS_PARAMS);
   const statusFilter: CrStatusFilterValue = statusParam === "" ? "active" : statusParam === "all" ? "" : statusParam;
   const setStatusFilter = (next: CrStatusFilterValue) => setStatusParam(next === "active" ? "" : next === "" ? "all" : next);
   const [targetStageFilter, setTargetStageFilter] = useUrlText("stage");
@@ -238,7 +240,7 @@ export function ChangeRequestsPage() {
     { key: "level", label: "Level", sortable: true, optional: true, render: (cr) => <span className="text-muted">{crLevelLabel(cr)}</span> },
     { key: "created", label: "Created", sortable: true, optional: true, render: (cr) => new Date(cr.created_at).toLocaleString() },
   ];
-  const shown = useOptionalColumns("change_requests", columns, { projectId, artefactType: "change_request", rows: crs, rowId: (cr) => cr.id });
+  const shown = useOptionalColumns("change_requests", columns, { empty: usePageListEmpty(crs), records: { projectId, artefactType: "change_request", rows: crs, rowId: (cr) => cr.id } });
 
   return (
     <div className="stack">

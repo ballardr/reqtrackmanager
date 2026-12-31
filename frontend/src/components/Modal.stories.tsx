@@ -230,7 +230,7 @@ export const FocusMovesIntoDialogOnOpen: Story = {
 export const AutoFocusChildWins: Story = {
   args: {
     // autoFocus here is exactly the behaviour under test, not an oversight.
-    children: <input className="input" autoFocus placeholder="Link URL" />,
+    children: <input className="input" autoFocus aria-label="Link URL" placeholder="Link URL" />,
   },
   play: async () => {
     const body = within(document.body);

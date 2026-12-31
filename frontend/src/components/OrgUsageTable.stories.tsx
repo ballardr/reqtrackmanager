@@ -12,7 +12,10 @@ const FULL: OrgOverviewStats = {
 };
 
 function mockStats(stats: OrgOverviewStats) {
-  spyOn(api, "get").mockResolvedValue(stats);
+  spyOn(api, "get").mockImplementation(async (path: string) => (path.endsWith("/work-limit") ? {
+    work_limit: null, work_limit_unlimited: false, default_work_limit: 2, effective_limit: 2, limit_source: "server",
+    running: 1, waiting: 3, refused_last_day: 5, can_edit: false,
+  } : stats) as never);
 }
 
 const meta: Meta<typeof OrgUsageTable> = {
@@ -34,6 +37,10 @@ export const FullTotals: Story = {
     await expect(within(table).getByRole("row", { name: /File storage\s+4\.3 MB/ })).toBeVisible();
     await expect(within(table).getByRole("row", { name: /Storage limit\s+No limit/ })).toBeVisible();
     await expect(within(table).getByRole("row", { name: /File uploads\s+Enabled/ })).toBeVisible();
+    await expect(await within(table).findByRole("row", { name: /Large operations at once\s+2/ })).toBeVisible();
+    await expect(within(table).getByRole("row", { name: /operations running\s+1/ })).toBeVisible();
+    await expect(within(table).getByRole("row", { name: /operations waiting\s+3/ })).toBeVisible();
+    await expect(within(table).getByRole("row", { name: /operations refused .*\s+5/ })).toBeVisible();
     await expect(within(canvasElement).queryByRole("status")).toBeNull();
   },
 };

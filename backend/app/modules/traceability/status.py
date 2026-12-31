@@ -2,7 +2,7 @@
 Module: modules.traceability.status
 
 A record's traceability status: every rule that applies to it, whether it meets each requirement of each rule, and where
-an unmet Required rule refuses something. The records' standing is computed from the rules and links each time; nothing is
+an unmet Blocking rule refuses something. The records' standing is computed from the rules and links each time; nothing is
 stored.
 
 Responsibilities:
@@ -10,9 +10,10 @@ Responsibilities:
 - Say where a rule is enforced in a project, or why it is not (`Enforcement`, `enforcement_for`).
 
 Design decisions:
-- Traceability computes and never blocks. A Required rule refuses a baseline or an approval only through the baseline
+- Traceability computes and never blocks. A Blocking rule refuses a baseline or an approval only through the baseline
   policy that enables the module's check (`baseline_checks`), and anywhere it does not, it says so with the reason rather
-  than reading as enforced.
+  than reading as enforced. A rule that refuses a change of status (`refuse_move`) does so on its own setting, with no
+  baseline policy.
 - A rule a record does not meet and an approved exception covers is `excepted`, never `met`, so a waiver reads apart from
   real coverage (`exception_cover`).
 - A record is `incomplete` when any applying rule is unmet, else `inherited` when any is met only through carried-over
@@ -31,7 +32,7 @@ Dependencies: `rules`, `rule_evaluation`, `exception_cover`, `cross_project`, `s
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
@@ -47,6 +48,7 @@ from app.modules.traceability.enums import (
     RuleLevel,
     TraceabilityState,
 )
+from app.modules.traceability.models import GovernanceTraceabilityRule
 from app.services import approval_separation, record_summaries
 from app.services import baseline as core_baseline
 
@@ -59,15 +61,17 @@ _LEVEL_ORDER = (RuleLevel.INFORMATIONAL, RuleLevel.WARNING, RuleLevel.REQUIRED)
 
 @dataclass(frozen=True)
 class Enforcement:
-    """Where an unmet Required rule refuses something in a project.
+    """Where an unmet Blocking rule refuses something in a project.
 
     Attributes:
         points: The baselines and approvals that run the traceability check and can hold the rule's record type.
-        reason: Why it refuses nothing, `None` when `points` is not empty.
+        moves: A forward change of status is refused too.
+        reason: Why it refuses nothing, `None` when `points` is not empty or `moves` is true.
     """
 
     points: tuple[EnforcementPoint, ...] = ()
     reason: NotEnforcedReason | None = None
+    moves: bool = False
 
 
 @dataclass(frozen=True)
@@ -127,6 +131,36 @@ class RecordStatus:
         return max(levels, key=_LEVEL_ORDER.index) if levels else None
 
 
+def rule_runs_at(rule: GovernanceTraceabilityRule, points: Collection[EnforcementPoint]) -> bool:
+    """Whether a rule is enforced at one of `points`: a rule that names no points runs at every one."""
+    return rule.enforce_at is None or any(point.value in rule.enforce_at for point in points)
+
+
+def refuses_move(entry: rules.EffectiveRule, target_state: str | None = None) -> bool:
+    """Whether a rule in effect refuses a forward change of status: active, Blocking and with the option on.
+
+    Args:
+        entry: The rule in effect.
+        target_state: The state being entered; `None` asks about any forward move.
+    """
+    rule = entry.rule
+    if not (entry.active and rule.refuse_move and rule.level == RuleLevel.REQUIRED.value):
+        return False
+    return target_state is None or rule.refuse_move_states is None or target_state in rule.refuse_move_states
+
+
+def points_of(kind: core_baseline.BaselineKindName, *, automated: bool = False) -> frozenset[EnforcementPoint]:
+    """The enforcement points a baseline or approval of `kind` stands for. A stage baseline taken by the review deadline is
+    both a stage baseline and an automated approval; a move along a state path is no point (`refuses_move` decides it)."""
+    if kind == "approval":
+        return frozenset({EnforcementPoint.MANUAL_APPROVAL})
+    if kind == "manual":
+        return frozenset({EnforcementPoint.MANUAL_BASELINE})
+    if kind == "stage":
+        return frozenset({EnforcementPoint.STAGE_BASELINE, *([EnforcementPoint.AUTOMATED_APPROVAL] if automated else [])})
+    return frozenset()
+
+
 @dataclass(frozen=True)
 class TypeStatus:
     """The statuses of the records of one type.
@@ -134,15 +168,32 @@ class TypeStatus:
     Attributes:
         records: `{record id: status}` for each live record asked about that the project holds.
         unevaluated: The names of rules for the type that could not be evaluated.
+        links_left_out: A link was not counted because the viewer may not open the record it leads to.
     """
 
     records: dict[uuid.UUID, RecordStatus]
     unevaluated: tuple[str, ...] = ()
+    links_left_out: bool = False
+
+
+def _kept_evaluations(
+    project_id: uuid.UUID, ids: Sequence[uuid.UUID], viewer_id: uuid.UUID | None,
+    assume_approved: Mapping[str, Collection[uuid.UUID]] | None, assume_status: str | None,
+) -> dict[uuid.UUID, rule_evaluation.RuleEvaluation]:
+    """`{rule id: evaluation}` of these records under these assumptions, shared by the rest of a `memoize_module_state()`
+    block (governance health asks the same rules once per kind of baseline and approval); a fresh dictionary outside one."""
+    memo = registry.module_state_memo()
+    if memo is None:
+        return {}
+    assumed = None if assume_approved is None else frozenset((t, frozenset(i)) for t, i in assume_approved.items())
+    return memo.setdefault(("rule_evaluations", project_id, frozenset(ids), viewer_id, assumed, assume_status), {})
 
 
 def record_statuses(
     db: Session, project: Project, artefact_type: str, record_ids: Collection[uuid.UUID] | None = None, *,
     viewer_id: uuid.UUID | None, levels: Collection[RuleLevel] | None = None,
+    at: Collection[EnforcementPoint] | None = None, assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None,
+    only: Callable[[rules.EffectiveRule], bool] | None = None, assume_status: str | None = None,
 ) -> TypeStatus:
     """The traceability status of a project's records of one type.
 
@@ -155,6 +206,12 @@ def record_statuses(
         viewer_id: The person the result is shown to, or `None` for a check; it decides which links into parent and child
             projects are counted (`cross_project.view_for`).
         levels: Evaluate only rules of these levels; `None` for all.
+        at: Evaluate only the rules enforced at one of these points (`rule_runs_at`); `None` for every rule.
+        assume_approved: Records, by type, that count as approved wherever a rule asks about the approval of the record at
+            the other end of a link: the set an approval or a baseline is approving.
+        only: Evaluate only the rules this accepts; `None` for every rule.
+        assume_status: The state the records count as holding where a rule asks for their status (the state a move takes
+            them to); `None` for the state they hold.
 
     Returns:
         A status per record, and the names of the type's rules that could not be evaluated.
@@ -165,20 +222,31 @@ def record_statuses(
         record_summaries.list_summaries(db, project.id, artefact_type) if record_ids is None
         else list(record_summaries.read_summaries(db, project.id, artefact_type, sorted(record_ids)).values())
     )
-    live = {s.id: s for s in summaries if not s.is_archived}
+    live = {s.id: s for s in registry.without_dropped(artefact_type, summaries)}
     ids = sorted(live)
     found: dict[uuid.UUID, list[RuleStatus]] = {i: [] for i in ids}
     unevaluated: list[str] = []
+    links_left_out = False
     if ids:
         applying = {
             entry.rule.id: entry for entry in rules.effective_rules(db, project)
             if entry.active and entry.rule.source_type == artefact_type
             and (levels is None or RuleLevel(entry.rule.level) in levels)
+            and (at is None or rule_runs_at(entry.rule, at))
+            and (only is None or only(entry))
         }
         covers = exception_cover.covers_for(db, project.id, artefact_type, ids, applying)
         view = cross_project.view_for(db, project, viewer_id) if applying else None
+        ends = rule_evaluation.OtherEnds(db, assume_approved)
+        kept = _kept_evaluations(project.id, ids, viewer_id, assume_approved, assume_status)
         for rule_id, entry in applying.items():
-            result = rules.evaluate(db, project, entry.rule, view=view, record_ids=ids)
+            result = kept.get(rule_id)
+            if result is None:
+                result = kept[rule_id] = rules.evaluate(
+                    db, project, entry.rule, view=view, record_ids=ids, assume_approved=assume_approved,
+                    assume_status=assume_status, ends=ends,
+                )
+            links_left_out = links_left_out or result.links_left_out
             if result.problems:
                 unevaluated.append(entry.rule.name)
                 continue
@@ -186,7 +254,7 @@ def record_statuses(
                 cover = None if record.state == TraceabilityState.MET else covers.get((record.record_id, rule_id))
                 state = record.state if cover is None else TraceabilityState.EXCEPTED
                 found[record.record_id].append(RuleStatus(entry, state, record.leaves, cover))
-    return TypeStatus({i: RecordStatus(i, tuple(v), live[i]) for i, v in found.items()}, tuple(unevaluated))
+    return TypeStatus({i: RecordStatus(i, tuple(v), live[i]) for i, v in found.items()}, tuple(unevaluated), links_left_out)
 
 
 @dataclass(frozen=True)
@@ -208,28 +276,37 @@ class EnforcementContext:
     cross_project_on: bool
 
     def for_rule(self, entry: rules.EffectiveRule) -> Enforcement | None:
-        """Where the rule is enforced; `None` for a rule below the Required level, which refuses nothing anywhere."""
+        """Where the rule is enforced; `None` for a rule below the Blocking level, which refuses nothing anywhere."""
         if RuleLevel(entry.rule.level) != RuleLevel.REQUIRED:
             return None
         if not entry.active:
             return Enforcement(reason=NotEnforcedReason.RULE_NOT_ACTIVE)
         if not self.cross_project_on and rules.needs_cross_project(entry.rule):
             return Enforcement(reason=NotEnforcedReason.CROSS_PROJECT_OFF)
+        moves = refuses_move(entry)
+        points, reason = self._baseline_points(entry)
+        return Enforcement(points, None if moves else reason, moves)
+
+    def _baseline_points(self, entry: rules.EffectiveRule) -> tuple[tuple[EnforcementPoint, ...], NotEnforcedReason | None]:
+        """The baselines and approvals that judge an active Blocking rule, or why none does."""
         if not self.baseline_policies_on:
-            return Enforcement(reason=NotEnforcedReason.BASELINE_POLICIES_OFF)
+            return (), NotEnforcedReason.BASELINE_POLICIES_OFF
         if not self.running:
-            return Enforcement(reason=NotEnforcedReason.CHECK_NOT_ENABLED)
+            return (), NotEnforcedReason.CHECK_NOT_ENABLED
         source = entry.rule.source_type
         points = tuple(
             point for point in EnforcementPoint
             if point in self.running
             and source in (self.approval_types if point == EnforcementPoint.MANUAL_APPROVAL else self.baseline_types)
         )
-        return Enforcement(points) if points else Enforcement(reason=NotEnforcedReason.TYPE_NOT_COVERED)
+        if not points:
+            return (), NotEnforcedReason.TYPE_NOT_COVERED
+        chosen = tuple(point for point in points if rule_runs_at(entry.rule, (point,)))
+        return (chosen, None) if chosen else ((), NotEnforcedReason.RULE_POINTS_NOT_RUNNING)
 
 
 def enforcement_for(db: Session, project: Project) -> EnforcementContext:
-    """Reads what decides where the project's Required rules are enforced.
+    """Reads what decides where the project's Blocking rules are enforced.
 
     Args:
         db: Active session (read only).

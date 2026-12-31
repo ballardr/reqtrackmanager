@@ -104,8 +104,6 @@ test.describe("Decision Management: groups as owners and decision makers", () =>
       await memberPage.getByLabel("Owned by me or my groups").check();
       await memberPage.getByRole("link", { name: /^(\w+-)?DEC-001$/ }).click();
       await expect(memberPage.locator(".record-header").getByText(recordCodeText("DEC-001"))).toBeVisible();
-      await promoteTo(memberPage, "Proposed");
-      await expectCurrentStep(memberPage, "Proposed");
     } finally {
       await memberContext.close();
     }

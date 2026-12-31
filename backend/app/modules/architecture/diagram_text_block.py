@@ -76,9 +76,11 @@ from app.modules.architecture.schemas import (
     PlacementIn,
     WaypointIn,
 )
-from app.modules.architecture.service import CONNECTION_TYPES, ELEMENT_TYPES
+from app.modules.architecture.service import CONNECTION_ARTEFACT_TYPE, CONNECTION_TYPES, ELEMENT_ARTEFACT_TYPE, ELEMENT_TYPES
 from app.modules.architecture.visibility import Viewer, visible_element_ids
+from app.modules.registry import dropped_states
 from app.services.codes import find_project_by_code, split_qualified
+from app.services.ended_filter import live_flat
 
 #: Phases of a block plan, in the order they run.
 CREATE_ELEMENTS, UPDATE_ELEMENTS, PLACE, CONNECTIONS, ROUTES, UNPLACE, NOTES, SETTINGS = 10, 20, 30, 40, 50, 60, 70, 80
@@ -129,7 +131,7 @@ class BlockState:
         } if parent_ids else {}
         self.connections: list[ArchitectureConnection] = list(db.scalars(
             select(ArchitectureConnection).where(
-                ArchitectureConnection.project_id == project.id, ArchitectureConnection.is_archived.is_(False),
+                ArchitectureConnection.project_id == project.id, live_flat(CONNECTION_ARTEFACT_TYPE, ArchitectureConnection.status),
                 ArchitectureConnection.source_element_id.in_(ids), ArchitectureConnection.target_element_id.in_(ids),
             ).order_by(ArchitectureConnection.unique_code, ArchitectureConnection.id)
         )) if ids else []
@@ -415,8 +417,8 @@ class _BlockPlanner:
                 element = found.get(line.number)
                 if element is None:
                     self.plan.error(line.number, f"{code} is not an element this project can use.")
-                elif element.is_archived:
-                    self.plan.error(line.number, f"{code} is archived.")
+                elif element.status in dropped_states(ELEMENT_ARTEFACT_TYPE):
+                    self.plan.error(line.number, f"{code} is withdrawn or abandoned.")
                 elif element.id not in readable and element.id not in self.state.placements:
                     self.plan.error(line.number, f"{code} is not an element this project can use.")
                 else:
@@ -637,8 +639,8 @@ class _BlockPlanner:
                 if item.connection is None:
                     self.plan.error(line.number, f"{line.ref.code} is not a connection of this project.")
                     continue
-                if item.connection.is_archived:
-                    self.plan.error(line.number, f"{line.ref.code} is archived.")
+                if item.connection.status in dropped_states(CONNECTION_ARTEFACT_TYPE):
+                    self.plan.error(line.number, f"{line.ref.code} is withdrawn or abandoned.")
                     continue
             self.conns.append(item)
             if line.ref.key is not None:

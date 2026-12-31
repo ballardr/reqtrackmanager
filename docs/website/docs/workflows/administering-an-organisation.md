@@ -9,7 +9,7 @@ Reach an organisation's admin page via **Organisation settings** in the nav, or 
 | Organisation admin |
 | --- |
 | The overview's usage table, with the groups of settings beside it |
-| ![Organisation admin overview showing the usage table: users, active and archived projects, file storage, storage limit and file uploads](../../static/img/screenshots/org-admin.png) |
+| ![Organisation admin overview showing the usage table: users, active and archived projects, file storage, storage limit, file uploads and large operations](../../static/img/screenshots/org-admin.png) |
 
 ## Settings, resources and the overview
 
@@ -19,7 +19,7 @@ An organisation's pages are split by what they hold, so a person looking for a s
 | Page | Holds | Who opens it |
 | --- | --- | --- |
 | **Organisation settings** (this page) | Configuration: people, groups and access, security, single sign-on, email, branding, modules, lifecycles, and the vocabularies and defaults that govern how projects behave (link types, stage workflows, navigation names, project statuses, code policy, scoring); the [audit log](#audit-log) | Organisation administrators; [delegates](#delegated-sections) for their own sections |
-| **Organisation resources** | What the organisation owns and shares with its projects: the record lists of the enabled modules (Strategies, Future States, Guiding Principles, Personas, Stakeholders, Stakeholder Groups, the Request inbox, Architecture Elements and Collections, the symbol library, Decision Templates), **Reports** (layouts, packs, snippets and report configuration) and **Tags** | Every member, each section within the access its records have |
+| **Organisation resources** | What the organisation owns and shares with its projects: the record lists of the enabled modules (Strategies, Guiding Principles, Personas, Stakeholders, Stakeholder groups, the Request inbox, Architecture elements and collections, the symbol library, Decision templates), **Reports** (layouts, packs, snippets and report configuration) and **Tags** | Every member, each section within the access its records have |
 | **Organisation overview** | Dashboards of figures | Every member |
 
 ```mermaid
@@ -31,13 +31,13 @@ flowchart LR
 
 | Organisation resources: the organisation's Personas, with the other record lists, Reports and Tags in the section list |
 | --- |
-| ![Organisation resources page listing sections for architecture, strategy, personas, reports and tags, with the Personas list open](../../static/img/screenshots/org-resources.png) |
+| ![Organisation resources page listing sections for reports, tags, architecture, decision templates, guiding principles, personas, stakeholders, strategies and workflows, with the Personas list open](../../static/img/screenshots/org-resources.png) |
 
-**Organisation resources** is in the navigation beside **Organisation overview**. A module's sections appear only while the organisation has that module enabled, so a section disappears when its module is switched off. Moving a section from Settings to Resources changed no access: a person with only the report layout permission sees layouts, packs and snippets, and the report configuration appears only to organisation administrators. The Compliance status views (**By standard** and **Outstanding**) are tabs of the **Standards** page, not Resources sections.
+**Organisation resources** is in the navigation beside **Organisation overview**. The page opens on **Reports**; **Reports** and **Tags** come first, and the modules' sections follow below a line, in alphabetical order. Organisation settings and project settings list their entries the same way. A module's sections appear only while the organisation has that module enabled, so a section disappears when its module is switched off. Moving a section from Settings to Resources changed no access: a person with only the report layout permission sees layouts, packs and snippets, and the report configuration appears only to organisation administrators. The Compliance status views (**By standard** and **Outstanding**) are tabs of the **Standards** page, not Resources sections.
 
 ## Usage
 
-The **Overview** group of the settings opens with a table of **Usage**: the number of users, the number of active and archived projects, and the file storage the organisation uses, with its **Storage limit** and whether **File uploads** are enabled. The limit and the switch are set by the platform operator (see [Organisation storage](./server-administration.md#organisation-storage)) and are read-only here; at 90% of the limit a warning appears and you are notified once. It shows the organisation's real totals and is shown to organisation administrators only; the same figures are available as widgets on the [organisation overview](./organisations-and-projects.md#organisation-overview).
+The **Overview** group of the settings opens with a table of **Usage**: the number of users, the number of active and archived projects, and the file storage the organisation uses, with its **Storage limit** and whether **File uploads** are enabled. It also shows how many large operations (exports, imports, reports, health checks and matrices) are running, waiting and refused in the last 24 hours, with the number that may run at once. The limits and the switch are set by the platform operator (see [Limits for each organisation](./server-administration.md#limits-for-each-organisation)) and are read-only here; at 90% of the limit a warning appears and you are notified once. It shows the organisation's real totals and is shown to organisation administrators only; the same figures are available as widgets on the [organisation overview](./organisations-and-projects.md#organisation-overview).
 
 ## Managing users
 
@@ -59,7 +59,7 @@ Under **Projects**, **Who can see members' roles** sets the default every projec
 
 ### Service users
 
-Service users are accounts with no password and no sign-in that integrations use instead of a named person. They are rows of the same **Users** list as the people, marked **Service**, with their access-review flags beside the label. Choose **Add user**, then **New service user**, to create one; click its name to open its dialog, where you name who is responsible for it, issue and revoke its tokens, and deactivate, reactivate or archive it. See [Personal access tokens: Service users](../core-features/personal-access-tokens.md#service-users). The access-review filters can show only service users, and **Include archived** lists archived accounts as well, which are hidden by default.
+Service users are accounts with no password and no sign-in that integrations use instead of a named person. They are rows of the same **Users** list as the people, marked **Service**, with their access-review flags beside the label. Choose **Add user**, then **New service user**, to create one; its dialog opens when it is saved, with a prompt to issue its first token. Later, open the actions menu of its row and choose **Issue token**, or click its name to open the dialog, where you name who is responsible for it, issue and revoke its tokens, and deactivate, reactivate or archive it. The **Service users only** filter lists these accounts alone. See [Personal access tokens: Service users](../core-features/personal-access-tokens.md#service-users). **Include archived** lists archived accounts as well, which are hidden by default.
 
 ## Managing groups
 
@@ -94,7 +94,9 @@ An organisation has **one report look**. On **Branding & defaults**, set the log
 
 The header title and the company details on **Organisation details** use the platform's values until the organisation sets its own. An empty field shows the platform value as its placeholder, so emptying a field and saving returns to it. The logo and the login page background are files: **Remove** appears while the organisation has its own, and the platform picture is shown dimmed when it has none.
 
-Each **Save** button under **Email**, **Security** (including **Save token lifetime**) and **Organisation resources → Reports → Configuration** saves only the settings on its own page; an unsaved change on another page is neither saved nor lost.
+### Saving settings
+
+Settings that belong together share one **Save**, at the right of their heading, which is unavailable until something changes. It stores only its own group; an unsaved change in another group is neither saved nor lost. A group taller than one and a half windows has a second **Save** beneath it. A single switch, a picture and an action on one row (an exemption, a module switch) take effect at once.
 
 ## Tags
 
@@ -102,7 +104,7 @@ Each **Save** button under **Email**, **Security** (including **Save token lifet
 
 ## Link types
 
-Under **Workflow → Link types**, define the vocabulary of links between records: each link type's name in both directions, its direction (upstream, downstream or none), which kinds of record it may join (**Can link from** / **Can link to**), and, in the **By artefact type** tab, which link types each kind of record may use. Deleting a link type that is in use opens a dialog to move its links to another type or delete them too. A switch on the same page decides whether project admins may add link types of their own and hide the organisation's. See [Links and traceability](../core-features/links-and-traceability.md#link-types).
+Under **Workflow → Link types**, define the vocabulary of links between records: each link type's name in both directions, its direction (upstream, downstream or none), which kinds of record it may join (**Can link from** / **Can link to**), and, in the **By artefact type** tab, which link types each kind of record may use. Search the list by either name, or filter it by direction and by whether a type is restricted. Deleting a link type that is in use opens a dialog to move its links to another type or delete them too. A switch on the same page decides whether project admins may add link types of their own and hide the organisation's. See [Links and traceability](../core-features/links-and-traceability.md#link-types).
 
 ## Stage workflows
 
@@ -114,7 +116,7 @@ Under **Projects → Default overview**, the row shows whether the organisation 
 
 ## Navigation names
 
-Under **Workflow → Navigation names**, set the name each project navigation entry uses by default (for example Decisions as ADRs). A project uses the organisation's name unless a parent project or the project itself names the entry differently, and a project manager can still override it under **Project Admin → Settings**. The entries listed are the core entries and those of the modules the organisation has enabled. A name affects the navigation, the page title and the back link of that entry's records only; **Restore** returns a row to its built-in name.
+Under **Workflow → Navigation names**, set the name each project navigation entry uses by default (for example Decisions as ADRs). A project uses the organisation's name unless a parent project or the project itself names the entry differently, and a project manager can still override it under **Project Admin → Settings**. The entries listed are the core entries and those of the modules the organisation has enabled. A group of related lists that share one navigation entry has its own row, listed while two or more of its lists are in use. A name affects the navigation, the page title and the back link of that entry's records only; **Restore** returns a row to its built-in name.
 
 ## Project codes
 
@@ -137,7 +139,7 @@ flowchart TD
 
 ### Organisation code
 
-Records the organisation itself owns and every project shares (Personas, Stakeholders, Stakeholder groups, Strategies, Future states and Guiding principles that you created at organisation level) are numbered within the organisation and qualified by the **organisation's** code: `ACME-PER-001`. They always show qualified, because a bare `PER-001` could equally be a project's own Persona. A project's own records of the same type follow the project-code rule above.
+Records the organisation itself owns and every project shares (Personas, Stakeholders, Stakeholder groups, Strategies and Guiding principles that you created at organisation level) are numbered within the organisation and qualified by the **organisation's** code: `ACME-PER-001`. They always show qualified, because a bare `PER-001` could equally be a project's own Persona. A project's own records of the same type follow the project-code rule above.
 
 Under **Projects → Organisation code**, change the organisation's code (letters and digits only, no hyphen, and different from every project code). You are asked to confirm: a qualified code already written down under the old code (in a document or a ticket) stops finding its record, though the records keep their own codes. The change is recorded in the audit log.
 
@@ -149,7 +151,7 @@ Under **Projects → Record codes**, choose the letters new records of each type
 
 | Record codes: the prefix of each record type, grouped under Core and each module |
 | --- |
-| ![Record codes panel on the organisation's Projects page with Core and Decision Management groups open and an editable prefix beside each record type](../../static/img/screenshots/org-record-codes.png) |
+| ![Record codes panel on the organisation's Projects page with the Core group open and an editable prefix beside each record type](../../static/img/screenshots/org-record-codes.png) |
 
 A prefix applies to records created afterwards. A record keeps the code it was issued, and the numbering continues without reusing a number, so `DEC-001` to `DEC-005` is followed by `ADR-006`. A requirement is outside this setting: its code is built from its component and category prefixes. A change is recorded in the audit log with the type and the prefixes only.
 
@@ -169,12 +171,12 @@ Configure an identity provider for the organisation under **SSO** — see [API &
 
 Where something keeps a module on in some projects, such as an [Enforced governance profile](../modules/traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on), choosing **Off** first asks for confirmation, naming what does, with the number of projects using the module and a link to them.
 
-A default only applies to projects created afterwards — changing it never switches a module on or off in an existing project. Sub-components (as of this writing, only [Context & Strategy](../modules/context-strategy-module/overview.md)'s, one per artefact type) sit behind a collapsed summary under their module, each with the same dropdown.
+A default only applies to projects created afterwards — changing it never switches a module on or off in an existing project. [Sub-components](../modules/overview.md#sub-component-enablement-finer-grained-than-a-whole-module) sit behind a collapsed summary under their module, each with the same dropdown.
 
 | Organisation admin: Modules |
 | --- |
 | One availability dropdown per module; Context & Strategy's sub-components collapsed behind a summary |
-| ![Organisation admin Modules page: each module row has a name, version, short description and one availability dropdown; Context & Strategy shows a collapsed "5 components" summary](../../static/img/screenshots/org-admin-modules.png) |
+| ![Organisation admin Modules page: each module row has a name, version, short description and one availability dropdown; Context & Strategy shows a collapsed components summary](../../static/img/screenshots/org-admin-modules.png) |
 
 See [Administering a project → Modules](./administering-a-project.md#modules) for the per-project switch, and [Modules → Overview](../modules/overview.md) for the full gating mechanics.
 
@@ -261,7 +263,7 @@ Organisation administrators can read it. To give an auditor access without the a
 
 ## Delegated sections
 
-Someone who is not an administrator is offered only the sections their rights reach: for example the Governance sections to an Organisation Governance Manager, the architecture types to an Architecture Org Admin, the request channels to a Feedback List Admin, and the audit log to an auditor.
+Someone who is not an administrator is offered only the sections their rights reach: for example the Governance sections to an Organisation Governance Manager, the architecture types to an Architecture Organisation Admin, the request channels to a Feedback List Admin, and the audit log to an auditor.
 
 ## Personal data in exports and imports
 

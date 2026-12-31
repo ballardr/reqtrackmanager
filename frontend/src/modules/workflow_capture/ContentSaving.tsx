@@ -8,20 +8,22 @@
  * Design decisions: Discard changes is offered only with Auto-save off, because with it on there is nothing held back
  * for more than a few seconds.
  *
- * External dependencies: `AutoSaveStatus`, `ConfirmDialog`.
+ * External dependencies: `AutoSaveStatus`, `ConfirmDialog`, `EditorConflictNotice`, `useSaveShortcut`.
  */
 import { useState } from "react";
 
 import { AutoSaveStatus } from "../../components/AutoSaveStatus";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { InlineMessage } from "../../components/InlineMessage";
+import { EditorConflictNotice } from "../../components/EditorConflictNotice";
 import { LabeledSelect } from "../../components/LabeledSelect";
+import { useSaveShortcut } from "../../hooks/useSaveShortcut";
 import { WORKFLOW_HELP } from "./help";
 import type { ContentSaving } from "./useContentSaving";
 
 /** Save, and what applies beside it. `dirty` and `busy` are the editor's. */
 export function ContentSaveControls({ saving, dirty, busy }: { saving: ContentSaving; dirty: boolean; busy: boolean }) {
   const [discarding, setDiscarding] = useState(false);
+  useSaveShortcut(() => void saving.save(), dirty && !busy && !saving.conflict);
   return (
     <div className="row" style={{ gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center", minWidth: 0 }}>
       <button
@@ -60,16 +62,7 @@ export function ContentSaveNotices({
   const [linkedSteps, setLinkedSteps] = useState<"keep" | "delete">("keep");
   return (
     <>
-      {saving.conflict && (
-        <div className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap" }}>
-          <InlineMessage tone="warning">
-            This workflow was changed by someone else. Reloading shows the latest version and discards your unsaved changes.
-          </InlineMessage>
-          <button type="button" className="btn btn-sm" onClick={() => { onReload?.(); saving.reload(); }}>
-            Reload workflow
-          </button>
-        </div>
-      )}
+      {saving.conflict && <EditorConflictNotice record="workflow" onReload={() => { onReload?.(); saving.reload(); }} />}
       {saving.choosing && (
         <ConfirmDialog
           title="Steps with links or comments"

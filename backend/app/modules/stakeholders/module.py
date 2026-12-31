@@ -13,7 +13,8 @@ Registered contributions:
 - `artefact_types`: persona, stakeholder, stakeholder_need, stakeholder_group, engagement,
   research_finding (valid `ArtefactLink` endpoints with FGAC atoms). Groups use the Stakeholder gate.
 - `scoring_schemes` (`scoring.py`), `scoring_target_providers["persona"]` (read by Context & Strategy's
-  Pain Point scoring) and `demand_party_providers` (read by Product Feedback), so no other module imports this one.
+  Pain point scoring) and `demand_party_providers` (read by Product Feedback), so no other module imports this one.
+- `rule_target_conditions` (`rule_conditions.py`): what a traceability rule may ask of a linked Engagement.
 - `on_org_created` seeds default Persona and Stakeholder types for each new organisation.
 - Org and project bundle hooks, composed here with Personas first because Stakeholders link to them.
 - Sub-components `persona`, `stakeholder`, `stakeholder_need` and `research_extras` (off by default);
@@ -45,6 +46,8 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
+    with_mcp_parts,
 )
 from app.modules.stakeholders import engagement_export, need_export, relationship_export, stakeholder_export
 from app.modules.stakeholders import export as persona_export
@@ -62,8 +65,11 @@ from app.modules.stakeholders.engagements import (
     RESEARCH_SUBCOMPONENT,
 )
 from app.modules.stakeholders.groups import GROUP_ARTEFACT_TYPE, GROUP_CODE_PREFIX
+from app.modules.stakeholders.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.stakeholders.lifecycles import LIFECYCLES
 from app.modules.stakeholders.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.stakeholders.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_VOCABULARIES
+from app.modules.stakeholders.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.stakeholders.models import (
     Engagement,
     EngagementFacilitator,
@@ -85,6 +91,7 @@ from app.modules.stakeholders.relationships import LINK_TYPE_SEEDS
 from app.modules.stakeholders.report_fields import REPORT_FIELDS
 from app.modules.stakeholders.report_starters import REPORT_STARTER_SECTIONS
 from app.modules.stakeholders.reports import REPORT_DEFINITIONS, REPORT_ROUTERS
+from app.modules.stakeholders.rule_conditions import CONDITIONS as RULE_TARGET_CONDITIONS
 from app.modules.stakeholders.scaling_probes import SCALING_PROBES
 from app.modules.stakeholders.scoring import STAKEHOLDER_SCORING_SCHEME
 from app.modules.stakeholders.search import SEARCH_PROVIDERS
@@ -101,6 +108,7 @@ from app.modules.stakeholders.service import (
     persona_scoring_targets,
 )
 from app.modules.stakeholders.summaries import ARTEFACT_SUMMARY_PROVIDERS, ARTEFACT_TYPE_LABELS
+from app.services.mcp_comment_tools import comment_tools
 from app.services.report_framework import report_mcp_tools
 from app.services.template_reset import fresh_drafts
 
@@ -253,14 +261,18 @@ def _reset_for_template(data: dict) -> None:
 
 def _import_project(db, project, data, file_bytes_by_ref, current_user, users, warnings) -> None:
     """Project bundle import: Personas, then Stakeholders (which link to them),
-    then Needs (which link to both), then the §10.5 relationships (which need
-    all of those plus other modules' Pain Points and Decisions), then Engagements
+    then Needs (which link to both), then Engagements
     (which link to Stakeholders, Personas, groups, Needs and other modules' Pain Points)."""
     persona_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
     stakeholder_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
     need_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
-    relationship_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
     engagement_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+
+
+def _import_late_project(db, project, data, file_bytes_by_ref, current_user, users, warnings) -> None:
+    """`ModuleProjectBundleHooks.import_late`: the §10.5 relationships, whose targets are other modules' records
+    (Pain Points, Decisions, architecture elements), so every module's records exist first."""
+    relationship_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
 
 
 def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUID]:
@@ -383,7 +395,7 @@ def _build_link_mcp_tools() -> tuple[McpToolDefinition, ...]:
     link_id = _path("link_id", "The relationship's link id (from the list tool).")
     kind_body = [
         _body("kind", "string", "A relationship kind key (see list_relationship_kinds).", required=True),
-        _body("target_type", "string", "The target's artefact type, e.g. pain_point, requirement, decision.", required=True),
+        _body("target_type", "string", "The target's artefact type, e.g. pain_point, requirement, decision, architecture_element.", required=True),
         _body("target_id", "uuid", "The target record's id (it must belong to this project).", required=True),
     ]
     tools: list[McpToolDefinition] = [
@@ -395,7 +407,7 @@ def _build_link_mcp_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="list_relationship_targets", method="GET", path_template=f"{prefix}/relationship-targets",
             description="Lists the project's records of one target type a relationship can point at.",
-            params=[_PROJECT_ID_PARAM, _query("target_type", "string", "e.g. pain_point, requirement, decision.")],
+            params=[_PROJECT_ID_PARAM, _query("target_type", "string", "e.g. pain_point, requirement, decision, architecture_element.")],
         ),
         McpToolDefinition(
             name="list_incoming_relationships", method="GET", path_template=f"{prefix}/relationships/incoming",
@@ -725,6 +737,19 @@ def _build_engagement_mcp_tools() -> tuple[McpToolDefinition, ...]:
     return tuple(tools)
 
 
+def _comment_mcp_tools() -> tuple[McpToolDefinition, ...]:
+    """The list and add comment tools of the Stakeholder, Persona, Stakeholder Need and Engagement records."""
+    tools: tuple[McpToolDefinition, ...] = ()
+    for noun, label, plural, id_name in (
+        ("stakeholder", "Stakeholder", "stakeholders", "stakeholder_id"), ("persona", "Persona", "personas", "persona_id"),
+        ("stakeholder_need", "Stakeholder Need", "needs", "need_id"), ("engagement", "Engagement", "engagements", "engagement_id"),
+    ):
+        tools += comment_tools(
+            noun=noun, label=label, record_path=f"{_PROJECT_ROUTER_PREFIX}/{plural}/{{{id_name}}}", id_param=id_name,
+        )
+    return tools
+
+
 def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
     """Persona, Stakeholder and Stakeholder Need read and write tools (no approval-gated action
     exists, so no `require_ai_approvals_enabled` handling is needed). There is
@@ -733,7 +758,7 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
     persona_path = f"{_PROJECT_ROUTER_PREFIX}/personas/{{persona_id}}"
     stakeholder_path = f"{_PROJECT_ROUTER_PREFIX}/stakeholders/{{stakeholder_id}}"
     need_path = f"{_PROJECT_ROUTER_PREFIX}/needs/{{need_id}}"
-    return _build_link_mcp_tools() + _build_group_mcp_tools() + _build_engagement_mcp_tools() + report_mcp_tools(
+    return _comment_mcp_tools() + _build_link_mcp_tools() + _build_group_mcp_tools() + _build_engagement_mcp_tools() + report_mcp_tools(
         REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX,
     ) + (
         McpToolDefinition(
@@ -782,12 +807,16 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
                     *_PERSONA_FIELD_PARAMS, _body("change_note", "string", "Reason for the change.")],
         ),
         McpToolDefinition(
-            name="activate_persona", description="Moves a Draft or Retired Persona to Active.", method="POST",
+            name="activate_persona",
+            description="Moves a Draft Persona to Active, or reinstates a Withdrawn one (send a comment; refused after the reinstate window).",
+            method="POST",
             path_template=f"{persona_path}/activate", params=[_PROJECT_ID_PARAM, _PERSONA_ID_PARAM,
                                                               _body("comment", "string", "Optional comment.")],
         ),
         McpToolDefinition(
-            name="retire_persona", description="Moves a Draft or Active Persona to Retired.", method="POST",
+            name="retire_persona",
+            description="Withdraws an Active Persona with the reason Retired. Only an Active Persona can be withdrawn.",
+            method="POST",
             path_template=f"{persona_path}/retire", params=[_PROJECT_ID_PARAM, _PERSONA_ID_PARAM,
                                                             _body("comment", "string", "Optional comment.")],
         ),
@@ -844,12 +873,14 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
                     *_STAKEHOLDER_FIELD_PARAMS, _body("change_note", "string", "Reason for the change.")],
         ),
         McpToolDefinition(
-            name="activate_stakeholder", description="Moves a Draft or Retired Stakeholder to Active.",
+            name="activate_stakeholder",
+            description="Moves a Draft Stakeholder to Active, or reinstates a Withdrawn one (send a comment; refused after the reinstate window).",
             method="POST", path_template=f"{stakeholder_path}/activate",
             params=[_PROJECT_ID_PARAM, _STAKEHOLDER_ID_PARAM, _body("comment", "string", "Optional comment.")],
         ),
         McpToolDefinition(
-            name="retire_stakeholder", description="Moves a Draft or Active Stakeholder to Retired.",
+            name="retire_stakeholder",
+            description="Withdraws an Active Stakeholder with the reason Retired. Only an Active Stakeholder can be withdrawn.",
             method="POST", path_template=f"{stakeholder_path}/retire",
             params=[_PROJECT_ID_PARAM, _STAKEHOLDER_ID_PARAM, _body("comment", "string", "Optional comment.")],
         ),
@@ -875,12 +906,17 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
                     *_NEED_FIELD_PARAMS, _body("change_note", "string", "Reason for the change.")],
         ),
         McpToolDefinition(
-            name="activate_stakeholder_need", description="Moves a Draft or Retired Stakeholder Need to Active.",
+            name="activate_stakeholder_need",
+            description=(
+                "Moves a Draft Stakeholder Need to Active, or reinstates a Withdrawn one "
+                "(send a comment; refused after the reinstate window)."
+            ),
             method="POST", path_template=f"{need_path}/activate",
             params=[_PROJECT_ID_PARAM, _NEED_ID_PARAM, _body("comment", "string", "Optional comment.")],
         ),
         McpToolDefinition(
-            name="retire_stakeholder_need", description="Moves a Draft or Active Stakeholder Need to Retired.",
+            name="retire_stakeholder_need",
+            description="Withdraws an Active Stakeholder Need with the reason Retired. Only an Active Need can be withdrawn.",
             method="POST", path_template=f"{need_path}/retire",
             params=[_PROJECT_ID_PARAM, _NEED_ID_PARAM, _body("comment", "string", "Optional comment.")],
         ),
@@ -893,6 +929,8 @@ _MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="
 
 MODULE_DEFINITION = ModuleDefinition(
     key=STAKEHOLDERS_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     activity_metadata_types={"project_persona_type": "structure", "project_stakeholder_type": "structure"},
     name="Stakeholders & Personas",
     description=(
@@ -929,6 +967,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     lifecycles=LIFECYCLES,
+    approved_change={"persona": "new_version", "stakeholder": "new_version", "stakeholder_need": "new_version"},
     no_lifecycle={
         "stakeholder_group": "A group is a named set of stakeholders with no status.",
         "engagement": "An engagement is a dated record of contact; it has no status path.",
@@ -948,6 +987,16 @@ MODULE_DEFINITION = ModuleDefinition(
     report_starter_sections=REPORT_STARTER_SECTIONS,
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
+    rule_target_conditions=RULE_TARGET_CONDITIONS,
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.stakeholders.seed_demo:seed_records", 50),
+        SeedHook("demo", "links", "app.modules.stakeholders.seed_demo:seed_links", 50),
+        SeedHook("demo", "decorations", "app.modules.stakeholders.seed_demo:seed_decorations", 50),
+        SeedHook("demo", "summary", "app.modules.stakeholders.seed_demo:seed_summary", 50),
+        SeedHook("e2e", "records", "app.modules.stakeholders.seed_e2e:seed_records", 20),
+        SeedHook("e2e", "links", "app.modules.stakeholders.seed_e2e:seed_links", 20),
+        SeedHook("e2e", "summary", "app.modules.stakeholders.seed_e2e:seed_summary", 20),
+    ),
     perf_generators={
         "persona": PerfDatasetGenerator(generate=generate_personas, order=120),
         "stakeholder": PerfDatasetGenerator(generate=generate_stakeholders, order=125),
@@ -967,7 +1016,7 @@ MODULE_DEFINITION = ModuleDefinition(
     sub_components=(
         ModuleSubComponentDefinition(key="persona", name="Personas", default_enabled=True),
         ModuleSubComponentDefinition(key="stakeholder", name="Stakeholders", default_enabled=True),
-        ModuleSubComponentDefinition(key="stakeholder_need", name="Stakeholder Needs", default_enabled=True),
+        ModuleSubComponentDefinition(key="stakeholder_need", name="Stakeholder needs", default_enabled=True),
         # Off by default: the engagement log is enough for most projects, and the extras (session prompts,
         # anonymous participants, findings) are for projects that run research sessions.
         ModuleSubComponentDefinition(key=RESEARCH_SUBCOMPONENT, name="Research extras", default_enabled=False),
@@ -982,7 +1031,7 @@ MODULE_DEFINITION = ModuleDefinition(
         export=_export_org, import_=_import_org, export_files=_export_org_files, import_records=_import_org_records,
     ),
     project_bundle_hooks=ModuleProjectBundleHooks(
-        export=_export_project, import_=_import_project,
+        export=_export_project, import_=_import_project, import_late=_import_late_project,
         template_configuration_keys=frozenset({
             "project_persona_types", "project_persona_hidden_org_types", "project_persona_visibility",
             "project_stakeholder_types", "project_stakeholder_hidden_org_types", "project_stakeholder_visibility",
@@ -1061,6 +1110,10 @@ MODULE_DEFINITION = ModuleDefinition(
     principal_references=_principal_references(),
     reports=REPORT_DEFINITIONS,
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_kept_typed=MCP_KEPT_TYPED,
+    mcp_retire_report_tools=True,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={
         "need_id": "list_stakeholder_needs",

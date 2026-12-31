@@ -31,13 +31,13 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
+from app.modules.architecture import end_state
 from app.modules.architecture import state_machine_checks as checks
 from app.modules.architecture.diagrams import _check_new_element, leaders_of, machine_notes_of, note_out, sync_notes
 from app.modules.architecture.enums import AttachPoint, LabelPosition, LeaderKind, LineShape, RecordStatus, StateKind, ValidationSeverity
@@ -50,7 +50,17 @@ from app.modules.architecture.models import (
     ArchitectureStateMachineDiagram,
     ArchitectureTransition,
 )
-from app.modules.architecture.records import RuleError, _check_version, _detail, _forget, _touch, require_lifecycle_move
+from app.modules.architecture.records import (
+    ElementOwner,
+    RuleError,
+    _check_version,
+    _detail,
+    _forget,
+    _touch,
+    _usable_folder,
+    folder_paths,
+    require_lifecycle_move,
+)
 from app.modules.architecture.schemas import (
     NoteIn,
     StateCreate,
@@ -74,7 +84,10 @@ from app.modules.architecture.service import (
 )
 from app.modules.architecture.transitions import move_refusal
 from app.modules.architecture.visibility import Viewer, visible_element_ids
+from app.modules.registry import dropped_states
+from app.services import withdrawal
 from app.services.audit import log_event
+from app.services.ended_filter import live_flat
 from app.services.sequences import generate_unique_code
 
 #: The deepest a state tree may be (a top-level state is depth 1).
@@ -126,7 +139,7 @@ def list_state_machines(
     """The project's state machine diagrams whose element the viewer may read, ordered by code."""
     query = select(ArchitectureStateMachineDiagram).where(ArchitectureStateMachineDiagram.project_id == project_id)
     if not include_archived:
-        query = query.where(ArchitectureStateMachineDiagram.is_archived.is_(False))
+        query = query.where(live_flat(STATE_MACHINE_ARTEFACT_TYPE, ArchitectureStateMachineDiagram.status))
     rows = list(db.scalars(query.order_by(ArchitectureStateMachineDiagram.unique_code)))
     readable = visible_element_ids(db, viewer, {r.element_id for r in rows})
     return [r for r in rows if r.element_id in readable]
@@ -217,15 +230,17 @@ def create_state_machine(
     commits, so a refused activation stores nothing.
 
     Raises:
-        RuleError: 400 for an element the person cannot use; `ActivationRefused` (409) when `activate` is set, since a
-            new diagram has no initial state.
+        RuleError: 400 for an element or a folder the person cannot use; `ActivationRefused` (409) when `activate` is
+            set, since a new diagram has no initial state.
     """
     _check_new_element(db, Viewer.of_user(actor, project), [payload.element_id])
+    if payload.folder_id is not None:
+        _usable_folder(db, ElementOwner.of_project(project), "diagram", payload.folder_id)
     diagram = ArchitectureStateMachineDiagram(
         project_id=project.id,
         unique_code=generate_unique_code(db, project, STATE_MACHINE_ARTEFACT_TYPE, STATE_MACHINE_CODE_PREFIX),
         name=payload.name.strip(), description=payload.description, element_id=payload.element_id, line_shape=payload.line_shape.value,
-        status=RecordStatus.DRAFT.value, version=1, creator_id=actor.id, is_archived=False,
+        folder_id=payload.folder_id, status=RecordStatus.DRAFT.value, version=1, creator_id=actor.id,
     )
     db.add(diagram)
     db.flush()
@@ -243,7 +258,7 @@ def update_state_machine(
     """Applies the fields the body names. The caller commits.
 
     Raises:
-        RuleError: 404 if absent, 409 on a stale `version`, 400 for an element the person cannot use.
+        RuleError: 404 if absent, 409 on a stale `version`, 400 for an element or a folder the person cannot use.
     """
     viewer = Viewer.of_user(actor, project)
     diagram = get_state_machine(db, viewer, project.id, diagram_id, lock=True)
@@ -260,6 +275,10 @@ def update_state_machine(
         changes["line_hops"] = payload.line_hops
     if payload.line_shape is not None and payload.line_shape.value != diagram.line_shape:
         changes["line_shape"] = payload.line_shape.value
+    if "folder_id" in payload.model_fields_set and payload.folder_id != diagram.folder_id:
+        if payload.folder_id is not None:
+            _usable_folder(db, ElementOwner.of_project(project), "diagram", payload.folder_id)
+        changes["folder_id"] = payload.folder_id
     if not changes:
         return diagram
     _touch(diagram, **changes)
@@ -270,8 +289,11 @@ def update_state_machine(
 
 def change_state_machine_status(
     db: Session, project: Any, actor: User, diagram_id: uuid.UUID, version: int, status: RecordStatus,
+    *, via_withdrawal: bool = False,
 ) -> ArchitectureStateMachineDiagram:
-    """Moves the diagram to `status`; the move to `active` needs a diagram without an error issue. The caller commits.
+    """Moves the diagram to `status`; the move to `active` needs a diagram without an error issue. A move to or from
+    Withdrawn keeps the withdrawal overlay in step unless `via_withdrawal` (`services.withdrawal` makes that move itself).
+    The caller commits.
 
     Raises:
         RuleError: 404 if absent, 409 on a stale version, a move the map does not allow, or (`ActivationRefused`) errors.
@@ -287,27 +309,12 @@ def change_state_machine_status(
     previous = diagram.status
     _touch(diagram, status=status.value)
     db.flush()
-    _audit_machine(db, diagram.id, "status_changed", actor, project.id, previous=previous, status=status.value)
-    return diagram
-
-
-def set_state_machine_archived(
-    db: Session, project: Any, actor: User, diagram_id: uuid.UUID, archived: bool,
-) -> ArchitectureStateMachineDiagram:
-    """Archives or unarchives a diagram. The caller commits.
-
-    Raises:
-        RuleError: 404 if absent.
-    """
-    diagram = get_state_machine(db, Viewer.of_user(actor, project), project.id, diagram_id, lock=True)
-    if diagram.is_archived == archived:
-        return diagram
-    diagram.is_archived = archived
-    diagram.archived_at = datetime.now(UTC) if archived else None
-    diagram.archived_by = actor.id if archived else None
-    diagram.version += 1
-    db.flush()
-    _audit_machine(db, diagram.id, "archived" if archived else "unarchived", actor, project.id)
+    if not via_withdrawal:
+        _audit_machine(db, diagram.id, "status_changed", actor, project.id, previous=previous, status=status.value)
+        end_state.sync_overlay(
+            db, actor, STATE_MACHINE_ARTEFACT_TYPE, diagram.id,
+            withdrawal.RecordOwner(project.organization_id, project.id), previous=previous, status=status,
+        )
     return diagram
 
 
@@ -816,15 +823,18 @@ def state_machine_outs(
     state_counts, transition_counts = counts(ArchitectureState), counts(ArchitectureTransition)
     found = checks.validation_by_diagram(db, ids)
     elements = _element_info(db, viewer, (d.element_id for d in diagrams))
+    paths = folder_paths(db, (d.folder_id for d in diagrams))
     out: list[StateMachineDiagramOut] = []
+    dropped = dropped_states(STATE_MACHINE_ARTEFACT_TYPE)
     for d in diagrams:
         code, name = elements.get(d.element_id, (None, None))
         issues = found.get(d.id, [])
         out.append(StateMachineDiagramOut(
             id=d.id, project_id=d.project_id, unique_code=d.unique_code, name=d.name, description=d.description,
-            element_id=d.element_id, element_code=code, element_name=name, line_hops=d.line_hops, line_shape=LineShape(d.line_shape), status=d.status,
+            element_id=d.element_id, element_code=code, element_name=name, line_hops=d.line_hops, line_shape=LineShape(d.line_shape),
+            folder_id=d.folder_id, folder_path=paths.get(d.folder_id) if d.folder_id else None, status=d.status,
             allowed_status_moves=moves.of(d.project_id, d.status), version=d.version, creator_id=d.creator_id,
-            is_archived=d.is_archived, archived_at=d.archived_at, created_at=d.created_at, updated_at=d.updated_at,
+            is_ended=d.status in dropped, created_at=d.created_at, updated_at=d.updated_at,
             state_count=state_counts.get(d.id, 0), transition_count=transition_counts.get(d.id, 0),
             error_count=sum(1 for f in issues if f.severity == ValidationSeverity.ERROR),
             warning_count=sum(1 for f in issues if f.severity == ValidationSeverity.WARNING),
@@ -847,6 +857,7 @@ def state_outs(db: Session, states: Sequence[ArchitectureState], viewer: Viewer)
         ).tuples()
     } if any(s.parent_state_id for s in states) else {}
     out: list[StateOut] = []
+    dropped = dropped_states(STATE_MACHINE_ARTEFACT_TYPE)
     for s in states:
         d = diagrams[s.state_machine_diagram_id]
         code, name = elements.get(d.element_id, (None, None))
@@ -858,7 +869,7 @@ def state_outs(db: Session, states: Sequence[ArchitectureState], viewer: Viewer)
             parent_state_id=s.parent_state_id, parent_state_code=parent_codes.get(s.parent_state_id) if s.parent_state_id else None,
             entry_action=s.entry_action, exit_action=s.exit_action, activity=s.activity, label=s.label,
             label_position=s.label_position, x=s.x, y=s.y, width=s.width,
-            height=s.height, collapsed=s.collapsed, status=d.status, is_archived=d.is_archived, creator_id=s.creator_id,
+            height=s.height, collapsed=s.collapsed, status=d.status, is_ended=d.status in dropped, creator_id=s.creator_id,
             created_at=s.created_at, updated_at=s.updated_at,
         ))
     return out

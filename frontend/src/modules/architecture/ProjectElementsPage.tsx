@@ -2,15 +2,15 @@
  * Module: modules/architecture/ProjectElementsPage
  *
  * The project's elements, the Elements tab of `SystemArchitecturePage` (`/projects/:projectId/modules/architecture?tab=elements`;
- * `chrome` is the page's tab strip). Two views over the same filtered set, switched with `Tabs`:
- * - *List*: a `DirectoryTable` (code opens the detail page) with type, owner, parent, connection count and status (every column but the code, name and status is
+ * `chrome` is the page's tab strip). Three views over the same filtered set, chosen with the one view toggle:
+ * - *Tiles* and *List*: a `RecordList` (code opens the detail page) with type, owner, parent, connection count and status (every column but the code, name and status is
  *   chosen with the column chooser; Parent and Connections are off until chosen), plus a
  *   `FilterPanel` (search, status, type, "Open only", scope, tags, archived).
  * - *Tree*: the elements arranged by parent, each a link to its page. An element whose parent is filtered out is shown at
  *   the top level, so every match is visible.
  *
  * Elements other owners share with this project appear in the same lists, marked "Shared" and read-only. The list opens on
- * open elements only (`useOpenOnly`); the view and filters live in the URL, so the page comes back as it was left. Status
+ * open elements only (`useOpenOnly`); the filters live in the URL, so the page comes back as it was left, and the view is remembered (`useAddressedViewMode`). Status
  * and type render through their label maps. Create uses `ElementFormModal`, the same fields as the edit form.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -19,7 +19,9 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { rowProjectId } from "../../api/projectScope";
 import type { ActionMenuItem } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import type { ViewMode } from "../../components/ViewToggle";
 import { FilterBadge } from "../../components/FilterBadge";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
@@ -29,14 +31,15 @@ import { ProjectScopeFilter } from "../../components/ProjectScopeFilter";
 import { ProjectScopeLabel } from "../../components/ProjectScopeLabel";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { Spinner } from "../../components/Spinner";
-import { Tabs, tabPanelProps } from "../../components/Tabs";
 import { TagFilterField } from "../../components/TagFilterField";
 import { TreeView } from "../../components/TreeView";
 import { toErrorMessage } from "../../context/ToastContext";
 import { useStrings } from "../../context/TerminologyContext";
+import { useAddressedViewMode } from "../../hooks/useAddressedViewMode";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
@@ -51,15 +54,17 @@ import { ARCHITECTURE_PAGE_TITLE, type ArchitectureListChrome } from "./architec
 import { buildElementTree, elementCodeRecord } from "./architectureFields";
 import { ElementFormModal } from "./ElementFormModal";
 import { useCreateElement } from "./useCreateElement";
+import { ARCHITECTURE_HELP } from "./help";
 import { useFolderListControls } from "./useFolderListControls";
 import { useInterchangeActions } from "./useInterchangeActions";
 import { useArchitectureReference } from "./useArchitectureReference";
 import {
   ARCHITECTURE_STATUS_LABEL, ARCHITECTURE_STATUS_TONE, type ArchitectureElement, type ArchitectureRecordStatus, isOutOfUse,
 } from "./types";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
-type View = "list" | "tree";
-const VIEW_PARAMS: readonly View[] = ["tree"];
+const VIEWS: readonly ViewMode[] = ["tiles", "list", "tree"];
 const STATUSES = Object.keys(ARCHITECTURE_STATUS_LABEL) as ArchitectureRecordStatus[];
 
 export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrome }) {
@@ -68,13 +73,13 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
   const initial = useInitialSearchParams();
   const reference = useArchitectureReference(projectId);
 
-  const [viewParam, setViewParam] = useUrlChoice("view", VIEW_PARAMS);
-  const view: View = viewParam || "list";
+  const view = useAddressedViewMode("architecture.elements", VIEWS);
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES, LEGACY_STATUS_PARAMS);
   const [typeFilter, setTypeFilter] = useUrlText("type");
   const [openOnly, setOpenOnly] = useOpenOnly(initial, STATUSES);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
   const listSort = useListSort("elements", ELEMENT_SORT_KEYS, "code");
@@ -98,12 +103,12 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
     if (!projectId) return;
     let active = true;
     const api = projectElementApi(projectId);
-    api.list({ include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope })
+    api.list({ include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope })
       .then((list) => { if (active) { setElements(list); setLoadError(null); } })
       .catch((err) => { if (active) setLoadError(toErrorMessage(err, "System Architecture is not enabled for this project, or you do not have access to it.")); });
     api.listShared().then((list) => { if (active) setShared(list); }).catch(() => { if (active) setShared([]); });
     return () => { active = false; };
-  }, [projectId, includeArchived, refreshKey, tagFilter.listFilters, projectScope.scope]);
+  }, [projectId, listEnded, refreshKey, tagFilter.listFilters, projectScope.scope]);
 
   const matches = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -146,7 +151,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
     },
   ];
 
-  const shown = useOptionalColumns("architecture_elements", columns, { projectId, artefactType: "architecture_element", rows: rows, rowId: (e) => e.id });
+  const shown = useOptionalColumns("architecture_elements", columns, { empty: usePageListEmpty(elements && rows), records: { projectId, artefactType: "architecture_element", rows: rows, rowId: (e) => e.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -174,17 +179,23 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
   const emptyState = (
     <p className="text-muted">
       {emptyBecauseOfOpenOnly
-        ? "No open elements. Untick Open only to include retired ones."
+        ? "No open elements. Untick Open only to include withdrawn ones."
         : rows.length === 0 ? "No elements recorded for this project yet." : "No elements match these filters."}
     </p>
   );
 
+  /** The tree has no selection, so opening it leaves no hidden element selected. */
+  const chooseView = (next: ViewMode) => {
+    if (next === "tree") folders.setSelected(new Set());
+    view.choose(next);
+  };
+
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         records={{ projectId, recordType: "architecture_element", filters: filterParams().toString(), onImported: () => setRefreshKey((k) => k + 1) }}
-        menuItems={menuItems} columnChooser={shown.chooser}
+        menuItems={menuItems} columnChooser={view.mode === "tree" ? null : shown.chooser}
         actions={<button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>New element</button>}
         filter={
           <FilterPanel
@@ -204,36 +215,26 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
             <ProjectScopeFilter scope={projectScope} />
             <TagFilterField projectId={projectId} artefactType="architecture_element" filter={tagFilter} />
             <SortField list={listSort} columns={columns} />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >
-        <Tabs
-          idPrefix="elements-view"
-          tabs={[{ key: "list", label: "List" }, { key: "tree", label: "Tree" }]}
-          active={view}
-          onChange={(next) => setViewParam(next === "tree" ? "tree" : "")}
-        />
-        <div className="stack" {...tabPanelProps("elements-view", view)}>
-          {view === "list" ? (
-            <>
-            {folders.bar}
-            <DirectoryTable
-              ariaLabel="Elements" columns={shown.columns} rows={sorted} rowKey={(e) => e.id}
-              selection={{
-                selected: folders.selected, onChange: folders.setSelected, label: (e) => `Select ${e.unique_code}`,
-                selectable: (e) => e.project_id === projectId, allLabel: "Select all elements",
-              }}
-              sort={listSort.sort} onSort={listSort.onHeaderSort}
-              placements={{ projectId, artefactType: "architecture_element", rowId: (e) => e.id }}
-              rowHref={rowHref} emptyState={emptyState}
-            />
-            </>
-          ) : (
+        <RecordList
+          toolbar={folders.bar}
+          view={[view.mode, chooseView]} tile={{ name: (e) => e.name, extra: (e) => <>{e.shared && <Badge tone="info">Shared</Badge>}<ProjectScopeLabel row={e} /></> }}
+          ariaLabel="Elements" columns={shown.columns} rows={sorted} rowKey={(e) => e.id}
+          selection={{
+            selected: folders.selected, onChange: folders.setSelected, label: (e) => `Select ${e.unique_code}`,
+            selectable: (e) => e.project_id === projectId, notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all elements",
+          }}
+          sort={listSort.sort} onSort={listSort.onHeaderSort}
+          placements={{ projectId, artefactType: "architecture_element", rowId: (e) => e.id }}
+          rowHref={rowHref} emptyState={emptyState}
+          tree={(
             <TreeView
               nodes={tree}
               nodeLabel={(node) => node.element.name}
-              emptyText={emptyBecauseOfOpenOnly ? "No open elements. Untick Open only to include retired ones." : "No elements match these filters."}
+              emptyText={emptyBecauseOfOpenOnly ? "No open elements. Untick Open only to include withdrawn ones." : "No elements match these filters."}
               renderNode={(node) => (
                 <span className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
                   <Link to={rowHref(node.element)}>
@@ -246,7 +247,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
               )}
             />
           )}
-        </div>
+        />
       </ListPageLayout>
 
       {folders.dialog}

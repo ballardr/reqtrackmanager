@@ -30,11 +30,14 @@ import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { projectGovernanceApi } from "./api";
 import { ApprovalPolicyModal } from "./ApprovalPolicyModal";
 import { APPROVAL_RULE_LABEL, EMPTY_APPROVAL_POLICY, groupId, roleId, sourceLabel } from "./approverRoles";
-import { PolicyTable } from "./PolicyTable";
+import { PolicyTable } from "../../components/PolicyTable";
 import type { ApprovalPolicyValues, ApproverSource, ProjectApproval, ProjectApprovalPolicy } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 
 /** One row of the table: a record type's own policy (`subtype` is `null`) or the policy limited to one type of its records. */
 interface ApprovalRow extends ProjectApprovalPolicy {
+  specific?: boolean;
   artefact_type: string;
   label: string;
   subtype: string | null;
@@ -89,6 +92,7 @@ function ruleText(row: ApprovalRow): string {
 
 /** @param projectId The project whose approval policy is shown. */
 export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
+  const exportItems = usePolicyKindExport("project", projectId, [POLICY_KIND.approval], "approval policy");
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectApproval | null>(null);
   const [failed, setFailed] = useState(false);
@@ -137,9 +141,12 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
       <PolicyTable
+        menu={data.can_manage && <ListMenuItems items={exportItems} />}
         ariaLabel="Approval policy by record type"
         rows={rows}
         emptyText="No record type of this organisation has an approval gate."
+        given={(row) => row.specific === true}
+        onAdd={data.can_manage && definition.allowed ? setEditing : undefined}
         columns={[
           {
             key: "effective", label: "Effective approvers",
@@ -182,8 +189,9 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
           },
         ]}
         rowMenu={data.can_manage ? (row) => {
-          if (!definition.allowed) return row.own === null ? null : [{ label: "Remove own approvers", danger: true, onSelect: () => setRemoving(row) }];
-          const items = [{ label: "Edit approvers", onSelect: () => setEditing(row) }];
+          const remove = row.own === null ? [] : [{ label: "Remove own approvers", danger: true, onSelect: () => setRemoving(row) }];
+          if (!definition.allowed) return remove.length > 0 ? remove : null;
+          const items = [{ label: "Edit approvers", onSelect: () => setEditing(row) }, ...remove];
           return row.subtype === null && freeNames(row).length > 0
             ? [...items, { label: `Add approvers limited to one ${row.label} type`, onSelect: () => setAdding(row) }]
             : items;

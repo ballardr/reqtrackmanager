@@ -135,7 +135,7 @@ def test_the_stage_figures_are_shown_to_a_member_who_may_read_no_record_type(cli
     _turn_components_on(client, token, pid)
     monkeypatch.setattr(health, "readable_provider", lambda db, user, p, t, held=None: None)
     keys = {c["key"] for c in _get_health(client, token, pid)["categories"]}
-    assert keys == {STAGE, TRACK}
+    assert keys == {STAGE, TRACK, "traceability:links_to_review"}
 
 
 def _statements(project_id: str) -> int:

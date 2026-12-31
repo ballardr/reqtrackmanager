@@ -4,7 +4,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../../api/client";
 import type { OrgGroup, OrgUser, ProjectGroup } from "../../api/types";
 import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures";
-import { buildFileAsset, withRouter, withToast } from "../../testing/storybook-helpers";
+import { buildEndState, buildFileAsset, withRouter, withToast } from "../../testing/storybook-helpers";
 import { RequirementAssessmentPanel } from "./RequirementAssessmentPanel";
 import type {
   ComplianceEvidence,
@@ -32,7 +32,7 @@ function pcr(overrides: Partial<ProjectComplianceRequirement> = {}): ProjectComp
     id: "pcr-1", project_compliance_id: PC_ID, requirement_id: "req-1",
     explicit_applicability: null, effective_applicability: "applicable", applicability_source: "explicit",
     justification: "", notes: "", compliance_status: "in_progress", assessed_at: null, assessed_by: null,
-    applicability_set_at: null, applicability_set_by: null, approval_state: "not_assessed",
+    applicability_set_at: null, applicability_set_by: null, approval_state: "needs_assessment",
     approval_decided_at: null, approval_decided_by: null, decision_note: "",
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", ...overrides,
   };
@@ -58,6 +58,7 @@ function actionAssessment(overrides: Partial<ComplianceRequiredActionAssessment>
  */
 function mockApis(pcrRow: ProjectComplianceRequirement, assessments: ComplianceRequiredActionAssessment[] = [actionAssessment()]) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/end-state")) return buildEndState({ state: "draft", kind: null });
     if (path.includes("/users/search")) {
       const needle = new URLSearchParams(path.split("?")[1]).get("q")?.toLowerCase() ?? "";
       return { members: ORG_USERS.filter((u) => u.display_name.toLowerCase().includes(needle)), external: null };
@@ -89,7 +90,7 @@ function evidence(overrides: Partial<ComplianceEvidence> = {}): ComplianceEviden
     id: "ev-1", project_id: PROJECT_ID, unique_code: "EVD-001", title: "Existing Access Review", description: "",
     issuing_organisation: null, issued_date: null, expiry_date: null,
     provided_by: "user-1", provided_at: "2026-01-01T00:00:00Z", notes: "", validity_state: "valid",
-    is_archived: false, archived_at: null, archived_by: null,
+    status: "active", is_ended: false,
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
     linked_requirement_ids: [], linked_required_action_assessment_ids: [], ...overrides,
   };
@@ -102,6 +103,7 @@ function mockEvidenceApis(pcrRow: ProjectComplianceRequirement) {
   let linked: ComplianceEvidence[] = [];
 
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/end-state")) return buildEndState({ state: "draft", kind: null });
     if (path.includes("/link-graph")) return buildGraph();
     if (path.includes("/required-action-assessments")) return [];
     if (path.includes("/required-actions")) return [];
@@ -310,7 +312,7 @@ export const EvidenceLinkExistingAndUploadNew: Story = {
     await waitFor(() => expect(body.getByText("No evidence linked yet.")).toBeInTheDocument());
 
     // --- Link existing.
-    await userEvent.selectOptions(body.getByLabelText("Link existing evidence"), "ev-1");
+    await userEvent.selectOptions(body.getByLabelText("Link existing evidence to this requirement"), "ev-1");
     // The Notes field's formatting toolbar has a Link button too; the evidence form's is the one outside any toolbar.
     const linkButton = body.getAllByRole("button", { name: "Link" }).find((button) => !button.closest('[role="toolbar"]'));
     await userEvent.click(linkButton as HTMLElement);
@@ -348,6 +350,48 @@ export const EvidenceLinkExistingAndUploadNew: Story = {
     await userEvent.click(filesDialogScope.getByRole("button", { name: "Done" }));
 
     await waitFor(() => expect(body.getByText("New Access Report")).toBeInTheDocument());
+  },
+};
+
+/** A required action has its own evidence: linking and unlinking go through the action routes, apart from the requirement's. */
+export const EvidenceLinkedToARequiredAction: Story = {
+  args: { pcr: pcr() },
+  beforeEach: () => {
+    let library: ComplianceEvidence[] = [evidence({ id: "ev-9", title: "Training attendance register" })];
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/end-state")) return buildEndState({ state: "draft", kind: null });
+      if (path.includes("/link-graph")) return buildGraph();
+      if (path.includes("/required-action-assessments")) return [actionAssessment()];
+      if (path.includes("/required-actions")) return [ACTION_DEF];
+      if (path.includes("/requirements/") && path.endsWith("/evidence")) return [];
+      if (path.endsWith("/evidence")) return library;
+      return [];
+    });
+    spyOn(api, "post").mockImplementation(async (path: string) => {
+      if (path.endsWith("/action-links")) {
+        library = library.map((e) => ({ ...e, linked_required_action_assessment_ids: ["aa-1"] }));
+        return library[0];
+      }
+      throw new Error(`unmocked POST: ${path}`);
+    });
+    spyOn(api, "delete").mockImplementation(async () => {
+      library = library.map((e) => ({ ...e, linked_required_action_assessment_ids: [] }));
+    });
+  },
+  play: async () => {
+    const body = within(document.body);
+    const group = await body.findByRole("group", { name: `Evidence for required action ${ACTION_DEF.name}` });
+    await within(group).findByText("No evidence linked to this required action yet.");
+
+    await userEvent.selectOptions(within(group).getByLabelText(`Link existing evidence to required action ${ACTION_DEF.name}`), "ev-9");
+    await userEvent.click(within(group).getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      `/api/v1/projects/${PROJECT_ID}/modules/compliance/evidence/ev-9/action-links`, { required_action_assessment_id: "aa-1" },
+    ));
+    await userEvent.click(await within(group).findByRole("button", { name: "Unlink Training attendance register" }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith(
+      `/api/v1/projects/${PROJECT_ID}/modules/compliance/evidence/ev-9/action-links/aa-1`,
+    ));
   },
 };
 

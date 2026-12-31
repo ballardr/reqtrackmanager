@@ -14,6 +14,7 @@ import { useState } from "react";
 import { TextAreaField, TextField, ToggleField } from "../../components/FormFields";
 import { FormGridFull } from "../../components/FormGrid";
 import { LabeledSelect } from "../../components/LabeledSelect";
+import { Notice } from "../../components/Notice";
 import { TreeSelectField } from "../../components/TreeSelectField";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import { guideConnectionTypes, mismatchWarning, suggestedGroup } from "./connectionGuidance";
@@ -98,7 +99,7 @@ export function ConnectionFieldGroup({
             onChange={setShowAll} hint={showAll ? undefined : `${stillHidden.length} hidden`}
           />
         )}
-        {warning && <p role="status" style={{ margin: 0, color: "var(--color-warning)" }}>{warning}</p>}
+        {warning && <Notice tone="warning">{warning}</Notice>}
       </div>
       <TextField help={ARCHITECTURE_HELP.connectionProtocol} label="Protocol" value={values.protocol} onChange={(value) => onChange("protocol", value)} />
       <LabeledSelect

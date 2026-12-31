@@ -407,10 +407,11 @@ def step_workflow_types(
     return {step_id: [named[workflow_id]] for step_id, workflow_id in owner if workflow_id in named}
 
 
-def step_type_options(db: Session, project_id: uuid.UUID, artefact_type: str) -> list[str]:
-    """`RuleConditionField.options` for the step's workflow type."""
-    project = db.get(Project, project_id)
-    return [] if project is None else subtype_options(db, project.organization_id, project_id)
+def step_type_options(db: Session, project_id: uuid.UUID | None, artefact_type: str) -> list[str]:
+    """`RuleConditionField.options` for the step's workflow type (none for an organisation's rule: it is read from the
+    project's own vocabulary)."""
+    project = None if project_id is None else db.get(Project, project_id)
+    return [] if project is None or project_id is None else subtype_options(db, project.organization_id, project_id)
 
 
 def effective_entries(db: Session, owner: RecordOwner) -> list[EffectiveType]:

@@ -36,8 +36,6 @@ from app.modules.stakeholders.enums import StakeholderScope, StakeholderStatus
 from app.modules.stakeholders.models import (
     Persona,
     Stakeholder,
-    StakeholderComment,
-    StakeholderCommentFile,
     StakeholderFile,
     StakeholderVersion,
 )
@@ -67,6 +65,7 @@ from app.modules.stakeholders.service import (
     validate_scoring_levels,
 )
 from app.services import module_attachments as att
+from app.services import withdrawal
 from app.services.audit import log_event
 from app.services.current_versions import current_versions
 from app.services.lookups import project_or_404
@@ -83,8 +82,7 @@ _TEXT_FIELDS = (
 )
 
 STAKEHOLDER_ATTACHMENTS = att.AttachmentKit(
-    artefact_type=STAKEHOLDER_ARTEFACT_TYPE, label="Stakeholder", comment_model=StakeholderComment,
-    comment_file_model=StakeholderCommentFile, file_model=StakeholderFile, fk="stakeholder_id",
+    artefact_type=STAKEHOLDER_ARTEFACT_TYPE, label="Stakeholder", file_model=StakeholderFile, fk="stakeholder_id",
     comment_out=StakeholderCommentOut, log_filenames=False,
 )
 
@@ -129,9 +127,7 @@ def stakeholder_to_out(
         hidden = visibility_fields(resolve_stakeholder_visibility(db, project_id), stakeholder.id)
     return StakeholderOut.model_validate(dict(
         id=stakeholder.id, scope=stakeholder.scope, organization_id=stakeholder.organization_id,
-        project_id=stakeholder.project_id, unique_code=stakeholder.unique_code, creator_id=stakeholder.creator_id,
-        is_archived=stakeholder.is_archived,
-        archived_at=stakeholder.archived_at, archived_by=stakeholder.archived_by, name=version.name,
+        project_id=stakeholder.project_id, unique_code=stakeholder.unique_code, creator_id=stakeholder.creator_id, name=version.name,
         description=version.description, stakeholder_type_id=version.project_type_id or version.org_type_id,
         stakeholder_type_name=(
             type_names[(version.org_type_id, version.project_type_id)] if type_names is not None
@@ -368,12 +364,20 @@ def transition_stakeholder_endpoint(
     db: Session, stakeholder: Stakeholder, new_status: StakeholderStatus, actor: User, *, action: str,
     comment: str | None,
 ) -> StakeholderOut:
-    """Runs a lifecycle transition (409 if illegal), commits and returns the API shape."""
+    """Runs a lifecycle transition (409 if illegal), commits and returns the API shape. Moving to Withdrawn is a withdrawal
+    with the reason Retired and moving a withdrawn stakeholder to Active is a reinstatement (`services.withdrawal`)."""
     lock_row_for_update(db, Stakeholder, stakeholder.id)
     current = get_current_stakeholder_version(db, stakeholder.id)
-    apply_value_error_as_conflict(
-        transition_stakeholder, db, stakeholder, current, new_status, actor, action=action, comment=comment
-    )
+    if new_status == StakeholderStatus.WITHDRAWN:
+        withdrawal.withdraw(
+            db, actor, "stakeholder", stakeholder.id, withdrawal.EndRequest(reason_kind="retired", note=comment),
+        )
+    elif current.status == StakeholderStatus.WITHDRAWN and new_status == StakeholderStatus.ACTIVE:
+        withdrawal.reinstate(db, actor, "stakeholder", stakeholder.id, comment or "Reinstated.")
+    else:
+        apply_value_error_as_conflict(
+            transition_stakeholder, db, stakeholder, current, new_status, actor, action=action, comment=comment
+        )
     db.commit()
     return stakeholder_to_out(db, stakeholder, get_current_stakeholder_version(db, stakeholder.id))
 
@@ -427,9 +431,9 @@ def add_comment(db: Session, stakeholder: Stakeholder, user: User, body: str, **
     return att.add_comment(db, STAKEHOLDER_ATTACHMENTS, stakeholder, user, body, **scope_ids)
 
 
-def list_comments(db: Session, stakeholder: Stakeholder) -> list[StakeholderCommentOut]:
+def list_comments(db: Session, stakeholder: Stakeholder, user: User) -> list[StakeholderCommentOut]:
     """Comments on a stakeholder, oldest first."""
-    return att.list_comments(db, STAKEHOLDER_ATTACHMENTS, stakeholder)
+    return att.list_comments(db, STAKEHOLDER_ATTACHMENTS, stakeholder, user)
 
 
 def edit_comment(
@@ -437,6 +441,11 @@ def edit_comment(
 ) -> StakeholderCommentOut:
     """Author-only edit; audit-logged."""
     return att.edit_comment(db, STAKEHOLDER_ATTACHMENTS, stakeholder, comment_id, user, body, **scope_ids)
+
+
+def delete_comment(db: Session, stakeholder: Stakeholder, comment_id: uuid.UUID, user: User, **scope_ids) -> None:
+    """Deletes a comment and its files (its author, or a person holding `manage` on the type); audit-logged."""
+    att.delete_comment(db, STAKEHOLDER_ATTACHMENTS, stakeholder, comment_id, user, **scope_ids)
 
 
 async def attach_to_comment(

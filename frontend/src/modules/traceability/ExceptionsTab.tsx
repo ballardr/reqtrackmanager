@@ -34,6 +34,7 @@ import { toErrorMessage } from "../../context/ToastContext";
 import { addSortParams, TIME_SORT_KEYS, useListSort } from "../../hooks/useListSort";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import { useTagFilter } from "../../hooks/useTagFilter";
@@ -47,6 +48,7 @@ import { EXCEPTION_HELP } from "./help";
 import { exceptionPath } from "./paths";
 import { exceptionCoverLabel, EXCEPTION_STATUS_LABEL, EXCEPTION_STATUS_TONE } from "./types";
 import type { ExceptionStatus, TraceabilityException } from "./types";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 const SORT_KEYS = [
   "unique_code", "title", "record", "record_type", "rule", "status", "covers", "expires_on", "review_date", "requester",
@@ -70,7 +72,7 @@ export function ExceptionsTab({
 
   // Filters live in the URL so the list comes back as it was left after a visit to a record.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(EXCEPTION_STATUS_LABEL) as ExceptionStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(EXCEPTION_STATUS_LABEL) as ExceptionStatus[], LEGACY_STATUS_PARAMS);
   const [openOnly, setOpenOnly] = useUrlFlag("open");
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listSort = useListSort("traceability_exceptions", SORT_KEYS, "unique_code");
@@ -128,10 +130,10 @@ export function ExceptionsTab({
     },
     { key: "expires_on", label: "Expiry date", sortable: true, optional: true, render: (e) => e.expires_on ?? "—" },
     { key: "review_date", label: "Review date", sortable: true, optional: true, defaultHidden: true, render: (e) => e.review_date ?? "—" },
-    { key: "requester", label: "Requester", sortable: true, optional: true, render: (e) => <PrincipalBadge principal={e.requester} /> },
+    { key: "requester", label: "Requester", sortable: true, optional: true, defaultHidden: true, render: (e) => <PrincipalBadge principal={e.requester} /> },
   ];
 
-  const shown = useOptionalColumns("traceability_exceptions_list", columns);
+  const shown = useOptionalColumns("traceability_exceptions_list", columns, { empty: usePageListEmpty(exceptions) });
 
   const needle = search.trim().toLowerCase();
   const loaded = exceptions ?? [];
@@ -182,7 +184,7 @@ export function ExceptionsTab({
             <ProjectScopeFilter scope={projectScope} />
             <TagFilterField projectId={projectId} artefactType="traceability_exception" filter={tagFilter} />
             <SortField list={listSort} columns={columns} codeKey="unique_code" />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >

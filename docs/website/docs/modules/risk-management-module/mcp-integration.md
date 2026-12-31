@@ -4,36 +4,47 @@ sidebar_position: 37
 
 # AI assistant (MCP) integration
 
-Risk Management contributes 19 tools to ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md), the same mechanism an AI assistant like Claude Code uses to read and update Requirements and the other modules' content. They register automatically when the module is enabled for an organisation, and all are project-scoped. Tool names start with `risk_management_`.
+An AI assistant reads and changes Risks through ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md). The module has no tools of its own. They are the [generic record tools](../../api-integrations/ai-assistants-mcp/overview.md#generic-record-tools) and [parts, settings, vocabularies and reports tools](../../api-integrations/ai-assistants-mcp/overview.md#parts-settings-vocabularies-and-reports) that every module shares, called with the names below. They work while the module is on for the project.
 
-Writes follow the usual MCP write mode: the server must have writes enabled, and the signed-in account's own role decides what it may change. **Accepting a Risk is the one approval-type action.** Calling `risk_management_transition_risk` with the target status `accepted` additionally needs the Risk Acceptor role *and* the project's and organisation's `allow_ai_approvals` setting turned on, the same opt-in as other modules' approve tools. Every other move needs no opt-in.
+```mermaid
+flowchart LR
+    A["AI assistant"] --> G["Generic tools<br/>list_records, transition_record,<br/>run_report and others"]
+    G -->|"record type risk"| R["Risk Management's own operations"]
+    R --> C["The person's role, checks,<br/>approval gate and audit"]
+```
 
-## What's covered
+## What is available
 
-| Category | Tools |
-| --- | --- |
-| Read | `list_risks`, `get_risk`, `list_risk_versions`, `list_risk_treatments`, `list_risk_reviews`, `get_risk_review`, `list_risk_comments`, `list_risk_types`, `get_risk_scoring_scheme` |
-| Write | `create_risk`, `update_risk`, `transition_risk`, `assess_risk_treatment`, `record_risk_review`, `add_risk_comment` |
-| Reports (read-only) | `get_risk_register_report`, `get_risk_exposure_report`, `get_treatment_coverage_report`, `get_review_schedule_report`; see [Reports](./reports.md) |
+| Kind | Name | Notes |
+| --- | --- | --- |
+| Record type | `risk` | List, read, create and edit; comments. The move `transition` takes the target status |
+| Parts of a Risk | `treatment`, `review`, `version` | Treatments are judged, and reviews recorded, through the part tools. Versions are read only |
+| Setting | `risk_management.scoring_scheme` | Read it for the level ids before setting ratings |
+| Vocabulary | `risk_management.risk_types` | The Risk types the project offers |
+| Reports | `risk_management.risk-register`, `risk_management.risk-exposure`, `risk_management.treatment-coverage`, `risk_management.review-schedule` | Read only; see [Reports](./reports.md) |
 
-Treatment links are made with the core link tools (a Requirement *Mitigates* the Risk; the Risk is *Treated by* an Action), then judged with `assess_risk_treatment`. There is no delete tool, and file attachments are not exposed. Ratings are never set directly: an assistant reads level ids from `get_risk_scoring_scheme` and sets levels.
+A connection with the preset `risk` lists these tools and those for Decisions.
 
 ## What you can ask for
 
-| You ask | Tool it maps to |
+| You ask | What the assistant calls |
 | --- | --- |
-| "Which Risks have no effective treatment?" | `list_risks` (filter effectively treated = false) |
-| "Which Risk reviews are overdue?" | `list_risks` (filter review overdue = true), or `get_review_schedule_report` |
-| "Show the risk exposure before and after treatment." | `get_risk_exposure_report` |
-| "Why does RSK-004's treatment need reassessment?" | `list_risk_treatments` |
-| "Add a supply-chain Risk about the modem." | `create_risk`, then `update_risk` |
-| "Mark the diagnostics treatment on RSK-001 as effective." | `assess_risk_treatment` |
-| "Record a confirmed review of RSK-001, next one in a month." | `record_risk_review` |
+| "Which Risks have no effective treatment?" | `list_records` for `risk`, filtered by `effectively_treated`; or the treatment coverage report |
+| "Which Risk reviews are overdue?" | `run_report` for `risk_management.review-schedule` |
+| "Show the risk exposure before and after treatment." | `run_report` for `risk_management.risk-exposure` |
+| "Why does RSK-004's treatment need reassessment?" | `list_record_parts` for `treatment` |
+| "Add a supply-chain Risk about the modem." | `create_record` for `risk` |
+| "Mark the diagnostics treatment on RSK-001 as effective." | `update_record_part` for `treatment` |
+| "Record a confirmed review of RSK-001, next one in a month." | `create_record_part` for `review` |
 
-A Risk's `owner` is `{"type": "user" | "org_group" | "project_group", "id": …}` on create and update, and comes back with the owner's name and kind.
+## Rules
 
-The same facts and gotchas appear to the assistant as the module's usage guide in the [Agent skill](../../api-integrations/ai-assistants-mcp/agent-skill.mdx), including which statuses need which facts and why an acceptance should only be made on the user's explicit instruction.
+- **Accepting a Risk is an approval.** It needs the Risk Acceptor role and [AI approval](../../api-integrations/ai-assistants-mcp/overview.md#write-mode) enabled on both the organisation and the project. Other moves need no opt-in.
+- **Ratings are never set directly.** An assistant sets levels, and the ratings are derived from them.
+- **Treatments are links.** They are made with the core link tools (a Requirement *Mitigates* the Risk; the Risk is *Treated by* an Action) and then judged.
+- A Risk is withdrawn or abandoned with `withdraw_record` or `abandon_record`. No tool deletes a Risk or attaches a file.
+- A Risk's `owner` is `{"type": "user" | "org_group" | "project_group", "id": …}`, so a group can own it.
 
 ## Where this fits
 
-See [Treatment and relationships](./treatment-and-relationships.md) for what a verdict means, and [AI assistants (MCP) → Overview](../../api-integrations/ai-assistants-mcp/overview.md) for connecting a client and for write mode.
+See [Treatment and relationships](./treatment-and-relationships.md) for what a verdict means. [AI assistants (MCP) → Overview](../../api-integrations/ai-assistants-mcp/overview.md) describes connecting a client, write mode and default scope, and the [Agent skill](../../api-integrations/ai-assistants-mcp/agent-skill.mdx) carries the guidance an assistant follows.

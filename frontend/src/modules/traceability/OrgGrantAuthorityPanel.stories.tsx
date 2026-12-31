@@ -74,7 +74,7 @@ export const ReadOnlyForAGovernanceHolder: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("switch", { name: SWITCH })).toBeDisabled();
+    await expect(await canvas.findByRole("switch", { name: SWITCH })).toHaveAttribute("aria-disabled", "true");
     await expect(canvas.getByText("Only an organisation administrator can change this.")).toBeInTheDocument();
     await expect(canvas.getByText("No profile requires a group.")).toBeInTheDocument();
   },

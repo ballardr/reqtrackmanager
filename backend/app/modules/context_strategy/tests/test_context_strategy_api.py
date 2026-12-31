@@ -13,7 +13,7 @@ from __future__ import annotations
 import uuid
 
 from app.models.custom_role import CustomRoleDefinition, CustomRolePermission, UserCustomRoleGrant
-from app.modules.registry import ModuleNavEntry, get_frontend_manifest
+from app.modules.registry import ModuleNavEntry, NavGroup, get_frontend_manifest
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
 
@@ -104,9 +104,41 @@ def _create_project_strategy(client, token, project_id, **extra) -> dict:
     return resp.json()
 
 
+def _future_state_type_id(client, token, base: str) -> str:
+    """The id of the Future state type in the Strategy type list at `base` (an organisation's or a project's)."""
+    rows = client.get(base + "/strategy-types", headers=auth_headers(token)).json()
+    return next(row["id"] for row in rows if row["name"] == "Future state")
+
+
+_FUTURE_STATE_PAYLOAD = {
+    "title": "Populated-corridor inspection contracts, certified and won",
+    "current_state": "Single-controller platform flying test routes over unpopulated terrain only.",
+    "desired_future_state": "Dual-redundant platform certified and contracted for populated-corridor routes.",
+    "target_date": "2027-06-30",
+    "expected_outcomes": "Signed populated-corridor inspection contract within the next fiscal year.",
+    "measures_of_success": "Certification sign-off date; contract value signed.",
+    "constraints": "Airframe payload budget limits redundancy to dual, not triple, modular redundancy.",
+    "assumptions": "Regulatory approval timelines do not materially worsen from current guidance.",
+}
+
+
+def _create_org_future_state(client, token, org_id, **extra) -> dict:
+    """Creates an organisation Strategy of the type Future state."""
+    body = {**_FUTURE_STATE_PAYLOAD, "strategy_type_id": _future_state_type_id(client, token, _org_base(org_id)), **extra}
+    resp = client.post(_org_base(org_id) + "/strategies", json=body, headers=auth_headers(token))
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+def _create_project_future_state(client, token, project_id, **extra) -> dict:
+    """Creates a project Strategy of the type Future state."""
+    body = {**_FUTURE_STATE_PAYLOAD, "strategy_type_id": _future_state_type_id(client, token, _project_base(project_id)), **extra}
+    resp = client.post(_project_base(project_id) + "/strategies", json=body, headers=auth_headers(token))
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
 def _advance_project_strategy_to_under_review(client, token, project_id, strategy_id) -> dict:
-    resp = client.post(f"{_project_base(project_id)}/strategies/{strategy_id}/propose", headers=auth_headers(token))
-    assert resp.status_code == 200, resp.text
     resp = client.post(
         f"{_project_base(project_id)}/strategies/{strategy_id}/submit-for-review", headers=auth_headers(token)
     )
@@ -198,7 +230,7 @@ def test_plain_member_cannot_edit_a_strategy(client, admin_token):
 # --- Lifecycle ---------------------------------------------------------------
 
 
-def test_full_lifecycle_project_strategy_propose_through_active(client, admin_token):
+def test_full_lifecycle_project_strategy_review_through_active(client, admin_token):
     org, project, org_admin_token = _setup(client, admin_token, "CtxStrategy Lifecycle Co")
     user_id, approver_token = _add_plain_member(
         client, org_admin_token, org["id"], project["id"], "strategy_approver@example.com"
@@ -213,22 +245,15 @@ def test_full_lifecycle_project_strategy_propose_through_active(client, admin_to
         headers=auth_headers(approver_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
-    assert resp.json()["is_locked"] is True
-
-    resp = client.post(
-        f"{_project_base(project['id'])}/strategies/{strategy['id']}/activate", json={},
-        headers=auth_headers(approver_token),
-    )
-    assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "active"
+    assert resp.json()["is_locked"] is True
 
     resp = client.post(
         f"{_project_base(project['id'])}/strategies/{strategy['id']}/retire", json={"comment": "Superseded by a new plan."},
         headers=auth_headers(approver_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "retired"
+    assert resp.json()["status"] == "withdrawn"
 
 
 def test_send_back_requires_a_comment_and_returns_to_draft(client, admin_token):
@@ -326,7 +351,7 @@ def test_approve_reachable_via_custom_role_grant_of_approve_baseline_permission(
         headers=auth_headers(member_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
+    assert resp.json()["status"] == "active"
 
 
 def test_org_scoped_lifecycle_requires_org_strategy_approver_role(client, admin_token):
@@ -336,8 +361,6 @@ def test_org_scoped_lifecycle_requires_org_strategy_approver_role(client, admin_
     _grant_org_module_role(client, org_admin_token, org["id"], user_id, "org_strategy_approver")
 
     strategy = _create_org_strategy(client, org_admin_token, org["id"])
-    resp = client.post(f"{_org_base(org['id'])}/strategies/{strategy['id']}/propose", headers=auth_headers(org_admin_token))
-    assert resp.status_code == 200, resp.text
     resp = client.post(
         f"{_org_base(org['id'])}/strategies/{strategy['id']}/submit-for-review", headers=auth_headers(org_admin_token)
     )
@@ -347,7 +370,7 @@ def test_org_scoped_lifecycle_requires_org_strategy_approver_role(client, admin_
         f"{_org_base(org['id'])}/strategies/{strategy['id']}/approve", json={}, headers=auth_headers(approver_token)
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
+    assert resp.json()["status"] == "active"
 
 
 # --- Disabled module / cross-tenant isolation -------------------------------
@@ -528,35 +551,32 @@ def test_frontend_manifest_registers_the_strategy_nav_entry():
     manifest = get_frontend_manifest(MODULE_KEY)
     assert manifest is not None
     assert manifest.tier == "installed"
-    assert manifest.nav_label == "Strategy"
+    assert manifest.nav_label == "Strategies"
     assert manifest.nav_path == f"/projects/{{project_id}}/modules/{MODULE_KEY}/strategies"
     assert manifest.nav_icon == "compass"
     assert manifest.additional_nav_entries == (
         ModuleNavEntry(
-            nav_label="Future State",
-            nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/future-states",
-            nav_icon="telescope",
-            sub_component="future_state",
-        ),
-        ModuleNavEntry(
-            nav_label="Pain Point",
+            nav_label="Pain points",
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/pain-points",
             nav_icon="alert-triangle",
             sub_component="pain_point",
         ),
         ModuleNavEntry(
-            nav_label="Guiding Principle",
+            nav_label="Guiding principles",
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/guiding-principles",
             nav_icon="anchor",
             sub_component="guiding_principle",
+            group=NavGroup(key="strategy", label="Strategy", order=1),
         ),
         ModuleNavEntry(
-            nav_label="Open Question",
+            nav_label="Open questions",
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/open-questions",
             nav_icon="circle-help",
             sub_component="open_question",
+            group=NavGroup(key="decisions", label="Decisions", order=1),
         ),
     )
+    assert manifest.nav_group == NavGroup(key="strategy", label="Strategy", order=0)
 
 
 def test_enabled_modules_reports_each_nav_entrys_sub_component_and_the_disabled_ones(client, admin_token):
@@ -574,7 +594,7 @@ def test_enabled_modules_reports_each_nav_entrys_sub_component_and_the_disabled_
     manifest = before["frontend_manifest"]
     assert manifest["nav_sub_component"] == "strategy"
     assert [e["sub_component"] for e in manifest["additional_nav_entries"]] == [
-        "future_state", "pain_point", "guiding_principle", "open_question",
+        "pain_point", "guiding_principle", "open_question",
     ]
     assert before["disabled_sub_components"] == []
 

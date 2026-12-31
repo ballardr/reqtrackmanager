@@ -31,6 +31,7 @@ from app.schemas.org import OrgOverviewStatsOut
 from app.services import storage_usage
 from app.services.project_access import accessible_project_ids
 from app.services.rbac import get_effective_org_roles
+from app.services.requirement_state import live_requirement
 
 
 def org_overview_stats(db: Session, current_user: User, organization_id: UUID) -> OrgOverviewStatsOut:
@@ -71,7 +72,7 @@ def org_overview_stats(db: Session, current_user: User, organization_id: UUID) -
             .join(Project, Project.id == Requirement.project_id)
             .where(
                 Project.organization_id == organization_id, Project.is_archived.is_(False),
-                Requirement.is_archived.is_(False),
+                live_requirement(),
             )
         ) or 0
         archived_project_count = db.scalar(
@@ -96,7 +97,7 @@ def org_overview_stats(db: Session, current_user: User, organization_id: UUID) -
         archived_project_count = len(org_project_ids) - len(active_project_ids)
         requirement_count = (
             db.scalar(select(func.count()).select_from(Requirement).where(
-                Requirement.project_id.in_(active_project_ids), Requirement.is_archived.is_(False),
+                Requirement.project_id.in_(active_project_ids), live_requirement(),
             ))
             if active_project_ids
             else 0
@@ -106,8 +107,8 @@ def org_overview_stats(db: Session, current_user: User, organization_id: UUID) -
         # to every member, as in `GET /{organization_id}/resources`) plus files attached to a requirement or
         # action in their accessible projects; `union()` de-duplicates by file id.
         #
-        # Limitation: `CommentFile` (comment attachments) is not counted. `ReviewComment.target_id` is
-        # polymorphic with no FK, so scoping it needs a per-target-type branch; the admin sum above does
+        # Limitation: `RecordCommentFile` (comment attachments) is not counted. `RecordComment.record_id` is
+        # polymorphic with no FK, so scoping it needs a per-type branch; the admin sum above does
         # include them. A scoped member's total is therefore an undercount, never an over-exposure.
         org_resource_file_ids = select(FileAsset.id.label("file_id")).where(
             FileAsset.organization_id == organization_id, FileAsset.is_org_resource.is_(True)

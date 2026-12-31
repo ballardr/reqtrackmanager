@@ -11,6 +11,8 @@ decision types for every existing project (idempotent per project).
 
 from collections.abc import Sequence
 
+import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0045"
@@ -126,7 +128,13 @@ def upgrade() -> None:
         """
     )
 
-    for sort_order, name in enumerate(_DEFAULT_DECISION_TYPES):
+    # A database whose baseline was built from the current models already holds the organisation-level table
+    # (no `project_id`), which later revisions fill; only the project-scoped shape is backfilled here.
+    has_project_scope = op.get_bind().execute(sa.text(
+        "SELECT EXISTS (SELECT 1 FROM information_schema.columns "
+        "WHERE table_name = 'decision_type_definitions' AND column_name = 'project_id')"
+    )).scalar()
+    for sort_order, name in enumerate(_DEFAULT_DECISION_TYPES if has_project_scope else ()):
         op.execute(
             f"""
             INSERT INTO decision_type_definitions (id, created_at, updated_at, project_id, name, sort_order)

@@ -32,7 +32,7 @@ origin_ok() { printf '%s' "$1" | grep -Eq '^https?://[A-Za-z0-9._-]+(:[0-9]{1,5}
 api_origin=""
 case "${VITE_API_BASE_URL-http://localhost:8000}" in
   http://*|https://*)
-    candidate="$(printf '%s' "${VITE_API_BASE_URL-}" | sed -E 's#^(https?://[^/]+).*#\1#')"
+    candidate="$(printf '%s' "${VITE_API_BASE_URL-http://localhost:8000}" | sed -E 's#^(https?://[^/]+).*#\1#')"
     if origin_ok "$candidate"; then api_origin="$candidate"; else echo "VITE_API_BASE_URL is not a plain origin; the content security policy allows only this site." >&2; fi ;;
 esac
 

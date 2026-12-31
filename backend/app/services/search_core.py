@@ -24,13 +24,15 @@ import enum
 from collections.abc import Mapping
 from typing import Any
 
-from sqlalchemy import Boolean, func, literal, select
+from sqlalchemy import func, select
 
-from app.models.change_request import ChangeRequest, ChangeRequestVersion, ReviewComment
-from app.models.enums import ChangeRequestStatus, RequirementActionOutcome, RequirementStatus, ReviewTargetType
+from app.models.change_request import ChangeRequest, ChangeRequestVersion
+from app.models.enums import ArtefactType, RequirementStatus
+from app.models.record_comment import RecordComment
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_action import RequirementAction
 from app.modules.registry import ArtefactSearchProvider, SearchColumns, SearchComments, SearchField
+from app.services.change_request_summary import CHANGE_REQUEST_STATUS_LABEL
 
 _CHANGE_REQUEST_FALLBACK_TITLE = "Change request"
 
@@ -60,13 +62,12 @@ def versioned_provider(
     status_labels: Mapping[str, str] | None = None,
     organization_owned: bool = False,
     organization_subcomponent: str | None = None,
-    is_archived: Any | None = None,
     comments: SearchComments | None = None,
 ) -> ArtefactSearchProvider:
     """Provider for a record whose content lives in versions (`valid_to IS NULL` is current).
 
     Args:
-        model: The record model (`id`, `project_id`, `unique_code`, `is_archived`, `updated_at`;
+        model: The record model (`id`, `project_id`, `unique_code`, `updated_at`;
             `organization_id` when `organization_owned`).
         version_model: Its version model (`valid_to`, `status`).
         fk_name: The version model's foreign-key attribute to the record.
@@ -79,7 +80,6 @@ def versioned_provider(
             projects (with per-project hiding).
         organization_subcomponent: Whether it may be owned by the organisation and has an organisation-level
             surface instead (`ArtefactSearchProvider.organization_subcomponent`).
-        is_archived: Override for the archived expression (default `model.is_archived`).
         comments: Where the type's comments live, if it has any.
 
     Returns:
@@ -94,7 +94,6 @@ def versioned_provider(
             code=code if code is not None else model.unique_code,
             title=title,
             status=status if status is not None else version_model.status,
-            is_archived=is_archived if is_archived is not None else model.is_archived,
             updated_at=func.greatest(model.updated_at, getattr(version_model, "created_at", model.updated_at)),
             organization_id=model.organization_id if (organization_owned or organization_subcomponent) else None,
             version=version_model.version_number,
@@ -107,21 +106,15 @@ def versioned_provider(
     )
 
 
-def comments_of(comment_model: Any, record_id_column: Any) -> SearchComments:
-    """`SearchComments` for a per-type comment table with a `body` column and `created_at` timestamp.
+def record_comments_of(artefact_type: str) -> SearchComments:
+    """`SearchComments` for a type's comments in the shared `record_comments` table.
 
     Args:
-        comment_model: The ORM model of the type's own comment table.
-        record_id_column: Its column holding the commented record's id.
+        artefact_type: The registered type whose comments are matched.
     """
-    return SearchComments(comment_model, record_id_column, comment_model.body, comment_model.created_at)
-
-
-def _review_comments(target: ReviewTargetType) -> SearchComments:
-    """Requirements, actions and change requests share one comment table, told apart by `target_type`."""
     return SearchComments(
-        ReviewComment, ReviewComment.target_id, ReviewComment.body, ReviewComment.created_at,
-        where=(ReviewComment.target_type == target,),
+        RecordComment, RecordComment.record_id, RecordComment.body, RecordComment.created_at,
+        where=(RecordComment.artefact_type == artefact_type,),
     )
 
 
@@ -154,7 +147,6 @@ def _change_request_provider() -> ArtefactSearchProvider:
             code=ChangeRequest.unique_code,
             title=title,
             status=ChangeRequest.status,
-            is_archived=literal(False, type_=Boolean),
             updated_at=ChangeRequest.updated_at,
             version=latest(ChangeRequestVersion.version_number),
         ),
@@ -163,8 +155,8 @@ def _change_request_provider() -> ArtefactSearchProvider:
             SearchField("description", "Description", latest(ChangeRequestVersion.proposed_description), markdown=True),
             SearchField("decision_note", "Decision note", ChangeRequest.decision_note, markdown=True),
         ),
-        status_labels=humanise_labels(ChangeRequestStatus),
-        comments=_review_comments(ReviewTargetType.CHANGE_REQUEST),
+        status_labels=CHANGE_REQUEST_STATUS_LABEL,
+        comments=record_comments_of(ArtefactType.CHANGE_REQUEST.value),
     )
 
 
@@ -180,7 +172,7 @@ CORE_SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
             SearchField("clarification", "Clarification", RequirementVersion.clarification, markdown=True),
         ),
         status_labels=humanise_labels(RequirementStatus),
-        comments=_review_comments(ReviewTargetType.REQUIREMENT),
+        comments=record_comments_of(ArtefactType.REQUIREMENT.value),
     ),
     "requirement_action": ArtefactSearchProvider(
         from_clause=RequirementAction.__table__,
@@ -189,13 +181,12 @@ CORE_SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
             project_id=RequirementAction.project_id,
             code=RequirementAction.unique_code,
             title=RequirementAction.title,
-            status=RequirementAction.outcome_status,
-            is_archived=RequirementAction.is_archived,
+            status=RequirementAction.status,
             updated_at=RequirementAction.updated_at,
         ),
         fields=(SearchField("description", "Description", RequirementAction.description, markdown=True),),
-        status_labels=humanise_labels(RequirementActionOutcome),
-        comments=_review_comments(ReviewTargetType.ACTION),
+        status_labels={"active": "Active"},
+        comments=record_comments_of(ArtefactType.REQUIREMENT_ACTION.value),
     ),
     "change_request": _change_request_provider(),
 }

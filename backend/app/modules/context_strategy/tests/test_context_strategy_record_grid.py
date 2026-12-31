@@ -3,7 +3,7 @@ Tests for the bulk edit grid over the record tables: `GET .../records/{type}/gri
 lists rows, cells and editable columns; `PATCH .../records/{type}/rows/{code}`
 saves one record's changed cells through the type's own update path.
 
-Pain Point scoring criteria (General levels) go through the scores endpoint's
+Pain point scoring criteria (General levels) go through the scores endpoint's
 function, refuse a cell changed since loading, keep persona rows, lock at a
 terminal outcome and keep the manager tier. Each test builds its own organisation.
 """
@@ -178,7 +178,6 @@ def test_a_pain_point_at_a_terminal_outcome_is_a_read_only_row_with_the_reason(w
     pain_point = _pain_point(client, token, pid)
     code = pain_point["unique_code"]
     base = f"{_cs(pid)}/pain-points/{pain_point['id']}"
-    assert client.post(f"{base}/triage", json={}, headers=auth_headers(token)).status_code == 200
     assert client.post(f"{base}/reject", json={"comment": "Not a defect"}, headers=auth_headers(token)).status_code == 200
 
     row = _row(_grid(client, token, pid, include_archived="true"), code)

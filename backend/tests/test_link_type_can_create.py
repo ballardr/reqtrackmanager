@@ -5,6 +5,8 @@ The flag is the record type's own table check (`RecordTableProvider.can_create`,
 Each test builds its own organisation, so none depends on state left by another test or run.
 """
 
+# module-ownership-ok: the Links panel create answer is a core mechanism; a Stakeholder Need is one of the types checked
+
 from __future__ import annotations
 
 import uuid

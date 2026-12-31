@@ -8,7 +8,7 @@ The **System Architecture** module records which parts a product is made of and 
 
 | Elements | Block diagram | State machine diagram |
 | --- | --- | --- |
-| ![The Elements tab of System Architecture, listing a System, a Subsystem, boards, sensors and a service with their folders and connection counts](../../../static/img/screenshots/architecture-elements.png) | ![A block diagram of an airframe: sensors, a flight controller, a radio and a ground station service joined by labelled lines, with two notes and review markers](../../../static/img/screenshots/architecture-block-diagram.png) | ![A state machine diagram of a flight controller: a self-test, a composite Flying state with Armed, Hovering and Returning home, and a Failsafe state](../../../static/img/screenshots/architecture-state-machine.png) |
+| ![The Elements tab of System Architecture, listing a System, a Subsystem, boards, sensors and a service with their type, folder, status and component](../../../static/img/screenshots/architecture-elements.png) | ![A block diagram of an airframe: sensors, a flight controller, a radio and a ground station service joined by labelled lines, with two notes and review markers](../../../static/img/screenshots/architecture-block-diagram.png) | ![A state machine diagram of a flight controller: a self-test, a composite Flying state with Armed, Hovering and Returning home, and a Failsafe state](../../../static/img/screenshots/architecture-state-machine.png) |
 
 ## What is recorded
 
@@ -31,12 +31,20 @@ flowchart LR
 - **Change control.** A [baseline](baselines.md) freezes the architecture at a point in time and compares it with the live model.
 - **Output.** [Reports and interchange](reports-and-interchange.md) cover the architecture reports and the JSON and Structurizr files, and [AI assistants](ai-assistants.md) can read and change it through the MCP tools.
 
+## Folders
+
+Folders organise the **Diagrams**, **Elements** and **Connections** lists, each with its own tree; they never change a record. A diagram folder holds block diagrams and state machine diagrams together.
+
+- Create, rename, move and delete folders from the page's **⋮** menu. Choose one in the filter panel to list its records.
+- To file several records, select them in the list and choose **Move to folder**. A record that cannot be moved has an unavailable box, and its tooltip gives the reason.
+- A copy of a diagram stays in the original's folder. Deleting a folder moves its records and sub-folders up one level.
+
 ## Who can do what
 
 | Role | May |
 | --- | --- |
 | Architect | Create and edit the project's elements, connections and diagrams |
 | Architecture Admin | Also manage the project's element types, connection types, domains, symbols and collections |
-| Architecture Org Admin | Manage the organisation's types, symbols, elements and collections |
+| Architecture Organisation Admin | Manage the organisation's types, symbols, elements and collections |
 
 Every record has a project code such as `ELM-001`, `CON-001`, `DGM-001` or `SMD-001`, and is tagged, linked, commented on, searched, exported and imported like the records of the other modules.

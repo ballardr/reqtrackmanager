@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/WorkflowTypeRulePanel
  *
- * The "Workflow type" group of Workflow Settings on Project Admin and Organisation Admin: whether a workflow needs a
+ * The "Workflow type" group of Workflow settings on Project Admin and Organisation Admin: whether a workflow needs a
  * type, and from when. A project follows its parent project or the organisation until it sets its own rule; the
  * organisation sets the default and may stop projects choosing. A change saves at once and confirms with a toast; the
  * server enforces who may change it. The layout is `WorkflowTierSettings`.
@@ -36,6 +36,7 @@ export function ProjectWorkflowTypeRulePanel({
       load={async () => read(await client.project(projectId))}
       save={async (value) => read(await client.setProject(projectId, value))}
       lockedNote="The organisation does not let projects change the type rule."
+      lockKey="workflow_capture:type_rule"
     />
   );
 }

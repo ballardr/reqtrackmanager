@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, api, fileUrl } from "../api/client";
+import { ClearButton } from "../components/ClearButton";
+import { FieldHelp } from "../components/FieldHelp";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { MyHandles } from "../components/MyHandles";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -21,7 +23,7 @@ import { PROJECT_SCOPES, parseProjectScope } from "../api/projectScope";
 import { DEFAULT_NEW_PROJECT_ORG_PREFERENCE } from "../hooks/defaultProjectOrganization";
 import { DEFAULT_PROJECT_SCOPE_PREFERENCE } from "../hooks/useProjectScope";
 import { SHOW_PROJECT_CODE_PREFERENCE } from "../hooks/useRecordCode";
-import { useUiPreference } from "../hooks/useUiPreference";
+import { anyChanged } from "../utils/anyChanged";
 import type {
   DigestMode,
   MyMemberships,
@@ -39,9 +41,13 @@ import { Badge } from "../components/Badge";
 import { CheckboxField, DateField, TextField } from "../components/FormFields";
 import { LabeledSelect } from "../components/LabeledSelect";
 import { SearchPreferencesPanel } from "../components/SearchPreferencesPanel";
+import { SettingsForm } from "../components/SettingsForm";
 import { FormGrid, FormGridFull } from "../components/FormGrid";
 import { FormActions } from "../components/FormActions";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+
+/** The `ui_preferences` key of the boxed content width. */
+const CONTENT_BOXED_PREFERENCE = "content_boxed";
 
 type LandingMode = "auto" | "overview" | "project";
 
@@ -71,14 +77,20 @@ export function PreferencesPage() {
   const orgLabelPlural = useOrgLabelPlural();
   const { showToast } = useToast();
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [removeAvatarOpen, setRemoveAvatarOpen] = useState(false);
   // Tier 1 `ConfirmDialog` state for the two token actions below.
   const [patToRevoke, setPatToRevoke] = useState<string | null>(null);
   const [revokeAllPatsOpen, setRevokeAllPatsOpen] = useState(false);
-  const [contentBoxed, setContentBoxed] = useUiPreference<boolean>("content_boxed", false);
-  const [showProjectCode, setShowProjectCode] = useUiPreference<boolean>(SHOW_PROJECT_CODE_PREFERENCE, true);
-  const [storedProjectScope, setDefaultProjectScope] = useUiPreference<string>(DEFAULT_PROJECT_SCOPE_PREFERENCE, "this");
-  const defaultProjectScope = parseProjectScope(storedProjectScope) ?? "this";
-  const [storedNewProjectOrg, setDefaultNewProjectOrg] = useUiPreference<string>(DEFAULT_NEW_PROJECT_ORG_PREFERENCE, "");
+  const storedDisplay: Record<string, string | boolean> = {
+    [CONTENT_BOXED_PREFERENCE]: user?.ui_preferences[CONTENT_BOXED_PREFERENCE] === true,
+    [SHOW_PROJECT_CODE_PREFERENCE]: user?.ui_preferences[SHOW_PROJECT_CODE_PREFERENCE] !== false,
+    [DEFAULT_PROJECT_SCOPE_PREFERENCE]: parseProjectScope(user?.ui_preferences[DEFAULT_PROJECT_SCOPE_PREFERENCE]) ?? "this",
+    [DEFAULT_NEW_PROJECT_ORG_PREFERENCE]: String(user?.ui_preferences[DEFAULT_NEW_PROJECT_ORG_PREFERENCE] ?? ""),
+  };
+  /** The unsaved display preferences by key; a key that is absent shows the stored value. */
+  const [displayDraft, setDisplayDraft] = useState<Record<string, string | boolean>>({});
+  const display = { ...storedDisplay, ...displayDraft };
+  const setDisplay = (key: string, value: string | boolean) => setDisplayDraft((current) => ({ ...current, [key]: value }));
   // The active organisations the New project dialog offers (the same `mine=true` read).
   const [creatableOrgs, setCreatableOrgs] = useState<Organization[]>([]);
   const [landingMode, setLandingMode] = useState<LandingMode>(landingModeFor(user?.landing_preference));
@@ -91,8 +103,6 @@ export function PreferencesPage() {
   const [familyName, setFamilyName] = useState(user?.family_name ?? "");
   const [pronouns, setPronouns] = useState(user?.pronouns ?? "");
   const [digestMode, setDigestMode] = useState<DigestMode>(user?.email_digest_mode ?? "instant");
-  const [saved, setSaved] = useState(false);
-  const [profileError, setProfileError] = useState<string | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -104,8 +114,7 @@ export function PreferencesPage() {
   const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
 
   const [notificationPrefs, setNotificationPrefs] = useState<NotificationPreference[]>([]);
-  const [notificationPrefsDirty, setNotificationPrefsDirty] = useState(false);
-  const [notificationPrefsSaved, setNotificationPrefsSaved] = useState(false);
+  const [storedNotificationPrefs, setStoredNotificationPrefs] = useState<NotificationPreference[]>([]);
 
   const [myOrgs, setMyOrgs] = useState<Organization[]>([]);
   const [myOrgRoles, setMyOrgRoles] = useState<Record<string, OrgRole[]>>({});
@@ -158,8 +167,14 @@ export function PreferencesPage() {
     setMyOrgRoles(Object.fromEntries(memberships.map(([org, roles]) => [org.id, roles])));
   }
 
+  /** Organisations the person administers: where a service user's tokens are issued. */
+  const adminOrgs = myOrgs.filter((org) => (myOrgRoles[org.id] ?? []).includes("org_admin"));
+
   useLoadOnChange(() => {
-    api.get<NotificationPreference[]>("/api/v1/notifications/preferences").then(setNotificationPrefs);
+    api.get<NotificationPreference[]>("/api/v1/notifications/preferences").then((found) => {
+      setNotificationPrefs(found);
+      setStoredNotificationPrefs(found);
+    });
     api.get<PersonalAccessToken[]>("/api/v1/me/pats").then(setPats);
     loadMyAccess();
   }, []);
@@ -272,6 +287,18 @@ export function PreferencesPage() {
     }
   }
 
+  /** Removes the person's avatar (`DELETE /auth/me/avatar`), reloads the person and confirms with a toast. */
+  async function removeAvatar() {
+    setRemoveAvatarOpen(false);
+    try {
+      await api.delete("/api/v1/auth/me/avatar");
+      await refreshUser();
+      showToast(strings.preferences.avatarRemoved);
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.common.error), "error");
+    }
+  }
+
   async function revokeAllPats() {
     setRevokeAllPatsOpen(false);
     try {
@@ -286,8 +313,6 @@ export function PreferencesPage() {
   // Edits are staged locally and sent once by `saveNotificationPrefs`, so toggling a whole column is one request.
   function updateNotificationPref(type: string, field: "ui_enabled" | "email_enabled", value: boolean) {
     setNotificationPrefs((prefs) => prefs.map((p) => (p.type === type ? { ...p, [field]: value } : p)));
-    setNotificationPrefsDirty(true);
-    setNotificationPrefsSaved(false);
   }
 
   /** Core types are labelled by the (terminology-aware) string table; a module-registered type carries its own label. */
@@ -298,44 +323,41 @@ export function PreferencesPage() {
   function toggleAllNotificationPrefs(field: "ui_enabled" | "email_enabled") {
     const allEnabled = notificationPrefs.every((p) => p[field]);
     setNotificationPrefs((prefs) => prefs.map((p) => ({ ...p, [field]: !allEnabled })));
-    setNotificationPrefsDirty(true);
-    setNotificationPrefsSaved(false);
   }
 
   async function saveNotificationPrefs() {
-    try {
-      await Promise.all(
-        notificationPrefs.map((p) =>
-          api.put(`/api/v1/notifications/preferences/${p.type}`, {
-            ui_enabled: p.ui_enabled, email_enabled: p.email_enabled,
-          })
-        )
-      );
-      setNotificationPrefsDirty(false);
-      setNotificationPrefsSaved(true);
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
+    await Promise.all(
+      notificationPrefs.map((p) =>
+        api.put(`/api/v1/notifications/preferences/${p.type}`, {
+          ui_enabled: p.ui_enabled, email_enabled: p.email_enabled,
+        })
+      )
+    );
+    setStoredNotificationPrefs(notificationPrefs);
   }
 
+  const landingPreference = landingMode === "project" ? landingProjectId : landingMode;
+  /** Whether the profile on screen differs from the stored one. */
+  const profileChanged = anyChanged([
+    [landingPreference, user?.landing_preference || "auto"], [theme, user?.theme_preference], [displayName, user?.display_name ?? ""],
+    [givenName, user?.given_name ?? ""], [familyName, user?.family_name ?? ""], [pronouns, user?.pronouns ?? ""],
+    [digestMode, user?.email_digest_mode ?? "instant"], [display, storedDisplay],
+  ]);
+
+  /** Stores the profile and the display preferences together. */
   async function save() {
-    setProfileError(null);
-    try {
-      await api.patch("/api/v1/auth/me/preferences", {
-        landing_preference: landingMode === "project" ? landingProjectId : landingMode,
-        theme_preference: theme,
-        display_name: displayName,
-        given_name: givenName,
-        family_name: familyName,
-        pronouns,
-        email_digest_mode: digestMode,
-      });
-      await refreshUser();
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } catch (err) {
-      setProfileError(err instanceof ApiError ? err.message : strings.common.error);
-    }
+    await api.patch("/api/v1/auth/me/preferences", {
+      landing_preference: landingPreference,
+      theme_preference: theme,
+      display_name: displayName,
+      given_name: givenName,
+      family_name: familyName,
+      pronouns,
+      email_digest_mode: digestMode,
+      ...(anyChanged([[display, storedDisplay]]) ? { ui_preferences: displayDraft } : {}),
+    });
+    await refreshUser();
+    setDisplayDraft({});
   }
 
   async function changePassword() {
@@ -411,17 +433,19 @@ export function PreferencesPage() {
         active={activeGroup}
       >
       {activeGroup === "profile" && (
-      <div className="card stack">
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.preferences.profile}</h2>
+      <CollapsibleSection sectionKey="preferences.profile" title={strings.preferences.profile} collapsible={false}>
         <div className="stack" style={{ gap: "var(--space-1)" }}>
           <span>{strings.preferences.avatar}</span>
           <div className="row">
             {user?.avatar_file_id && (
-              <img
-                src={fileUrl(user.avatar_file_id)}
-                alt="avatar"
-                style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover" }}
-              />
+              <>
+                <img
+                  src={fileUrl(user.avatar_file_id)}
+                  alt="avatar"
+                  style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover" }}
+                />
+                <ClearButton label={strings.preferences.avatarRemove} onClick={() => setRemoveAvatarOpen(true)} />
+              </>
             )}
             <FileUploadTrigger
               accept="image/*"
@@ -430,6 +454,7 @@ export function PreferencesPage() {
                 try {
                   await api.postFile("/api/v1/auth/me/avatar", file);
                   await refreshUser();
+                  showToast(strings.preferences.avatarUpdated);
                 } catch (err) {
                   setAvatarError(err instanceof ApiError ? err.message : strings.common.error);
                 }
@@ -440,85 +465,82 @@ export function PreferencesPage() {
           </div>
           {avatarError && <div style={{ color: "var(--color-danger)" }}>{avatarError}</div>}
         </div>
-        <FormGrid minColumn="18rem">
-          <TextField helpNotNeeded
-            label={strings.preferences.displayName}
-            value={displayName}
-            onChange={setDisplayName}
-            disabled={user?.display_name_locked}
-            hint={user?.display_name_locked ? strings.preferences.displayNameLocked(orgLabel) : undefined}
-          />
-          <TextField help={strings.help.givenName} label={strings.handles.givenName} value={givenName} onChange={setGivenName} disabled={user?.display_name_locked} />
-          <TextField help={strings.help.familyName} label={strings.handles.familyName} value={familyName} onChange={setFamilyName} disabled={user?.display_name_locked} />
-          <TextField help={strings.help.pronouns} label={strings.preferences.pronouns} value={pronouns} onChange={setPronouns} />
-          <LabeledSelect helpNotNeeded
-            label={strings.preferences.theme}
-            value={theme}
-            onChange={(next) => setTheme(next as ThemePreference)}
-            options={[{ value: "light", label: strings.preferences.light }, { value: "dark", label: strings.preferences.dark }, { value: "system", label: strings.preferences.system }]}
-            placeholder={null}
-          />
-          <LabeledSelect help={strings.help.contentWidth}
-            label={strings.preferences.contentWidth}
-            value={contentBoxed ? "boxed" : "full"}
-            onChange={(next) => setContentBoxed(next === "boxed")}
-            options={[{ value: "full", label: strings.preferences.contentWidthFull }, { value: "boxed", label: strings.preferences.contentWidthBoxed }]}
-            placeholder={null}
-          />
-          <FormGridFull>
-            <CheckboxField help={strings.help.showProjectCode}
-              label={strings.preferences.showProjectCode}
-              checked={showProjectCode}
-              onChange={setShowProjectCode}
+        <SettingsForm dirty={profileChanged} onSave={save} successMessage={strings.preferences.saved} saveName={strings.preferences.save}>
+          <FormGrid minColumn="18rem">
+            <TextField helpNotNeeded
+              label={strings.preferences.displayName}
+              value={displayName}
+              onChange={setDisplayName}
+              disabled={user?.display_name_locked}
+              hint={user?.display_name_locked ? strings.preferences.displayNameLocked(orgLabel) : undefined}
             />
-          </FormGridFull>
-          <LabeledSelect help={strings.help.defaultProjectScope}
-            label={strings.preferences.defaultProjectScope}
-            value={defaultProjectScope}
-            onChange={setDefaultProjectScope}
-            options={PROJECT_SCOPES.map((scope) => ({ value: scope, label: strings.projectScope.options[scope] }))}
-            placeholder={null}
-          />
-          {creatableOrgs.length > 1 && (
-            <LabeledSelect help={strings.help.defaultNewProjectOrg(orgLabel)}
-              label={strings.preferences.defaultNewProjectOrg(orgLabel)}
-              value={creatableOrgs.some((o) => o.id === storedNewProjectOrg) ? storedNewProjectOrg : ""}
-              onChange={setDefaultNewProjectOrg}
-              options={creatableOrgs.map((o) => ({ value: o.id, label: o.name }))}
-              placeholder={strings.preferences.defaultNewProjectOrgNone(orgLabel)}
-            />
-          )}
-          <LabeledSelect help={strings.help.landingPage}
-            label={strings.preferences.landing}
-            value={landingMode}
-            onChange={(next) => setLandingMode(next as LandingMode)}
-            options={[{ value: "auto", label: strings.preferences.landingAuto }, { value: "overview", label: strings.preferences.landingOverview }, { value: "project", label: strings.preferences.landingProject }]}
-            placeholder={null}
-          />
-          {landingMode === "project" && (
+            <TextField help={strings.help.givenName} label={strings.handles.givenName} value={givenName} onChange={setGivenName} disabled={user?.display_name_locked} />
+            <TextField help={strings.help.familyName} label={strings.handles.familyName} value={familyName} onChange={setFamilyName} disabled={user?.display_name_locked} />
+            <TextField help={strings.help.pronouns} label={strings.preferences.pronouns} value={pronouns} onChange={setPronouns} />
             <LabeledSelect helpNotNeeded
-              label={strings.preferences.landingProjectSelect}
-              value={landingProjectId}
-              onChange={setLandingProjectId}
-              options={myProjects.map((p) => ({ value: p.id, label: p.name }))}
+              label={strings.preferences.theme}
+              value={theme}
+              onChange={(next) => setTheme(next as ThemePreference)}
+              options={[{ value: "light", label: strings.preferences.light }, { value: "dark", label: strings.preferences.dark }, { value: "system", label: strings.preferences.system }]}
               placeholder={null}
             />
-          )}
-          <LabeledSelect help={strings.help.emailDigest}
-            label={strings.preferences.emailDigest}
-            value={digestMode}
-            onChange={(next) => setDigestMode(next as DigestMode)}
-            options={[{ value: "instant", label: strings.preferences.digestInstant }, { value: "daily", label: strings.preferences.digestDaily }, { value: "none", label: strings.preferences.digestNone }]}
-            placeholder={null}
-          />
-        </FormGrid>
+            <LabeledSelect help={strings.help.contentWidth}
+              label={strings.preferences.contentWidth}
+              value={display[CONTENT_BOXED_PREFERENCE] ? "boxed" : "full"}
+              onChange={(next) => setDisplay(CONTENT_BOXED_PREFERENCE, next === "boxed")}
+              options={[{ value: "full", label: strings.preferences.contentWidthFull }, { value: "boxed", label: strings.preferences.contentWidthBoxed }]}
+              placeholder={null}
+            />
+            <FormGridFull>
+              <CheckboxField help={strings.help.showProjectCode}
+                label={strings.preferences.showProjectCode}
+                checked={display[SHOW_PROJECT_CODE_PREFERENCE] === true}
+                onChange={(next) => setDisplay(SHOW_PROJECT_CODE_PREFERENCE, next)}
+              />
+            </FormGridFull>
+            <LabeledSelect help={strings.help.defaultProjectScope}
+              label={strings.preferences.defaultProjectScope}
+              value={String(display[DEFAULT_PROJECT_SCOPE_PREFERENCE])}
+              onChange={(next) => setDisplay(DEFAULT_PROJECT_SCOPE_PREFERENCE, next)}
+              options={PROJECT_SCOPES.map((scope) => ({ value: scope, label: strings.projectScope.options[scope] }))}
+              placeholder={null}
+            />
+            {creatableOrgs.length > 1 && (
+              <LabeledSelect help={strings.help.defaultNewProjectOrg(orgLabel)}
+                label={strings.preferences.defaultNewProjectOrg(orgLabel)}
+                value={creatableOrgs.find((o) => o.id === display[DEFAULT_NEW_PROJECT_ORG_PREFERENCE])?.id ?? ""}
+                onChange={(next) => setDisplay(DEFAULT_NEW_PROJECT_ORG_PREFERENCE, next)}
+                options={creatableOrgs.map((o) => ({ value: o.id, label: o.name }))}
+                placeholder={strings.preferences.defaultNewProjectOrgNone(orgLabel)}
+              />
+            )}
+            <LabeledSelect help={strings.help.landingPage}
+              label={strings.preferences.landing}
+              value={landingMode}
+              onChange={(next) => setLandingMode(next as LandingMode)}
+              options={[{ value: "auto", label: strings.preferences.landingAuto }, { value: "overview", label: strings.preferences.landingOverview }, { value: "project", label: strings.preferences.landingProject }]}
+              placeholder={null}
+            />
+            {landingMode === "project" && (
+              <LabeledSelect helpNotNeeded
+                label={strings.preferences.landingProjectSelect}
+                value={landingProjectId}
+                onChange={setLandingProjectId}
+                options={myProjects.map((p) => ({ value: p.id, label: p.name }))}
+                placeholder={null}
+              />
+            )}
+            <LabeledSelect help={strings.help.emailDigest}
+              label={strings.preferences.emailDigest}
+              value={digestMode}
+              onChange={(next) => setDigestMode(next as DigestMode)}
+              options={[{ value: "instant", label: strings.preferences.digestInstant }, { value: "daily", label: strings.preferences.digestDaily }, { value: "none", label: strings.preferences.digestNone }]}
+              placeholder={null}
+            />
+          </FormGrid>
+        </SettingsForm>
         <MyHandles />
-        {profileError && <div style={{ color: "var(--color-danger)" }}>{profileError}</div>}
-        <button className="btn btn-primary" onClick={save} style={{ alignSelf: "flex-start" }}>
-          {strings.preferences.save}
-        </button>
-        {saved && <div style={{ color: "var(--color-accent)" }}>{strings.preferences.saved}</div>}
-      </div>
+      </CollapsibleSection>
       )}
 
       {activeGroup === "search" && <SearchPreferencesPanel />}
@@ -555,8 +577,10 @@ export function PreferencesPage() {
               {strings.preferences.twoFactor}
               <ToggleSwitch
                 checked={!!user?.is_2fa_enabled || !!enrollment}
-                // Disabled once on: turning 2FA off needs a TOTP code (below), so this switch only starts enrolment.
-                disabled={!!user?.is_2fa_enabled || !!enrollment}
+                // This switch only starts enrolment: turning 2FA off needs a code from the authenticator application.
+                unavailableReason={
+                  user?.is_2fa_enabled ? strings.preferences.twoFactorOnReason : enrollment ? strings.preferences.twoFactorEnrollingReason : null
+                }
                 onChange={() => startEnrollment()}
                 label={strings.preferences.enable2fa}
               />
@@ -676,8 +700,21 @@ export function PreferencesPage() {
       <div className="card stack">
         <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
           <div className="stack" style={{ gap: "var(--space-1)" }}>
-            <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.preferences.pats}</h2>
-            <p className="text-muted" style={{ margin: 0 }}>{strings.preferences.patsHint(orgLabel)}</p>
+            <div className="row" style={{ gap: "var(--space-2)" }}>
+              <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.preferences.pats}</h2>
+              <FieldHelp label={strings.preferences.pats} help={strings.preferences.patsHint(orgLabel)} />
+            </div>
+            {adminOrgs.length > 0 && (
+              <p className="text-muted" style={{ margin: 0 }}>
+                {strings.preferences.patsServiceUsersNote}{" "}
+                {adminOrgs.map((org, index) => (
+                  <span key={org.id}>
+                    {index > 0 && ", "}
+                    <Link to={`/orgs/${org.id}/admin/users`}>{org.name}</Link>
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
           <button className="btn btn-primary" onClick={openPatForm}>
             <Plus /> {strings.preferences.patNew}
@@ -816,64 +853,59 @@ export function PreferencesPage() {
       )}
 
       {activeGroup === "notifications" && (
-      <div className="card stack">
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.notifications.preferencesTitle}</h2>
-        <div style={{ overflowX: "auto" }}>
-        <table>
-          <thead>
-            <tr>
-              <th></th>
-              <th>
-                <div className="stack" style={{ gap: "var(--space-1)", alignItems: "center" }}>
-                  {strings.notifications.ui}
-                  <button className="btn" onClick={() => toggleAllNotificationPrefs("ui_enabled")}>
-                    {strings.notifications.toggleAll}
-                  </button>
-                </div>
-              </th>
-              <th>
-                <div className="stack" style={{ gap: "var(--space-1)", alignItems: "center" }}>
-                  {strings.notifications.email}
-                  <button className="btn" onClick={() => toggleAllNotificationPrefs("email_enabled")}>
-                    {strings.notifications.toggleAll}
-                  </button>
-                </div>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {notificationPrefs.map((p) => (
-              <tr key={p.type}>
-                <td>{notificationTypeLabel(p)}</td>
-                <td>
-                  <input
-                    type="checkbox"
-                    checked={p.ui_enabled}
-                    onChange={(e) => updateNotificationPref(p.type, "ui_enabled", e.target.checked)}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="checkbox"
-                    checked={p.email_enabled}
-                    onChange={(e) => updateNotificationPref(p.type, "email_enabled", e.target.checked)}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
-        <button
-          className="btn btn-primary"
-          onClick={saveNotificationPrefs}
-          disabled={!notificationPrefsDirty}
-          style={{ alignSelf: "flex-start" }}
+      <CollapsibleSection sectionKey="preferences.notifications" title={strings.notifications.preferencesTitle} collapsible={false}>
+        <SettingsForm
+          dirty={anyChanged([[notificationPrefs, storedNotificationPrefs]])} onSave={saveNotificationPrefs}
+          successMessage={strings.preferences.saved} saveName={strings.preferences.save}
         >
-          {strings.preferences.save}
-        </button>
-        {notificationPrefsSaved && <div style={{ color: "var(--color-accent)" }}>{strings.preferences.saved}</div>}
-      </div>
+          <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead>
+              <tr>
+                <th></th>
+                <th>
+                  <div className="stack" style={{ gap: "var(--space-1)", alignItems: "center" }}>
+                    {strings.notifications.ui}
+                    <button type="button" className="btn" onClick={() => toggleAllNotificationPrefs("ui_enabled")}>
+                      {strings.notifications.toggleAll}
+                    </button>
+                  </div>
+                </th>
+                <th>
+                  <div className="stack" style={{ gap: "var(--space-1)", alignItems: "center" }}>
+                    {strings.notifications.email}
+                    <button type="button" className="btn" onClick={() => toggleAllNotificationPrefs("email_enabled")}>
+                      {strings.notifications.toggleAll}
+                    </button>
+                  </div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {notificationPrefs.map((p) => (
+                <tr key={p.type}>
+                  <td>{notificationTypeLabel(p)}</td>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={p.ui_enabled}
+                      onChange={(e) => updateNotificationPref(p.type, "ui_enabled", e.target.checked)}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={p.email_enabled}
+                      onChange={(e) => updateNotificationPref(p.type, "email_enabled", e.target.checked)}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          </div>
+        </SettingsForm>
+      </CollapsibleSection>
       )}
       </ResourceMenu>
 
@@ -893,6 +925,15 @@ export function PreferencesPage() {
           confirmLabel={strings.preferences.patRevoke}
           onConfirm={() => revokePat(patToRevoke)}
           onCancel={() => setPatToRevoke(null)}
+        />
+      )}
+      {removeAvatarOpen && (
+        <ConfirmDialog
+          title={strings.preferences.avatarRemoveTitle}
+          message={strings.preferences.avatarRemoveConfirm}
+          confirmLabel={strings.preferences.avatarRemove}
+          onConfirm={removeAvatar}
+          onCancel={() => setRemoveAvatarOpen(false)}
         />
       )}
       {revokeAllPatsOpen && (

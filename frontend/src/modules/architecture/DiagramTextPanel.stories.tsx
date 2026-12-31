@@ -205,8 +205,8 @@ export const RevertRestoresTheStoredText: Story = {
   },
 };
 
-/** An archived diagram's text is read-only and cannot be previewed or applied. */
-export const AnArchivedDiagramIsReadOnly: Story = {
+/** An ended diagram's text is read-only and cannot be previewed or applied. */
+export const AnEndedDiagramIsReadOnly: Story = {
   render: () => <Host api={fakeApi()} editable={false} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -349,8 +349,8 @@ export const AnImportThatCannotBeReadSaysWhy: Story = {
   },
 };
 
-/** An archived diagram offers no import. */
-export const AnArchivedDiagramOffersNoImport: Story = {
+/** An ended diagram offers no import. */
+export const AnEndedDiagramOffersNoImport: Story = {
   render: () => <Host api={fakeApi()} editable={false} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

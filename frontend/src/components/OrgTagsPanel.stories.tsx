@@ -3,14 +3,14 @@ import { expect, spyOn, within } from "storybook/test";
 
 import { api } from "../api/client";
 import { buildUsage, buildVocabulary } from "../testing/tagsFixtures";
-import { withToast } from "../testing/storybook-helpers";
+import { withRouter, withToast } from "../testing/storybook-helpers";
 import { OrgTagsPanel } from "./OrgTagsPanel";
 
 /** Org Resources' Tags section: the tag admin bound to the organisation's own vocabulary (organisation-owned records). */
 const meta: Meta<typeof OrgTagsPanel> = {
   title: "Components/OrgTagsPanel",
   component: OrgTagsPanel,
-  decorators: [withToast()],
+  decorators: [withToast(), withRouter("/")],
   args: { organizationId: "org-1" },
 };
 export default meta;

@@ -35,7 +35,7 @@ export function ProjectSharingPage() {
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (elements === null || !reference.loaded || reference.project === null) return <Spinner />;
   return (
-    <div className="container stack">
+    <div className="stack">
       <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
         <h1>Sharing</h1>
         <Link to={architectureTabPath(projectId, "elements")}>Elements</Link>

@@ -16,7 +16,7 @@ Once a standard version is [published](./data-model-and-lifecycle.md#standards-l
 
 - **Required actions** — each requirement's required actions get their own per-project assessment (status, assignee, due date, completion). The assignee is a user or a group of the organisation or the project, independent of the requirement's overall compliance status. A requirement can be marked Compliant while one of its required actions (say, an annual penetration test) is still open with a future due date — the two are tracked, and can be reported on, separately.
 
-- **Evidence** — a piece of evidence (a certificate, test report, or similar; each has a record code such as `EVD-001`) can support one or many requirements and/or required actions at once. Evidence can carry an expiry date; the module tracks Valid / Expiring Soon / Expired independently, and a revalidation records the previous and new expiry alongside who did it and why, without losing that history. A single penetration-test report, for instance, might support several requirements at once across "network security" and "vulnerability management" sections — uploading it once and linking it to each is enough; there's no need to duplicate the file per requirement. On the project's **Evidence** tab, opening a row takes you to the evidence's own page: its details, files, revalidation history, links to other records and activity, with Edit, Revalidate and Archive in its header. A search result or an expiry notification opens the same page.
+- **Evidence** — a piece of evidence (a certificate, test report, or similar; each has a record code such as `EVD-001`) can support one or many requirements and/or required actions at once. Evidence can carry an expiry date; the module tracks Valid / Expiring Soon / Expired independently, and a revalidation records the previous and new expiry alongside who did it and why, without losing that history. Evidence is linked from the requirement's panel, and from each required action in the same panel, so an action can cite its own evidence apart from the requirement's. A single penetration-test report, for instance, might support several requirements at once across "network security" and "vulnerability management" sections — uploading it once and linking it to each is enough; there's no need to duplicate the file per requirement. On the project's **Evidence** tab, opening a row takes you to the evidence's own page: its details, files, revalidation history, links to other records and activity, with Edit, Revalidate and Archive in its header. A search result or an expiry notification opens the same page.
 
 - **Links to requirements** — a requirement links to the clauses it satisfies from its own **Links** panel, under **Compliance standard clause**, like any other link; the clause's page is the Standards page. See [Links and traceability](../../core-features/links-and-traceability.md#the-links-panel).
 
@@ -25,7 +25,7 @@ Once a standard version is [published](./data-model-and-lifecycle.md#standards-l
 | Assessing a standard |
 | --- |
 | One standard's assignment: overall compliance status, per-status breakdown, and the requirement tree with each requirement's applicability, status, and approval state |
-| ![ASA-1 assignment detail showing overall Non-compliant status, a status breakdown, and its requirement tree](../../../static/img/screenshots/compliance-assessment-view.png) |
+| ![ASA-1 assignment page with an Overall compliance status card showing Non-compliant and a status breakdown, and the Requirements tab listing the clauses of the standard](../../../static/img/screenshots/compliance-assessment-view.png) |
 
 ```mermaid
 stateDiagram-v2
@@ -39,7 +39,7 @@ stateDiagram-v2
     RequiresReassessment --> Assessed: re-assess
 ```
 
-A project can turn off the **Pending approval** step under **Project Admin → Lifecycles**: an assessed requirement is then approved or rejected directly, still only by a person who may approve and, where the organisation requires it, not by the person who assessed it. A reassessment or a material change still returns an approved assessment to Assessed or Requires re-assessment, whatever the project turned off.
+A project can turn off the **Pending approval** step under **Project Admin → Lifecycles**: an assessed requirement is then approved or rejected directly, still only by a person who may approve and, where the organisation requires it, not by the person who assessed it. A reassessment or a material change still returns an approved assessment to Assessed or Requires reassessment, whatever the project turned off.
 
 Every applicability/status/approval change is logged to the same audit trail every other ReqTrackManager mutation goes through, viewable per-requirement as its own compliance history.
 
@@ -47,12 +47,20 @@ Every applicability/status/approval change is logged to the same audit trail eve
 
 For each assignment, the module calculates a compliance percentage (compliant applicable requirements ÷ all applicable requirements), an overall compliance state (Compliant / Non-Compliant / In Progress / Not Applicable), and an overall approval state — kept as two separate figures, since a project can be 100% compliant while still Pending Approval. For example, an assignment with 50 applicable requirements, 42 of them Compliant and the rest In Progress, reports 84% and an overall state of In Progress — its approval state is tracked and shown alongside that, independently, rather than folded into the same number.
 
-A project's own Compliance page shows this per assigned standard, with drill-downs into Non-Compliant requirements, outstanding required actions, expiring/expired evidence, and reviews due. The organisation-wide figures are on the Organisation Overview (the Compliance summary and Compliance attention widgets, including a "standards with the most outstanding issues" summary) and on two tabs of the **Compliance Standards** page, beside the list of standards:
+A project's own Compliance page has three tabs, each with a search and filters that are kept in the page address:
+
+- **Standards** lists the assigned standards with these figures. Search by the name of the standard, and filter by **Compliance**, **Standard version** and **Target date** (overdue, due within 30 days, or none set); **Show archived** adds archived assignments.
+- **Evidence** lists the evidence supplied for the project's requirements.
+- **Outstanding** lists Non-Compliant requirements, outstanding required actions, expiring or expired evidence, and reviews due. Search by the requirement or the standard, and filter by standard, version and section.
+
+The search narrows the list on screen only; an exported report is not limited by it.
+
+The organisation-wide figures are on the Organisation Overview (the Compliance summary and Compliance attention widgets, including a "standards with the most outstanding issues" summary) and on two tabs of the **Compliance standards** page, beside the list of standards:
 
 - **By standard** shows each standard with the projects assigned to it and their states, or each project with its standards.
 - **Outstanding** lists the Non-Compliant requirements, assessments awaiting approval, outstanding required actions, expired or expiring evidence, and reviews due or overdue, across every project.
 
-Both tabs are filtered, and exported, from the side panel. They are offered to a person who holds the Compliance Manager role (or is an organisation administrator) in at least one organisation; a person in several organisations sees every one of them until the **Organisation** filter chooses one, and each row names its organisation: in an **Organisation** column on By standard, and as a label at the start of each item on Outstanding. A report is produced for one organisation, so **Export** appears once the filter has chosen one. The list of standards has the same **Organisation** filter, and each standard states its organisation; **Compliance settings** is in the page's actions menu. The tiles of the Compliance summary widget open the matching tab already filtered.
+Both tabs are filtered, and exported, from the side panel. They are offered to a person who holds the Compliance Manager role (or is an organisation administrator) in at least one organisation; a person in several organisations sees every one of them until the **Organisation** filter chooses one, and each row names its organisation: in an **Organisation** column on By standard, and as a label at the start of each item on Outstanding. A report is produced for one organisation, so **Export** appears once the filter has chosen one. On the **By standard** tab, **Assign standard** assigns a standard version to a project of the organisation chosen by the filter, without opening that project. The list of standards has the same **Organisation** filter, and each standard states its organisation; **Compliance settings** is in the page's actions menu. The tiles of the Compliance summary widget open the matching tab already filtered.
 
 ## Where this fits
 

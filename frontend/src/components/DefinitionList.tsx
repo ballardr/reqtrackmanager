@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { ApiError } from "../api/client";
+import { toErrorMessage, useToast } from "../context/ToastContext";
 import { t } from "../i18n/strings";
 import {
   DeleteInUseDialog,
@@ -14,8 +15,12 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { AutoGrowTextarea } from "./AutoGrowTextarea";
 import { CellText } from "./CellText";
 import { DefinitionAddModal } from "./DefinitionAddModal";
+import { FieldHelp } from "./FieldHelp";
 import { InlineTextInput } from "./FormFields";
+import { InlineSelect } from "./LabeledSelect";
 import { InHeading } from "./headingActions";
+import { flatRows, movableRows, placeOf, type MoveRules } from "./reorderSlots";
+import { ReorderGrip, RowReorder, type RowMove } from "./RowReorder";
 
 const strings = t();
 
@@ -34,6 +39,8 @@ export interface DefinitionListField<T> {
   /** HTML input type; `"number"` for numeric fields such as a scoring
    * level's weight (default `"text"`). */
   inputType?: "text" | "number";
+  /** A value chosen from a closed list (a reason's kind) instead of typed: a row and the Add dialog show a select. */
+  options?: { value: string; label: string }[];
   /** A long free-text value (a definition): a row shows a field that grows with its content, and the add form a
    * growing text area, instead of a one-line input. */
   multiline?: boolean;
@@ -53,6 +60,8 @@ export interface DefinitionListExtraColumn<T> {
   key: string;
   /** The column heading. */
   label: string;
+  /** What the column's value means, as the heading's `(?)`. */
+  help?: string;
   /** The cell: fixed-size controls or a short mark, never record text (its width would follow the longest row). */
   render: (item: T) => ReactNode;
   /** The column's CSS grid track (default: as wide as its widest cell). */
@@ -95,12 +104,22 @@ export type DefinitionListProps<T extends { id: string }> = DefinitionListBasePr
 
 interface DefinitionListBaseProps<T extends { id: string }> {
   items: T[];
+  /** `layout="grid"` only: the items to draw, for a list narrowed by a search or filters (default: all). Order, the
+   * delete floor and the reassign candidates always follow `items`. */
+  shown?: T[];
+  /** Why rows cannot be moved now (the list is narrowed, so a move would pass rows that are not drawn). The drag handles
+   * stay reachable by keyboard and give the reason. */
+  moveBlockedReason?: string;
   fields: DefinitionListField<T>[];
   /** Label shown for each candidate in the in-use delete dialog's reassign dropdown. */
   getReassignLabel: (item: T) => string;
-  /** Reorders an item. Omit for lists whose order is derived (e.g.
-   * scoring levels, ordered by weight) — the reorder buttons are hidden. */
-  onMove?: (id: string, direction: "up" | "down") => Promise<void>;
+  /** Puts an item at a position of the list (1 is first), or of its own `orderGroup`. The list reports the outcome in a
+   * toast, a rejected promise included. Omit for lists whose order is derived (scoring levels, ordered by weight): they
+   * draw no drag handle. */
+  onMove?: (id: string, position: number) => Promise<void>;
+  /** For a list of several runs of items that each keep their own order: the run an item belongs to, or `null` for an item
+   * that cannot be moved here. The items of a run stand together. */
+  orderGroup?: (item: T) => string | null;
   onRename: (id: string, values: Record<string, string>) => Promise<void>;
   /**
    * Deletes the item. Called first with no `reassignToId`: a plain delete succeeds unless the item is in use, when
@@ -130,7 +149,7 @@ interface DefinitionListBaseProps<T extends { id: string }> {
    */
   menuItems?: ActionMenuItem[];
   /**
-   * Per-row slot rendered between the text fields and the reorder/delete buttons, for an attribute the text-only
+   * Per-row slot rendered between the text fields and the row's buttons, for an attribute the text-only
    * `fields` contract cannot express (a boolean toggle). Omit for the all-text case.
    */
   renderExtra?: (item: T) => ReactNode;
@@ -147,9 +166,8 @@ interface DefinitionListBaseProps<T extends { id: string }> {
   /** `layout="grid"` only: the Add button and the actions menu are drawn in the heading row of the card the list is in
    * (`CollapsibleSection headingActions`), in place when no card offers one. */
   addInHeading?: boolean;
-  /** Optional per-row slot rendered on its own line under the row — for a
-   * group of controls too wide for the row itself (link types'
-   * "can link from/to" restrictions). */
+  /** Optional per-row slot rendered on its own line under the row, for a group of controls too wide for the row itself
+   * (link types' restrictions). A list that opens it from a control of the row returns `null` for a closed row. */
   renderDetails?: (item: T) => ReactNode;
   /** `layout="grid"` only: a row whose fields cannot be renamed here (an organisation default shown in a project,
    * which that project can only hide); its inputs are unavailable and no rename button appears. */
@@ -162,21 +180,26 @@ interface DefinitionListBaseProps<T extends { id: string }> {
    * (`DefinitionListField.label`/`track`), rows and the add row aligned under it and row actions in a last
    * column, for several fields or a per-row control (`renderExtra` gets its own column, see `extraContent`; keep
    * its width equal on every row). In a container narrower than 34rem a list with `renderExtra` drops the columns:
-   * the extra controls wrap onto the line below the fields and actions. `renderDetails` is ignored in a grid.
+   * the extra controls wrap onto the line below the fields and actions. `renderDetails` spans the grid under
+   * its row.
    */
   layout?: "stack" | "grid";
 }
 
 /**
  * Shared CRUD list for the app's "definition" entities: small, ordered, flat lists of named things (action types,
- * project statuses, link types ...) with inline rename, reorder, add (an Add button opening `DefinitionAddModal`)
+ * project statuses, link types ...) with inline rename, a drag handle
+ * on each row (`RowReorder`), add (an Add button opening `DefinitionAddModal`)
  * and a delete-or-reassign-if-in-use flow through `DeleteInUseDialog`.
  */
 export function DefinitionList<T extends { id: string }>({
   items,
+  shown = items,
+  moveBlockedReason,
   fields,
   getReassignLabel,
   onMove,
+  orderGroup,
   onRename,
   onAdd,
   onAddRequest,
@@ -201,6 +224,38 @@ export function DefinitionList<T extends { id: string }>({
   const [inUse, setInUse] = useState<{ item: T; config: DeleteInUseConfig | null; message: string } | null>(null);
   const [confirming, setConfirming] = useState<{ item: T; title: string; message: ReactNode; confirmLabel: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
+
+  const orderRows = flatRows(items.map((item) => item.id));
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const moveRules: MoveRules = {
+    nest: false,
+    groupOf: orderGroup ? (id) => { const item = byId.get(id); return item ? orderGroup(item) : null; } : undefined,
+  };
+  const hasGrips = onMove !== undefined && movableRows(orderRows, moveRules).size > 0;
+
+  async function handleMove(move: RowMove) {
+    const item = byId.get(move.id);
+    const name = item ? getReassignLabel(item) : "";
+    const position = placeOf(orderRows, move, moveRules.groupOf);
+    try {
+      await onMove?.(move.id, position);
+      showToast(strings.reorder.moved(name, position));
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.reorder.failed(name)), "error");
+    }
+  }
+
+  /** The rows with their drag handles working; a list whose order is not a person's own is drawn as it is. */
+  const reorderable = (rows: ReactNode) => (hasGrips ? (
+    <RowReorder
+      rows={orderRows} {...moveRules} enabled={!moveBlockedReason} disabledReason={moveBlockedReason} noun={strings.reorder.row}
+      labelOf={(id) => { const item = byId.get(id); return item ? getReassignLabel(item) : ""; }}
+      onMove={(move) => void handleMove(move)}
+    >
+      {rows}
+    </RowReorder>
+  ) : rows);
 
   function draftFor(item: T): Record<string, string> {
     return edits[item.id] ?? Object.fromEntries(fields.map((f) => [f.key, f.getValue(item)]));
@@ -323,6 +378,9 @@ export function DefinitionList<T extends { id: string }>({
    * a row is named by its column heading. */
   function gridControl(f: DefinitionListField<T>, value: string, onChange: (next: string) => void, disabled = false) {
     const ariaLabel = f.ariaLabel ?? f.placeholder ?? f.key;
+    if (f.options) {
+      return <InlineSelect ariaLabel={ariaLabel} value={value} onChange={onChange} options={f.options} disabled={disabled} fixedWidth="100%" placeholder="Select…" />;
+    }
     return f.multiline ? (
       <AutoGrowTextarea plainText="Configuration text shown in pickers and tooltips" rows={1} aria-label={ariaLabel} value={value} onChange={onChange} disabled={disabled} />
     ) : (
@@ -332,24 +390,33 @@ export function DefinitionList<T extends { id: string }>({
 
   if (layout === "grid") {
     const extras = extraColumns ?? [];
-    const columns = `${fields.map((f) => f.track ?? "minmax(0, 1fr)").join(" ")}${renderExtra ? (extraContent === "text" ? " minmax(14rem, 1.5fr)" : " minmax(0, max-content)") : ""}${extras.map((c) => ` ${c.track ?? "max-content"}`).join("")} max-content`; // grid-text-ok: the extra column is bounded for text, an extra column holds only fixed-size controls and the last column holds only the row's fixed-size buttons
+    const columns = `${hasGrips ? "2.25rem " : ""}${fields.map((f) => f.track ?? "minmax(0, 1fr)").join(" ")}${renderExtra ? (extraContent === "text" ? " minmax(14rem, 1.5fr)" : " minmax(0, max-content)") : ""}${extras.map((c) => ` ${c.track ?? "max-content"}`).join("")} max-content`; // grid-text-ok: the extra column is bounded for text, an extra column holds only fixed-size controls and the last column holds only the row's fixed-size buttons
     const floorHint = minItems > 1 ? strings.admin.deleteMinItemsHint(minItems) : strings.admin.deleteLastOneHint;
     return (
       <div className={["stack", renderExtra || extras.length > 0 ? "definition-list--extra" : "", extras.length > 0 ? "definition-list--columns" : ""].filter(Boolean).join(" ")}>
         {error && <div style={{ color: "var(--color-danger)" }}>{error}</div>}
         {addInHeading ? <InHeading>{addControl}</InHeading> : addControl}
-        <div className="definition-grid" style={{ gridTemplateColumns: columns }}>
+        {reorderable(<div className="definition-grid" style={{ gridTemplateColumns: columns }} hidden={shown.length === 0 && items.length > 0}>
+          {hasGrips && <span aria-hidden="true" className="definition-grid__head" />}
           {fields.map((f) => <span key={f.key} className="definition-grid__head">{f.label ?? f.placeholder ?? f.key}</span>)}
           {renderExtra && <span aria-hidden="true" className="definition-grid__head" />}
-          {extras.map((c) => <span key={c.key} className="definition-grid__head">{c.label}</span>)}
+          {extras.map((c) => (
+            <span key={c.key} className="definition-grid__head">
+              {c.help
+                ? <span className="row" style={{ gap: "var(--space-1)", flexWrap: "nowrap" }}>{c.label}<FieldHelp label={c.label} help={c.help} /></span>
+                : c.label}
+            </span>
+          ))}
           <span aria-hidden="true" className="definition-grid__head" />
-          {items.map((item, idx) => {
+          {shown.map((item) => {
+            const details = renderDetails?.(item);
             const draft = draftFor(item);
             const readOnly = isReadOnly?.(item) ?? false;
             const dirty = !readOnly && isDirty(item, draft);
             const atFloor = items.length <= minItems;
             return (
-              <div key={item.id} className="definition-grid__row">
+              <div key={item.id} className="definition-grid__row" data-reorder-row="">
+                {hasGrips && <div className="definition-grid__grip"><ReorderGrip id={item.id} size="md" /></div>}
                 {fields.map((f) => (
                   <div key={f.key} className="definition-grid__cell">
                     {gridControl(f, draft[f.key], (next) => setEdits((m) => ({ ...m, [item.id]: { ...draft, [f.key]: next } })), readOnly)}
@@ -370,19 +437,6 @@ export function DefinitionList<T extends { id: string }>({
                   >
                     <Pencil />
                   </button>
-                  {onMove && (
-                    <>
-                      <button className="btn" disabled={idx === 0} title={strings.common.up} aria-label={strings.common.up} onClick={() => onMove(item.id, "up")}>
-                        <ArrowUp />
-                      </button>
-                      <button
-                        className="btn" disabled={idx === items.length - 1} title={strings.common.down} aria-label={strings.common.down}
-                        onClick={() => onMove(item.id, "down")}
-                      >
-                        <ArrowDown />
-                      </button>
-                    </>
-                  )}
                   <button
                     className="btn btn-danger" disabled={atFloor}
                     title={atFloor ? floorHint : (getDeleteLabel?.(item) ?? deleteLabel)}
@@ -392,10 +446,11 @@ export function DefinitionList<T extends { id: string }>({
                     <Trash2 />
                   </button>
                 </div>
+                {details && <div className="definition-grid__details">{details}</div>}
               </div>
             );
           })}
-        </div>
+        </div>)}
         {dialogs}
       </div>
     );
@@ -405,17 +460,23 @@ export function DefinitionList<T extends { id: string }>({
     <div className="stack">
       {error && <div style={{ color: "var(--color-danger)" }}>{error}</div>}
       {addControl}
-      {items.map((item, idx) => {
+      {reorderable(<div className="stack">{items.map((item) => {
         const draft = draftFor(item);
         const dirty = isDirty(item, draft);
         const atFloor = items.length <= minItems;
         const floorHint = minItems > 1 ? strings.admin.deleteMinItemsHint(minItems) : strings.admin.deleteLastOneHint;
         return (
-          <div key={item.id} className="stack" style={{ borderBottom: "1px solid var(--color-border)", paddingBottom: "var(--space-3)" }}>
+          <div key={item.id} className="stack" data-reorder-row="" style={{ borderBottom: "1px solid var(--color-border)", paddingBottom: "var(--space-3)" }}>
             <div className="row" style={{ justifyContent: "space-between" }}>
               <div className="row">
+                {hasGrips && <ReorderGrip id={item.id} size="md" />}
                 {fields.map((f) =>
-                  f.multiline ? (
+                  f.options ? (
+                    <InlineSelect
+                      key={f.key} ariaLabel={f.ariaLabel ?? f.placeholder ?? f.key} value={draft[f.key]} options={f.options}
+                      maxWidth={f.maxWidth ?? 220} onChange={(next) => setEdits((m) => ({ ...m, [item.id]: { ...draft, [f.key]: next } }))}
+                    />
+                  ) : f.multiline ? (
                     <AutoGrowTextarea
                       key={f.key}
                       plainText="Configuration text shown in pickers and tooltips"
@@ -445,28 +506,6 @@ export function DefinitionList<T extends { id: string }>({
               </div>
               <div className="row">
                 {renderExtra?.(item)}
-                {onMove && (
-                  <>
-                    <button
-                      className="btn"
-                      disabled={idx === 0}
-                      title={strings.common.up}
-                      aria-label={strings.common.up}
-                      onClick={() => onMove(item.id, "up")}
-                    >
-                      <ArrowUp />
-                    </button>
-                    <button
-                      className="btn"
-                      disabled={idx === items.length - 1}
-                      title={strings.common.down}
-                      aria-label={strings.common.down}
-                      onClick={() => onMove(item.id, "down")}
-                    >
-                      <ArrowDown />
-                    </button>
-                  </>
-                )}
                 <button
                   className="btn btn-danger"
                   disabled={atFloor}
@@ -481,7 +520,7 @@ export function DefinitionList<T extends { id: string }>({
             {renderDetails?.(item)}
           </div>
         );
-      })}
+      })}</div>)}
       {dialogs}
     </div>
   );

@@ -53,14 +53,14 @@ export const LeavesOutACallWithNoCopy: Story = {
   },
 };
 
-/** An archived copy cannot be replaced, so a separate one is made. */
+/** A withdrawn copy cannot be replaced, so a separate one is made. */
 export const BesideAnArchivedCopy: Story = {
   args: {
     client: fakeWorkflowApi({
       publishPreview: fn(async () => buildPublishPreview({
         calls: [],
         target: {
-          id: "org-workflow-1", organization_id: ORG_ID, unique_code: "WFL-100", title: "Inspect a turbine", status: "archived", row_version: 7,
+          id: "org-workflow-1", organization_id: ORG_ID, unique_code: "WFL-100", title: "Inspect a turbine", status: "withdrawn", row_version: 7,
           changed_since_publish: false, versions_since_publish: 0, removed_linked_steps: [],
         },
       })),
@@ -68,7 +68,7 @@ export const BesideAnArchivedCopy: Story = {
   },
   play: async ({ args }) => {
     const dialog = await dialogOf();
-    await expect(await dialog.findByText(/is archived, so a separate copy is made/)).toBeInTheDocument();
+    await expect(await dialog.findByText(/is withdrawn, so a separate copy is made/)).toBeInTheDocument();
     await expect(dialog.queryByRole("combobox", { name: "Publish as" })).not.toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Publish" }));
     await waitFor(() => expect(args.client.publish).toHaveBeenCalledWith(

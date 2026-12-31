@@ -6,6 +6,8 @@ Typed row lookups for tests.
 `must_get` and `must_scalar` replace a bare `db.get(Model, id)` or `db.scalar(select(...))`.
 A missing row fails the test at the lookup, not later as an `AttributeError` (or a type error).
 
+`end_requirement` puts a requirement into its Abandoned state without the workflow.
+
 `audit_detail` and `registered_module` give an audit event's detail and a registered module the same guarantee.
 
 Dependencies: SQLAlchemy sessions, the audit model and the module registry.
@@ -13,12 +15,14 @@ Dependencies: SQLAlchemy sessions, the audit model and the module registry.
 
 from __future__ import annotations
 
+import uuid
 from typing import TypeVar
 
-from sqlalchemy import Select
+from sqlalchemy import Select, update
 from sqlalchemy.orm import Session
 
 from app.models.audit import AuditEvent
+from app.models.requirement import RequirementVersion
 from app.modules.registry import ModuleDefinition, get_module
 
 _T = TypeVar("_T")
@@ -92,3 +96,18 @@ def registered_module(key: str) -> ModuleDefinition:
     definition = get_module(key)
     assert definition is not None, f"module {key!r} is not registered"
     return definition
+
+
+def end_requirement(db: Session, requirement_id: uuid.UUID) -> None:
+    """Puts a requirement's current version into the Abandoned state and commits.
+
+    Args:
+        db: Active session.
+        requirement_id: The requirement.
+    """
+    db.execute(
+        update(RequirementVersion)
+        .where(RequirementVersion.requirement_id == requirement_id, RequirementVersion.valid_to.is_(None))
+        .values(status="abandoned")
+    )
+    db.commit()

@@ -22,7 +22,9 @@ from app.modules.product_feedback.enums import (
     ExternalRefRole,
     SubmissionPolicy,
 )
+from app.modules.product_feedback.models import EnhancementRequestVersion
 from app.schemas.file import FileAssetOut
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 from app.services.external_references import check_web_url
@@ -76,7 +78,7 @@ class ExternalRefOut(BaseModel):
 class RequestCreate(BaseModel):
     """Create payload; only `title` is required. `status` is not accepted (a request starts `NEW`)."""
 
-    title: str = Field(min_length=1, max_length=300)
+    title: Annotated[str, name_of(EnhancementRequestVersion.title)]
     description: str = ""
     owner: PrincipalRef | None = None
     external_ref_url: str | None = Field(default=None, max_length=500, description="Deprecated: use `references`.")
@@ -92,7 +94,7 @@ class RequestCreate(BaseModel):
 class RequestUpdate(BaseModel):
     """Partial update; see module docstring."""
 
-    title: str | None = Field(default=None, min_length=1, max_length=300)
+    title: Annotated[str, name_of(EnhancementRequestVersion.title)] | None = None
     description: str | None = None
     owner: PrincipalRef | None = None
     external_ref_url: str | None = Field(default=None, max_length=500, description="Deprecated: use the reference endpoints.")
@@ -106,8 +108,8 @@ class RequestUpdate(BaseModel):
 
 
 class RequestTransitionRequest(BaseModel):
-    """A lifecycle move. `comment` is recorded as the new version's change note and, when declining, is the
-    mandatory decline reason."""
+    """A lifecycle move. `comment` is recorded as the new version's change note and, when rejecting, is the
+    mandatory rejection reason."""
 
     status: EnhancementRequestStatus
     comment: str = ""
@@ -175,12 +177,10 @@ class RequestOut(ProjectScopedRow):
     project_id: UUID | None = None
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None = None
-    archived_by: UUID | None = None
     title: str
     description: str
     status: EnhancementRequestStatus
+    is_ended: bool = False
     allowed_next_statuses: list[EnhancementRequestStatus]
     owner: PrincipalOut | None = None
     external_refs: list[ExternalRefOut] = Field(default_factory=list)
@@ -207,7 +207,7 @@ class RequestOut(ProjectScopedRow):
     requirement_count: int = Field(default=0, description="Requirements that realise the request.")
     informed_count: int = Field(default=0, description="Requesters recorded as told the outcome.")
     loop_open_count: int = Field(
-        default=0, description="Requesters still to be told; 0 unless the request is delivered or declined."
+        default=0, description="Requesters still to be told; 0 unless the request is delivered or rejected."
     )
 
 
@@ -247,16 +247,19 @@ class RequestCommentOut(BaseModel):
 
     id: UUID
     request_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 class FeedbackSettingsOut(BaseModel):
-    """A project's Product Feedback settings."""
+    """A project's Product feedback settings."""
 
     submission_policy: SubmissionPolicy
     request_page_sections: list[str] | None = Field(
@@ -370,7 +373,7 @@ class PartyRef(BaseModel):
 
 
 class InformedUpdate(BaseModel):
-    """Records (or withdraws) that requesters were told the outcome of a delivered or declined request. Every party
+    """Records (or withdraws) that requesters were told the outcome of a delivered or rejected request. Every party
     must be a current requester (`GET .../demand` lists them)."""
 
     parties: list[PartyRef] = Field(min_length=1, max_length=500)
@@ -419,7 +422,7 @@ class CloseTheLoopOut(BaseModel):
     request_id: UUID
     status: EnhancementRequestStatus
     decline_reason: str
-    can_record: bool = Field(description="True when the request is delivered or declined, so telling requesters can be recorded.")
+    can_record: bool = Field(description="True when the request is delivered or rejected, so telling requesters can be recorded.")
     requesters: list[LoopRequesterOut]
     informed_count: int
     open_count: int
@@ -432,7 +435,7 @@ class CloseTheLoopOut(BaseModel):
 
 
 class OpenLoopOut(BaseModel):
-    """A delivered or declined request with requesters still to be told."""
+    """A delivered or rejected request with requesters still to be told."""
 
     request: RequestRefOut
     status: EnhancementRequestStatus

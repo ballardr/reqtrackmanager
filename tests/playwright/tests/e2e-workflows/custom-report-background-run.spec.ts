@@ -15,7 +15,7 @@ const API = "http://localhost:8000/api/v1";
  * notification, downloads it, and can generate it again after its file is deleted. Nobody else can fetch it.
  *
  * A layout big enough to pass the synchronous limits would need ~100,000 records, so the test answers the
- * synchronous run with the same 409 the server sends for one; the queueing, the leader's job loop, the stored file,
+ * synchronous run with the same 409 the server sends for one; the queueing, the job process, the stored file,
  * the notification, the download rules and the deletion are all real. Each test works in its own disposable
  * organisation, so it passes alone, in any order and repeated.
  */
@@ -66,6 +66,8 @@ test.describe("Custom report background run", () => {
   }
 
   test("a report too big to wait for is prepared in the background, opened from its notification, downloaded and generated again", async ({ page, request }) => {
+    // Two jobs, each allowed 60 s below: the job process starts when a job waits, which takes about 10 s on a busy host.
+    test.setTimeout(150_000);
     const { project, headers, layoutName } = await setup(page, request);
 
     await test.step("a file run that is too big is queued instead, and the person is told", async () => {
@@ -143,7 +145,7 @@ test.describe("Custom report background run", () => {
   test("a failed background report shows its reason and offers to generate it again", async ({ page, request }) => {
     const { project, layoutName } = await setup(page, request);
     const run = {
-      id: "00000000-0000-4000-8000-000000000001", organization_id: "x", project_id: project.id, scope: "project",
+      id: "00000000-0000-4000-8000-000000000001", kind: "report", noun: "report", organization_id: "x", project_id: project.id, scope: "project",
       layout_name: layoutName, layout_version: 1, format: "pdf", status: "failed", created_at: "2026-10-29T01:00:00Z",
       started_at: "2026-10-29T01:00:05Z", finished_at: "2026-10-29T01:01:00Z", expires_at: null, output_filename: null,
       output_size: null, error: "The report took too long to produce. Narrow the layout or select fewer projects.",
@@ -164,16 +166,18 @@ test.describe("Custom report background run", () => {
     await page.route(/\/api\/v1\/report-runs\?active=true/, (route) => route.fulfill({ json: active }));
 
     await page.goto(`/projects/${project.id}`);
+    // The top bar must be drawn before its indicator can hear the event below, and its absence only means something then.
+    await expect(page.getByRole("button", { name: "Notifications" })).toBeVisible();
     await expect(page.getByRole("button", { name: /being prepared/ })).toHaveCount(0);
 
     active = [{
-      id: "00000000-0000-4000-8000-000000000002", organization_id: "x", project_id: project.id, scope: "project",
+      id: "00000000-0000-4000-8000-000000000002", kind: "report", noun: "report", organization_id: "x", project_id: project.id, scope: "project",
       layout_name: "Quarterly review", layout_version: 1, format: "docx", status: "running", created_at: "2026-10-29T01:00:00Z",
       started_at: "2026-10-29T01:00:05Z", finished_at: null, expires_at: null, output_filename: null, output_size: null, error: null,
     }];
     await page.evaluate(() => window.dispatchEvent(new Event("reqtrack:report-run-queued")));
-    await page.getByRole("button", { name: "1 report being prepared" }).click();
-    const popover = page.getByRole("dialog", { name: "Reports being prepared" });
+    await page.getByRole("button", { name: "1 file being prepared" }).click();
+    const popover = page.getByRole("dialog", { name: "Files being prepared" });
     await expect(popover.getByText("Quarterly review")).toBeVisible();
     await expect(popover.getByRole("button")).toHaveCount(0);
   });

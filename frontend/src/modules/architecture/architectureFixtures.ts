@@ -8,6 +8,7 @@
 import { spyOn } from "storybook/test";
 
 import { ApiError, api } from "../../api/client";
+import type { LifecyclePart } from "../../api/lifecycleParts";
 import type { Placement } from "../../api/placements";
 import type { AnchoredThread, RecordThread } from "../../api/recordComments";
 import type { OrgUser } from "../../api/types";
@@ -37,8 +38,8 @@ export const ORG_USERS: OrgUser[] = [
 
 /** The moves the server's status map allows from each state (a copy for stories; the server holds the real map). */
 const STATUS_MOVES: Record<ArchitectureRecordStatus, ArchitectureRecordStatus[]> = {
-  draft: ["proposed", "active", "rejected"], proposed: ["active", "draft", "rejected"], active: ["retired"],
-  retired: ["active"], rejected: ["draft"],
+  draft: ["under_review", "active", "rejected"], under_review: ["active", "draft", "rejected"], active: [],
+  withdrawn: ["active"], rejected: ["draft"], abandoned: ["draft"],
 };
 
 /** `allowed_status_moves` for a built record: those of `status` (Active when not given). */
@@ -58,7 +59,7 @@ export function buildElement(overrides: Partial<ArchitectureElement> = {}): Arch
     id: "el-1", project_id: PROJECT_ID, organization_id: null, shared: false, unique_code: "ELM-001", name: "Gateway",
     description: "Terminates client traffic.", display_note: "", element_type_id: "et-1", element_type_name: "Service", symbol_id: null,
     effective_symbol_id: null, parent_id: null, folder_id: null, folder_path: null, owner: null, status: "active", allowed_status_moves: movesFrom(overrides.status), version: 1, creator_id: "user-1",
-    is_archived: false, archived_at: null, created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z",
+    is_ended: false, created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z",
     child_count: 0, connection_count: 1, ports: [buildPort()], ...overrides,
   };
 }
@@ -71,7 +72,7 @@ export function buildConnection(overrides: Partial<ArchitectureConnection> = {})
     source_shared: false, target_element_id: "el-2", target_element_code: "ELM-002", target_element_name: "Orders",
     target_port_id: null, target_port_name: null, target_locked: false, target_shared: false, protocol: "HTTPS/1.1",
     description: "", folder_id: null, folder_path: null, status: "active", allowed_status_moves: movesFrom(overrides.status),
-    version: 1, creator_id: "user-1", is_archived: false, archived_at: null,
+    version: 1, creator_id: "user-1", is_ended: false,
     created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", realises: [], realised_by: [], ...overrides,
   };
 }
@@ -81,7 +82,7 @@ export function buildDiagram(overrides: Partial<ArchitectureDiagram> = {}): Arch
     id: "dgm-1", project_id: PROJECT_ID, unique_code: "DGM-001", name: "Platform overview", purpose: "How traffic reaches the services.",
     scope_element_id: null, scope_element_code: null, scope_element_name: null, connection_detail: false, line_hops: false, show_connection_names: false,
     line_shape: "straight",
-    folder_id: null, folder_path: null, status: "active", allowed_status_moves: movesFrom(overrides.status), version: 3, creator_id: "user-1", is_archived: false, archived_at: null, created_at: "2026-11-01T00:00:00Z",
+    folder_id: null, folder_path: null, status: "active", allowed_status_moves: movesFrom(overrides.status), version: 3, creator_id: "user-1", is_ended: false, created_at: "2026-11-01T00:00:00Z",
     updated_at: "2026-11-01T00:00:00Z", placement_count: 3, note_count: 0, toggle_count: 1, ...overrides,
   };
 }
@@ -90,8 +91,8 @@ export function buildDiagram(overrides: Partial<ArchitectureDiagram> = {}): Arch
 export function buildStateMachine(overrides: Partial<StateMachineDiagram> = {}): StateMachineDiagram {
   return {
     id: "smd-1", project_id: PROJECT_ID, unique_code: "SMD-001", name: "Gateway modes", description: "The operating modes of the gateway.",
-    element_id: "el-1", element_code: "ELM-001", element_name: "Gateway", line_hops: false, line_shape: "straight", status: "draft", allowed_status_moves: movesFrom(overrides.status ?? "draft"),
-    version: 5, creator_id: "user-1", is_archived: false, archived_at: null, created_at: "2026-11-01T00:00:00Z",
+    element_id: "el-1", element_code: "ELM-001", element_name: "Gateway", line_hops: false, line_shape: "straight", folder_id: null, folder_path: null, status: "draft", allowed_status_moves: movesFrom(overrides.status ?? "draft"),
+    version: 5, creator_id: "user-1", is_ended: false, created_at: "2026-11-01T00:00:00Z",
     updated_at: "2026-11-01T00:00:00Z", state_count: 4, transition_count: 4, error_count: 0, warning_count: 0, ...overrides,
   };
 }
@@ -111,7 +112,7 @@ export function buildState(overrides: Partial<ArchitectureState> = {}): Architec
     state_machine_diagram_name: "Gateway modes", state_machine_diagram_version: 5, element_id: "el-1", element_code: "ELM-001",
     element_name: "Gateway", name: "Idle", description: "", kind: "state", parent_state_id: null, parent_state_code: null,
     entry_action: "", exit_action: "", activity: "", label: "", label_position: "inside", x: 200, y: 40, width: 160, height: 64, collapsed: false, status: "draft",
-    is_archived: false, creator_id: "user-1", created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", ...overrides,
+    is_ended: false, creator_id: "user-1", created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", ...overrides,
   };
 }
 
@@ -377,6 +378,8 @@ export interface ArchitectureReads {
   hiddenDefinitions?: { id: string; name: string }[];
   /** The allocation view of a requirement or an element (nothing allocated or suggested by default, so no card). */
   allocation?: AllocationView;
+  /** The parts an approval of a diagram would move, answered by `.../lifecycle-parts` (none by default, so approving asks nothing). */
+  lifecycleParts?: LifecyclePart[];
   elements?: ArchitectureElement[];
   shared?: ArchitectureElement[];
   connections?: ArchitectureConnection[];
@@ -472,6 +475,7 @@ export function mockArchitectureReads(reads: ArchitectureReads = {}) {
   return spyOn(api, "get").mockImplementation(async (path: string) => {
     const base = path.split("?")[0];
     if (/\/modules\/architecture\/(domains|element-types|connection-types|symbols)\/hidden$/.test(base)) return reads.hiddenDefinitions ?? [];
+    if (base.endsWith("/lifecycle-parts")) return { action: "approve", parts: reads.lifecycleParts ?? [] };
     if (base.endsWith("/modules/architecture/capabilities")) return { manage_types: reads.canManageTypes ?? false };
     if (base.endsWith("/enabled-modules")) {
       return [{ module_key: "architecture", name: "System Architecture", frontend_manifest: null, disabled_sub_components: reads.disabledSubComponents ?? [] }];

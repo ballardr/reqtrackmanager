@@ -12,16 +12,17 @@
 import type { HTMLAttributes, ReactNode } from "react";
 
 /** A tab of the System Architecture page. */
-export type ArchitectureTab = "elements" | "connections" | "diagrams" | "baselines";
+export type ArchitectureTab = "diagrams" | "elements" | "connections" | "states" | "baselines";
 
 /** The page heading every tab shares. */
 export const ARCHITECTURE_PAGE_TITLE = "System Architecture";
 
-/** Tab definitions in display order; `subComponent` is the key the module registers for that list. */
+/** Tab definitions in display order, the first being the one the page opens on; `subComponent` is the key the module registers for that list. */
 export const ARCHITECTURE_TABS: readonly { key: ArchitectureTab; label: string; subComponent: string }[] = [
+  { key: "diagrams", label: "Diagrams", subComponent: "architecture_diagram" },
   { key: "elements", label: "Elements", subComponent: "architecture_element" },
   { key: "connections", label: "Connections", subComponent: "architecture_connection" },
-  { key: "diagrams", label: "Diagrams", subComponent: "architecture_diagram" },
+  { key: "states", label: "States", subComponent: "architecture_state_machine" },
   { key: "baselines", label: "Baselines", subComponent: "architecture_element" },
 ];
 

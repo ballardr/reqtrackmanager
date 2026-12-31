@@ -6,29 +6,29 @@ import { buildUser, withAuth } from "../testing/storybook-helpers";
 import { PermissionPicker } from "./PermissionPicker";
 
 const PERMISSIONS: Permission[] = [
-  { key: "*:view:", label: "all record types — view", artefact_type: "*", level: "view", subtype: null },
-  { key: "*:link:", label: "all record types — link", artefact_type: "*", level: "link", subtype: null },
-  { key: "requirement:link:", label: "requirement — link", artefact_type: "requirement", level: "link", subtype: null },
-  { key: "requirement:view:", label: "requirement — view", artefact_type: "requirement", level: "view", subtype: null },
+  { key: "*:view:", label: "All record types: View", artefact_type: "*", level: "view", subtype: null },
+  { key: "*:link:", label: "All record types: Link", artefact_type: "*", level: "link", subtype: null },
+  { key: "requirement:link:", label: "Requirement: Link", artefact_type: "requirement", level: "link", subtype: null },
+  { key: "requirement:view:", label: "Requirement: View", artefact_type: "requirement", level: "view", subtype: null },
   {
     key: "requirement:propose_create:",
-    label: "requirement — propose_create",
+    label: "Requirement: Propose/create",
     artefact_type: "requirement",
     level: "propose_create",
     subtype: null,
   },
-  { key: "requirement:manage:", label: "requirement — manage", artefact_type: "requirement", level: "manage", subtype: null },
-  { key: "decision:view:", label: "decision — view", artefact_type: "decision", level: "view", subtype: null },
+  { key: "requirement:manage:", label: "Requirement: Manage", artefact_type: "requirement", level: "manage", subtype: null },
+  { key: "decision:view:", label: "Decision: View", artefact_type: "decision", level: "view", subtype: null },
   {
     key: "decision:approve_baseline:",
-    label: "decision — approve_baseline",
+    label: "Decision: Approve/baseline",
     artefact_type: "decision",
     level: "approve_baseline",
     subtype: null,
   },
   {
     key: "decision:approve_baseline:Architecture",
-    label: "decision — approve_baseline (Architecture)",
+    label: "Decision: Approve/baseline (Architecture)",
     artefact_type: "decision",
     level: "approve_baseline",
     subtype: "Architecture",
@@ -59,8 +59,8 @@ type Story = StoryObj<typeof PermissionPicker>;
 export const GroupedByArtefactType: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("checkbox", { name: "requirement — view" })).toBeChecked();
-    await expect(canvas.getByRole("checkbox", { name: "decision — view" })).not.toBeChecked();
+    await expect(canvas.getByRole("checkbox", { name: "Requirement: View" })).toBeChecked();
+    await expect(canvas.getByRole("checkbox", { name: "Decision: View" })).not.toBeChecked();
     await expect(canvas.getByRole("checkbox", { name: "Grant Roles" })).toBeChecked();
   },
 };
@@ -73,18 +73,18 @@ export const AllRecordTypesGroupLeads: Story = {
     const canvas = within(canvasElement);
     const headings = canvas.getAllByRole("button").map((b) => b.textContent ?? "");
     await expect(headings[0]).toContain("All record types");
-    await expect(canvas.getByRole("checkbox", { name: "all record types — link" })).toBeChecked();
-    await expect(canvas.getByRole("checkbox", { name: "all record types — view" })).not.toBeChecked();
+    await expect(canvas.getByRole("checkbox", { name: "All record types: Link" })).toBeChecked();
+    await expect(canvas.getByRole("checkbox", { name: "All record types: View" })).not.toBeChecked();
   },
 };
 
-/** A sub-type-scoped atom (e.g. "decision — approve_baseline (Architecture)") renders as its own checkbox beside
- * the wildcard ("decision — approve_baseline"); the two are independent options, not a nested pair. */
+/** A sub-type-scoped atom (e.g. "Decision: Approve/baseline (Architecture)") renders as its own checkbox beside
+ * the wildcard ("Decision: Approve/baseline"); the two are independent options, not a nested pair. */
 export const SubtypeScopedAtomIsItsOwnOption: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("checkbox", { name: "decision — approve_baseline" })).toBeInTheDocument();
-    await expect(canvas.getByRole("checkbox", { name: "decision — approve_baseline (Architecture)" })).toBeInTheDocument();
+    await expect(canvas.getByRole("checkbox", { name: "Decision: Approve/baseline" })).toBeInTheDocument();
+    await expect(canvas.getByRole("checkbox", { name: "Decision: Approve/baseline (Architecture)" })).toBeInTheDocument();
   },
 };
 
@@ -94,7 +94,7 @@ export const SubtypeScopedAtomIsItsOwnOption: Story = {
 export const TogglingCallsOnChangeWithNextSelection: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("checkbox", { name: "decision — view" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Decision: View" }));
     await expect(args.onChange).toHaveBeenCalledWith(["requirement:view:", "grant_roles", "decision:view:"]);
   },
 };
@@ -115,7 +115,7 @@ export const Disabled: Story = {
   args: { disabled: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("checkbox", { name: "requirement — view" })).toBeDisabled();
+    await expect(canvas.getByRole("checkbox", { name: "Requirement: View" })).toBeDisabled();
   },
 };
 

@@ -12,14 +12,19 @@ import type {
   RequirementAction,
   RequirementActionOutcome,
 } from "../api/types";
-import { ENTITY_ACCENT_COLOR, REQUIREMENT_ACTION_OUTCOME_LABEL, REQUIREMENT_ACTION_OUTCOME_TONE } from "../api/types";
+import {
+  actionOutcomeOf, actionResultsText, ENTITY_ACCENT_COLOR, REQUIREMENT_ACTION_OUTCOME_LABEL, REQUIREMENT_ACTION_OUTCOME_TONE,
+  REQUIREMENT_ACTION_STATUS_LABEL,
+} from "../api/types";
 import { FilterBadge } from "../components/FilterBadge";
 import { FilterCheckbox, FilterPanel } from "../components/FilterPanel";
 import { FilterSelect } from "../components/FilterSelect";
 import { ListPageLayout } from "../components/ListPageLayout";
 import { PrincipalBadge } from "../components/PrincipalBadge";
 import { CellText } from "../components/CellText";
-import { DirectoryTable, type DirectoryColumn } from "../components/DirectoryTable";
+import type { DirectoryColumn } from "../components/DirectoryTable";
+import { RecordList } from "../components/RecordList";
+import { useViewMode } from "../components/ViewToggle";
 import { SortField } from "../components/SortField";
 import { addSortParams, TIME_SORT_KEYS, useListSort } from "../hooks/useListSort";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../hooks/useUrlFilter";
@@ -32,6 +37,7 @@ import { useCommitTags } from "../hooks/useCommitTags";
 import { useCreatedToast } from "../hooks/useCreatedToast";
 import { useProjectScope } from "../hooks/useProjectScope";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../hooks/usePageListEmpty";
 import { useTagFilter } from "../hooks/useTagFilter";
 import { ProjectScopeFilter } from "../components/ProjectScopeFilter";
 import { ProjectScopeLabel } from "../components/ProjectScopeLabel";
@@ -73,6 +79,7 @@ export function ProjectActionsPage() {
   // This list has no backend pagination at all (`routers/actions.py::list_actions` always returns every match), so
   // the already-loaded array is ordered client-side; the same sort goes to the export (`addSortParams`).
   const listSort = useListSort("actions", ACTION_SORT_KEYS, "unique_code");
+  const viewMode = useViewMode("actions", "list");
 
   const [showNewForm, setShowNewForm] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -162,7 +169,7 @@ export function ProjectActionsPage() {
     unique_code: (a) => a.unique_code,
     title: (a) => a.title,
     action_type: (a) => actionTypeName(a.action_type_id),
-    outcome_status: (a) => REQUIREMENT_ACTION_OUTCOME_LABEL[a.outcome_status],
+    outcome_status: (a) => REQUIREMENT_ACTION_OUTCOME_LABEL[actionOutcomeOf(a.result_summary)],
     assignee: (a) => a.assignee?.label ?? null,
     due_date: (a) => a.due_date,
   };
@@ -179,7 +186,7 @@ export function ProjectActionsPage() {
         <>
           <Link to={`/projects/${rowProjectId(a, projectId ?? "")}/actions/${a.id}`}><CellText lines={2}>{a.title}</CellText></Link>
           <ProjectScopeLabel row={a} />
-          {a.is_archived && <Badge className="badge-after">{strings.actions.archived}</Badge>}
+          {a.status === "withdrawn" && <Badge className="badge-after">{REQUIREMENT_ACTION_STATUS_LABEL.withdrawn}</Badge>}
         </>
       ),
     },
@@ -189,15 +196,14 @@ export function ProjectActionsPage() {
     },
     {
       key: "outcome_status", label: strings.actions.outcome, sortable: true,
-      render: (a) => (
-        <FilterBadge
-          active={outcomeFilter === a.outcome_status}
-          tone={REQUIREMENT_ACTION_OUTCOME_TONE[a.outcome_status]}
-          onClick={() => toggleOutcomeFilter(a.outcome_status)}
-        >
-          {REQUIREMENT_ACTION_OUTCOME_LABEL[a.outcome_status]}
-        </FilterBadge>
-      ),
+      render: (a) => {
+        const outcome = actionOutcomeOf(a.result_summary);
+        return (
+          <FilterBadge active={outcomeFilter === outcome} tone={REQUIREMENT_ACTION_OUTCOME_TONE[outcome]} onClick={() => toggleOutcomeFilter(outcome)}>
+            {actionResultsText(a.result_summary)}
+          </FilterBadge>
+        );
+      },
     },
     {
       key: "assignee", label: strings.actions.assignee, sortable: true, optional: true,
@@ -209,7 +215,8 @@ export function ProjectActionsPage() {
     },
   ];
   const shown = useOptionalColumns("actions", columns, {
-    projectId, artefactType: "requirement_action", rows: actions, rowId: (a) => a.id,
+    empty: usePageListEmpty(actions),
+    records: { projectId, artefactType: "requirement_action", rows: actions, rowId: (a) => a.id },
   });
 
   return (
@@ -257,19 +264,18 @@ export function ProjectActionsPage() {
             {!actions && <Spinner />}
             {actions && actions.length === 0 && <p className="text-muted">{strings.actions.empty}</p>}
             {actions && actions.length > 0 && (
-              <div className="card">
-                <DirectoryTable
-                  ariaLabel={strings.actions.title}
-                  columns={shown.columns}
-                  rows={sortRows(actions, listSort.sort, sortValues)}
-                  rowKey={(a) => a.id}
-                  sort={listSort.sort}
-                  onSort={listSort.onHeaderSort}
-                  rowAccent={ENTITY_ACCENT_COLOR.action}
-                  placements={{ projectId, artefactType: "requirement_action", rowId: (a) => a.id }}
-                  emptyState={null}
-                />
-              </div>
+              <RecordList
+                view={viewMode} tile={{ name: (a) => a.title, extra: (a) => <ProjectScopeLabel row={a} /> }}
+                ariaLabel={strings.actions.title}
+                columns={shown.columns}
+                rows={sortRows(actions, listSort.sort, sortValues)}
+                rowKey={(a) => a.id}
+                sort={listSort.sort}
+                onSort={listSort.onHeaderSort}
+                rowAccent={ENTITY_ACCENT_COLOR.action}
+                placements={{ projectId, artefactType: "requirement_action", rowId: (a) => a.id }}
+                emptyState={null}
+              />
             )}
           </div>
       </ListPageLayout>

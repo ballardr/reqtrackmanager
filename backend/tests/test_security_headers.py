@@ -68,3 +68,10 @@ def test_the_policy_is_built_from_checked_values_and_names_the_hardening_directi
 def test_the_demonstration_proxy_sets_strict_transport_security_for_a_public_certificate():
     """The other headers come from the services behind it, which the proxy passes through unchanged."""
     assert "Strict-Transport-Security" in CADDY
+
+
+@needs_frontend_sources
+def test_the_policy_and_the_page_fall_back_to_the_same_api_address():
+    """With no `VITE_API_BASE_URL` the page calls the default address, so the policy must allow that same address."""
+    code = "\n".join(line for line in ENTRYPOINT.splitlines() if not line.lstrip().startswith("#"))
+    assert set(re.findall(r"\$\{VITE_API_BASE_URL-([^}]*)\}", code)) == {"http://localhost:8000"}

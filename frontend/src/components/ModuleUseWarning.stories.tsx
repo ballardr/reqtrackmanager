@@ -37,6 +37,18 @@ export const SwitchOff: Story = {
   },
 };
 
+/** A module that is only asked for, not kept on, says what asks for it and that switching it off leaves it unmet. */
+export const SwitchOffRequiredModule: Story = {
+  args: { use: { project_count: 3, kept_on_by: [], kept_on_label: null, required_by: ["Assurance"], required_by_label: "governance policy" } },
+  play: async ({ args }) => {
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Switch off Traceability & Governance?" }));
+    await expect(dialog.getByText(/is required in .* by the governance policy Assurance/)).toBeInTheDocument();
+    await expect(dialog.queryByText(/is kept on in/)).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Switch off" }));
+    await expect(args.onConfirm).toHaveBeenCalled();
+  },
+};
+
 /** A long list of organisations shows the first few and counts the rest. */
 export const ManyOrganisations: Story = {
   render: () => <ModuleUseLosses losses={Array.from({ length: LOSSES_SHOWN + 3 }, (_, i) => loss(i, i === 0 ? 1 : null))} />,

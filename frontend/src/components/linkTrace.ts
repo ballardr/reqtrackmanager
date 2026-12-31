@@ -10,7 +10,8 @@
  * - `mergeGraphs`: fold a further graph read (an expanded branch) into the graph shown.
  * - `layoutLinkMap`: place a graph in layered columns as SVG coordinates, optionally skipping hidden (inactive) records
  *   and joining what they link to the record in front.
- * - `wrapLabel`: break a label into the few short lines a map node has room for.
+ * - `wrapLabel` / `fitLine`: break or cut text to the drawn width a map node has room for.
+ * - `scrollToCentre`: where a scrolled area stands so that one record of the map is in view.
  *
  * Design decisions: a trace keeps its direction of travel (an upstream record continues only through its own upstream
  * edges, a related one through related edges), so a branch never doubles back or crosses to the other side; edges that
@@ -86,8 +87,10 @@ export function mostLinksUndirected(graph: LinkGraph): boolean {
 
 export const MAP_NODE_W = 168;
 export const MAP_NODE_H = 70;
-/** Space between a node's left edge (its direction stripe) and its text. */
+/** Space between a node's side edges and its text; the direction stripe takes part of it on the left. */
 export const MAP_NODE_PAD_X = 14;
+/** The width a node's text may be drawn in. */
+export const MAP_NODE_TEXT_W = MAP_NODE_W - 2 * MAP_NODE_PAD_X;
 export const MAP_GAP_X = 112;
 export const MAP_GAP_Y = 18;
 export const MAP_PAD = 16;
@@ -267,7 +270,8 @@ export function layoutLinkMap(graph: LinkGraph, cap: number = MAP_NODE_CAP, opti
     entries.forEach(([key, p], i) => put(key, p, colX(col + shiftCols), top + i * (MAP_NODE_H + MAP_GAP_Y)));
   }
 
-  // Related band: one row group per level, wrapping at `relatedPerRow`, each row centred.
+  // Related band: one row group per level, wrapping at `relatedPerRow`, each row centred under the
+  // focus record and moved sideways only as far as it must to stay inside the drawing.
   const mainLaneBottom = mainTop + mainHeight + LANE_BOTTOM_PAD;
   let laneBottom = mainLaneBottom;
   let relatedLaneTop: number | null = null;
@@ -279,7 +283,8 @@ export function layoutLinkMap(graph: LinkGraph, cap: number = MAP_NODE_CAP, opti
       const entries = related.filter(([, p]) => p.level === level).sort(byLabel);
       for (let start = 0; start < entries.length; start += relatedPerRow) {
         const row = entries.slice(start, start + relatedPerRow);
-        const offset = (widthCols - row.length) / 2;
+        const centred = maxUp + shiftCols - (row.length - 1) / 2;
+        const offset = Math.min(Math.max(centred, 0), widthCols - row.length);
         row.forEach(([key, p], i) => put(key, p, colX(offset + i), rowTop));
         laneBottom = rowTop + MAP_NODE_H + LANE_BOTTOM_PAD;
         rowTop += MAP_NODE_H + RELATED_ROW_GAP;
@@ -353,30 +358,67 @@ function edgeGeometry(from: PlacedNode, to: PlacedNode): Pick<PlacedEdge, "path"
   return { path: `M ${x1} ${y1} C ${x1} ${ym}, ${x2} ${ym}, ${x2} ${y2}`, labelX: (x1 + x2) / 2, labelY: ym };
 }
 
-const LABEL_CHARS = 23;
+/**
+ * Where to scroll one axis of the map's area so that a record is in its middle, or its start edge when the area is
+ * smaller than the record. The browser keeps the result within the ends of the drawing.
+ *
+ * @param start The record's position along the axis, in the drawing.
+ * @param size The record's extent along the axis.
+ * @param visible The visible extent of the area.
+ * @returns The scroll offset.
+ */
+export function scrollToCentre(start: number, size: number, visible: number): number {
+  return size + 2 * MAP_LANE_PAD > visible ? start - MAP_LANE_PAD : start + size / 2 - visible / 2;
+}
+
 const LABEL_LINES = 2;
 
-/** Splits `text` into at most `lines` lines of `width` characters, ending the last with an ellipsis if cut. */
-export function wrapLabel(text: string, width = LABEL_CHARS, lines = LABEL_LINES): string[] {
-  const words = text.split(/\s+/).filter(Boolean).flatMap((w) => {
-    const parts: string[] = [];
-    for (let i = 0; i < w.length; i += width) parts.push(w.slice(i, i + width));
-    return parts;
-  });
+/**
+ * The longest start of `text` that `fits` with an ellipsis after it: whole words while there are several, then characters
+ * of the one word left.
+ */
+function cutToFit(text: string, fits: (line: string) => boolean): string {
+  const words = text.split(" ");
+  while (words.length > 1 && !fits(`${words.join(" ")}…`)) words.pop();
+  if (words.length > 1) return `${words.join(" ")}…`;
+  const characters = [...words[0]];
+  while (characters.length > 1 && !fits(`${characters.join("")}…`)) characters.pop();
+  return `${characters.join("")}…`;
+}
+
+/** `text` as it is when it `fits` on one line, else cut with an ellipsis. */
+export function fitLine(text: string, fits: (line: string) => boolean): string {
+  return fits(text) ? text : cutToFit(text, fits);
+}
+
+/**
+ * Breaks `text` into at most `lines` lines by its drawn width, between words where it can and inside a word that is
+ * wider than a line.
+ *
+ * @param text The label.
+ * @param fits Whether a line fits the width it is drawn in.
+ * @param lines Most lines to return.
+ * @returns The lines, the last ending with an ellipsis when text is left over.
+ */
+export function wrapLabel(text: string, fits: (line: string) => boolean, lines = LABEL_LINES): string[] {
   const out: string[] = [];
   let current = "";
-  for (const word of words) {
-    if (current && `${current} ${word}`.length > width) {
-      out.push(current);
-      current = word;
-    } else {
-      current = current ? `${current} ${word}` : word;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (current && fits(`${current} ${word}`)) {
+      current = `${current} ${word}`;
+      continue;
+    }
+    if (current) out.push(current);
+    current = "";
+    for (const character of word) {
+      if (current && !fits(current + character)) {
+        out.push(current);
+        current = "";
+      }
+      current += character;
     }
   }
   if (current) out.push(current);
   if (out.length <= lines) return out;
-  const kept = out.slice(0, lines);
-  const last = kept[lines - 1];
-  kept[lines - 1] = `${last.length >= width ? last.slice(0, width - 1) : last}…`;
-  return kept;
+  return [...out.slice(0, lines - 1), cutToFit(out[lines - 1], fits)];
 }

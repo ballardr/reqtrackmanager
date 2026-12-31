@@ -87,11 +87,42 @@ def test_a_repeated_lookup_is_read_once(world, db):
     assert cache.hits == 1
 
 
+def test_a_row_read_by_its_key_is_read_once_when_nothing_holds_it(world, db):
+    with lookup_cache.reuse_lookups(), _counting() as count:
+        for _ in range(3):
+            assert db.get(Project, world["project_id"]).name == "Lookup Project"
+    assert count.reading("projects") == 1
+
+
+def test_a_column_named_like_a_table_does_not_stop_a_marked_table_being_reused():
+    """Every marked table read as a whole row is recognised as reading that table and other marked tables only."""
+    marked = lookup_cache._table_names()[0]
+    unmarked = {
+        mapper.class_.__name__: sorted(found)
+        for mapper in Base.registry.mappers if issubclass(mapper.class_, lookup_cache.RequestCached)
+        if (found := lookup_cache._classify(str(select(mapper.class_).compile(engine))).tables - marked)
+    }
+    assert unmarked == {}
+
+
 def test_a_different_value_is_a_different_lookup(world, db):
     with lookup_cache.reuse_lookups(), _counting() as count:
         assert _name(db, world["project_id"]) == "Lookup Project"
         assert _name(db, uuid.uuid4()) is None
     assert count.reading("projects") == 2
+
+
+def test_an_in_list_is_the_same_lookup_whatever_order_it_is_listed_in(world, db):
+    ids = [world["project_id"], uuid.uuid4(), uuid.uuid4()]
+
+    def read(wanted) -> list:
+        return db.scalars(select(Project.id).where(Project.id.in_(wanted)).order_by(Project.id)).all()
+
+    with lookup_cache.reuse_lookups() as cache, _counting() as count:
+        assert read(ids) == read(list(reversed(ids))) == read(set(ids)) == [world["project_id"]]
+        assert read(ids[:2]) == [world["project_id"]]
+    assert count.reading("projects") == 2
+    assert cache.hits == 2
 
 
 def test_nothing_is_reused_outside_a_block(world, db):
@@ -374,8 +405,8 @@ def test_zero_entries_switches_reuse_off(world, db, limits):
     assert count.reading("projects") == 2
 
 
-@pytest.mark.parametrize(("method", "reused"), [("GET", False), ("POST", True), ("PUT", True), ("PATCH", True), ("DELETE", True)])
-def test_only_a_write_request_reuses_lookups(method, reused):
+@pytest.mark.parametrize("method", ["GET", "POST", "PUT", "PATCH", "DELETE"])
+def test_every_http_request_reuses_lookups(method):
     from starlette.applications import Starlette
     from starlette.responses import JSONResponse
     from starlette.routing import Route
@@ -386,11 +417,11 @@ def test_only_a_write_request_reuses_lookups(method, reused):
 
     app = Starlette(routes=[Route("/", endpoint, methods=[method])])
     app.add_middleware(lookup_cache.LookupReuseMiddleware)
-    assert TestClient(app).request(method, "/").json() is reused
+    assert TestClient(app).request(method, "/").json() is True
 
 
 def test_the_decision_write_steps_reuse_their_lookups(client, admin_token, limits):
-    """Propose and approve with reuse run at least a quarter fewer statements than without it, and store the same
+    """Submit for review and approve with reuse run at least a quarter fewer statements than without it, and store the same
     audit events."""
     org, token = create_org_admin_in(client, admin_token, "Decision Reuse Co")
     _enable_every_module(client, token, org["id"])
@@ -405,7 +436,7 @@ def test_the_decision_write_steps_reuse_their_lookups(client, admin_token, limit
             base, json={"title": "D", "decision_statement": "We will.", "decision_type_id": type_id}, headers=headers,
         ).json()
         counts = {}
-        for step, body in (("propose", None), ("submit-for-review", None), ("approve", {"comment": "ok"})):
+        for step, body in (("submit-for-review", None), ("approve", {"comment": "ok"})):
             with _counting() as count:
                 resp = client.post(f"{base}/{created['id']}/{step}", json=body, headers=headers)
             assert resp.status_code == 200, resp.text

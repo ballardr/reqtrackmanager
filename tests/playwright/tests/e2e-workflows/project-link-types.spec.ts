@@ -7,14 +7,14 @@ installCleanupHook();
 
 /**
  * Job to be done: a project admin gives their project link types of its own
- * (which nested projects inherit), hides the organisation's types they never
+ * (which nested projects inherit), turns off the organisation's types they never
  * use, and keeps a type for the projects that still use it when they delete
  * it; an org admin can switch all of that off so every project sees one shared
  * set, and back on without losing anything.
  *
  * Covers: the panel lists the organisation's types and a parent's types with
  * where each comes from, and the project's own types in an editable row; adding
- * a type and hiding/showing an organisation type confirm with a Toast and change
+ * a type and turning an organisation type off and on confirm with a Toast and change
  * what the picker endpoint offers; a parent never sees a child's type; the org
  * switch (Tier-1 confirmation) makes the project panel read-only and leaves
  * every row dormant rather than deleted; deleting a parent's type that a child
@@ -143,7 +143,7 @@ test.describe("project admin: project-level link types", () => {
 
     await test.step("organisation types and the parent's type say where they come from", async () => {
       await expect(available.getByText("Related to", { exact: true }).first()).toBeVisible();
-      await expect(available.getByText("Organisation").first()).toBeVisible();
+      await expect(available.getByRole("cell", { name: "Organisation", exact: true }).first()).toBeVisible();
       await expect(available.getByText(parentVerb, { exact: true })).toBeVisible();
       await expect(available.getByText(`Inherited from ${parent.name}`)).toBeVisible();
       expect(await offeredNames(page.request, world, child, requirement)).toContain(parentVerb);
@@ -158,15 +158,32 @@ test.describe("project admin: project-level link types", () => {
       expect(await offeredNames(page.request, world, child, requirement)).toContain(ownName);
     });
 
-    await test.step("hiding an organisation type removes it from the picker; showing it brings it back", async () => {
-      await available.getByRole("button", { name: "Hide Related to in this project" }).click();
+    await test.step("turning an organisation type off removes it from the picker; turning it on brings it back", async () => {
+      const related = available.getByRole("switch", { name: "Related to enabled in this project" });
+      await related.click();
       await expect(page.getByText("Link type visibility updated.").first()).toBeVisible();
-      await expect(available.getByText("Hidden", { exact: true })).toBeVisible();
+      await expect(related).not.toBeChecked();
       expect(await offeredNames(page.request, world, child, requirement)).not.toContain("Related to");
 
-      await available.getByRole("button", { name: "Show Related to in this project" }).click();
-      await expect(available.getByText("Hidden", { exact: true })).toHaveCount(0);
+      await related.click();
+      await expect(related).toBeChecked();
       expect(await offeredNames(page.request, world, child, requirement)).toContain("Related to");
+    });
+
+    await test.step("one search narrows both lists, and the order waits until it is cleared", async () => {
+      const own = page.getByRole("region", { name: "Link types of this project" });
+      // One type alone has no order to change, so it draws no handle.
+      await expect(own.getByRole("button", { name: /^Move / })).toHaveCount(0);
+      const secondName = `E2E Second verb ${Date.now()}`;
+      await addDefinition(page, "New link type", { "Forward name": secondName, "Reverse name": `${secondName} reverse` }, own);
+      await expect(own.getByRole("button", { name: `Move ${ownName}`, exact: true })).toBeVisible();
+      const search = page.getByPlaceholder("Search by either name");
+      await search.fill(ownName);
+      await expect(available.getByText("No link types match the search and filters.")).toBeVisible();
+      await own.getByRole("button", { name: `Move ${ownName}: Clear the search and filters to change the order.` }).hover();
+      await expect(page.getByRole("tooltip")).toHaveText(`Move ${ownName}: Clear the search and filters to change the order.`);
+      await search.fill("");
+      await expect(available.getByRole("row", { name: /^Related to/ })).toBeVisible();
     });
 
     await test.step("the parent never sees the child's own type", async () => {
@@ -205,8 +222,11 @@ test.describe("project admin: project-level link types", () => {
       await page.goto(`/projects/${project.id}/admin/fieldsActions`);
       await ensureExpanded(page, "Link types");
       await expect(page.getByText("Your organisation uses one shared set of link types, so they cannot be changed here.")).toBeVisible();
-      // Scoped to the link types: the External systems section on the same page also offers "Hide … in this project".
-      await expect(page.getByRole("region", { name: "Available to this project" }).getByRole("button", { name: /^Hide .* in this project$/ })).toHaveCount(0);
+      const related = page.getByRole("switch", { name: "Related to enabled in this project" });
+      await related.focus();
+      await expect(page.getByRole("tooltip")).toHaveText("Your organisation uses one shared set of link types, so they cannot be changed here.");
+      await page.keyboard.press("Space");
+      await expect(related).toBeChecked();
       await expect(page.getByRole("button", { name: "New link type" })).toHaveCount(0);
       await expect(page.getByText(ownName)).toHaveCount(0);
       const refused = await page.request.post(`${apiBaseUrl}/api/v1/projects/${project.id}/link-types`, {
@@ -241,7 +261,7 @@ test.describe("project admin: project-level link types", () => {
     await loginAs(page, world.adminEmail, PASSWORD);
     await openProjectLinkTypes(page, parent);
     const own = page.getByRole("region", { name: "Link types of this project" });
-    await own.locator(`input.input[value="${shared}"]:not([placeholder])`).locator("xpath=ancestor::div[contains(@class,'stack')][1]")
+    await own.locator(`input.input[value="${shared}"]:not([placeholder])`).locator("xpath=ancestor::div[contains(@class,'definition-grid__row')][1]")
       .getByTitle("Delete this link type").click();
 
     const dialog = page.getByRole("dialog", { name: `Delete “${shared}”?` });

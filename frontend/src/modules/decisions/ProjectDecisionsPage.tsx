@@ -4,13 +4,13 @@
  * The Decision Management module's project-scoped route component, mounted at `/projects/:projectId/modules/decisions`
  * (`module.ts`): a `DirectoryTable` + `FilterPanel` list and a "New decision" `Modal`. A row is a link to
  * `DecisionDetailPage.tsx` in the row's own project (`rowProjectId`), as in every other record list. It fetches the project's
- * `organization_id` once and passes it down wherever an organisation-scoped call is needed (Decision Templates,
+ * `organization_id` once and passes it down wherever an organisation-scoped call is needed (Decision templates,
  * organisation member list), without a `ProjectContext` provider, as `ProjectCompliancePage.tsx` does.
  *
  * It also fetches the project's decision types (`decisionTypes`) for the Type column and filter and the create and
  * detail forms; their CRUD is in Project Admin's `projectAdminSections` entry.
  *
- * The list opens on Decisions still to be made (draft, proposed, under review): the "Open only" filter is ticked and
+ * The list opens on Decisions still to be made (draft and under review): the "Open only" filter is ticked and
  * visible, and a link with a valid `status`, or `open=0`, starts with it off (`hooks/useOpenOnly.ts`).
  *
  * Links to and from a Decision are shown and edited in the shared Links panel on `DecisionDetailPage.tsx`, and appear
@@ -22,9 +22,12 @@ import { useParams } from "react-router-dom";
 
 import type { OrgUser, Project } from "../../api/types";
 import { api } from "../../api/client";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
+import { useNavGroupTabs } from "../../hooks/useNavGroupTabs";
 import { ListPageLayout } from "../../components/ListPageLayout";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
 import { Spinner } from "../../components/Spinner";
@@ -33,7 +36,7 @@ import { toErrorMessage } from "../../context/ToastContext";
 import * as decisionsApi from "./api";
 import { DecisionFormModal } from "./DecisionFormModal";
 import { DECISION_OPEN_STATUSES, DECISION_STATUS_LABEL, DECISION_STATUS_TONE } from "./types";
-import type { Decision, DecisionFieldValues, DecisionStatus, DecisionTemplate, DecisionTypeDefinition } from "./types";
+import type { Decision, DecisionFieldValues, DecisionStatus, DecisionTemplate, DecisionTypeEntry } from "./types";
 import { Badge } from "../../components/Badge";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
@@ -41,6 +44,7 @@ import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { addSortParams, TIME_SORT_KEYS, useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { SortField } from "../../components/SortField";
 import { sortRows, TIME_SORT_VALUES } from "../../utils/sortRows";
 import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
@@ -55,12 +59,14 @@ import { TagFilterField } from "../../components/TagFilterField";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 const DECISION_SORT_KEYS = ["unique_code", "title", "type", "status", "owner", ...TIME_SORT_KEYS] as const;
 
 export function ProjectDecisionsPage() {
   const strings = useStrings();
   const { projectId } = useParams<{ projectId: string }>();
+  const groupTabs = useNavGroupTabs(projectId ?? "");
   const { user } = useAuth();
   const commitQuickLinks = useCommitQuickLinks(projectId ?? "", "decision");
   const commitTags = useCommitTags(projectId ?? "", "decision");
@@ -68,19 +74,20 @@ export function ProjectDecisionsPage() {
   const initial = useInitialSearchParams();
   const [project, setProject] = useState<Project | null>(null);
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
-  const [decisionTypes, setDecisionTypes] = useState<DecisionTypeDefinition[]>([]);
+  const [decisionTypes, setDecisionTypes] = useState<DecisionTypeEntry[]>([]);
   const [templates, setTemplates] = useState<DecisionTemplate[]>([]);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Filters live in the URL so the list comes back as it was left after a visit to a record.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(DECISION_STATUS_LABEL) as DecisionStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(DECISION_STATUS_LABEL) as DecisionStatus[], LEGACY_STATUS_PARAMS);
   const [openOnly, setOpenOnly] = useOpenOnly(initial, Object.keys(DECISION_STATUS_LABEL));
   const [decisionTypeFilter, setDecisionTypeFilter] = useUrlText("type");
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const [ownedByMe, setOwnedByMe] = useUrlFlag("mine");
   const listSort = useListSort("decisions", DECISION_SORT_KEYS, "unique_code");
+  const viewMode = useViewMode("decisions", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -136,7 +143,7 @@ export function ProjectDecisionsPage() {
     { key: "title", label: "Title", sortable: true, render: (d) => <>{d.title}<ProjectScopeLabel row={d} /></> },
     {
       key: "type", label: "Type", sortable: true, optional: true,
-      render: (d) => decisionTypes.find((t) => t.id === d.decision_type_id)?.name ?? "—",
+      render: (d) => d.decision_type_name ?? "—",
     },
     {
       key: "status", label: "Status", sortable: true,
@@ -148,7 +155,7 @@ export function ProjectDecisionsPage() {
     },
   ];
 
-  const shown = useOptionalColumns("decisions_list", columns, { projectId, artefactType: "decision", rows: decisions, rowId: (d) => d.id });
+  const shown = useOptionalColumns("decisions_list", columns, { empty: usePageListEmpty(decisions), records: { projectId, artefactType: "decision", rows: decisions, rowId: (d) => d.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -157,7 +164,7 @@ export function ProjectDecisionsPage() {
   const rows = openOnly ? decisions.filter((d) => DECISION_OPEN_STATUSES.includes(d.status)) : decisions;
   // An empty list the "Open only" default caused says so, so it is not read as "nothing recorded".
   const emptyBecauseOfOpenOnly = openOnly && rows.length === 0 && decisions.length > 0;
-  const typeName = (d: Decision) => decisionTypes.find((t) => t.id === d.decision_type_id)?.name ?? null;
+  const typeName = (d: Decision) => d.decision_type_name;
   const sorted = sortRows(rows, listSort.sort, {
     ...TIME_SORT_VALUES,
     unique_code: (d) => d.unique_code,
@@ -168,10 +175,12 @@ export function ProjectDecisionsPage() {
   });
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title="Decisions"
         columnChooser={shown.chooser}
+        tabs={groupTabs.tabs}
+        contentProps={groupTabs.contentProps}
         records={{ projectId, recordType: "decision", filters: filterParams().toString(), onImported: reloadDecisions }}
         actions={
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>
@@ -202,11 +211,12 @@ export function ProjectDecisionsPage() {
             <ProjectScopeFilter scope={projectScope} />
             {projectId && <TagFilterField projectId={projectId} artefactType="decision" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="unique_code" />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >
-        <DirectoryTable
+        <RecordList
+          view={viewMode} tile={{ name: (d) => d.title, extra: (d) => <ProjectScopeLabel row={d} /> }}
           ariaLabel="Decisions"
           columns={shown.columns}
           rows={sorted}
@@ -218,7 +228,7 @@ export function ProjectDecisionsPage() {
           emptyState={
             <p className="text-muted">
               {emptyBecauseOfOpenOnly
-                ? "No open Decisions. Untick Open only to include approved, rejected and superseded ones."
+                ? "No open Decisions. Untick Open only to include approved, rejected and withdrawn ones."
                 : decisions.length > 0
                   ? "No Decisions match these filters."
                   : "No Decisions recorded for this project yet."}

@@ -196,3 +196,16 @@ def test_development_only_npm_packages_are_excluded(policy):
     included = {p.name for p in inv.collect_npm("frontend", policy)}
     assert included == prod
     assert not (included & (dev_only - prod))
+
+
+def test_a_package_kept_in_the_repository_is_left_out_and_its_dependencies_are_judged(policy, monkeypatch, tmp_path):
+    lock = {"packages": {
+        "": {"dependencies": {"adapter": "file:shims/adapter"}},
+        "node_modules/adapter": {"resolved": "shims/adapter", "link": True},
+        "shims/adapter": {"version": "1.0.0", "license": "AGPL-3.0-only"},
+        "shims/adapter/node_modules/inner": {"version": "2.0.0", "license": "GPL-3.0-only"},
+    }}
+    (tmp_path / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+    monkeypatch.setitem(inv.NPM_COMPONENTS, "docs", str(tmp_path))
+    packages = inv.collect_npm("docs", policy)
+    assert [(p.name, p.licence) for p in packages] == [("inner", "GPL-3.0-only")]

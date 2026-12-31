@@ -20,6 +20,8 @@ from sqlalchemy.orm import Session
 from app.modules.registry import ArtefactSummary, ArtefactSummaryProvider, BrowseLevel
 from app.modules.risk_management.labels import RISK_STATUS_LABEL
 from app.modules.risk_management.models import ProjectRiskType, Risk, RiskTypeDefinition, RiskVersion
+from app.modules.risk_management.service import RISK_ARTEFACT_TYPE
+from app.services.ended_filter import live_versioned
 from app.services.summary_facets import status_facet, two_tier_type_facets
 
 RISK_BROWSE_LEVELS = (BrowseLevel("status", "Status"), BrowseLevel("risk_type", "Risk type"))
@@ -45,7 +47,7 @@ def _build(db: Session, pairs: Sequence[tuple[Risk, RiskVersion]]) -> list[Artef
             facets["risk_type"] = type_facet
         out.append(ArtefactSummary(
             id=risk.id, project_id=risk.project_id, label=f"{risk.unique_code} {version.title}",
-            status=version.status.value, is_archived=risk.is_archived, facets=facets,
+            status=version.status.value, facets=facets,
         ))
     return out
 
@@ -56,7 +58,7 @@ def _get(db: Session, risk_id: UUID) -> ArtefactSummary | None:
 
 
 def _list_for_project(db: Session, project_id: UUID) -> list[ArtefactSummary]:
-    pairs = db.execute(_query(Risk.project_id == project_id, Risk.is_archived.is_(False))).all()
+    pairs = db.execute(_query(Risk.project_id == project_id, live_versioned(RISK_ARTEFACT_TYPE, Risk, RiskVersion, RiskVersion.risk_id))).all()
     return sorted(_build(db, [tuple(p) for p in pairs]), key=lambda s: s.label)
 
 

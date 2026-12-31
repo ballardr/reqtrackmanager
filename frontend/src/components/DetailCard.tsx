@@ -9,7 +9,8 @@
  *
  * With `maxHeight` the heading stays at the top and the content scrolls inside a keyboard-reachable group named
  * "<heading> content", without scrolling the page at its ends; a short card keeps its natural height. A
- * `CardHeaderAction` rendered anywhere in the card appears on the heading's line, after `action`. A
+ * `CardHeaderAction` rendered anywhere in the card, and the Save of a `SettingsForm` in it, appear on the heading's line,
+ * after `action`. A
  * `.selection-actions` row inside the scrolling region stays at the top.
  */
 import { useState, type KeyboardEventHandler, type ReactNode } from "react";
@@ -17,6 +18,7 @@ import { useState, type KeyboardEventHandler, type ReactNode } from "react";
 import type { DetailRank } from "./detailCardOrder";
 import { DetailCardActionsContext } from "./detailCardSlots";
 import { FieldHelp } from "./FieldHelp";
+import { SaveSlotProvider } from "./headingActions";
 
 /**
  * @param heading The card's name for assistive technology and the visible heading (default "Details").
@@ -38,6 +40,7 @@ export function DetailCard({
   const shown = title ?? heading;
   return (
     <DetailCardActionsContext.Provider value={actionsSlot}>
+    <SaveSlotProvider target={actionsSlot}>
     <section
       className={maxHeight === undefined ? "card stack" : "card stack detail-card--scrolls"} aria-label={context ? `${heading} ${context}` : heading} onKeyDown={onKeyDown}
       style={maxHeight === undefined ? undefined : { maxHeight }}
@@ -58,6 +61,7 @@ export function DetailCard({
         <div className="detail-card__scroll stack" role="group" aria-label={`${heading} content`} tabIndex={0}>{children}</div>
       )}
     </section>
+    </SaveSlotProvider>
     </DetailCardActionsContext.Provider>
   );
 }

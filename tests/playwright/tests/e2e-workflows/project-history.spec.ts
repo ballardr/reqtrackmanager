@@ -41,7 +41,7 @@ test.describe("project history / changes-over-time view", () => {
     await test.step("post a comment first, so there is something for the include-comments filter to reveal", async () => {
       await page.getByRole("link", { name: "Requirements", exact: true }).click();
       await openRequirementByCode(page, "HW-FN-001");
-      await page.getByPlaceholder("Add comment").fill("E2E: project-history spec comment marker.");
+      await page.getByRole("textbox", { name: "Add a comment" }).fill("E2E: project-history spec comment marker.");
       await page.getByRole("button", { name: "Add comment", exact: true }).click();
     });
 

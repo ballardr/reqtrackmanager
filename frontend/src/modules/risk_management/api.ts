@@ -8,6 +8,7 @@
  * endpoint's scope.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import type { FileAsset } from "../../api/types";
@@ -55,8 +56,6 @@ export const riskApi = {
   listVersions: (projectId: string, riskId: string) => api.get<RiskVersion[]>(`${riskUrl(projectId, riskId)}/versions`),
   transition: (projectId: string, riskId: string, status: RiskStatus, comment: string) =>
     api.post<Risk>(`${riskUrl(projectId, riskId)}/transition`, { status, comment }),
-  archive: (projectId: string, riskId: string) => api.post<Risk>(`${riskUrl(projectId, riskId)}/archive`),
-  unarchive: (projectId: string, riskId: string) => api.post<Risk>(`${riskUrl(projectId, riskId)}/unarchive`),
 
   listTreatments: (projectId: string, riskId: string) => api.get<RiskTreatmentList>(`${riskUrl(projectId, riskId)}/treatments`),
   assessTreatment: (projectId: string, riskId: string, linkId: string, status: TreatmentAssessmentStatus, rationale: string) =>
@@ -76,6 +75,10 @@ export const riskApi = {
     api.postFile<FileAsset>(`${riskUrl(projectId, riskId)}/comments/${commentId}/files`, file),
   removeCommentAttachment: (projectId: string, riskId: string, commentId: string, fileId: string) =>
     api.delete<void>(`${riskUrl(projectId, riskId)}/comments/${commentId}/files/${fileId}`),
+  deleteComment: (projectId: string, riskId: string, commentId: string) =>
+    api.delete<void>(`${riskUrl(projectId, riskId)}/comments/${commentId}`),
+  reactToComment: (projectId: string, riskId: string, commentId: string, reacted: boolean) =>
+    setCommentReaction(`${riskUrl(projectId, riskId)}/comments/${commentId}/reaction`, reacted),
   listFiles: (projectId: string, riskId: string) => api.get<FileAsset[]>(`${riskUrl(projectId, riskId)}/files`),
   uploadFile: (projectId: string, riskId: string, file: File) =>
     api.postFile<FileAsset>(`${riskUrl(projectId, riskId)}/files`, file),
@@ -90,6 +93,8 @@ export const riskApi = {
     projectId: string, typeRefId: string,
     values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null },
   ) => api.put<unknown>(`${projectBase(projectId)}/risk-types/${typeRefId}`, values),
+  moveType: (projectId: string, typeRefId: string, position: number) =>
+    api.post<unknown>(`${projectBase(projectId)}/risk-types/${typeRefId}/move`, { position }),
   deleteType: (projectId: string, typeRefId: string) =>
     api.delete<void>(`${projectBase(projectId)}/risk-types/${typeRefId}`),
   listHiddenTypes: (projectId: string) => api.get<HiddenDefinition[]>(`${projectBase(projectId)}/risk-types/hidden`),
@@ -101,8 +106,8 @@ export const riskApi = {
 export const orgRiskTypeApi = {
   list: (organizationId: string) => api.get<OrgTypeRow[]>(`${orgBase(organizationId)}/risk-types`),
   create: (organizationId: string, name: string) => api.post<OrgTypeRow>(`${orgBase(organizationId)}/risk-types`, { name }),
-  move: (organizationId: string, typeId: string, direction: "up" | "down") =>
-    api.post<OrgTypeRow>(`${orgBase(organizationId)}/risk-types/${typeId}/move`, { direction }),
+  move: (organizationId: string, typeId: string, position: number) =>
+    api.post<OrgTypeRow>(`${orgBase(organizationId)}/risk-types/${typeId}/move`, { position }),
   update: (organizationId: string, typeId: string, values: { name?: string; is_active?: boolean }) =>
     api.patch<OrgTypeRow>(`${orgBase(organizationId)}/risk-types/${typeId}`, values),
   delete: (organizationId: string, typeId: string) => api.delete<void>(`${orgBase(organizationId)}/risk-types/${typeId}`),

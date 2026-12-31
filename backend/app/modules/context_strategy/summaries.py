@@ -1,11 +1,12 @@
 """
 Module: modules.context_strategy.summaries
 
-`ArtefactSummaryProvider`s for the five artefact types: an `ArtefactSummary`
-(label, status, archived flag, owner) per record and a one-query batch lookup
-(`get_many_in_project`) for the link graph. A project sees only its own
-records (organisation-scoped ones are never link targets); versioned types take
-label and status from the current version (`valid_to IS NULL`).
+`ArtefactSummaryProvider`s for the four artefact types: an `ArtefactSummary`
+(label, status, owner) per record and a one-query batch lookup
+(`get_many_in_project`) for the link graph. A project sees its own records of every type and, for the two types that
+may be organisation-owned (Strategy, Guiding Principle), its organisation's records too, so a project
+record can link to an organisation Strategy; versioned types take label and status from the current version
+(`valid_to IS NULL`).
 """
 
 from __future__ import annotations
@@ -14,13 +15,12 @@ from collections.abc import Callable, Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.models.project import Project
 from app.modules.context_strategy.labels import LIFECYCLE_STATUS_LABEL, OPEN_QUESTION_STATUS_LABEL, PAIN_POINT_STATUS_LABEL
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleVersion,
     OpenQuestion,
@@ -31,13 +31,13 @@ from app.modules.context_strategy.models import (
     StrategyVersion,
 )
 from app.modules.registry import ArtefactSummary, ArtefactSummaryProvider, BrowseLevel
+from app.services.ended_filter import live_flat
 from app.services.summary_facets import status_facet, two_tier_type_facets
 
 _LABEL_MAX = 120
 
 ARTEFACT_TYPE_LABELS: dict[str, str] = {
     "strategy": "Strategy",
-    "future_state": "Future state",
     "pain_point": "Pain point",
     "guiding_principle": "Guiding principle",
     "open_question": "Open question",
@@ -51,14 +51,15 @@ def _truncate(text: str) -> str:
 
 
 def _simple_provider(
-    model: Any, label: Callable[[Any], str], status_labels: dict[str, str], levels: tuple[BrowseLevel, ...],
+    artefact_type: str, model: Any, label: Callable[[Any], str], status_labels: dict[str, str], levels: tuple[BrowseLevel, ...],
     typed_by_project_type: bool = False,
 ) -> ArtefactSummaryProvider:
     """Provider for an unversioned, project-only record (`PainPoint`,
     `OpenQuestion`): `label` derives the display text from the row.
 
     Args:
-        model: The SQLAlchemy model (has `id`, `project_id`, `status`, `is_archived`).
+        artefact_type: The registered record type (its dropped states leave the project's list).
+        model: The SQLAlchemy model (has `id`, `project_id`, `status`).
         label: Maps a row to its display label.
         status_labels: Display labels for the model's status values (the finder's status facet).
         levels: The type's finder levels (each reads a facet built here).
@@ -81,7 +82,7 @@ def _simple_provider(
             if typed_by_project_type:
                 facets["pain_point_type"] = types.get(("project", r.pain_point_type_id), ("", ""))
             out.append(ArtefactSummary(
-                id=r.id, project_id=r.project_id, label=label(r), status=r.status.value, is_archived=r.is_archived,
+                id=r.id, project_id=r.project_id, label=label(r), status=r.status.value,
                 facets=facets,
             ))
         return out
@@ -92,7 +93,7 @@ def _simple_provider(
 
     def list_for_project(db: Session, project_id: UUID) -> list[ArtefactSummary]:
         # query-order-ok: the summaries are sorted by label below
-        rows = db.scalars(select(model).where(model.project_id == project_id, model.is_archived.is_(False))).all()
+        rows = db.scalars(select(model).where(model.project_id == project_id, live_flat(artefact_type, model.status))).all()
         return sorted(build(db, rows), key=lambda s: s.label.lower())
 
     def get_many_in_project(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
@@ -106,14 +107,15 @@ def _simple_provider(
 
 
 def _versioned_provider(
-    model: Any, version_model: Any, fk_name: str, label_attr: str, status_labels: dict[str, str]
+    artefact_type: str, model: Any, version_model: Any, fk_name: str, label_attr: str, status_labels: dict[str, str]
 ) -> ArtefactSummaryProvider:
     """Provider for a versioned record that can be org- or project-owned
-    (`Strategy`, `FutureState`, `GuidingPrinciple`); label and status come
+    (`Strategy`, `GuidingPrinciple`); label and status come
     from the current version.
 
     Args:
-        model: The record model (has `id`, `project_id`, `organization_id`, `is_archived`).
+        artefact_type: The registered record type (its dropped states leave the project's list).
+        model: The record model (has `id`, `project_id`, `organization_id`).
         version_model: Its version model (has `valid_to`, `status`, and `label_attr`).
         fk_name: The version model's foreign-key attribute to the record.
         label_attr: The version attribute holding the display name.
@@ -127,7 +129,7 @@ def _versioned_provider(
     def summary(row: Any, version: Any) -> ArtefactSummary:
         return ArtefactSummary(
             id=row.id, project_id=row.project_id, organization_id=row.organization_id,
-            label=f"{row.unique_code} {getattr(version, label_attr)}", status=version.status.value, is_archived=row.is_archived,
+            label=f"{row.unique_code} {getattr(version, label_attr)}", status=version.status.value,
             facets={"status": status_facet(version.status.value, status_labels)},
         )
 
@@ -140,12 +142,17 @@ def _versioned_provider(
         pair = db.execute(query(model.id == record_id)).first()
         return None if pair is None else summary(*pair)
 
+    def visible_to(db: Session, project_id: UUID) -> Any:
+        """The project's own records and its organisation's."""
+        organization_id = db.scalar(select(Project.organization_id).where(Project.id == project_id))
+        return or_(model.project_id == project_id, model.organization_id == organization_id)
+
     def list_for_project(db: Session, project_id: UUID) -> list[ArtefactSummary]:
-        pairs = db.execute(query(model.project_id == project_id, model.is_archived.is_(False))).all()
+        pairs = db.execute(query(visible_to(db, project_id), live_flat(artefact_type, version_model.status))).all()
         return sorted((summary(*p) for p in pairs), key=lambda s: s.label.lower())
 
     def get_many_in_project(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
-        return [summary(*p) for p in db.execute(query(model.id.in_(ids), model.project_id == project_id)).all()]
+        return [summary(*p) for p in db.execute(query(model.id.in_(ids), visible_to(db, project_id))).all()]
 
     def list_for_organization(db: Session, organization_id: UUID) -> list[ArtefactSummary]:
         return [summary(*p) for p in db.execute(query(model.organization_id == organization_id)).all()]
@@ -159,16 +166,16 @@ def _versioned_provider(
 _STATUS_LEVELS = (BrowseLevel("status", "Status"),)
 
 ARTEFACT_SUMMARY_PROVIDERS: dict[str, ArtefactSummaryProvider] = {
-    "strategy": _versioned_provider(Strategy, StrategyVersion, "strategy_id", "title", LIFECYCLE_STATUS_LABEL),
-    "future_state": _versioned_provider(FutureState, FutureStateVersion, "future_state_id", "title", LIFECYCLE_STATUS_LABEL),
+    "strategy": _versioned_provider("strategy", Strategy, StrategyVersion, "strategy_id", "title", LIFECYCLE_STATUS_LABEL),
     "guiding_principle": _versioned_provider(
-        GuidingPrinciple, GuidingPrincipleVersion, "guiding_principle_id", "name", LIFECYCLE_STATUS_LABEL
+        "guiding_principle", GuidingPrinciple, GuidingPrincipleVersion, "guiding_principle_id", "name", LIFECYCLE_STATUS_LABEL
     ),
     "pain_point": _simple_provider(
-        PainPoint, lambda p: f"{p.unique_code} {p.title}", PAIN_POINT_STATUS_LABEL, (BrowseLevel("pain_point_type", "Pain point type"),),
+        "pain_point", PainPoint, lambda p: f"{p.unique_code} {p.title}", PAIN_POINT_STATUS_LABEL, (BrowseLevel("pain_point_type",
+            "Pain point type"),),
         typed_by_project_type=True,
     ),
     "open_question": _simple_provider(
-        OpenQuestion, lambda q: f"{q.unique_code} {_truncate(q.question)}", OPEN_QUESTION_STATUS_LABEL, _STATUS_LEVELS
+        "open_question", OpenQuestion, lambda q: f"{q.unique_code} {_truncate(q.question)}", OPEN_QUESTION_STATUS_LABEL, _STATUS_LEVELS
     ),
 }

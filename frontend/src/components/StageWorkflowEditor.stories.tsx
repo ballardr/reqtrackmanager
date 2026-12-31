@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
+import { chooseMove } from "../testing/rowDrag";
 import { buildStageWorkflow } from "../testing/storybook-helpers";
 import { StageWorkflowEditor } from "./StageWorkflowEditor";
 
@@ -46,7 +47,7 @@ export const EditingKeepsPhaseIdsAndOrder: Story = {
   args: { workflow: buildStageWorkflow() },
   play: async ({ args }) => {
     const d = await dialog();
-    await chooseRowAction(d, "Review", "Move up");
+    await chooseMove(document.body, "Review", "Move up");
     await chooseRowAction(d, "Archived", "Remove");
     await userEvent.click(d.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(args.onSave).toHaveBeenCalled());
@@ -62,14 +63,13 @@ export const EditingKeepsPhaseIdsAndOrder: Story = {
   },
 };
 
-/** The last phase cannot be removed: a workflow needs at least one. The first row has no Move up, the last no Move down. */
+/** The last phase cannot be removed: a workflow needs at least one. A single phase has no drag handle. */
 export const KeepsAtLeastOnePhase: Story = {
   play: async () => {
     const d = await dialog();
     await userEvent.click(d.getByRole("button", { name: "Actions for status 1" }));
     await expect(await within(document.body).findByRole("menuitem", { name: "Remove" })).toBeDisabled();
-    await expect(within(document.body).queryByRole("menuitem", { name: "Move up" })).not.toBeInTheDocument();
-    await expect(within(document.body).queryByRole("menuitem", { name: "Move down" })).not.toBeInTheDocument();
+    await expect(d.queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
   },
 };
 

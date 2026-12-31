@@ -21,11 +21,12 @@ export const Card: Story = {
   },
 };
 
-export const BareList: Story = {
+/** Inside a card with its own heading the notice has no title. */
+export const WithoutATitle: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
-    await expect(canvas.queryByRole("status")).toBeNull();
+    await expect(canvas.getByRole("status")).toContainElement(canvas.getByRole("list"));
   },
 };
 

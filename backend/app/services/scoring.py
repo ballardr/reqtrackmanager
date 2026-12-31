@@ -586,7 +586,7 @@ def _band_rows(db: Session, organization_id: UUID, project_id: UUID | None, sche
         select(ScoringBand).where(
             ScoringBand.organization_id == organization_id, project_clause,
             ScoringBand.scheme_key == scheme_key, ScoringBand.model_key == model_key,
-        ).order_by(ScoringBand.sort_order)
+        ).order_by(ScoringBand.sort_order, ScoringBand.id)
     ).all())
 
 
@@ -752,7 +752,7 @@ def set_axis_thresholds(
 
 def set_default_model(
     db: Session, organization_id: UUID, scheme: ScoringSchemeDefinition, model_key: str | None, *,
-    project_id: UUID | None, actor_id: UUID,
+    project_id: UUID | None, actor_id: UUID | None,
 ) -> None:
     """Sets (or, with `model_key=None`, clears so it inherits) the org's or
     a project's default model, and audit-logs it.

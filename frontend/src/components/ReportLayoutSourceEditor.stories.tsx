@@ -115,13 +115,13 @@ export const FiltersUseTheSourcesRecordType: Story = {
   },
 };
 
-export const ArchivedRecordsAreOptIn: Story = {
+export const EndedRecordsAreOptIn: Story = {
   args: { initial: { record_type: "requirement" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Include archived records" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Include ended records" }));
     await waitFor(() => expect(valueOf(canvasElement)).toEqual({ record_type: "requirement", include_archived: true }));
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Include archived records" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Include ended records" }));
     await waitFor(() => expect(valueOf(canvasElement)).toEqual({ record_type: "requirement" }));
   },
 };

@@ -40,12 +40,12 @@ test("change request submitter cannot approve their own request; the project man
 
   await test.step("stakeholder submits it for review and sees no approve/reject controls", async () => {
     await page.getByText(proposedName).click();
-    await promoteTo(page, "Submitted");
-    await expectCurrentStep(page, "Submitted");
+    await promoteTo(page, "Under review");
+    await expectCurrentStep(page, "Under review");
     // Exact match: the advisory "Vote to approve"/"Vote to reject" (C-R-03) would substring-match a loose query; the
     // decision controls asserted absent are the exact "Approve"/"Reject" buttons gated to project managers.
     await expectNoPromote(page, "Approved");
-    crStatusAfterSubmit = "Submitted";
+    crStatusAfterSubmit = "Under review";
   });
 
   await test.step("a direct API call to decide it is rejected server-side, not just hidden client-side", async () => {
@@ -70,7 +70,7 @@ test("change request submitter cannot approve their own request; the project man
     await searchChangeRequests(page, proposedName);
     await page.getByText(proposedName).click();
     // React Router 7 wraps navigation in startTransition, so the URL updates while the previous page stays mounted
-    // briefly: the change requests list (its Status <select> has a "Submitted" option) can coexist with this detail
+    // briefly: the change requests list (its Status <select> has a "Under review" option) can coexist with this detail
     // view and make the status text ambiguous. This CR's own heading, which the list lacks, proves the transition landed.
     await expect(page.getByRole("heading", { name: proposedName, level: 1 })).toBeVisible();
     await expectCurrentStep(page, crStatusAfterSubmit);
@@ -128,8 +128,8 @@ test("a project manager sees and can use 'Approve and clear completion' on a CR 
     await searchChangeRequests(page, proposedName);
     await expect(page.getByText(proposedName)).toBeVisible();
     await page.getByText(proposedName).click();
-    await promoteTo(page, "Submitted");
-    await expectCurrentStep(page, "Submitted");
+    await promoteTo(page, "Under review");
+    await expectCurrentStep(page, "Under review");
   });
 
   await test.step("the decision view offers both plain Approve and Approve and clear completion", async () => {

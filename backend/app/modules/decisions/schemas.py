@@ -11,45 +11,26 @@ Pydantic request/response models for Decision Management's API.
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel
 
 from app.modules.decisions.enums import DecisionStatus
-from app.modules.decisions.service import DecisionDecisionLinkKind, DecisionRequirementLinkKind
+from app.modules.decisions.models import Decision, DecisionTemplateDefinition
 from app.schemas.file import FileAssetOut
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
-# --- Decision Types (project-scoped) ----------------------------------------
+# --- Decision types: the organisation's list and each project's view of it use the shared type-vocabulary schemas
+# (`schemas.type_vocabulary`, `services.vocabulary_endpoints`).
 
-
-class DecisionTypeCreate(BaseModel):
-    name: str
-
-
-class DecisionTypeUpdate(BaseModel):
-    """Rename payload — see `services.definitions`' module docstring:
-    renaming never disturbs any Decision currently of this type, since
-    every reference points at the row's id, never its name."""
-
-    name: str
-
-
-class DecisionTypeOut(BaseModel):
-    model_config = {"from_attributes": True}
-
-    id: UUID
-    project_id: UUID
-    name: str
-    sort_order: int
-
-
-# --- Decision Templates (org-scoped) ----------------------------------------
+# --- Decision templates (org-scoped) ----------------------------------------
 
 
 class DecisionTemplateCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(DecisionTemplateDefinition.name)]
     description: str | None = None
     context_prompt: str | None = None
     options_considered_prompt: str | None = None
@@ -94,7 +75,7 @@ class DecisionCreate(BaseModel):
     `decision_maker` are principals: a user, an organisation group or a
     project group of this project."""
 
-    title: str
+    title: Annotated[str, name_of(Decision.title)]
     decision_statement: str
     decision_type_id: UUID
     decision_date: date | None = None
@@ -113,12 +94,12 @@ class DecisionCreate(BaseModel):
 class DecisionUpdate(BaseModel):
     """Full replace of every content field — rejected outright (409) by
     `project_router.py::update_decision` once the Decision's own `status`
-    is `APPROVED`/`SUPERSEDED` (§13/10.6's "approved
+    is `APPROVED`/`WITHDRAWN` (§13/10.6's "approved
     decisions should not normally be edited in-place"), mirroring
     `services.requirements.is_locked`'s router-layer enforcement pattern
     exactly (see that router's own module docstring)."""
 
-    title: str
+    title: Annotated[str, name_of(Decision.title)]
     decision_statement: str
     decision_type_id: UUID
     decision_date: date | None = None
@@ -145,6 +126,7 @@ class DecisionOut(ProjectScopedRow):
     title: str
     decision_statement: str
     decision_type_id: UUID
+    decision_type_name: str | None = None
     status: DecisionStatus
     decision_date: date | None
     decision_maker: PrincipalOut | None
@@ -158,9 +140,6 @@ class DecisionOut(ProjectScopedRow):
     constraints: str | None
     document: str | None
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
     is_locked: bool
     created_at: datetime
     updated_at: datetime
@@ -194,18 +173,20 @@ class DecisionCommentUpdate(BaseModel):
 
 
 class DecisionCommentOut(BaseModel):
-    """Built explicitly by the router (`_comment_to_out`) — the author's
-    display name isn't a column on `DecisionComment` itself, same reason
-    `CommentOut`/`engagement.comment_to_out` build theirs explicitly."""
+    """A comment on a Decision, built by `services.module_attachments.comments_out` (the author's display name and files
+    are not columns of the shared comment row). `author_id` is empty for a removed user."""
 
     id: UUID
     decision_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 # --- Relationships ---------------------------------------------------------
@@ -213,16 +194,6 @@ class DecisionCommentOut(BaseModel):
 
 class DecisionSupersessionCreate(BaseModel):
     old_decision_id: UUID
-
-
-class DecisionRequirementLinkCreate(BaseModel):
-    requirement_id: UUID
-    kind: DecisionRequirementLinkKind
-
-
-class DecisionDecisionLinkCreate(BaseModel):
-    target_decision_id: UUID
-    kind: DecisionDecisionLinkKind
 
 
 class DecisionLinkOut(BaseModel):

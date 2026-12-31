@@ -7,8 +7,8 @@ project router, so every administered list (external systems, Product Feedback's
 Responsibilities:
 - `register_org_vocabulary`: list, create, reorder, rename / deactivate, delete (read needs `view_dependency`, changes call
   `require_admin`). `register_project_vocabulary`: effective list (any member; a project with no configuration shows its
-  ancestor's and copies it on first change), create, override, delete / hide, list hidden, restore (`require_manage`;
-  hide and restore use `services.type_vocabulary_routes`).
+  ancestor's and copies it on first change), create, override, reorder, delete / hide, list hidden, restore (`require_manage`;
+  reorder, hide and restore use `services.type_vocabulary_routes`).
 - `VocabularySchemas`: request and response schemas, swappable for lists with extra columns.
 
 Neither registrar commits outside its own endpoint bodies; the gates are the caller's, so this file names no module role.
@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.project import Project
 from app.models.user import User
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.schemas.type_vocabulary import (
     EffectiveTypeOut,
     HiddenTypeOut,
@@ -45,7 +45,12 @@ from app.schemas.type_vocabulary import (
 from app.services.audit import change_detail, log_event
 from app.services.ordering import move_ordered
 from app.services.type_vocabulary import EffectiveType, TypeVocabulary
-from app.services.type_vocabulary_routes import list_hidden_types, remove_project_type, restore_hidden_types
+from app.services.type_vocabulary_routes import (
+    list_hidden_types,
+    move_project_type,
+    remove_project_type,
+    restore_hidden_types,
+)
 
 OrgGate = Callable[[Session, User, UUID], None]
 ProjectGate = Callable[[Session, User, Project], None]
@@ -152,7 +157,7 @@ def register_org_vocabulary(
     def list_entries(organization_id: UUID, current_user: User = Depends(view_dependency), db: Session = Depends(get_db)):
         """The organisation's entries in order, inactive ones included (an administrator re-activates them)."""
         return db.scalars(
-            select(org_model).where(org_model.organization_id == organization_id).order_by(org_model.sort_order)
+            select(org_model).where(org_model.organization_id == organization_id).order_by(org_model.sort_order, org_model.id)
         ).all()
 
     @router.post(path, response_model=schemas.org_out, status_code=status.HTTP_201_CREATED, name=f"create_{entity_type}")
@@ -164,7 +169,9 @@ def register_org_vocabulary(
         """Adds an entry at the end of the order. Needs the list admin role; 400 on a duplicate name."""
         require_admin(db, current_user, organization_id)
         try:
-            row = vocabulary.create_org_type(db, organization_id, payload.name, **_extras_of(vocabulary, payload))
+            extras = _extras_of(vocabulary, payload)
+            vocabulary.check_extras(db, organization_id, None, extras)
+            row = vocabulary.create_org_type(db, organization_id, payload.name, **extras)
         except ValueError as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
         log_event(db, entity_type=entity_type, entity_id=row.id, action="created", actor_id=current_user.id,
@@ -175,17 +182,19 @@ def register_org_vocabulary(
 
     @router.post(path + "/{type_id}/move", response_model=schemas.org_out, name=f"move_{entity_type}")
     def move_entry(
-        organization_id: UUID, type_id: UUID, payload: MoveDirection, current_user: User = Depends(view_dependency),
+        organization_id: UUID, type_id: UUID, payload: OrderMove, current_user: User = Depends(view_dependency),
         db: Session = Depends(get_db),
     ):
-        """Moves an entry up or down one place. Needs the list admin role."""
+        """Moves an entry one place up or down, or to a position. Needs the list admin role."""
         require_admin(db, current_user, organization_id)
         _get(db, organization_id, type_id)
-        result = move_ordered(db, org_model, [org_model.organization_id == organization_id], type_id, payload.direction)
-        log_event(db, entity_type=entity_type, entity_id=type_id, action="reordered", actor_id=current_user.id,
-                  organization_id=organization_id, detail={"direction": payload.direction})
+        result = move_ordered(db, org_model, [org_model.organization_id == organization_id], type_id, payload)
+        if result.moved:
+            log_event(db, entity_type=entity_type, entity_id=type_id, action="reordered", actor_id=current_user.id,
+                      organization_id=organization_id, detail=result.detail)
         db.commit()
-        return result
+        db.refresh(result.row)
+        return result.row
 
     @router.patch(path + "/{type_id}", response_model=schemas.org_out, name=f"update_{entity_type}")
     @_body(payload=schemas.org_update)
@@ -206,9 +215,16 @@ def register_org_vocabulary(
             if payload.name != row.name:
                 _as_conflict(vocabulary.require_name_free, db, organization_id, None, row.name)
             row.name = payload.name
+        if payload.is_active is False and row.is_active:
+            _as_conflict(vocabulary.require_name_not_required, db, organization_id, None, row.name)
         if payload.is_active is not None:
             row.is_active = payload.is_active
-        for column, value in _extras_of(vocabulary, payload).items():
+        extras = _extras_of(vocabulary, payload)
+        try:
+            vocabulary.check_extras(db, organization_id, None, extras)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        for column, value in extras.items():
             setattr(row, column, value)
         log_event(db, entity_type=entity_type, entity_id=row.id, action="updated", actor_id=current_user.id,
                   organization_id=organization_id,
@@ -280,9 +296,9 @@ def register_project_vocabulary(
         _manage(db, current_user, project)
         _own(db, project)
         try:
-            row = vocabulary.create_project_local(
-                db, project_id, payload.name, display_order=payload.display_order, **_extras_of(vocabulary, payload),
-            )
+            extras = _extras_of(vocabulary, payload)
+            vocabulary.check_extras(db, project.organization_id, project_id, extras)
+            row = vocabulary.create_project_local(db, project_id, payload.name, display_order=payload.display_order, **extras)
         except ValueError as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
         log_event(db, entity_type=f"project_{entity_type}", entity_id=row.id, action="created", actor_id=current_user.id,
@@ -309,15 +325,35 @@ def register_project_vocabulary(
         before = _audit_values(vocabulary, row)
         if payload.name is not None and payload.name != vocabulary.row_name(db, row):
             _as_conflict(vocabulary.require_name_free, db, project.organization_id, project_id, vocabulary.row_name(db, row))
+        if payload.is_enabled is False and row.is_enabled:
+            _as_conflict(
+                vocabulary.require_name_not_required, db, project.organization_id, project_id, vocabulary.row_name(db, row),
+            )
+        extras = _extras_of(vocabulary, payload)
+        try:
+            vocabulary.check_extras(db, project.organization_id, project_id, extras)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
         vocabulary.set_override(
-            db, row, name=payload.name, display_order=payload.display_order, is_enabled=payload.is_enabled,
-            extras=_extras_of(vocabulary, payload),
+            db, row, name=payload.name, display_order=payload.display_order, is_enabled=payload.is_enabled, extras=extras,
         )
         log_event(db, entity_type=f"project_{entity_type}", entity_id=row.id, action="updated", actor_id=current_user.id,
                   project_id=project_id, detail=change_detail(before, _audit_values(vocabulary, row)))
         db.commit()
         db.refresh(row)
         return row
+
+    @router.post(path + "/{type_ref_id}/move", response_model=_list_of(schemas.effective_out), name=f"move_project_{entity_type}")
+    def move_effective_entry(
+        project_id: UUID, type_ref_id: UUID, payload: OrderMove, current_user: User = Depends(view_dependency),
+        db: Session = Depends(get_db),
+    ):
+        """Moves an entry in this project's list, one place up or down or to a position, and returns the list. The
+        organisation's order is unchanged."""
+        project = _project(db, project_id)
+        _manage(db, current_user, project)
+        move_project_type(db, vocabulary, project, type_ref_id, payload, current_user, f"project_{entity_type}")
+        return [_effective_out(schemas, e) for e in vocabulary.resolve_effective(db, project_id, project.organization_id)]
 
     @router.delete(path + "/{type_ref_id}", status_code=status.HTTP_204_NO_CONTENT, name=f"delete_project_{entity_type}")
     def delete_or_hide(

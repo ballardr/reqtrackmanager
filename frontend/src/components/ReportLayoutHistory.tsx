@@ -139,6 +139,7 @@ export function ReportLayoutHistory({
     <div className="stack">
       <p className="text-muted" style={{ margin: 0 }}>{text.historyHint}</p>
       {draft && <LayoutDraftNotice summary={draft.summary} currentVersion={currentVersion} onDiscard={draft.onDiscard} />}
+      {/* filter-not-needed: versions of one layout, newest first */}
       <DirectoryTable ariaLabel={text.historyListLabel} columns={columns} rows={table.rows} rowKey={(v) => String(v.version)} sort={table.sort} onSort={table.onSort} emptyState={null} />
       {versions.length > 1 && from !== null && to !== null && (
         <div className="row" style={{ alignItems: "flex-end" }}>

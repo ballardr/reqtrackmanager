@@ -67,10 +67,44 @@ def new_bundle_file() -> IO[bytes]:
 
 
 def write_json_entry(zf: zipfile.ZipFile, name: str, data: Any) -> None:
-    """Writes `data` as a pretty-printed JSON entry of the zip, a piece at a time, so the whole document is never one
-    string in memory (the previous `json.dumps` held the text, and its encoded bytes, beside the data itself)."""
-    with zf.open(name, "w") as entry, io.TextIOWrapper(entry, encoding="utf-8") as text:
-        json.dump(data, text, indent=2)
+    """Writes `data` as a JSON entry of the zip, one record to a line, so the whole document is never one string in memory.
+
+    A section that is a list has one line for each of its items. Each line is encoded whole by the C encoder, which
+    `json` uses only for unindented output: indenting every value takes several times as long on a large project.
+    Lines are written in large pieces, since each write to the zip has a cost of its own.
+
+    Args:
+        zf: The open zip.
+        name: The entry's name.
+        data: The document; anything `json` can encode.
+    """
+    pending: list[str] = []
+    held = 0
+    with zf.open(name, "w") as entry:
+        for piece in _json_lines(data):
+            pending.append(piece)
+            held += len(piece)
+            if held >= BUNDLE_CHUNK_BYTES:
+                entry.write("".join(pending).encode())
+                pending, held = [], 0
+        entry.write("".join(pending).encode())
+
+
+def _json_lines(data: Any) -> Iterator[str]:
+    """The text of `write_json_entry`'s document, a line at a time."""
+    if not isinstance(data, dict) or not all(isinstance(key, str) for key in data):
+        yield json.dumps(data)
+        return
+    yield "{"
+    for position, (key, value) in enumerate(data.items()):
+        yield f"{',' if position else ''}\n{json.dumps(key)}: "
+        if isinstance(value, list) and value:
+            for index, item in enumerate(value):
+                yield f"{',' if index else '['}\n{json.dumps(item)}"
+            yield "\n]"
+        else:
+            yield json.dumps(value)
+    yield "\n}\n"
 
 
 def iter_bundle_file(bundle: IO[bytes]) -> Iterator[bytes]:

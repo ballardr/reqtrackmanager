@@ -23,6 +23,8 @@
   --color-header-active-bg: rgba(255, 255, 255, 0.16);
   --color-header-border: rgba(255, 255, 255, 0.08);
   --header-height: 56px;
+  /* Vertical padding of a navigation row: 32px rows (the common step of a dense navigation list) at 0.92rem text. */
+  --nav-item-pad-y: 0.3rem;
   /* Height of the announcement banner above the top bar; the banner keeps it current (0px when none is shown). */
   --announcement-height: 0px;
   --nav-rail-width: 220px;
@@ -41,6 +43,10 @@
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-pill: 999px;
+  /* The colour directly behind what is drawn: the page, or a card's surface inside one (`.card` below). A table, row or
+     cell that needs an opaque fill (a sticky column) uses it and never `--color-surface`, so a table placed on the page
+     shows no white column. */
+  --ground: var(--color-bg);
 }
 
 :root[data-theme="light"] {
@@ -134,6 +140,7 @@ textarea {
 }
 
 .card {
+  --ground: var(--color-surface);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -173,6 +180,8 @@ textarea {
   min-height: 2.25rem;
   /* A link drawn as a button inherits the page's 1.5 line height and a `button` element does not; one value keeps both 36px. */
   line-height: normal;
+  /* A link drawn as a button is not underlined like running text. */
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -205,6 +214,31 @@ textarea {
 .btn-danger {
   color: var(--color-danger);
   border-color: var(--color-danger);
+}
+
+/* Quiet button (docs/ux-style-guide.md, "Pattern: button chrome"): the control of application chrome (the header),
+   with no outline at rest, the text colour of its bar and a tint on hover. Chrome sets `--quiet-hover-bg` for the tint
+   that suits its background; a region never restyles `.btn` itself. */
+.btn-quiet {
+  background: transparent;
+  border-color: transparent;
+  color: inherit;
+}
+
+.btn-quiet:hover {
+  background: var(--quiet-hover-bg, var(--color-surface-alt));
+}
+
+/* Floating button: an icon button that straddles an edge (the navigation rail and filter panel collapse toggles), drawn
+   as a filled disc with a soft shadow in place of an outline, so it stays findable on the divider it sits on. */
+.btn-floating {
+  background: var(--color-surface);
+  border-color: transparent;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-floating:hover {
+  background: var(--color-surface-alt);
 }
 
 .btn:disabled,
@@ -281,24 +315,79 @@ textarea {
 /* `Tabs` (style guide "Pattern: Tabs"), distinct from `.btn` so the active tab is
    not identical to a primary button (docs/decisions.md). An underline reads as
    "the current view of this object", not "an action to take". */
+.tabs {
+  position: relative;
+  min-width: 0;
+}
+
+/* One line at any width; the strip scrolls when the tabs do not fit. The rule under the tabs is an inset shadow, so it
+   stays put while they scroll and the selected tab's own underline paints over it. */
 .tabs-list {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) 1.25rem;
-  border-bottom: 1px solid var(--color-border);
+  gap: 1.25rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px 0 var(--color-border);
+}
+
+.tabs-list::-webkit-scrollbar {
+  display: none;
 }
 
 .tabs-tab {
   display: inline-flex;
+  flex: none;
+  white-space: nowrap;
   align-items: center;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
   padding: var(--space-3) 0.1rem;
   color: var(--color-text-muted);
   font: inherit;
   cursor: pointer;
+}
+
+/* An edge with tabs beyond it: an arrow over a fade into the colour behind the strip. */
+.tabs-edge {
+  position: absolute;
+  top: 0;
+  bottom: 1px;
+  display: flex;
+}
+
+.tabs-edge--start {
+  left: 0;
+}
+
+.tabs-edge--end {
+  right: 0;
+}
+
+.tabs-scroll {
+  display: flex;
+  align-items: center;
+  width: 3rem;
+  padding: 0;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.tabs-edge--start .tabs-scroll {
+  justify-content: flex-start;
+  background: linear-gradient(to right, var(--ground) 55%, transparent);
+}
+
+.tabs-edge--end .tabs-scroll {
+  justify-content: flex-end;
+  background: linear-gradient(to left, var(--ground) 55%, transparent);
+}
+
+.tabs-scroll:hover {
+  color: var(--color-text);
 }
 
 .tabs-tab:hover {
@@ -307,7 +396,7 @@ textarea {
 
 .tabs-tab:focus-visible {
   outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
 .tabs-tab--active {
@@ -334,6 +423,7 @@ textarea {
   position: sticky;
   top: var(--announcement-height);
   z-index: 20;
+  --quiet-hover-bg: var(--color-header-hover-bg);
 }
 
 /* The bar has a fixed height, so nothing in it wraps: the organisation's title and the person's name give way (they are
@@ -364,7 +454,7 @@ textarea {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1);
 }
 
 .app-header__account {
@@ -399,17 +489,15 @@ textarea {
     gap: var(--space-1);
   }
 
-  .app-header__actions .btn {
-    padding-left: var(--space-3);
-    padding-right: var(--space-3);
-  }
-
   .app-header__account {
     justify-content: center;
     min-width: 2.25rem;
     min-height: 2.25rem;
-    border: 1px solid rgba(255, 255, 255, 0.25);
     border-radius: var(--radius-md);
+  }
+
+  .app-header__account:hover {
+    background: var(--color-header-hover-bg);
   }
 
   .app-header__account-icon {
@@ -433,16 +521,6 @@ textarea {
     overflow: hidden;
     clip-path: inset(50%);
   }
-}
-
-.app-header .btn {
-  background: transparent;
-  border-color: rgba(255, 255, 255, 0.25);
-  color: var(--color-header-text);
-}
-
-.app-header .btn:hover {
-  background: var(--color-header-hover-bg);
 }
 
 .app-header .math-text--display {
@@ -612,10 +690,7 @@ select.input[size] {
 }
 
 /* The notification bell's dropdown is a light `.card` rendered inside
-   `.app-header`, so it would inherit the header's white `color` and its
-   `.btn`/`.text-muted` overrides (white-on-white). This selector is more
-   specific than `.app-header .text-muted`/`.app-header .btn`, so it resets them
-   regardless of source order. */
+   `.app-header`, so it would inherit the header's white `color`; this selector restores the text colour. */
 .app-header .notification-dropdown {
   color: var(--color-text);
 }
@@ -711,18 +786,8 @@ select.input[size] {
   color: var(--color-text-muted);
 }
 
-.app-header .notification-dropdown .btn {
-  background: var(--color-surface);
-  border-color: var(--color-border);
-  color: var(--color-text);
-}
-
-.app-header .notification-dropdown .btn:hover {
-  background: var(--color-surface-alt);
-}
-
 /* The global search box in the top bar (components/HeaderSearch.tsx). It sits on the dark header
-   bar, so its field takes the header's translucent-white treatment like `.app-header .btn`; the
+   bar, so its field takes the header's translucent-white treatment; the
    dropdown under it is a normal light card, so it resets the header's white text like
    `.notification-dropdown` above. Below the nav-rail breakpoint the box collapses to an icon button
    and, when opened, covers the header (`--overlay`). */
@@ -883,6 +948,12 @@ select.input[size] {
    JS (flipped and clamped to stay on screen). `position: fixed`, not
    `absolute`, lets it escape a scrollable or clipping ancestor such as the
    collapsed nav rail (its `overflow-y: auto` also clips horizontally). */
+/* A select that cannot be changed and says why (`ModuleAvailabilitySelect`): still focusable, so it is not `disabled`. */
+select.input[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .tooltip-bubble {
   position: fixed;
   background: var(--color-header-bg);
@@ -1117,6 +1188,7 @@ select.input[size] {
 
 .stat-link {
   color: inherit;
+  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
@@ -1234,6 +1306,19 @@ a.figure-projects-link:hover {
 .checkbox-label > input[type="checkbox"],
 .checkbox-label > input[type="radio"] {
   margin: 0.25em 0 0;
+}
+
+/* `RadioGroupField`: what an option does sits under its label, in line with the label's text. */
+.radio-option {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.radio-option__description {
+  font-size: 0.8rem;
+  padding-inline-start: calc(13px + var(--space-2));
+  overflow-wrap: anywhere;
 }
 
 /* `ItemRow` (components/ItemRow.tsx): text beside controls. The content wraps inside its own box;
@@ -1741,14 +1826,6 @@ a.figure-projects-link:hover {
   font-size: 0.85rem;
 }
 
-.link-trace__callout {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  font-size: 0.85rem;
-  border-left: 3px solid var(--color-info);
-  background: var(--color-surface-alt);
-}
-
 .link-trace__list {
   list-style: none;
   margin: 0;
@@ -1794,6 +1871,11 @@ a.figure-projects-link:hover {
 
 .link-trace__map svg {
   display: block;
+}
+
+/* A title is the browser's tooltip and is never drawn; accessibility checkers count it as visible text otherwise. */
+.link-trace__map title {
+  display: none;
 }
 
 /* Lanes: tinted by direction from the theme's own tones (never the only cue: position,
@@ -2124,7 +2206,7 @@ a.figure-projects-link:hover {
   gap: 0.6rem;
   width: 100%;
   box-sizing: border-box;
-  padding: 0.45rem 0.6rem;
+  padding: var(--nav-item-pad-y) 0.6rem;
   border-radius: var(--radius-md);
   color: var(--color-text) !important;
   text-decoration: none !important;
@@ -2167,7 +2249,7 @@ a.figure-projects-link:hover {
   gap: 0.6rem;
   width: 100%;
   box-sizing: border-box;
-  padding: 0.45rem 0.6rem;
+  padding: var(--nav-item-pad-y) 0.6rem;
   border-radius: var(--radius-md);
   font-size: 0.92rem;
 }
@@ -2334,6 +2416,12 @@ a.figure-projects-link:hover {
    (`useStickyViewportTop`, never less than the sticky offset); the fallback is the
    stuck offset until the first measurement. Sticky implies `position: relative`,
    so the active link's `offsetTop` is measured from the list. */
+.resource-menu-divided {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
 .resource-menu-nav {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -2388,6 +2476,13 @@ a.figure-projects-link:hover {
   overflow-wrap: anywhere;
 }
 
+/* The row's drag handle, beside the first line of its fields. */
+.definition-grid__grip {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+}
+
 .definition-grid__cell > .input,
 .definition-grid__cell > select,
 .definition-grid__cell > textarea {
@@ -2401,6 +2496,16 @@ a.figure-projects-link:hover {
   align-items: center;
   justify-content: flex-end;
   min-height: 2.25rem;
+}
+
+/* A row's settings (`renderDetails`), opened under it across every column; the bar joins them to their row. */
+.definition-grid__details {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-bottom: var(--space-2);
+  padding: var(--space-3);
+  border-left: 3px solid var(--color-border);
+  background: var(--color-surface-alt);
 }
 
 /* `CellText` (components/CellText.tsx): user text stays inside its cell. One line cut with an ellipsis, or a clamp of
@@ -2431,6 +2536,10 @@ a.figure-projects-link:hover {
   -webkit-line-clamp: var(--cell-text-lines, 2);
   line-clamp: var(--cell-text-lines, 2);
   white-space: normal;
+}
+/* A short label in a table cell: `break-word` counts each whole word in the column's least width, `anywhere` does not. */
+td .cell-text--words {
+  overflow-wrap: break-word;
 }
 
 /* `MarkdownSummary`: an equation drawn in a clamped summary may not make a line taller than its neighbours, so the
@@ -2648,7 +2757,7 @@ a.figure-projects-link:hover {
   }
 
   /* A second text field (a definition) keeps a readable width and sends the row's controls to the next line instead. */
-  .definition-list--columns .definition-grid__cell:nth-child(2):not(.definition-grid__column) {
+  .definition-list--columns .definition-grid__cell:nth-child(2 of .definition-grid__cell):not(.definition-grid__column) {
     flex-basis: 14rem;
   }
 
@@ -2677,6 +2786,11 @@ a.figure-projects-link:hover {
     margin-right: var(--space-2);
     font-size: 0.75rem;
     color: var(--color-text-muted);
+  }
+
+  .definition-list--columns .definition-grid__row > .definition-grid__details {
+    order: 4;
+    flex: 1 0 100%;
   }
 }
 
@@ -2763,6 +2877,11 @@ td {
   padding: var(--space-3) 0.6rem;
   border-bottom: 1px solid var(--color-border);
 }
+/* A control or a pill sits on the text baseline of its line by default, which leaves room under it for descenders and draws
+   it higher than the words of the other cells. */
+td > :is(button, .badge, .tooltip-trigger, .switch-reason) {
+  vertical-align: middle;
+}
 
 /* Sortable column headers — the button fills the `<th>`'s
    own padding rather than adding its own, so a sortable header lines up
@@ -2819,7 +2938,7 @@ th:has(> .th-with-action > .th-sort) {
 }
 .folder-tree-header,
 .folder-tree-row {
-  --ftl-row-bg: var(--color-surface);
+  --ftl-row-bg: var(--ground);
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
@@ -2857,10 +2976,10 @@ th:has(> .th-with-action > .th-sort) {
   z-index: 1;
 }
 .folder-tree-band {
-  --ftl-row-bg: var(--color-surface-alt);
+  --ftl-row-bg: color-mix(in srgb, var(--color-text) 5%, var(--ground));
 }
 .folder-tree-row:hover {
-  --ftl-row-bg: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+  --ftl-row-bg: color-mix(in srgb, var(--color-primary) 10%, var(--ground));
 }
 .folder-tree-row:focus-visible {
   outline: 2px solid var(--color-primary);
@@ -3095,6 +3214,9 @@ td:has(.tree-row) {
   -webkit-touch-callout: none;
   user-select: none;
 }
+.row-reorder__grip--menu {
+  cursor: pointer;
+}
 .row-reorder__grip[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.5;
@@ -3103,7 +3225,19 @@ td:has(.tree-row) {
 [data-reordering="true"] {
   cursor: grabbing;
 }
-.row-reorder__moving {
+/* What a row starts with: its drag handle and, where it has one, its number. */
+.row-lead {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+}
+/* The handle's place in a row that cannot be moved, so the names line up. */
+.row-lead--slot {
+  min-width: 2rem;
+}
+/* On the cells: a row that only groups the cells of a grid has no box to fade. */
+.row-reorder__moving > * {
   opacity: 0.45;
 }
 .row-reorder__line {
@@ -3234,6 +3368,7 @@ td:has(> .disclosure-toggle) {
 /* `DirectoryTable` column options. A column with a floor width (the Name column) never shrinks below it, wraps its text
    beyond it and stays at the left edge when the table scrolls sideways; a `hideBelow` column drops when the table is narrow. */
 .directory-table-floor {
+  min-width: var(--column-floor);
   overflow-wrap: anywhere;
 }
 /* A table column is sized from its content, so a one-line name is capped there or it widens the whole table. */
@@ -3280,14 +3415,27 @@ td.directory-table-floor,
 th.directory-table-floor {
   position: sticky;
   left: 0;
-  background: var(--color-surface);
+  background: var(--ground);
 }
-/* A record code stays whole up to 12rem, then breaks, so a long organisation-qualified code cannot widen its column. */
-.record-code-cell {
-  display: inline-block;
-  max-width: 12rem;
-  overflow-wrap: anywhere;
-  vertical-align: top;
+/* A record code identifies its row, so it stays on one line; an owner's code has at most ten characters, which bounds the width. */
+.directory-table-code,
+.directory-table-date {
+  white-space: nowrap;
+}
+/* The name column of a list page: at least about 40 characters wide, so the other columns give way first and then the
+   table scrolls sideways under the name, which stays at the left edge. Below 720px the rows are cards. */
+@media (min-width: 721px) {
+  .list-page__content .directory-table-name {
+    position: sticky;
+    left: 0;
+    min-width: max(16rem, var(--column-floor, 0rem));
+    background: var(--ground);
+    overflow-wrap: anywhere;
+  }
+  /* The name of a person or group beside it is cut shorter, since the record's name does not give way to it. */
+  .list-page__content td .principal-badge .cell-text {
+    max-width: 10rem;
+  }
 }
 /* A two-line `DirectoryTable` (`directoryLines`): each record is a `<tbody>` of two rows, with the rule between records
    only, and every field starts in a box one control high so the text of a line sits level with the controls beside it. */
@@ -4198,6 +4346,12 @@ th.directory-table-floor {
   font-size: 0.95rem;
 }
 
+/* A heading's place for a table's controls or its group's Save takes no room, and causes no wrap, while nothing fills it. */
+.save-slot:empty,
+.headed-section__actions:not(:has(> :not(.save-slot:empty))) {
+  display: none;
+}
+
 /* The gap of the body spaces its paragraphs, so an empty-state line sits close under the heading. */
 .headed-section__body p {
   margin: 0;
@@ -4672,6 +4826,47 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
   flex-shrink: 0;
 }
 
+/* A tile drawn from a list's columns (`RecordTileView`): the values as label and value pairs in two fixed shares of the
+   card, so a long value wraps in its own share and the labels line up from card to card. */
+.record-tile-eyebrow,
+.record-tiles-select-all {
+  align-items: center;
+  gap: var(--space-2);
+}
+.record-tile-eyebrow {
+  font-size: 0.8rem;
+}
+.record-tile-extra:empty {
+  display: none;
+}
+.record-tile-body {
+  display: flex;
+  gap: var(--space-3);
+}
+.record-tile-picture {
+  flex: none;
+}
+.record-tile-values {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-1);
+  font-size: 0.85rem;
+}
+.record-tile-values > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--space-2);
+}
+.record-tile-values dt {
+  color: var(--color-text-muted);
+}
+.record-tile-values dd {
+  margin: 0;
+  min-width: 0;
+}
+
 /* A pill that follows running text on the same line (a status after a title): a gap, not a margin hack at each use. */
 .badge-after {
   margin-inline-start: var(--space-3);
@@ -4978,6 +5173,8 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
 }
 
 .blocks-stage {
+  /* Blockly gives its scrollbars their own stacking order; it stays inside the canvas and below the page header. */
+  isolation: isolate;
   position: relative;
   height: 70vh;
   min-height: 26rem;
@@ -5962,3 +6159,68 @@ button.dc-bar:focus-visible,
 .lifecycle-step--next .lifecycle-step__control:hover,
 .lifecycle-step--next .lifecycle-step__control:focus-visible { --lifecycle-fill: var(--lifecycle-tint); --lifecycle-text: var(--color-text); }
 .lifecycle-step--next .lifecycle-step__control:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -3px; }
+
+/* A standing notice (`components/Notice.tsx`): the tone is on the edge and the icon, never on the text. */
+.notice {
+  --notice-tone: var(--color-info);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--notice-tone) 7%, var(--ground));
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--notice-tone);
+  border-radius: var(--radius-md);
+}
+.notice--warning { --notice-tone: var(--color-warning); }
+.notice--error { --notice-tone: var(--color-danger); }
+.notice__icon { flex: none; margin-top: 0.15em; color: var(--notice-tone); }
+.notice__body { display: flex; flex-direction: column; flex: 1 1 12rem; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.notice__body ul { margin: 0; padding-left: 1.2em; }
+.notice__action { display: flex; flex: none; flex-wrap: wrap; gap: var(--space-2); align-self: center; }
+
+/* The refusal notice (`components/RefusalNotice.tsx`): a refused approval, status change, baseline or link stays on the page
+   with each reason and the records in the way. Text is shown through `CellText`, so a long title never widens the notice. */
+.refusal-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-danger);
+  border-radius: var(--radius-md);
+}
+.refusal-notice:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.refusal-notice__top { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.refusal-notice__top .btn { flex: none; }
+.refusal-notice__icon { flex: none; color: var(--color-danger); }
+.refusal-notice__headline { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.refusal-notice__next { margin: 0; }
+.refusal-notice__failures { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.refusal-notice__failure { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+/* A record row (`components/BlockingRecords.tsx`, the refusal notice and a record's Traceability card) is three columns that
+   line up down the list: the record's title, its code and what is said about it (the reason, or why the record is in the
+   way). A row with no record to name is the sentence alone. */
+.record-row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1.5fr) minmax(0, 4fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+.record-row > .record-row__text:only-child { grid-column: 1 / -1; }
+.record-row__title,
+.record-row__code { min-width: 0; }
+.record-row__code { font-size: 0.85rem; }
+.record-row__link { display: block; }
+.record-row__text { min-width: 0; overflow-wrap: anywhere; }
+.record-row__meta { font-size: 0.85rem; min-width: 0; overflow-wrap: anywhere; }
+.blocking-records { display: flex; flex-direction: column; gap: var(--space-1); margin-left: var(--space-4); min-width: 0; }
+.blocking-records ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.blocking-records__heading { font-size: 0.85rem; font-weight: 600; }

@@ -27,6 +27,7 @@ A project uses its stages once it has more than the default stage, or that stage
 | --- | --- |
 | **Categories** | One row per record type. A type that is completed shows the share at its settled outcome, rounded down so it never shows 100% before the last record (Requirements approved, Decisions approved, Stages in a Closed status); a type that is outstanding shows a count still open (Change requests awaiting a decision, Open Questions). |
 | **Reviews due** | The number of records past their review date, for each type with a [review schedule](./review-policies.md). |
+| **Inactive records** | For each record type that has an [inactivity threshold](../../core-features/lifecycles.md#inactive-records-reminders-and-automatic-abandon), the records past the reminder threshold and those past the abandon threshold. Absent when no threshold applies. |
 | **Baseline checks** | For each enabled [baseline check](./baseline-policies.md) and record type, the records checked, how many fail and the share passing. |
 
 A warning above the figures names each record type that [only named approvers may approve](./lifecycle-and-approval-policies.md#when-nobody-can-approve) and that nobody in the project can approve. It reflects the policy and group membership as they stand, not a stored snapshot.

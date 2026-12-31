@@ -33,7 +33,7 @@ export default meta;
 
 type Story = StoryObj<typeof PersonalDataPolicyPanel>;
 
-/** Server tier: each tag states whether it is allowed; allowing one asks first, excluding one does not. */
+/** Server tier: each tag states whether it is allowed; a Save that allows one asks first, a Save that only excludes does not. */
 export const ServerDefaults: Story = {
   args: { scope: { kind: "server" } },
   beforeEach: () => {
@@ -50,24 +50,25 @@ export const ServerDefaults: Story = {
 
     // Widening: a Tier 1 confirm, nothing is saved until it is accepted.
     await userEvent.click(canvas.getByRole("switch", { name: "Allow names and identifiers in exports and imports" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save personal data policy" }));
     const dialog = within(document.body).getByRole("dialog");
     await expect(api.put).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Allow" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       "/api/v1/system/record-sensitivity-policy/personal", { allowed: true },
     ));
-    await waitFor(() => expect(within(document.body).getByText("Names and identifiers allowed.")).toBeInTheDocument());
+    await waitFor(() => expect(within(document.body).getByText("Personal data policy saved.")).toBeInTheDocument());
 
-    // Narrowing: saved at once.
+    // Narrowing asks nothing.
     await userEvent.click(canvas.getByRole("switch", { name: "Allow contact details in exports and imports" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save personal data policy" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       "/api/v1/system/record-sensitivity-policy/contact", { allowed: false },
     ));
-    await waitFor(() => expect(within(document.body).getByText("Contact details excluded.")).toBeInTheDocument());
   },
 };
 
-/** Cancelling the widening confirm leaves the setting untouched. */
+/** Cancelling the widening confirm stores nothing and keeps the change to be saved. */
 export const CancelWidening: Story = {
   args: { scope: { kind: "server" } },
   beforeEach: () => {
@@ -78,9 +79,10 @@ export const CancelWidening: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Contact details")).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("switch", { name: "Allow free text that can quote people in exports and imports" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save personal data policy" }));
     await userEvent.click(within(within(document.body).getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     await expect(api.put).not.toHaveBeenCalled();
-    await expect(canvas.getByRole("switch", { name: "Allow free text that can quote people in exports and imports" })).not.toBeChecked();
+    await expect(canvas.getByRole("switch", { name: "Allow free text that can quote people in exports and imports" })).toBeChecked();
   },
 };
 
@@ -106,6 +108,7 @@ export const OrganisationOverride: Story = {
 
     // Allowing the tag here (matching the server) would widen the policy, so it asks first, and then follows the server.
     await userEvent.click(canvas.getByRole("switch", { name: "Allow contact details in exports and imports" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save personal data policy" }));
     await userEvent.click(within(within(document.body).getByRole("dialog")).getByRole("button", { name: "Allow" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(ORG_URL + "/contact", { allowed: null }));
   },
@@ -126,6 +129,7 @@ export const OrganisationDiffersFromServer: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Names and identifiers")).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("switch", { name: "Allow names and identifiers in exports and imports" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save personal data policy" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(ORG_URL + "/personal", { allowed: false }));
     await expect(canvas.queryByText("Custom")).toBeNull();
   },

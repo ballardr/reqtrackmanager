@@ -1,8 +1,7 @@
 """Tests for the §10.5 relationship part of the project bundle
 (`relationship_export.py`): a project's Stakeholder/Persona relationships to its
 Requirements survive `GET /projects/{id}/export` + `POST /projects/import`
-(links to Pain Points and Decisions are exported too, but cannot be recreated
-until those modules' own records travel in the bundle, so each is warned about),
+(as do those to Pain Points, Decisions and architecture elements),
 only this project's links travel for a shared org-level holder, and a target the
 destination lacks is skipped with a warning."""
 
@@ -56,7 +55,7 @@ def test_project_export_import_round_trips_relationships(client, admin_token):
 
     result = _import(client, token, org["id"], "Rel Bundle Reimported", content)
     new_id = result["project"]["id"]
-    # Pain Points and Decisions travel in the project bundle (their modules' hooks run before this one's), so all
+    # Pain Points and Decisions travel in the project bundle (relationships are recreated once every module's records exist), so all
     # four links are recreated.
     assert result["warnings"] == []
 

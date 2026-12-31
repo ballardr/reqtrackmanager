@@ -40,6 +40,7 @@ from sqlalchemy.orm import Session
 from app.models.change_request import ChangeRequest, ChangeRequestProposedLink, ChangeRequestVersion
 from app.models.enums import ArtefactType, ProposedLinkOutcome
 from app.models.project import Project
+from app.models.relationship import ArtefactLink
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules.registry import (
     ArtefactSummary,
@@ -256,6 +257,38 @@ def describe_links(
             outcome=row.outcome, outcome_reason=row.outcome_reason,
         ))
     return out
+
+
+def removed_link_label(
+    db: Session, project_id: uuid.UUID, viewer_id: uuid.UUID, link_id: uuid.UUID | None, requirement_id: uuid.UUID | None,
+) -> str | None:
+    """The link a removal request names as `viewer_id` reads it from the requirement (`Depends on DEC-003 Title`).
+
+    Args:
+        db: Active session (read only).
+        project_id: The request's project.
+        viewer_id: The reader; a far end they may not open is named "a record you cannot open".
+        link_id: The link to remove.
+        requirement_id: The requirement the request is raised on.
+
+    Returns:
+        The label, or `None` when the link no longer exists or does not touch the requirement.
+    """
+    project = db.get(Project, project_id)
+    link = None if link_id is None else db.get(ArtefactLink, link_id)
+    if project is None or link is None or requirement_id is None:
+        return None
+    page_is_source = (link.source_type, link.source_id) == (_REQUIREMENT, requirement_id)
+    if not page_is_source and (link.target_type, link.target_id) != (_REQUIREMENT, requirement_id):
+        return None
+    far_type, far_id = (link.target_type, link.target_id) if page_is_source else (link.source_type, link.source_id)
+    link_type = db.get(RequirementLinkTypeDefinition, link.link_type_id) if link.link_type_id else None
+    phrase = None if link_type is None else (link_type.forward_name if page_is_source else link_type.reverse_name)
+    resolver = ArtefactResolver(db, project, viewer_id)
+    resolver.resolve({far_type: {far_id}})
+    summary = resolver.visible((far_type, far_id))
+    far = "a record you cannot open" if summary is None else summary.label
+    return far if phrase is None else f"{phrase} {far}"
 
 
 def build_preview(

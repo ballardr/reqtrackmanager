@@ -4,45 +4,45 @@ sidebar_position: 5
 
 # Approval, revisions and versions
 
-A workflow is **Draft**, **In review**, **Approved** or **Archived**. Other workflows, reports and readers rely on an Approved workflow, so it is read-only: it changes only through a revision, and the approved version stays in use until the revision is approved. The rules that apply to every record type with an approval step are on [Lifecycles](../../core-features/lifecycles.md#workflows-approved-is-read-only); this page describes how a workflow moves.
+A workflow is **Draft**, **Under review**, **Approved** or **Withdrawn**. Other workflows, reports and readers rely on an Approved workflow, so it is read-only: it changes only through a revision, and the approved version stays in use until the revision is approved. The rules that apply to every record type with an approval step are on [Lifecycles](../../core-features/lifecycles.md#workflows-approved-is-read-only); this page describes how a workflow moves.
 
 ```mermaid
 flowchart LR
-    D["Draft"] -- "Submit for review" --> R["In review"]
+    D["Draft"] -- "Submit for review" --> R["Under review"]
     R -- "Approve (approver)" --> A["Approved<br/>read-only"]
-    D -- "Approve, when In review is off" --> A
+    D -- "Approve, when Under review is off" --> A
     R -- "Return to draft" --> D
     A -- "Start revision" --> V["Draft revision<br/>approved version in use"]
     V -- "Submit and approve" --> A
     V -- "Discard revision" --> A
-    D -- "Archive" --> X["Archived"]
-    A -- "Archive" --> X
-    X -- "Reinstate" --> D
+    A -- "Withdraw, with a reason" --> X["Withdrawn"]
+    X -- "Reinstate" --> A
+    X -- "Restart" --> D
 ```
 
 ## Moving a workflow
 
-The lifecycle track in the header shows the steps and offers one move, **Promote**. Every other move (Return to draft, Archive, Reinstate) is a row of the actions menu.
+The lifecycle track in the header shows the steps and offers one move, **Promote**. Every other move (Return to draft, Withdraw, Reinstate, Restart) is a row of the actions menu.
 
 - **Approval is always required.** A workflow becomes Approved only through a Workflow Approver (a project manager or an organisation administrator satisfies the role) or a person an approval policy names. Whether the person who made the workflow may approve it follows the platform's *approval separation* setting; where they may, the page shows a **Self-approved** badge.
-- **In review is optional.** A project can turn the step off in its lifecycle settings, where the organisation permits it, and a Draft then moves straight to Approved; the approval is kept.
+- **Under review is optional.** A project can turn the step off in its lifecycle settings, where the organisation permits it, and a Draft then moves straight to Approved; the approval is kept.
 - **Submitting and approving run the [flow check](./flow-check.md)** and are refused while it reports an error. A refused move opens the list of problems.
 - **An AI assistant** approves only where the project's and the organisation's *AI approvals* settings are on; see [AI assistant (MCP) integration](./mcp-integration.md).
-- **Organisation workflows** are approved by Organisation Workflow Approvers and keep the full path through In review.
+- **Organisation workflows** are approved by Organisation Workflow Approvers and keep the full path through Under review.
 
 ## Approved is read-only
 
-An Approved workflow shows a notice with one action, **Start revision**. The server refuses every other change to its content, settings, files and type with a message that names *Start revision*, whichever way it is requested (screen, API or MCP). Its owner, tags, components, links, comments and attachments can still change, and it can be archived. **Restore** and **Publish to organisation** into an Approved workflow start a revision themselves.
+An Approved workflow shows a notice with one action, **Start revision**. The server refuses every other change to its content, settings, files and type with a message that names *Start revision*, whichever way it is requested (screen, API or MCP). Its owner, tags, components, links, comments and attachments can still change, and it can be withdrawn. **Restore** and **Publish to organisation** into an Approved workflow start a revision themselves.
 
 ![The Details tab of an Approved workflow: the lifecycle track, the Start revision notice and the version pill](../../../static/img/screenshots/workflow-details.png)
 
-**Start revision** returns the workflow to Draft while the approved version stays in use. Readers, reports and every workflow that calls it keep seeing the approved version until the revision is approved. The list shows the workflow as **Approved** with a **Draft revision** or **Revision in review** marker; the Status filter, sort and export read the same status, so a filter for Approved finds a workflow that is being revised. **Discard revision** puts the live content back to the approved version; steps made only in the revision are removed, and a step with links or comments is asked about first.
+**Start revision** returns the workflow to Draft while the approved version stays in use. Readers, reports and every workflow that calls it keep seeing the approved version until the revision is approved. The list shows the workflow as **Approved** with a **Draft revision** or **Revision under review** marker; the Status filter, sort and export read the same status, so a filter for Approved finds a workflow that is being revised. **Discard revision** puts the live content back to the approved version; steps made only in the revision are removed, and a step with links or comments is asked about first.
 
-A workflow whose content a later rule refuses, such as a called workflow archived since, stays Approved and is marked **No longer valid**; the mark opens the problems. Start a revision to correct them.
+A workflow whose content a later rule refuses, such as a called workflow withdrawn since, stays Approved and is marked **No longer valid**; the mark opens the problems. Start a revision to correct them.
 
 ## Changes during review
 
-A workflow that is In review can still be changed and stays In review, so it is approved as it then stands, and an approval made from a page opened before the change is refused until the page is reloaded. The **Review** card of [Workflow Settings](./workflow-types-and-settings.md) can **guard** this: a changed workflow shows **Changed since submission**, and where a separate approver is required, nobody who changed it during the review may approve it.
+A workflow that is Under review can still be changed and stays Under review, so it is approved as it then stands, and an approval made from a page opened before the change is refused until the page is reloaded. The **Review** card of [Workflow settings](./workflow-types-and-settings.md) can **guard** this: a changed workflow shows **Changed since submission**, and where a separate approver is required, nobody who changed it during the review may approve it.
 
 ## Versions
 
@@ -55,7 +55,7 @@ In the list, a workflow with kept versions has a chevron. Opening it draws the v
 | Event | Recorded when |
 | --- | --- |
 | Saved | A person chooses **Save version** |
-| Submitted for review, Withdrawn, Returned to draft, Approved, Archived, Reinstated | The move is made; the approval names the approver |
+| Submitted for review, Returned to draft, Approved, Withdrawn, Reinstated, Restarted | The move is made; the approval names the approver |
 | Before a restore | Immediately before a version is restored |
 | Imported from a BPMN file | A BPMN file creates the workflow |
 | Copied from a workflow | **Copy workflow** creates it |

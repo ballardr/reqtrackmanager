@@ -7,9 +7,10 @@ Responsibilities:
 - `CONFIGURATION_SECTIONS`: the module's `ModuleDefinition.configuration_sections`.
 
 Design decisions:
-- A project with no Decision types of its own reads its nearest ancestor's, as the Decision screens do.
+- The list is the project's effective one (organisation types with the project's overrides, minus the ones it hid, plus
+  its own); a project with no configuration of its own reads its nearest ancestor's, as the Decision screens do.
 
-Dependencies: `decisions.service`, `decisions.schemas`.
+Dependencies: `decisions.service`, `schemas.type_vocabulary`.
 """
 
 from __future__ import annotations
@@ -18,15 +19,15 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from app.modules.decisions.schemas import DecisionTypeOut
-from app.modules.decisions.service import resolve_effective_decision_types
+from app.modules.decisions.service import DECISION_TYPES
 from app.modules.seams import ConfigurationScope, ConfigurationSection
+from app.schemas.type_vocabulary import EffectiveTypeOut
 
 
 def _decision_types(scope: ConfigurationScope) -> list[Any]:
     """The Decision types in effect in the project."""
-    rows = resolve_effective_decision_types(scope.db, scope.project.id)
-    return TypeAdapter(list[DecisionTypeOut]).validate_python(rows, from_attributes=True)
+    rows = DECISION_TYPES.resolve_effective(scope.db, scope.project.id, scope.project.organization_id)
+    return TypeAdapter(list[EffectiveTypeOut]).validate_python(rows, from_attributes=True)
 
 
 CONFIGURATION_SECTIONS: tuple[ConfigurationSection, ...] = (

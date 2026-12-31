@@ -53,6 +53,13 @@ requests_shed_total = Counter(
     "requests_shed_total", "Requests refused with 503 because no request slot freed within the queue timeout"
 )
 
+heavy_work_waited_total = Counter(
+    "heavy_work_waited_total", "Requests that waited because their organisation was at its limit of heavy work"
+)
+heavy_work_refused_total = Counter(
+    "heavy_work_refused_total", "Requests refused with 429 because their organisation stayed at its limit of heavy work"
+)
+
 requirements_created_total = Counter("requirements_created_total", "Requirements created")
 requirements_updated_total = Counter("requirements_updated_total", "Requirement versions created")
 requirements_approved_total = Counter("requirements_approved_total", "Requirements approved")
@@ -133,6 +140,14 @@ storage_write_healthy = Gauge(
 )
 
 DB_OPERATIONS = ("select", "insert", "update", "delete", "other")
+background_jobs = Gauge(
+    "background_jobs", "Files being prepared in the background, by state (waiting, running)", ["state"],
+    multiprocess_mode="livemostrecent",
+)
+background_jobs_oldest_wait_seconds = Gauge(
+    "background_jobs_oldest_wait_seconds", "How long the first waiting background job has waited",
+    multiprocess_mode="livemostrecent",
+)
 db_statements_total = Counter(
     "db_statements_total", "Database statements executed, by operation", ["operation"]
 )

@@ -27,7 +27,7 @@ const client = (settings: ProjectStepTypeSettings, locked = false): WorkflowStep
 
 const readCounted = { ...client(project()), project: fn(async () => project()) };
 
-/** The Workflow Settings group that chooses which step types the type chooser lists first. */
+/** The Workflow settings group that chooses which step types the type chooser lists first. */
 const meta: Meta = {
   title: "Modules/WorkflowCapture/WorkflowStepTypePanel",
   decorators: [withOpenSettingCards, withToast()],

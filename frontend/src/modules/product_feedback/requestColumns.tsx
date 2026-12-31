@@ -23,6 +23,29 @@ const NO_WRAP = { whiteSpace: "nowrap" } as const;
 const instantText = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
+ * The marks shown with a request's title, in the table and on a tile.
+ *
+ * @param r The request.
+ * @param options `titleExtra` draws the list's own mark (a related project's name); `showLinkWarnings` adds the requesters still to be told.
+ */
+export function requestMarks(
+  r: EnhancementRequest,
+  { titleExtra, showLinkWarnings }: { titleExtra?: (r: EnhancementRequest) => ReactNode; showLinkWarnings: boolean },
+): ReactNode {
+  return (
+    <>
+      {titleExtra?.(r)}
+      {r.merged_into && <Badge tone="muted" className="badge-after">Duplicate of {r.merged_into.unique_code}</Badge>}
+      {showLinkWarnings && r.loop_open_count > 0 && (
+        <Badge tone="warning" className="badge-after" title="Requesters who have not been told the outcome">
+          {r.loop_open_count} to tell
+        </Badge>
+      )}
+    </>
+  );
+}
+
+/**
  * The columns of a request list.
  *
  * @param scheme The scoring scheme in effect (model labels for the score columns).
@@ -45,28 +68,22 @@ export function requestColumns({
   const modelLabel = (key: string) => scheme?.models.find((m) => m.key === key)?.label ?? key;
   // A model's label spells out its axes ("ICE (Impact × Confidence × Ease)"); the header keeps the name and the tooltip the rest.
   const shortLabel = (key: string) => modelShortName(modelLabel(key));
-  const settled = (r: EnhancementRequest) => r.status === "declined" || r.status === "duplicate";
+  const settled = (r: EnhancementRequest) => r.status === "rejected" || r.status === "withdrawn";
   // A request that addresses no Pain Point is a solution with no stated problem: flagged, never blocked, except where
-  // the request is settled (declined or a duplicate) and the gap no longer matters.
+  // the request is settled (rejected or a duplicate) and the gap no longer matters.
   const painPointCell = (r: EnhancementRequest) => (
     r.pain_point_count > 0 ? r.pain_point_count
       : settled(r) ? <span className="text-muted">None</span>
         : <Badge tone="warning" title="A solution with no stated problem. Link the Pain Point it addresses.">None</Badge>
   );
   return [
-    { key: "code", label: "Code", sortable: true, render: (r) => <span style={NO_WRAP}>{codeCell(r)}</span> },
+    { key: "code", label: "Code", sortable: true, render: (r) => codeCell(r) },
     {
       key: "title", label: "Title", sortable: true,
       render: (r) => (
         <>
           {r.title}
-          {titleExtra?.(r)}
-          {r.merged_into && <Badge tone="muted" className="badge-after">Duplicate of {r.merged_into.unique_code}</Badge>}
-          {showLinkWarnings && r.loop_open_count > 0 && (
-            <Badge tone="warning" className="badge-after" title="Requesters who have not been told the outcome">
-              {r.loop_open_count} to tell
-            </Badge>
-          )}
+          {requestMarks(r, { titleExtra, showLinkWarnings })}
         </>
       ),
     },

@@ -9,7 +9,7 @@
  *   thread's state (Open, Resolved, All; an ordinary comment is always shown).
  * - Mark a comment that is part of a pinned thread with a "Pinned" chip, what it is anchored to (a box, a connection, the
  *   canvas, or "removed" when the box or line has left the drawing) and its state, with "Show on drawing" (selects and
- *   centres the thread) and, on an ordinary comment, "Pin to diagram"; offer Delete on a comment the server allows.
+ *   centres the thread) and, on an ordinary comment, "Pin to diagram"; offer Delete on a comment the server allows (through the shared section) and attach files to one's own comments.
  *
  * Design decisions:
  * - It is the text alternative of the canvas markers: everything a marker offers is reachable here without a pointer.
@@ -21,7 +21,6 @@ import type { RecordComment } from "../../api/recordComments";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
 import { Badge } from "../../components/Badge";
 import type { CanvasComments } from "../../components/CanvasCommentLayer";
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { useStrings } from "../../context/TerminologyContext";
 import type { PinDescriber } from "./diagramComments";
@@ -45,7 +44,6 @@ export function DiagramCommentsPanel({
 }) {
   const text = useStrings().canvasComments;
   const [filter, setFilter] = useState<StateFilter>("all");
-  const [deleting, setDeleting] = useState<RecordComment | null>(null);
   const thread = layer.comments.thread;
   const pins = useMemo(() => new Map((thread?.pins ?? []).map((p) => [p.id, p])), [thread]);
   const shown = (thread?.comments ?? []).filter((c) => {
@@ -74,10 +72,15 @@ export function DiagramCommentsPanel({
         ]}
       />
       {layer.comments.error && <p role="alert" style={{ color: "var(--color-danger)" }}>{layer.comments.error}</p>}
-      <ArtefactCommentsSection
+      <ArtefactCommentsSection<RecordComment>
         bare comments={shown} currentUserId={currentUserId}
-        onPost={async (body) => { await layer.comments.add({ body }); }}
+        onPost={async (body) => (await layer.comments.post({ body })) ?? undefined}
         onEdit={async (commentId, body) => { await layer.comments.edit(commentId, body); }}
+        onDelete={async (commentId) => { await layer.comments.remove(commentId); }}
+        onToggleReaction={async (commentId, reacted) => { await layer.comments.react(commentId, reacted); }}
+        canDelete={(c) => c.can_delete && !c.pin_id}
+        onUploadAttachment={async (commentId, file) => { await layer.comments.attach(commentId, file); }}
+        onRemoveAttachment={async (commentId, fileId) => { await layer.comments.removeFile(commentId, fileId); }}
         renderMeta={(c) => {
           const pin = c.pin_id ? pins.get(c.pin_id) : undefined;
           return (
@@ -93,18 +96,10 @@ export function DiagramCommentsPanel({
               {!pin && thread?.can_pin && (
                 <button type="button" className="btn btn-sm" onClick={() => { layer.startPinning(c.id); onShow(); }}>{text.pinToDiagram}</button>
               )}
-              {c.can_delete && !pin && <button type="button" className="btn btn-sm" onClick={() => setDeleting(c)}>{text.delete}</button>}
             </div>
           );
         }}
       />
-      {deleting && (
-        <ConfirmDialog
-          title={text.delete} message="This comment will be deleted." confirmLabel={text.delete}
-          onCancel={() => setDeleting(null)}
-          onConfirm={() => { const comment = deleting; setDeleting(null); void layer.comments.remove(comment.id); }}
-        />
-      )}
     </div>
   );
 }

@@ -295,21 +295,22 @@ export function ColorField({
 /**
  * A labelled on/off switch for a setting, with the label and an optional hint beside it. Use this
  * for a state that applies as it is saved with its form; use `CheckboxField` for a choice made while
- * filling the form in.
+ * filling the form in. `unavailableReason` says why the switch cannot be changed (`ToggleSwitch`).
  */
 export function ToggleField({
-  label, checked, onChange, hint, disabled, help,
+  label, checked, onChange, hint, disabled, unavailableReason, help,
 }: FieldHelpProps & {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   hint?: ReactNode;
   disabled?: boolean;
+  unavailableReason?: string | null;
 }) {
   return (
     <span className="row" style={{ gap: "0.6rem", alignItems: "center" }}>
       <label className="checkbox-label" style={{ gap: "0.6rem" }}>
-        <ToggleSwitch checked={checked} onChange={onChange} label={label} disabled={disabled} />
+        <ToggleSwitch checked={checked} onChange={onChange} label={label} disabled={disabled} unavailableReason={unavailableReason} />
         <span className="stack" style={{ gap: 0 }}>
           {label}
           {hint && <span className="text-muted" style={{ fontSize: "0.8rem" }}>{hint}</span>}

@@ -1,4 +1,4 @@
-"""Tests for the optional `definition` on Pain Point types, at both tiers.
+"""Tests for the optional `definition` on Pain point types, at both tiers.
 
 An organisation type carries its own `definition`; a project override replaces it for that project only
 (`definition_override`) and a project-only type has just its own. The effective list resolves the project's text

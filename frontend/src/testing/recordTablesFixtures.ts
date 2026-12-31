@@ -13,6 +13,7 @@ import type {
   RecordGridData,
   RecordColumns,
   RecordImportResult,
+  RecordOwner,
   RecordTablesApi,
 } from "../api/recordTables";
 
@@ -40,6 +41,10 @@ export function buildRecordColumns(overrides: Partial<RecordColumns> = {}): Reco
     importable: true,
     can_import: true,
     not_importable_reason: null,
+    copyable: true,
+    can_copy: true,
+    not_copyable_reason: null,
+    copy_target: null,
     filter_params: ["status", "search"],
     max_rows: 5000,
     max_bytes: 5 * 1024 * 1024,
@@ -85,6 +90,9 @@ export function fakeRecordTables(overrides: Partial<RecordTablesApi> = {}, colum
       const row = buildGrid().rows.find((r) => r.code === code) ?? buildGrid().rows[0];
       return { ...row, cells: { ...row.cells, ...cells } };
     }),
+    copyRow: fn(async (_owner: RecordOwner, recordType: string, code: string) => ({
+      id: "copy-1", code: `${code}-COPY`, artefact_type: recordType, omitted_sensitivity: [], tags: 0, places: 0,
+    })),
     ...overrides,
   };
 }
@@ -102,7 +110,7 @@ export function buildGrid(overrides: Partial<RecordGridData> = {}): RecordGridDa
       id: "r3", code: "PNP-003", read_only: null, project_id: "project-1", cells: { status: "Triaged", title: "Per persona", priority: "Low", severity: "", frequency: "", confidence: "", is_intentional: "false", date_identified: "" },
       locks: { severity: "This Pain Point is scored per persona; edit its scores on the Pain Point page.", frequency: "Scored per persona.", confidence: "Scored per persona." },
     },
-    { id: "r4", code: "PNP-004", project_id: "project-1", read_only: "This Pain Point has reached a terminal outcome; its content can no longer be edited.", locks: {}, cells: { status: "Closed", title: "Closed one", priority: "Low", severity: "Minor", frequency: "Rare", confidence: "Low", is_intentional: "false", date_identified: "" } },
+    { id: "r4", code: "PNP-004", project_id: "project-1", read_only: "This Pain Point has reached a terminal outcome; its content can no longer be edited.", locks: {}, cells: { status: "Completed", title: "Completed one", priority: "Low", severity: "Minor", frequency: "Rare", confidence: "Low", is_intentional: "false", date_identified: "" } },
   ];
   return {
     label: "Pain points",

@@ -38,6 +38,7 @@ from app.modules.stakeholders.service import (
     PERSONA_TYPES,
     create_persona,
     get_current_persona_version,
+    prime_people,
 )
 from app.services.bundle_common import (
     BundleImportWarnings,
@@ -47,9 +48,11 @@ from app.services.bundle_common import (
     import_file_links,
     prime_file_links,
 )
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions
 from app.services.external_references import prime_record_references, record_references, restore_record_references
+from app.services.import_names import with_bundle_names
 from app.services.lookups import get_or_404
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.relationships import prime_links
@@ -86,7 +89,7 @@ def _persona_json(db: Session, persona: Persona, ref: str, emails: dict[UUID, st
     data.update({
         "type_name": type_name, "type_is_project_local": type_is_local, "status": v.status.value,
         **principals_to_bundle(db, v, PERSONA_PRINCIPAL_FIELDS), "created_by_email": emails.get(persona.creator_id),
-        "is_archived": persona.is_archived, "archived_at": _j(persona.archived_at), "created_at": _j(persona.created_at),
+        "created_at": _j(persona.created_at),
         "link_key": link_key(PERSONA_ARTEFACT_TYPE, persona.id),
         "tags": record_tag_names(db, PERSONA_ARTEFACT_TYPE, persona.id),
         "placements": record_placements(db, PERSONA_ARTEFACT_TYPE, persona.id),
@@ -106,7 +109,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     """The org's Persona types. Org personas carry files, so `export_org_files` writes them."""
     types = db.scalars(
         select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id)
-        .order_by(PersonaTypeDefinition.sort_order)
+        .order_by(PersonaTypeDefinition.sort_order, PersonaTypeDefinition.id)
     ).all()
     return {"persona_types": [{"name": t.name, "sort_order": t.sort_order, "is_active": t.is_active} for t in types]}
 
@@ -143,11 +146,8 @@ def _create_persona_from_json(
         **{f: data.get(f, "" if f != "weight" else None) for f in _TEXT_FIELDS},
     )
     version = get_current_persona_version(db, persona.id)
-    version.status = PersonaStatus(data.get("status", "draft"))
+    version.status = PersonaStatus(legacy_end_status(PERSONA_ARTEFACT_TYPE, data.get("status", "draft"), bool(data.get("is_archived"))))
     version.change_note = "Imported from bundle."
-    persona.is_archived = bool(data.get("is_archived"))
-    persona.archived_at = _dt(data.get("archived_at"))
-    persona.archived_by = creator_id if persona.is_archived else None
     db.flush()
     restore_record_tags(
         db, organization_id=organization_id, record_project_id=project_id, actor_id=creator_id,
@@ -170,7 +170,10 @@ def import_org_data(
     resolutions: dict[str, str] | None,
 ) -> None:
     """Recreates Persona types, skipping names the org already has."""
-    existing_types = {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id))}
+    existing_types = with_bundle_names(
+        {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id))},
+        PersonaTypeDefinition,
+    )
     for t in data.get("persona_types", []):
         if t["name"] in existing_types:
             continue
@@ -188,7 +191,10 @@ def import_org_records(
     users: UserResolver, warnings: BundleImportWarnings,
 ) -> None:
     """Recreates org personas with their attachments, skipping same-named ones. Runs after the types exist."""
-    existing_types = {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id))}
+    existing_types = with_bundle_names(
+        {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id))},
+        PersonaTypeDefinition,
+    )
     existing_names = {
         get_current_persona_version(db, p.id).name
         for p in db.scalars(select(Persona).where(Persona.organization_id == org.id, Persona.scope == PersonaScope.ORGANIZATION))
@@ -256,10 +262,16 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
 
     ref_by_id = {p.id: f"PROJECT-PERSONA-{i + 1}" for i, p in enumerate(personas)}
     weights_json = []
-    for w in db.scalars(
+    weights = db.scalars(
         select(ProjectPersonaWeight).where(ProjectPersonaWeight.project_id == project.id)
         .order_by(ProjectPersonaWeight.created_at, ProjectPersonaWeight.id)
-    ):
+    ).all()
+    visibilities = db.scalars(
+        select(ProjectPersonaVisibility).where(ProjectPersonaVisibility.project_id == project.id)
+        .order_by(ProjectPersonaVisibility.created_at, ProjectPersonaVisibility.id)
+    ).all()
+    prime_people(db, persona_ids=[w.persona_id for w in weights] + [v.persona_id for v in visibilities])
+    for w in weights:
         if w.persona_id in ref_by_id:
             weights_json.append({"persona_ref": ref_by_id[w.persona_id], "weight": w.weight})
         else:
@@ -267,10 +279,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             if target is not None and target.scope == PersonaScope.ORGANIZATION:
                 weights_json.append({"org_persona_name": get_current_persona_version(db, target.id).name, "weight": w.weight})
     visibility_json = []
-    for v in db.scalars(
-        select(ProjectPersonaVisibility).where(ProjectPersonaVisibility.project_id == project.id)
-        .order_by(ProjectPersonaVisibility.created_at, ProjectPersonaVisibility.id)
-    ):
+    for v in visibilities:
         target = db.get(Persona, v.persona_id)
         if target is not None and target.scope == PersonaScope.ORGANIZATION:
             visibility_json.append({"org_persona_name": get_current_persona_version(db, target.id).name, "hidden": v.hidden})
@@ -295,7 +304,10 @@ def import_project_data(
     persona named in the bundle that the target organisation lacks is skipped
     with a warning."""
     organization_id = project.organization_id
-    org_types = {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == organization_id))}
+    org_types = with_bundle_names(
+        {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == organization_id))},
+        PersonaTypeDefinition,
+    )
     local_types: dict[str, ProjectPersonaType] = {}
     for t in data.get("project_persona_types", []):
         if t.get("org_type_name"):
@@ -321,7 +333,7 @@ def import_project_data(
             if p.get("type_is_project_local"):
                 row = local_types.get(p["type_name"])
             else:
-                org_type = next((t for t in org_types.values() if t.name == p["type_name"]), None)
+                org_type = org_types.get(p["type_name"])
                 row = (
                     PERSONA_TYPES.get_or_create_project_type(db, project.id, organization_id, org_type.id)
                     if org_type else _find_renamed_override(db, project.id, p["type_name"])

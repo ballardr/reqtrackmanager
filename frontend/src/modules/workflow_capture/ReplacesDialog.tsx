@@ -5,7 +5,7 @@
  *
  * Responsibilities:
  * - List the project's other workflows that are not already replaced, with their codes, and record the choice.
- * - Say, in the result, whether the replaced workflow was archived at once (the replacing workflow is Approved).
+ * - Say, in the result, whether the replaced workflow was withdrawn at once (the replacing workflow is Approved).
  *
  * Design decisions: only same-project workflows are offered, as the server accepts only those. The server refuses a
  * workflow that would make a cycle, so the dialog shows its message rather than filtering on a guess.

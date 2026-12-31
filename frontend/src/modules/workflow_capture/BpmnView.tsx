@@ -37,6 +37,7 @@ import { GraphCanvas, GRAPH_DROP_MIME, type GraphCanvasPin, type GraphCanvasSele
 import { MenuButton } from "../../components/MenuButton";
 import { ToggleButton } from "../../components/ToggleButton";
 import { Tooltip } from "../../components/Tooltip";
+import { focusAfterDialogCloses } from "../../components/dialogA11y";
 import { useToast } from "../../context/ToastContext";
 import { useFillViewportHeight } from "../../hooks/useFillViewportHeight";
 import { useSnapToGrid } from "../../hooks/useSnapToGrid";
@@ -127,7 +128,7 @@ export function BpmnView({
     setEditing(false);
     onRequestClosed?.();
     // The element takes the focus back once the dialog has returned it, so the arrow keys, Delete and Enter work again.
-    if (element) requestAnimationFrame(() => canvasBox?.querySelector<HTMLElement>(element)?.focus({ preventScroll: true }));
+    if (element) focusAfterDialogCloses(() => canvasBox?.querySelector<HTMLElement>(element));
   };
   const level = drill !== null && content.steps.some((s) => s.id === drill) ? drill : null;
 
@@ -205,11 +206,14 @@ export function BpmnView({
       let next = current;
       let poolTop = whereIs(node.y + node.height / 2).top;
       if (level === null) {
-        const target = whereIs(m.y + node.height / 2);
-        // Dropped outside every pool, a step stays in its own pool, and its place is kept relative to that pool.
+        // Dropped outside every pool, a step stays in its own pool, which draws it clear of its top edge and grows to hold
+        // it below. The lane is the one at that drawn place, so the lane stored is always the lane shown.
+        const centre = m.y + node.height / 2;
+        const own = whereIs(centre).pool ? undefined : laid.pools.find((p) => p.id === step.effective_pool_id);
+        const target = whereIs(own ? Math.min(Math.max(centre, own.y + node.height / 2), own.y + own.height - 1) : centre);
         if (target.pool || !step.effective_pool_id) poolTop = target.top;
         if (target.lane && target.lane.id !== step.effective_lane_id) next = updateStep(next, step.id, { lane_id: target.lane.id });
-        else if (!target.lane && target.pool && target.pool.id !== step.effective_pool_id) next = updateStep(next, step.id, { lane_id: target.pool.id });
+        else if (!target.lane && target.pool && (target.pool.id !== step.effective_pool_id || step.effective_lane_id)) next = updateStep(next, step.id, { lane_id: target.pool.id });
       }
       return updateStep(next, step.id, { bpmn_x: Math.round(m.x), bpmn_y: Math.round(m.y - poolTop) });
     }, start));

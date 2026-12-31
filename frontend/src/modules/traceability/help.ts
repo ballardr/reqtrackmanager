@@ -8,7 +8,33 @@
 
 /** Help text for the Governance fields, passed as `help` to the shared field components. */
 export const GOVERNANCE_HELP = {
+  overviewSetting: "Each governance setting of this project. Open one to read or change it.",
+  overviewSource: [
+    "Where the setting comes from. A part of it can come from several places.",
+    "A profile name: a governance profile gives it. Open the name to read the profile.",
+    "This project: set in this project's own settings.",
+    "Parent project: follows the nearest parent project that sets it.",
+    "Organisation default: the organisation's default.",
+    "Built-in default: nothing sets it, so the built-in value applies.",
+  ].join("\n"),
+  overviewLock: "An Enforced profile sets part of this. This project can add to what it sets and cannot remove or relax it; only a person who can change the profile can.",
+  overviewChangers: "The people who hold the right that changes the project's own part of the setting: the first ten by name, then a count. When the setting is locked, the people who can change the Enforced profile are listed beneath. Names appear only to people who may see member roles in this project; others see the right that is needed.",
+  configurationRequirements: "What a project must have set up: a module (or a part of one) switched on, a type name (such as a requirement type) offered, or a configuration check passing, such as a compliance standard being assigned. Each requirement has a level. A requirement at the Blocking level refuses a stage or manual baseline until it is met.",
+  configurationModule: "The module that must be on in the project. Only a module the organisation has on is offered.",
+  configurationPart: "A part of the module that must also be on. Leave it empty to require the module as a whole.",
+  configurationType: "The record type whose list of types must hold the name, such as Requirement.",
+  configurationTypeName: "The name that must be offered. Choose one the organisation has or enter another, which is then added where the requirement applies. Capital letters make no difference.",
+  configurationRules: "What the traceability rules cannot be met without. A Blocking rule keeps the modules and types it needs, so they cannot be changed here; change the rule to release them. What a Note or Warning rule names, or one of several alternatives, is recommended only.",
+  configurationCheck: "The configuration check that must pass. A check of a module that is off reports that the module is not enabled.",
+  configurationSetting: "The project setting whose value the profile requires. A setting marked report only is reported and never changed for a project. Where several profiles require one setting, the stricter value wins, a set takes the union and a mapping takes each entry from the first source.",
+  linkReviewRules: "What happens to a link whose other record is withdrawn, rejected, cancelled or archived. Each link of a record is marked for review, and a row says what the mark causes for one record type and link type. A link that no row names is marked and its owner and project managers are told, and nothing is refused.",
+  linkReviewRecordType: "The record that holds the link, the one that stays in force. Leave it empty for every record type.",
+  linkReviewLinkType: "The relationship of the link, as the record that holds it reads it. Leave it empty for every link type.",
+  linkReviewRequired: "A record with a marked link cannot be approved, baselined or moved forward until a person confirms, replaces or removes the link.",
+  linkReviewNotValid: "A marked link is not counted by the traceability rules, so a rule that needs the link reports it as missing until it is handled.",
+  linkReviewNotify: "Tells the owner of the record and the project managers when one of its links is marked. Turn it off where the mark alone is enough.",
   policyFileProfiles: "The profiles written to the file: each one's mode, the projects it reaches, its exemptions and every kind of policy it holds. A project's file can also carry the project's own policy. The file can hold a person's email address (a review policy's default owner), so keep it where only the people who may read policy can.",
+  policyFileInEffect: "Writes every profile whose policy applies to the project, whoever owns it (the organisation, an ancestor project or this project), and the own policy the project follows, so the file states everything in force. An import reads it as the importing project's own profiles.",
   policyFileOwnPolicy: "Adds the project's own approval, review, baseline, rule and matrix policy to the file, beside its profiles.",
   policyFileSource: "A policy file exported from an organisation or from a project. Nothing is written until the changes shown have been read and Import is chosen.",
   policyFileDestination: [
@@ -36,6 +62,12 @@ export const GOVERNANCE_HELP = {
     "Takes a parent project's: a project that is not allowed still uses a parent's, where the parent may define them and shares them.",
     "Hiding an organisation default stays possible unless a profile requires it. A project can still opt out of a Default profile.",
   ].join("\n"),
+  definitionGeneralRow: [
+    "All kinds: applies to every kind of policy without a row of its own.",
+    "A row for one kind: replaces the All kinds row for that kind. Add one only for a kind that differs.",
+    "Changing the All kinds row needs the right to manage both governance and traceability.",
+  ].join("\n"),
+  definitionAddKind: "The kind of policy that gets a row of its own. It starts with the values of the All kinds row and keeps its own from then on.",
   definitionExemptions: [
     "Projects the setting does not decide.",
     "The nearest exemption applies: the project's own, then that of a parent which includes nested projects, then the setting.",
@@ -78,7 +110,7 @@ export const GOVERNANCE_HELP = {
   requiredGroupName: "The name of the group each project gets, for example Safety team. Where a project already has a group of this name, the new group takes the profile's name after it.",
   requiredGroupRoles: "The roles every member of the group holds in each project. Add a project role, such as Member, for members to open the project.",
   profileRequiredGroups: "The groups the profile requires this project to hold, with their roles. Their members are managed under Groups; their roles cannot be changed there.",
-  profileChoice: "Opt out of a Default profile, or opt in to an Opt-in profile. An Enforced profile cannot be chosen away.",
+  profileChoice: "Opt out of a Default profile, or opt in to an Opt-in profile. A project cannot opt out of an Enforced profile.",
 
   lifecycleRequired: "The optional states that every record of the type must pass through in the projects this profile applies to. A project cannot turn them off.",
   lifecycleSkip: "Forbids moving a record past intermediate steps in the projects this profile applies to.",
@@ -174,12 +206,12 @@ export const EXCEPTION_HELP = {
   cover: [
     "Whether the record is excepted from the rule today.",
     "Covering: approved and in force.",
-    "Not approved: requested, rejected, withdrawn or revoked.",
+    "Not approved: requested, rejected, cancelled or withdrawn.",
     "Expired: the expiry date has passed.",
     "Rule no longer applies: the rule was removed, hidden or switched off.",
     "Needs organisation approval: the organisation enforces the rule and the approval was not given at that level.",
   ].join("\n"),
-  expiresOn: "The last day the exception covers. Without a date it covers until revoked.",
+  expiresOn: "The last day the exception covers. Without a date it covers until withdrawn.",
   reviewDate: "When the exception is next to be reviewed. It sends a reminder and does not end the cover.",
   requester: [
     "The user or group asking for the exception.",
@@ -197,11 +229,13 @@ export const EXCEPTION_HELP = {
 
 /** Help text for the traceability rule and matrix editors. */
 export const RULE_HELP = {
+  preview: "Counts the records in this project the rule would judge, and how many meet it, meet it through carried-over links, are excepted or do not meet it, as the form stands now. Nothing is saved.",
   level: [
     "How firmly the rule is expected to hold.",
-    "Informational: records that do not meet it are reported.",
+    "Note: records that do not meet it are reported.",
     "Warning: they are highlighted.",
-    "Required: a baseline or approval can be refused, where the baseline policy runs the traceability check. The rule itself never blocks.",
+    "Blocking: a baseline or approval can be refused, where the baseline policy runs the traceability check. The rule can also refuse a link or a change of status itself.",
+    "The modules and sub-types a Blocking rule cannot be met without are switched on, added and kept in every project it applies to. At the other levels they are recommended.",
   ].join("\n"),
   enabled: "A rule that is switched off is kept and not evaluated.",
   sourceType: "The records the rule judges.",
@@ -227,8 +261,45 @@ export const RULE_HELP = {
     "Links into other projects count only while cross-project traceability is on.",
   ].join("\n"),
   leafLabel: "A name for this requirement on a record's status, in place of the generated description.",
+  linkedOwner: [
+    "Who owns the record at the other end of the link. Applies to every record type chosen above.",
+    "Any owner: records of the organisation and of a project count.",
+    "Organisation: only records the organisation owns count.",
+    "Project: only records a project owns count.",
+  ].join("\n"),
+  linkedApproval: [
+    "Whether the record at the other end has passed its approval. Applies to every record type chosen above.",
+    "Any state: every record counts.",
+    "Approved: only records in a state where they have been approved and are in force count.",
+    "Not approved: only records that have not been approved, or are no longer in force, count.",
+    "A record type with no approval is counted by neither Approved nor Not approved.",
+  ].join("\n"),
+  linkedConditions: [
+    "Limits which linked records of this type count. One record must meet every condition set.",
+    "Within a condition any one of the choices is enough. Nothing chosen is no limit.",
+  ].join("\n"),
+  enforceAt: [
+    "Where a Blocking rule refuses something. It has no effect on a rule below the Blocking level.",
+    "Every point the policy enables: a baseline or approval that runs the traceability check judges the rule.",
+    "Stage baselines: a stage entering a locked status.",
+    "Manual baselines: a baseline taken on request.",
+    "Manual approvals: a person approving one record.",
+    "Automated approvals: a stage approved at its review deadline.",
+    "Choosing only approvals lets a draft link to drafts, and judges the links when the record is approved.",
+  ].join("\n"),
+  refuseLink: [
+    "Whether a link that would take a requirement past its maximum is refused when it is made. It has no effect on a rule below the Blocking level.",
+    "On: the link is not created and the message names the rule. A link that adds no record to the count, a rule met through another part, and a record an approved exception covers are not refused.",
+    "Off: the link is created and the rule reports the record as unmet at baselines and approvals.",
+  ].join("\n"),
+  refuseMove: [
+    "Whether a record that does not meet the rule can move forward along its status path. It has no effect on a rule below the Blocking level, and needs no baseline policy.",
+    "On: the change is refused and the message names what is missing. A move back, a withdrawal, an archive and a record an approved exception covers are not refused.",
+    "Off: the change is made and the rule reports the record as unmet at baselines and approvals.",
+  ].join("\n"),
+  moveStates: "The statuses the rule is checked before. Every forward change: each step forward is checked. A step that skips a chosen status is checked as well.",
   conditionField: "The property of the record the condition tests.",
-  conditionValues: "The accepted values, separated by commas.",
+  conditionValues: "The accepted values. Where the property has a fixed set, choose from it; otherwise separate the values with commas.",
   negate: "The condition holds when the comparison does not.",
 };
 

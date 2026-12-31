@@ -98,6 +98,7 @@ from app.modules.compliance.service import (
     list_pending_approvals_for_project,
     load_pcrs_and_applicability,
 )
+from app.modules.registry import dropped_states
 from app.services import relationships
 from app.services.branding import DEFAULT_ACCENT_COLOR_HEX
 from app.services.codes import display_code
@@ -257,10 +258,12 @@ class ComplianceReportEvidenceRow:
     expiry_date: str
     validity_state: str
     provided_by_email: str
-    is_archived: bool
+    is_withdrawn: bool
     linked_requirement_count: int
     code: str = ""
     tags: str = ""
+    unique_code: str = ""
+    project_id: uuid.UUID | None = None
 
 
 def _evidence_codes(db: Session, project: Project, evidence: list[ComplianceEvidence], *, own_project: bool) -> tuple[dict, dict]:
@@ -523,10 +526,11 @@ def collect_project_compliance_report(
         linked_count = len(evidence_outs[evidence.id].linked_requirement_ids)
         data.evidence_rows.append(ComplianceReportEvidenceRow(
             code=register_codes[evidence.id], tags=register_tags.get(evidence.id, ""),
+            unique_code=evidence.unique_code, project_id=project.id,
             title=evidence.title, issuing_organisation=evidence.issuing_organisation or "",
             issued_date=_fmt_date(evidence.issued_date), expiry_date=_fmt_date(evidence.expiry_date),
             validity_state=compute_evidence_validity_state(evidence).value, provided_by_email=evidence_provider_emails.get(evidence.provided_by, ""),
-            is_archived=evidence.is_archived, linked_requirement_count=linked_count,
+            is_withdrawn=evidence.status in dropped_states(ARTEFACT_TYPE_EVIDENCE), linked_requirement_count=linked_count,
         ))
 
     # Cross-standard/cross-version mappings touching any requirement in
@@ -537,7 +541,7 @@ def collect_project_compliance_report(
                 select(ComplianceRequirementMapping)
                 .where(
                     ComplianceRequirementMapping.organization_id == organization_id,
-                    ComplianceRequirementMapping.is_archived.is_(False),
+                    ComplianceRequirementMapping.is_withdrawn.is_(False),
                     (
                         ComplianceRequirementMapping.from_requirement_id.in_(all_requirement_ids)
                         | ComplianceRequirementMapping.to_requirement_id.in_(all_requirement_ids)
@@ -695,12 +699,12 @@ def generate_project_compliance_pdf(project_name: str, data: ProjectComplianceRe
         story.append(PageBreak())
         story.append(Paragraph("Evidence Register", _styles["Heading1"]))
         story.append(Spacer(1, 0.3 * cm))
-        rows = [["Code", "Title", "Issuing organisation", "Issued", "Expiry", "Validity", "Provided by", "Linked to", "Archived", "Tags"]]
+        rows = [["Code", "Title", "Issuing organisation", "Issued", "Expiry", "Validity", "Provided by", "Linked to", "Withdrawn", "Tags"]]
         for e in data.evidence_rows:
             rows.append([
                 _p(e.code), _p(e.title), _p(e.issuing_organisation), _p(e.issued_date), _p(e.expiry_date),
                 _validity_cell(e.validity_state), _p(e.provided_by_email), _p(str(e.linked_requirement_count)),
-                _p("Yes" if e.is_archived else "No"), _p(e.tags),
+                _p("Yes" if e.is_withdrawn else "No"), _p(e.tags),
             ])
         story.append(_styled_table(rows, [1.8 * cm, 2.6 * cm, 2.2 * cm, 1.6 * cm, 1.6 * cm, 1.6 * cm, 2.4 * cm, 1.2 * cm, 1.4 * cm, 1.6 * cm]))
 
@@ -929,9 +933,11 @@ def collect_org_compliance_report(
             evidence_out = expiring_outs[evidence.id]
             data.expiring_evidence_rows.append((project.name, ComplianceReportEvidenceRow(
                 code=expiring_codes[evidence.id], tags=expiring_tags.get(evidence.id, ""),
+                unique_code=evidence.unique_code, project_id=project.id,
                 title=evidence.title, issuing_organisation=evidence.issuing_organisation or "",
                 issued_date=_fmt_date(evidence.issued_date), expiry_date=_fmt_date(evidence.expiry_date),
-                validity_state=evidence_out.validity_state.value, provided_by_email="", is_archived=evidence.is_archived,
+                validity_state=evidence_out.validity_state.value, provided_by_email="",
+                is_withdrawn=evidence.status in dropped_states(ARTEFACT_TYPE_EVIDENCE),
                 linked_requirement_count=len(evidence_out.linked_requirement_ids),
             )))
 

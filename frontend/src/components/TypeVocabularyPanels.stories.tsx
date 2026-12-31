@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
+import { CollapsibleSection } from "./CollapsibleSection";
 import { ApiError } from "../api/client";
+import { moveItem } from "./reorderSlots";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import {withToast, openAddDialog } from "../testing/storybook-helpers";
@@ -23,13 +25,8 @@ function orgApi(initial: OrgTypeRow[]) {
     async create(_orgId: string, name: string) {
       items = [...items, { id: `type-${items.length + 1}`, name, is_active: true }];
     },
-    async move(_orgId: string, id: string, direction: "up" | "down") {
-      const idx = items.findIndex((i) => i.id === id);
-      const swap = direction === "up" ? idx - 1 : idx + 1;
-      if (swap < 0 || swap >= items.length) return;
-      const next = [...items];
-      [next[idx], next[swap]] = [next[swap], next[idx]];
-      items = next;
+    async move(_orgId: string, id: string, position: number) {
+      items = moveItem(items, items.findIndex((i) => i.id === id), position - 1);
     },
     async update(_orgId: string, id: string, values: { name?: string; is_active?: boolean }) {
       items = items.map((i) => (i.id === id ? { ...i, ...values } : i));
@@ -73,6 +70,9 @@ function projectApi(initial: EffectiveTypeRow[]) {
             }
           : i,
       );
+    },
+    async move(_projectId: string, id: string, position: number) {
+      items = moveItem(items, items.findIndex((i) => i.id === id), position - 1);
     },
     async delete(_projectId: string, id: string) {
       const row = items.find((i) => i.id === id);
@@ -322,10 +322,28 @@ export const ProjectTierHeadingAndColumns: Story = {
     await canvas.findByDisplayValue("Alpha");
     const region = canvas.getByRole("region", { name: "Widget types" });
     await expect(within(region).getByRole("button", { name: "Help: Widget types" })).toBeInTheDocument();
-    await expect(region.querySelector(".headed-section__actions")).toContainElement(within(region).getByRole("button", { name: "Add project-only Widget type" }));
+    await expect(region).toHaveClass("card");
+    const add = within(region).getByRole("button", { name: "Add project-only Widget type" });
+    const heading = within(region).getByRole("heading", { name: "Widget types" });
+    await expect(heading.closest(".row")!.parentElement).toContainElement(add);
     await expect(canvas.getByText("Source")).toBeInTheDocument();
     await expect(canvas.getByText("Enabled")).toBeInTheDocument();
     await expect(canvas.queryByText("What the Widget types are made of.")).not.toBeInTheDocument();
+  },
+};
+
+/** In a card whose heading offers a place for its controls the list adds no card and no heading of its own. */
+export const InACardThereIsNoSecondCard: Story = {
+  render: () => (
+    <CollapsibleSection sectionKey="story.widgets" title="Widgets" collapsible={false} headingActions>
+      <OrgTypeVocabularyPanel orgId="org-1" noun="Widget" api={orgApi([{ id: "t1", name: "Alpha", is_active: true }])} />
+    </CollapsibleSection>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByDisplayValue("Alpha");
+    await expect(canvasElement.querySelectorAll(".card")).toHaveLength(1);
+    await expect(canvas.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Widgets"]);
   },
 };
 

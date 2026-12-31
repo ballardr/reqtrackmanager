@@ -12,7 +12,7 @@ const ORG_ID = "org-1";
 function guidingPrinciple(overrides: Partial<GuidingPrinciple> = {}): GuidingPrinciple {
   return {
     id: "gp-1", scope: "organization", organization_id: ORG_ID, project_id: null, unique_code: "GP-001", creator_id: "user-1",
-    is_archived: false, archived_at: null, archived_by: null, name: "Operate safely under degraded connectivity",
+    name: "Operate safely under degraded connectivity",
     principle_statement: "Field operations must degrade gracefully, never silently, when connectivity is lost.",
     rationale: "", priority: "high", status: "active", owner: null, version_number: 3, is_locked: true,
     created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
@@ -51,7 +51,7 @@ export const VersionColumnIsOptionalAndOffByDefault: Story = {
   beforeEach: () => mockPanelApis([guidingPrinciple()]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const table = await canvas.findByRole("table", { name: "Organisation Guiding Principles" });
+    const table = await canvas.findByRole("table", { name: "Organisation guiding principles" });
     for (const name of ["Name", "Code", "Priority", "Status"]) {
       await expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     }

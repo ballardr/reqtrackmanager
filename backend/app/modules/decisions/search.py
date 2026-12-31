@@ -10,16 +10,17 @@ sections, long-form document). Dependencies: this module's models and labels;
 from __future__ import annotations
 
 from app.modules.decisions.labels import DECISION_STATUS_LABEL
-from app.modules.decisions.models import Decision, DecisionComment
+from app.modules.decisions.models import Decision
+from app.modules.decisions.service import DECISION_ARTEFACT_TYPE
 from app.modules.registry import ArtefactSearchProvider, SearchColumns, SearchField
-from app.services.search_core import comments_of
+from app.services.search_core import record_comments_of
 
 SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
     "decision": ArtefactSearchProvider(
         from_clause=Decision.__table__,
         columns=SearchColumns(
             id=Decision.id, project_id=Decision.project_id, code=Decision.unique_code, title=Decision.title,
-            status=Decision.status, is_archived=Decision.is_archived, updated_at=Decision.updated_at,
+            status=Decision.status, updated_at=Decision.updated_at,
         ),
         fields=(
             SearchField("decision_statement", "Decision statement", Decision.decision_statement, markdown=True),
@@ -33,6 +34,6 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
             SearchField("document", "Document", Decision.document, markdown=True),
         ),
         status_labels=DECISION_STATUS_LABEL,
-        comments=comments_of(DecisionComment, DecisionComment.decision_id),
+        comments=record_comments_of(DECISION_ARTEFACT_TYPE),
     ),
 }

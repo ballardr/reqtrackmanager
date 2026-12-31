@@ -24,7 +24,7 @@ Dependencies: `modules.traceability.policy_file`, `policy_file_schemas`, `servic
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -99,13 +99,14 @@ def _apply(
 
 @org_routes.get("/policy-files/export", dependencies=_org_guards)
 def export_org_policy_file(
-    organization_id: UUID, profile_id: list[UUID] | None = Query(default=None),
+    organization_id: UUID, profile_id: list[UUID] | None = Query(default=None), kind: list[str] | None = Query(default=None),
     current_user: User = Depends(_org_manage), by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """The policy file of the organisation's profiles: those named by `profile_id` (repeatable), else all."""
+    """The policy file of the organisation's profiles: those named by `profile_id` (repeatable), else all, limited to the
+    policy kinds named by `kind` (repeatable, `<module>:<key>`) when given."""
     org = _org_or_404(db, organization_id)
-    file = policy_file.export_file(db, org, None, profile_id)
+    file = policy_file.export_file(db, org, None, profile_id, kinds=kind)
     policy_file.log_export(db, organization=org, project=None, file=file, actor_id=current_user.id, by_token=by_token)
     db.commit()
     return file
@@ -134,14 +135,19 @@ def apply_org_policy_import(
 
 @project_routes.get("/policy-files/export", dependencies=_project_guards)
 def export_project_policy_file(
-    project_id: UUID, profile_id: list[UUID] | None = Query(default=None), include_own_policies: bool = True,
+    project_id: UUID, profile_id: list[UUID] | None = Query(default=None), kind: list[str] | None = Query(default=None),
+    include_own_policies: bool = True, scope: Literal["own", "in_effect"] = "own",
     current_user: User = Depends(_project_manage), by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """The policy file of the project's own profiles (those named by `profile_id`, else all) and its own policy."""
+    """The policy file of the project: with `scope=own` its own profiles (those named by `profile_id`, else all) and its own
+    policy; with `scope=in_effect` every profile whose policy applies to it and the own policy it follows. `kind`
+    (repeatable) limits the file to those policy kinds."""
     project = project_or_404(db, project_id)
     org = db.get_one(Organization, project.organization_id)
-    file = policy_file.export_file(db, org, project, profile_id, include_own_policies=include_own_policies)
+    file = policy_file.export_file(
+        db, org, project, profile_id, include_own_policies=include_own_policies, kinds=kind, scope=scope,
+    )
     policy_file.log_export(db, organization=org, project=project, file=file, actor_id=current_user.id, by_token=by_token)
     db.commit()
     return file

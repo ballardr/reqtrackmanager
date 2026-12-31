@@ -5,6 +5,10 @@ The generic record comments API under `/projects/{project_id}/artefacts/{artefac
 comments on a record and pinned threads on its drawing, for every type a module opted in
 (`ModuleDefinition.record_comments`).
 
+Files: the author of a comment attaches files to it and removes them (`POST` and `DELETE .../comments/{id}/files`),
+and a comment's files go with it. Reactions: any person who can open the record sets or clears their own reaction
+(`PUT` and `DELETE .../comments/{id}/reaction`).
+
 Authorisation: any project member who can open the record may read and comment (a record the caller cannot open is
 a 404, never a 403, as for the Links panel); editing is the author only; deleting another person's comment and
 moving their pin need `manage` on the type, held in the record's project or, for an organisation-owned record, at
@@ -17,12 +21,13 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, File, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.project import Project
 from app.models.user import User
+from app.schemas.file import FileAssetOut
 from app.schemas.record_comments import (
     AnchoredThreadOut,
     AnchoredThreadsOut,
@@ -93,7 +98,8 @@ def _comment_out(r: comments.CommentRow) -> RecordCommentOut:
     return RecordCommentOut(
         id=r.comment.id, pin_id=r.comment.pin_id, author_id=r.comment.author_id, author_display_name=r.author_display_name,
         body=r.comment.body, created_at=r.comment.created_at, edited_at=r.comment.edited_at, can_edit=r.can_edit,
-        can_delete=r.can_delete,
+        can_delete=r.can_delete, attachments=[FileAssetOut.model_validate(a) for a in r.attachments],
+        reaction_count=r.reaction_count, reacted_by_me=r.reacted_by_me,
     )
 
 
@@ -170,6 +176,66 @@ def delete_record_comment(
     comments.delete_comment(
         db, project=project, user=current_user, manager=manager,
         artefact_type=artefact_type, record_id=record_id, comment_id=comment_id,
+    )
+    db.commit()
+    return _thread_out(db, current_user, artefact_type, record_id, manager)
+
+
+@router.put("/comments/{comment_id}/reaction", response_model=RecordThreadOut)
+def react_to_record_comment(
+    project_id: UUID, artefact_type: str, record_id: UUID, comment_id: UUID,
+    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+) -> RecordThreadOut:
+    """Adds the caller's reaction to a comment; repeating it changes nothing."""
+    project, _, manager = _open(db, project_id, current_user, artefact_type, record_id)
+    comments.react(
+        db, project=project, user=current_user, artefact_type=artefact_type, record_id=record_id,
+        comment_id=comment_id, reacted=True,
+    )
+    db.commit()
+    return _thread_out(db, current_user, artefact_type, record_id, manager)
+
+
+@router.delete("/comments/{comment_id}/reaction", response_model=RecordThreadOut)
+def unreact_to_record_comment(
+    project_id: UUID, artefact_type: str, record_id: UUID, comment_id: UUID,
+    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+) -> RecordThreadOut:
+    """Removes the caller's reaction from a comment; repeating it changes nothing."""
+    project, _, manager = _open(db, project_id, current_user, artefact_type, record_id)
+    comments.react(
+        db, project=project, user=current_user, artefact_type=artefact_type, record_id=record_id,
+        comment_id=comment_id, reacted=False,
+    )
+    db.commit()
+    return _thread_out(db, current_user, artefact_type, record_id, manager)
+
+
+@router.post("/comments/{comment_id}/files", response_model=RecordThreadOut, status_code=status.HTTP_201_CREATED)
+async def attach_record_comment_file(
+    project_id: UUID, artefact_type: str, record_id: UUID, comment_id: UUID, file: UploadFile = File(...),
+    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+) -> RecordThreadOut:
+    """Attaches a file to the caller's own comment. The audit event carries the file id, never its name."""
+    project, owner, manager = _open(db, project_id, current_user, artefact_type, record_id)
+    await comments.attach_file(
+        db, project=project, owner_project_id=owner, user=current_user, artefact_type=artefact_type,
+        record_id=record_id, comment_id=comment_id, file=file, log_filename=False,
+    )
+    db.commit()
+    return _thread_out(db, current_user, artefact_type, record_id, manager)
+
+
+@router.delete("/comments/{comment_id}/files/{file_id}", response_model=RecordThreadOut)
+def remove_record_comment_file(
+    project_id: UUID, artefact_type: str, record_id: UUID, comment_id: UUID, file_id: UUID,
+    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+) -> RecordThreadOut:
+    """Removes a file from the caller's own comment and deletes it."""
+    project, _, manager = _open(db, project_id, current_user, artefact_type, record_id)
+    comments.remove_file(
+        db, project=project, user=current_user, artefact_type=artefact_type, record_id=record_id,
+        comment_id=comment_id, file_id=file_id,
     )
     db.commit()
     return _thread_out(db, current_user, artefact_type, record_id, manager)

@@ -3,11 +3,11 @@
  *
  * Research extras: an engagement's ordered session prompts (the questions planned for an interview or focus group)
  * with the response notes taken against each. Add a prompt from a (+) popover, edit its text and notes in a `Modal`
- * (principle 3), reorder with up/down, and delete behind a tier-1 confirm. "Session prompts" is the name used
+ * (principle 3), reorder with the drag handle, and delete behind a tier-1 confirm. "Session prompts" is the name used
  * throughout so they are not confused with Open Questions. Response notes can quote participants, so they are removed
  * with the engagement. Every change toasts; the list reloads from the server's order.
  */
-import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { AddPopoverButton } from "../../components/AddPopoverButton";
@@ -15,12 +15,17 @@ import { AlignedRows } from "../../components/AlignedRows";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Modal } from "../../components/Modal";
 import { RecordFieldGroup } from "../../components/RecordDetailParts";
+import { flatRows } from "../../components/reorderSlots";
+import { ReorderGrip, RowReorder } from "../../components/RowReorder";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { projectResearchApi } from "./api";
 import { TextAreaField, TextField } from "../../components/FormFields";
 import type { EngagementPrompt } from "./types";
 import { FormActions } from "../../components/FormActions";
 import { MarkdownView } from "../../components/MarkdownView";
+import { t } from "../../i18n/strings";
+
+const strings = t();
 
 function PromptEditModal({
   prompt, onCancel, onSave,
@@ -73,6 +78,7 @@ export function ResearchPromptsPanel({ projectId, engagementId }: { projectId: s
   }
 
   if (prompts === null) return null;
+  const promptText = (id: string) => prompts.find((p) => p.id === id)?.prompt ?? "";
 
   const addForm = (close: () => void) => (
     <div className="stack">
@@ -96,21 +102,22 @@ export function ResearchPromptsPanel({ projectId, engagementId }: { projectId: s
       {prompts.length === 0 ? (
         <span className="text-muted">No session prompts yet.</span>
       ) : (
+        <RowReorder
+          rows={flatRows(prompts.map((p) => p.id))} nest={false} enabled noun="prompt" labelOf={promptText}
+          onMove={(move) => void mutate(
+            () => projectResearchApi.movePrompt(projectId, engagementId, move.id, move.position + 1),
+            strings.reorder.moved(promptText(move.id), move.position + 1), "Could not move the prompt.",
+          )}
+        >
         <AlignedRows
           ordered
           ariaLabel="Session prompts"
           rows={prompts.map((p, index) => ({
             id: p.id,
-            lead: <span className="text-muted">{index + 1}.</span>,
+            lead: <span className="row-lead"><ReorderGrip id={p.id} /><span className="text-muted">{index + 1}.</span></span>,
             main: p.prompt,
             actions: (
               <>
-                <button className="btn btn-sm btn-icon" aria-label={`Move ${p.prompt} up`} title={`Move ${p.prompt} up`} disabled={index === 0} onClick={() => mutate(() => projectResearchApi.movePrompt(projectId, engagementId, p.id, "up"), "Prompt moved.", "Could not move the prompt.")}>
-                  <ArrowUp />
-                </button>
-                <button className="btn btn-sm btn-icon" aria-label={`Move ${p.prompt} down`} title={`Move ${p.prompt} down`} disabled={index === prompts.length - 1} onClick={() => mutate(() => projectResearchApi.movePrompt(projectId, engagementId, p.id, "down"), "Prompt moved.", "Could not move the prompt.")}>
-                  <ArrowDown />
-                </button>
                 <button className="btn btn-sm btn-icon" aria-label={`Edit ${p.prompt}`} title={`Edit ${p.prompt}`} onClick={() => setEditing(p)}><Pencil /></button>
                 <button className="btn btn-sm btn-icon" aria-label={`Delete ${p.prompt}`} title={`Delete ${p.prompt}`} onClick={() => setDeleting(p)}><Trash2 /></button>
               </>
@@ -118,6 +125,7 @@ export function ResearchPromptsPanel({ projectId, engagementId }: { projectId: s
             detail: p.response_notes ? <MarkdownView text={p.response_notes} /> : undefined,
           }))}
         />
+        </RowReorder>
       )}
       {editing && (
         <PromptEditModal

@@ -167,7 +167,7 @@ export function ReportSnippetsPanel({
       render: (row) => <ActionMenu triggerLabel={text.actionsFor(row.name)} items={menuFor(row)} />,
     },
   ];
-  const chosen = useOptionalColumns("report_snippets", columns);
+  const chosen = useOptionalColumns("report_snippets", columns, { empty: rows?.length === 0 });
 
   if (failed) return <p role="alert" style={{ color: "var(--color-danger)", margin: 0 }}>{text.loadFailed}</p>;
   if (rows === null) return <Spinner />;

@@ -4,12 +4,14 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 import { api } from "../../api/client";
 import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { buildElement, buildFolder, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { ProjectElementsPage } from "./ProjectElementsPage";
+import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
 
 const ELEMENTS = [
   buildElement(),
   buildElement({ id: "el-2", unique_code: "ELM-002", name: "Orders", element_type_id: "et-1", parent_id: "el-1", ports: [] }),
-  buildElement({ id: "el-3", unique_code: "ELM-003", name: "Legacy bus", status: "retired", ports: [] }),
+  buildElement({ id: "el-3", unique_code: "ELM-003", name: "Legacy bus", status: "withdrawn", ports: [] }),
 ];
 
 /** A person who has chosen every optional column, including the two that are off by default. */
@@ -55,6 +57,13 @@ export const ListShowsTypeParentAndStatusAndHidesRetiredByDefault: Story = {
   },
 };
 
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListShowsTypeParentAndStatusAndHidesRetiredByDefault,
+  decorators: [withStatefulAuth(buildUser())],
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Elements"),
+};
+
 /** An element shared by another owner is listed, marked Shared. */
 export const SharedElementsAreMarked: Story = {
   beforeEach: () => {
@@ -82,6 +91,23 @@ export const TreeNestsChildrenUnderTheirParent: Story = {
     const child = await canvas.findByRole("link", { name: /ELM-002 Orders/ });
     await expect(parent.closest("li")!.contains(child)).toBe(true);
     await expect(tree === null || tree.contains(child)).toBe(true);
+  },
+};
+
+/** The tree is chosen with the view buttons, which are the only row of view controls; a list selection does not follow. */
+export const TreeIsOneOfTheViewButtons: Story = {
+  decorators: [withStatefulAuth(buildUser())],
+  beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Elements" });
+    await expect(canvas.queryByRole("tab", { name: "Tree" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Tree view" }));
+    await expect(await canvas.findByRole("link", { name: /ELM-001 Gateway/ })).toBeInTheDocument();
+    await expect(canvas.queryByRole("table", { name: "Elements" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Choose columns" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "List view" }));
+    await expect(await canvas.findByRole("table", { name: "Elements" })).toBeInTheDocument();
   },
 };
 
@@ -189,7 +215,7 @@ export const SelectedElementsMoveToAFolder: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("link", { name: "ELM-009" });
-    await expect(canvas.queryByRole("checkbox", { name: "Select ELM-009" })).toBeNull();
+    await expect(canvas.getByRole("checkbox", { name: "Select ELM-009" })).toBeDisabled();
     await userEvent.click(canvas.getByRole("checkbox", { name: "Select ELM-001" }));
     await userEvent.click(canvas.getByRole("checkbox", { name: "Select ELM-005" }));
     await expect(canvas.getByText("2 selected")).toBeInTheDocument();
@@ -224,5 +250,14 @@ export const ParentAndConnectionsAreOptionalAndOffByDefault: Story = {
     await expect(within(table).getByRole("columnheader", { name: "Parent" })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(within(table).queryByRole("columnheader", { name: "Parent" })).not.toBeInTheDocument();
+  },
+};
+
+/** On a desktop window the Name column keeps its floor width, so a long name is read over a few lines. */
+export const LongNameStaysReadable: Story = {
+  decorators: [withEveryColumn, (Story) => <div style={{ width: DESKTOP_CONTENT_WIDTH }}><Story /></div>],
+  beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS }); },
+  play: async ({ canvasElement }) => {
+    await expectNameReadable(await within(canvasElement).findByRole("table", { name: "Elements" }), "Name");
   },
 };

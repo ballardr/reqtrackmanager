@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { rowAlignmentViolations } from "../../testing/rowAlignment";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
+import { buildProfileView } from "./overviewFixtures";
 import { ProjectProfilesPanel } from "./ProjectProfilesPanel";
 import { SETUP_SECTIONS } from "./setupFileFixtures";
 import type { ProjectProfile, ProjectProfiles } from "./types";
@@ -38,7 +40,7 @@ export default meta;
 
 type Story = StoryObj<typeof ProjectProfilesPanel>;
 
-/** Each profile shows its mode and what it does for the project; an Enforced profile has no choice. */
+/** Each profile shows its mode and whether it applies to the project, in the same way in every row. */
 export const ListsProfiles: Story = {
   beforeEach: () => {
     spyOn(api, "get").mockResolvedValue(PROFILES);
@@ -47,12 +49,80 @@ export const ListsProfiles: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("table", { name: "Governance profiles that reach this project" })).toBeInTheDocument());
     await expect(canvas.getByText("Safety critical")).toBeInTheDocument();
-    await expect(canvas.getByText("Applies by default")).toBeInTheDocument();
-    await expect(canvas.getByText("Available to opt in")).toBeInTheDocument();
+    await expect(within(canvas.getByRole("table", { name: "Governance profiles that reach this project" })).getByText("Applies by default")).toBeInTheDocument();
+    await expect(within(canvas.getByRole("table", { name: "Governance profiles that reach this project" })).getByText("Available to opt in")).toBeInTheDocument();
     await expect(canvas.getByRole("switch", { name: "Standard review applies to this project" })).toHaveAttribute("aria-checked", "true");
     await expect(canvas.getByRole("switch", { name: "Audit ready applies to this project" })).toHaveAttribute("aria-checked", "false");
-    await expect(canvas.queryByRole("switch", { name: "Safety critical applies to this project" })).toBeNull();
+    await expect(canvas.getByRole("switch", { name: "Safety critical applies to this project" })).toHaveAttribute("aria-checked", "true");
     await expect(canvas.getByRole("button", { name: /columns/i })).toBeInTheDocument();
+  },
+};
+
+const EXEMPT: ProjectProfile = { ...ENFORCED, id: "p-5", name: "Export control", outcome: "exempt", applies: false, required_groups: [] };
+
+/** The switch of an Enforced profile is on, or off for an exempted project, and says why it cannot be changed: by keyboard
+ * and by pointer. A Default or Opt-in profile's switch works. */
+export const AnEnforcedProfileSaysWhyItCannotBeChanged: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue({ ...PROFILES, profiles: [ENFORCED, EXEMPT, DEFAULT, OPT_IN] });
+    spyOn(api, "put").mockResolvedValue(PROFILES);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const switchOf = (name: string) => canvas.findByRole("switch", { name: `${name} applies to this project` });
+    const enforced = await switchOf("Safety critical");
+    await expect(enforced).toHaveAttribute("aria-checked", "true");
+    await expect(enforced).toHaveAttribute("aria-disabled", "true");
+    enforced.focus();
+    await waitFor(() => expect(within(document.body).getByRole("tooltip")).toHaveTextContent("This profile is enforced. Only an organisation administrator can exempt a project."));
+    enforced.blur();
+    await waitFor(() => expect(within(document.body).queryByRole("tooltip")).not.toBeInTheDocument());
+
+    const exempt = await switchOf("Export control");
+    await expect(exempt).toHaveAttribute("aria-checked", "false");
+    await expect(exempt).toHaveAttribute("aria-disabled", "true");
+    await userEvent.hover(exempt);
+    await waitFor(() => expect(within(document.body).getByRole("tooltip")).toHaveTextContent("The organisation has exempted this project from this profile."));
+    await userEvent.click(exempt);
+    await expect(api.put).not.toHaveBeenCalled();
+
+    for (const name of ["Standard review", "Audit ready"]) await expect(await switchOf(name)).not.toHaveAttribute("aria-disabled");
+  },
+};
+
+/** The column orders the rows by whether the profile applies, Enforced ones included. */
+export const SortsByWhetherAProfileApplies: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue({ ...PROFILES, profiles: [ENFORCED, EXEMPT, DEFAULT, OPT_IN] });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Applies to this project" }));
+    await waitFor(() => expect(canvas.getAllByRole("switch").map((s) => s.getAttribute("aria-checked"))).toEqual(["false", "false", "true", "true"]));
+  },
+};
+
+/** The name, the badges, the words and the switch of a row stand on one line. */
+export const EachRowIsLevel: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue({ ...PROFILES, profiles: [ENFORCED, EXEMPT, DEFAULT, OPT_IN] });
+  },
+  render: (args) => <div style={{ width: 1400 }}><ProjectProfilesPanel {...args} /></div>,
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("table", { name: "Governance profiles that reach this project" });
+    await expect(rowAlignmentViolations(canvasElement)).toEqual([]);
+  },
+};
+
+/** A profile's name opens it as it applies to the project, for any member of a project the profile reaches. */
+export const OpensAProfileFromItsName: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) => (path.endsWith("/in-project") ? buildProfileView() : PROFILES));
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Safety critical" }));
+    const panel = within(await within(document.body).findByRole("dialog", { name: "Regulated delivery" }));
+    await expect(await panel.findByText("Approval policy")).toBeInTheDocument();
   },
 };
 
@@ -142,7 +212,7 @@ export const OptsOutOfADefaultProfile: Story = {
     await userEvent.click(await canvas.findByRole("switch", { name: "Standard review applies to this project" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/p-2/choice`, { opted_in: false }));
     await waitFor(() => expect(canvas.getByRole("switch", { name: "Standard review applies to this project" })).toHaveAttribute("aria-checked", "false"));
-    await expect(canvas.getByText("Opted out")).toBeInTheDocument();
+    await expect(within(canvas.getByRole("table", { name: "Governance profiles that reach this project" })).getByText("Opted out")).toBeInTheDocument();
     await expect(await within(document.body).findByText("The choice for Standard review is saved.")).toBeInTheDocument();
   },
 };
@@ -160,7 +230,7 @@ export const OptsInToAProfile: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("switch", { name: "Audit ready applies to this project" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/p-3/choice`, { opted_in: true }));
-    await expect(await canvas.findByText("Opted in")).toBeInTheDocument();
+    await expect(await within(await canvas.findByRole("table", { name: "Governance profiles that reach this project" })).findByText("Opted in")).toBeInTheDocument();
   },
 };
 
@@ -171,8 +241,8 @@ export const ReadOnly: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("switch", { name: "Standard review applies to this project" })).toBeDisabled();
-    await expect(canvas.getByRole("switch", { name: "Audit ready applies to this project" })).toBeDisabled();
+    await expect(await canvas.findByRole("switch", { name: "Standard review applies to this project" })).toHaveAttribute("aria-disabled", "true");
+    await expect(canvas.getByRole("switch", { name: "Audit ready applies to this project" })).toHaveAttribute("aria-disabled", "true");
   },
 };
 

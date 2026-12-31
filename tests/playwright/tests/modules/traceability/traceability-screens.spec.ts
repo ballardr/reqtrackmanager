@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import {
-  expectCurrentStep, installCleanupHook, promoteTo, selectOrgAdminGroup, selectProjectAdminGroup,
+  expectCurrentStep, installCleanupHook, promoteTo, selectOrgAdminGroup, selectProjectAdminGroup, withFilters,
 } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg, statusBadge } from "../stakeholders/helpers";
 
@@ -65,7 +65,7 @@ test.describe("Traceability screens", () => {
       const dialog = page.getByRole("dialog", { name: "New rule" });
       await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Requirement has a verifying action");
       await dialog.getByRole("textbox", { name: "Name" }).fill("Requirements are tested");
-      await dialog.getByRole("combobox", { name: "Level" }).selectOption({ label: "Warning" });
+      await dialog.getByRole("radio", { name: "Warning" }).check();
       await dialog.getByRole("button", { name: "Create" }).click();
       await expect(page.getByText("Rule created.")).toBeVisible();
       await expect(page.getByRole("table", { name: "Traceability rules" }).getByText("Requirements are tested")).toBeVisible();
@@ -97,7 +97,7 @@ test.describe("Traceability screens", () => {
       await dialog.getByRole("textbox", { name: "Reason" }).fill("Tested during the flight programme.");
       await dialog.getByRole("button", { name: "Request", exact: true }).click();
       await page.getByRole("region", { name: "Exceptions" }).getByRole("link", { name: /Exception to Requirements are tested/ }).click();
-      await expectCurrentStep(page, "Requested");
+      await expectCurrentStep(page, "Under review");
       await promoteTo(page, "Approved");
       const approve = page.getByRole("dialog", { name: "Approve this exception?" });
       await approve.getByRole("textbox", { name: "Comment" }).fill("Accepted for this release.");
@@ -140,15 +140,50 @@ test.describe("Traceability screens", () => {
       await page.getByRole("tab", { name: "Coverage" }).click();
       const types = page.getByRole("table", { name: "Coverage by record type" });
       await expect(types.getByRole("row", { name: /^Requirement/ })).toBeVisible();
-      // Matrix reach is read on its own and arrives in its own section.
-      await expect(page.getByRole("table", { name: "Coverage by matrix" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Matrices" })).toHaveCount(0);
       await page.getByRole("button", { name: "Actions for Requirement", exact: true }).click();
       await page.getByRole("menuitem", { name: "Show record status" }).click();
       const records = page.getByRole("table", { name: "Record status" });
       await expect(records.getByRole("row", { name: /Lonely timing/ }).getByText("Excepted")).toBeVisible();
-      await page.getByRole("button", { name: "Actions for Requirements are tested" }).click();
+    });
+
+    await test.step("the Matrices tab shows how far each matrix reaches", async () => {
+      await page.getByRole("tab", { name: "Matrices" }).click();
+      const row = page.getByRole("table", { name: "Traceability matrices" }).getByRole("row", { name: /Requirement tests/ });
+      await expect(row).toContainText(/: \d+ of \d+ \(\d+%\)/);
+    });
+
+    await test.step("record types are searched and narrowed to a gap, and the address keeps both", async () => {
+      await page.goto(`/projects/${project.id}/modules/traceability/overview`);
+      const types = page.getByRole("table", { name: "Coverage by record type" });
+      const section = page.getByRole("region", { name: "Record types" });
+      const requirementRow = types.getByRole("row", { name: /^Requirement/ });
+      await expect(requirementRow).toBeVisible();
+      const everyType = await types.getByRole("row").count();
+      await withFilters(page, () => page.getByLabel("Coverage gap", { exact: true }).selectOption({ label: "No rules apply" }));
+      await expect(requirementRow).toHaveCount(0);
+      await withFilters(page, () => page.getByLabel("Coverage gap", { exact: true }).selectOption({ label: "All record types" }));
+      await section.getByPlaceholder("Search by record type").fill("requirement");
+      await expect(requirementRow).toBeVisible();
+      await expect.poll(() => types.getByRole("row").count()).toBeLessThan(everyType);
+      await expect(page).toHaveURL(/type_search=requirement/);
+      await page.reload();
+      await expect(section.getByPlaceholder("Search by record type")).toHaveValue("requirement");
+      await expect(requirementRow).toBeVisible();
+    });
+
+    await test.step("the Rules tab shows a rule's results and leads to the status of its records", async () => {
+      await page.getByRole("tab", { name: "Rules" }).click();
+      const rules = page.getByRole("table", { name: "Rules in effect" });
+      await rules.getByRole("button", { name: "Actions for Requirements are tested" }).click();
       await page.getByRole("menuitem", { name: "Show results" }).click();
-      await expect(page.getByRole("dialog", { name: "Results: Requirements are tested" })).toBeVisible();
+      const results = page.getByRole("dialog", { name: "Results: Requirements are tested" });
+      await expect(results).toBeVisible();
+      await results.getByRole("button", { name: "Close" }).click();
+      await rules.getByRole("button", { name: "Actions for Requirements are tested" }).click();
+      await page.getByRole("menuitem", { name: "Show record status" }).click();
+      await expect(page.getByRole("tab", { name: "Coverage" })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("table", { name: "Record status" })).toBeInViewport();
     });
   });
 
@@ -164,8 +199,9 @@ test.describe("Traceability screens", () => {
       await dialog.getByRole("combobox", { name: "Mode" }).selectOption({ label: "Enforced" });
       await dialog.getByRole("button", { name: "Create" }).click();
 
-      await page.getByRole("tab", { name: "Rules" }).click();
-      await page.getByRole("button", { name: "New rule" }).click();
+      // The profile's Overview lists what it sets, with a shortcut that opens the rule builder.
+      await page.getByRole("button", { name: "Add a rule for a record type" }).click();
+      await expect(page.getByRole("tab", { name: "Rules" })).toHaveAttribute("aria-selected", "true");
       const rule = page.getByRole("dialog", { name: "New rule" });
       await rule.getByRole("textbox", { name: "Name" }).fill("Safety requirements are tested");
       await rule.getByRole("combobox", { name: "Record type", exact: true }).selectOption({ label: "Requirement" });
@@ -218,8 +254,10 @@ test.describe("Traceability screens", () => {
       await chooser.getByRole("button", { name: "Continue" }).click();
       await page.getByRole("dialog", { name: "Unsaved matrix" }).getByRole("button", { name: "Generate" }).click();
       await expect(page.getByRole("region", { name: "Unsaved matrix" })).toBeVisible();
-      await page.getByRole("tab", { name: "Hierarchy" }).click();
-      await expect(page.getByRole("region", { name: "Rule hierarchy" }).getByText("Action", { exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: "Rules" }).click();
+      await page.getByRole("button", { name: "Tree", exact: true }).click();
+      await expect(page).toHaveURL(/rules_view=tree/);
+      await expect(page.getByRole("region", { name: "Rules in effect" }).getByText("Action", { exact: true })).toBeVisible();
       await page.goto(`/projects/${project.id}/admin`);
       await selectProjectAdminGroup(page, "Traceability rules", "Governance");
       const rules = page.getByRole("table", { name: "Traceability rules" });

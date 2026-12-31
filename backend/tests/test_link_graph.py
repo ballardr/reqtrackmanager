@@ -27,6 +27,7 @@ from app.modules.registry import (
 )
 from app.services import link_graph
 from tests.conftest import auth_headers
+from tests.db_helpers import end_requirement
 from tests.link_world import ACTION, REQ, World
 
 
@@ -124,15 +125,13 @@ def test_unconfigured_type_is_related_not_hidden(world):
     assert graph["edges"][0]["flow"] == "related" and graph["hidden_count"] == 0
 
 
-def test_node_fields_carry_label_status_and_archived_flag(client, world):
+def test_node_fields_carry_label_status_and_ended_flag(client, world):
     project = world.project()
     a, b = world.requirement(project, "Alpha"), world.requirement(project, "Beta")
     world.link((REQ, a), (REQ, b))
     db = SessionLocal()
     try:
-        row = db.get(Requirement, b)
-        row.is_archived = True
-        db.commit()
+        end_requirement(db, b)
         code = db.get(Requirement, a).unique_code
     finally:
         db.close()
@@ -142,8 +141,8 @@ def test_node_fields_carry_label_status_and_archived_flag(client, world):
 
     assert graph["root"]["id"] == str(a) and graph["root"]["depth"] == 0
     assert nodes[str(a)]["label"] == f"{code} Alpha"
-    assert nodes[str(a)]["status"] == "draft" and nodes[str(a)]["is_archived"] is False
-    assert nodes[str(b)]["is_archived"] is True and nodes[str(b)]["depth"] == 1
+    assert nodes[str(a)]["status"] == "draft" and nodes[str(a)]["is_ended"] is False
+    assert nodes[str(b)]["is_ended"] is True and nodes[str(b)]["depth"] == 1
 
 
 # --- traversal --------------------------------------------------------------------------

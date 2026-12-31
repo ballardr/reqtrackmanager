@@ -78,7 +78,7 @@ test.describe("server-admin user directory: orphaned accounts, deactivation, ban
     await test.step("the migrated 'Show' (view) and 'Include deactivated' filters still narrow results as before", async () => {
       await searchBox.fill("");
       await withFilters(page, () => page.getByLabel("Show", { exact: true }).selectOption("server_admins"));
-      await expect(page.getByText(PERSONAS.serverAdmin.email)).toBeVisible();
+      await expect(page.getByRole("cell", { name: PERSONAS.serverAdmin.email, exact: true })).toBeVisible();
       await expect(page.getByText(orphan.email)).toHaveCount(0);
       // Back to the default "orphaned" view for the rest of this spec.
       await withFilters(page, () => page.getByLabel("Show", { exact: true }).selectOption("orphaned"));

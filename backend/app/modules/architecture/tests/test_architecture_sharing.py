@@ -37,6 +37,7 @@ from tests.conftest import (
     create_project_group,
     login,
 )
+from tests.record_urls import end_record
 
 
 def _world(client, admin_token, name):
@@ -226,7 +227,7 @@ def test_a_recipient_may_connect_to_a_shared_element_but_never_change_it(client,
     mine_base = project_base(consumer["id"])
     h = auth_headers(architect)
     assert client.put(f"{mine_base}/elements/{shared['id']}", json={"version": 1, "name": "x"}, headers=h).status_code == 404
-    assert client.post(f"{mine_base}/elements/{shared['id']}/archive", headers=h).status_code == 404
+    assert end_record(client, f"{mine_base}/elements/{shared['id']}", h).status_code == 404
     assert client.delete(f"{mine_base}/elements/{shared['id']}", headers=h).status_code == 404
     assert client.post(f"{mine_base}/elements/{shared['id']}/ports", json={"name": "p"}, headers=h).status_code == 404
     stolen = client.post(
@@ -248,13 +249,13 @@ def test_the_owner_cannot_delete_an_element_another_project_connects_to_but_may_
     h = auth_headers(admin)
     assert client.delete(f"{base}/elements/{shared['id']}", headers=h).status_code == 409
 
-    retired = client.post(f"{base}/elements/{shared['id']}/status", json={"version": shared["version"], "status": "retired"}, headers=h)
+    retired = client.post(f"{base}/elements/{shared['id']}/status", json={"version": shared["version"], "status": "withdrawn"}, headers=h)
     assert retired.status_code == 200
     # Still visible to the project using it, but out of its pickers, and no new connection to it.
     architect = make_architect(client, admin, org["id"], consumer["id"], "arch.inuse@example.com")
     assert status_of(client, architect, consumer["id"], shared["id"]) == 200
     assert shared_names(client, architect, consumer["id"], open_only="true") == set()
-    assert shared_names(client, architect, consumer["id"]) == {"Platform"}
+    assert shared_names(client, architect, consumer["id"], include_archived="true") == {"Platform"}
     another = make_element(client, admin, consumer["id"], "Second app")
     make_connection(client, architect, consumer["id"], another["id"], shared["id"], expect=400)
 

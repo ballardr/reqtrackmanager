@@ -15,7 +15,7 @@ const meta: Meta<typeof StructurePanel> = {
   title: "Components/StructurePanel",
   component: StructurePanel,
   decorators: [withStatefulAuth(buildUser({ ui_preferences: {} }))],
-  args: { projectId: STRUCTURE_PROJECT_ID, onChanged: fn() },
+  args: { projectId: STRUCTURE_PROJECT_ID },
 };
 export default meta;
 
@@ -97,7 +97,6 @@ export const AddingAComponentUsesTheSuggestedPrefix: Story = {
     await userEvent.click(panel.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(args.api!.createComponent).toHaveBeenCalledWith(STRUCTURE_PROJECT_ID, { name: "Power Supply", prefix: "PS" }));
     await expect(await canvas.findByRole("button", { name: "Expand Power Supply" })).toBeInTheDocument();
-    await expect(args.onChanged).toHaveBeenCalled();
   },
 };
 
@@ -163,15 +162,16 @@ export const OpeningACategoryEditsIt: Story = {
   },
 };
 
-/** Move up and Move down reorder among siblings; the first and last are unavailable in their direction. */
+/** The drag handle's menu reorders a component among its siblings; the first offers no Move up. */
 export const ReorderingComponents: Story = {
   args: { api: buildStructureApi() },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await openMenu(canvas, "Hardware");
-    await expect(await screen.findByRole("menuitem", { name: "Move up" })).toBeDisabled();
+    await userEvent.click(await canvas.findByRole("button", { name: "Move Hardware" }));
+    await expect(await screen.findByRole("menuitem", { name: "Move down" })).toBeInTheDocument();
+    await expect(screen.queryByRole("menuitem", { name: "Move up" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
-    await waitFor(() => expect(args.api!.move).toHaveBeenCalledWith(STRUCTURE_PROJECT_ID, "component", "c-hw", "down"));
+    await waitFor(() => expect(args.api!.move).toHaveBeenCalledWith(STRUCTURE_PROJECT_ID, "component", "c-hw", 2));
     await waitFor(() => {
       const names = canvas.getAllByRole("button", { name: /^(Expand|Collapse) / }).map((b) => b.textContent);
       expect(names.indexOf("Software")).toBeLessThan(names.indexOf("Hardware"));

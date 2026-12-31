@@ -42,6 +42,8 @@ _FLAG_ROUTES: dict[str, str] = {
     "POST /api/v1/orgs/{organization_id}/users": "create a user (I-M-05)",
     "GET /api/v1/orgs/{organization_id}/storage": "storage rules and byte counts",
     "PUT /api/v1/orgs/{organization_id}/storage": "set the storage rules",
+    "GET /api/v1/orgs/{organization_id}/work-limit": "the limit on large operations and counts of them",
+    "PUT /api/v1/orgs/{organization_id}/work-limit": "set the limit on large operations",
     "GET /api/v1/system/orgs/{organization_id}/module-entitlements": "module entitlements",
     "PUT /api/v1/system/orgs/{organization_id}/module-entitlements/{module_key}": "module entitlements",
     "POST /api/v1/system/orgs/{organization_id}/module-entitlements/{module_key}/preview": "module entitlements",
@@ -110,7 +112,7 @@ def test_the_server_admin_flag_opens_nothing_inside_an_organisation(client, admi
 
 def test_a_server_administrator_who_is_a_member_gains_no_approval_right(client, admin_token):
     from app.modules.decisions.models import Decision
-    from app.modules.decisions.service import propose_decision, submit_decision_for_review
+    from app.modules.decisions.service import submit_decision_for_review
     from app.modules.decisions.tests.test_decisions_api import _base
     from app.modules.decisions.tests.test_decisions_workflow import (
         _create_decision,
@@ -136,7 +138,6 @@ def test_a_server_administrator_who_is_a_member_gains_no_approval_right(client, 
     try:
         decision = db.get(Decision, decision_id)
         assert decision is not None
-        propose_decision(db, decision, owner_id)
         submit_decision_for_review(db, decision, owner_id)
         db.commit()
     finally:

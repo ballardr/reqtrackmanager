@@ -8,7 +8,7 @@ import { API_BASE_URL, setUpOrg } from "../modules/stakeholders/helpers";
 installCleanupHook();
 
 /**
- * Job to be done: long text in a grid never changes the grid's shape. Organisation Settings, Connection Types is a
+ * Job to be done: long text in a grid never changes the grid's shape. Organisation Settings, Connection types is a
  * grid of a name, a summary, colour dots and an Edit button; several rows with a name of nearly the 100-character limit and a long
  * default protocol (up to the 200-character limit) must keep the Name column its width, keep the dots and the Edit button on their own row, and keep
  * the right-hand text aligned (`gridLayout`, the same check the Storybook `LongText` stories run).
@@ -25,7 +25,7 @@ async function measure(page: Page, width: number) {
   return page.evaluate(gridLayout, undefined);
 }
 
-test("Connection Types keeps its grid when rows hold long text", async ({ page }) => {
+test("Connection types keeps its grid when rows hold long text", async ({ page }) => {
   const { org, adminHeaders } = await setUpOrg(page, "GridText", false, "System Architecture");
   const create = async (name: string, protocol: string) => {
     const response = await page.request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/modules/architecture/connection-types`, {
@@ -40,7 +40,7 @@ test("Connection Types keeps its grid when rows hold long text", async ({ page }
   await create("Spare feed", "HTTPS");
 
   await page.goto(`/orgs/${org.id}/admin`);
-  await selectOrgAdminGroup(page, "Connection Types", "System Architecture");
+  await selectOrgAdminGroup(page, "Connection types", "System Architecture");
   await expect(page.getByRole("button", { name: /^Edit Short$/ })).toBeVisible();
 
   for (const width of [1280, 1440]) {

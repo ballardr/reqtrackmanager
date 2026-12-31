@@ -459,3 +459,77 @@ def test_the_finder_accepts_the_draft_id_for_a_stakeholder(world):
     draft = f"/api/v1/projects/{project['id']}/artefacts/{REQ}/{uuid.UUID(int=0)}/link-types"
     assert world.client.get(draft, headers=auth_headers(_with_role(world, project, "stakeholder"))).status_code == 200
     assert world.client.get(draft, headers=auth_headers(_with_role(world, project, "member"))).status_code == 403
+
+
+# --- the management-level module roles --------------------------------------------------------------
+
+_CS = "modules/context_strategy"
+
+#: role key: (module, whether the role is held in the organisation, record type, list path, create body).
+MANAGING_ROLES: dict[str, tuple[str, bool, str, str, dict]] = {
+    "decision_owner": ("decisions", False, DEC, "", {}),
+    "strategy_owner": ("context_strategy", False, "strategy", "strategies", {"title": "Grow", "objective": "Double usage"}),
+    "org_strategy_owner": ("context_strategy", True, "strategy", "strategies", {"title": "Grow", "objective": "Double usage"}),
+    "guiding_principle_owner": (
+        "context_strategy", False, "guiding_principle", "guiding-principles", {"name": "Reuse", "principle_statement": "Reuse first"},
+    ),
+    "org_guiding_principle_owner": (
+        "context_strategy", True, "guiding_principle", "guiding-principles", {"name": "Reuse", "principle_statement": "Reuse first"},
+    ),
+    "open_question_owner": ("context_strategy", False, "open_question", "open-questions", {"question": "Who pays?"}),
+    "pain_point_manager": ("context_strategy", False, "pain_point", "", {}),
+}
+
+
+def _record_of(world: World, project: dict, role_key: str) -> tuple[str, uuid.UUID]:
+    """A record of the type `role_key` manages, owned by the organisation for an organisation role."""
+    _module, in_organisation, artefact_type, path, body = MANAGING_ROLES[role_key]
+    if artefact_type == DEC:
+        return DEC, world.decision(project)
+    if artefact_type == "pain_point":
+        return artefact_type, world.pain_point(project)
+    base = f"/api/v1/orgs/{world.org['id']}" if in_organisation else f"/api/v1/projects/{project['id']}"
+    resp = world.client.post(f"{base}/{_CS}/{path}", json=body, headers=auth_headers(world.token))
+    assert resp.status_code == 201, resp.text
+    return artefact_type, uuid.UUID(resp.json()["id"])
+
+
+@pytest.mark.parametrize("role_key", list(MANAGING_ROLES))
+def test_a_role_that_manages_a_type_links_that_type_and_no_other(client, admin_token, role_key: str) -> None:
+    world = World(client, admin_token, "Managing Role Org", decisions=True, context_strategy=True)
+    project = world.project()
+    record, requirement = _record_of(world, project, role_key), (REQ, world.requirement(project))
+    related = world.link_types_by_name()["Related to"]["id"]
+    user_id, token = _member(world, project)
+
+    assert world.generic_link(project, record, related, requirement, token=token).status_code == 403
+    module_key, in_organisation, *_rest = MANAGING_ROLES[role_key]
+    holder = f"orgs/{world.org['id']}/users" if in_organisation else f"projects/{project['id']}/members"
+    granted = client.post(
+        f"/api/v1/{holder}/{user_id}/module-roles", json={"module_key": module_key, "role_key": role_key},
+        headers=auth_headers(world.token),
+    )
+    assert granted.status_code == 204, granted.text
+
+    # The requirement's own page needs Link on requirements, which the role does not hold.
+    assert world.generic_link(project, requirement, related, record, token=token).status_code == 403
+    created = world.generic_link(project, record, related, requirement, token=token)
+    assert created.status_code == 201, created.text
+    removed = client.delete(_link_url(project, record, created.json()["id"]), headers=auth_headers(token))
+    assert removed.status_code == 204, removed.text
+
+
+@pytest.mark.parametrize("role_key", ["org_strategy_owner", "org_guiding_principle_owner"])
+def test_an_organisation_role_links_nothing_in_a_project_its_holder_cannot_open(client, admin_token, role_key: str) -> None:
+    world = World(client, admin_token, "Managing Role Org", decisions=True, context_strategy=True)
+    home, closed = world.project("Home"), world.project("Closed")
+    record, requirement = _record_of(world, closed, role_key), (REQ, world.requirement(closed))
+    related = world.link_types_by_name()["Related to"]["id"]
+    user_id, token = _member(world, home)
+    granted = client.post(
+        f"/api/v1/orgs/{world.org['id']}/users/{user_id}/module-roles",
+        json={"module_key": MANAGING_ROLES[role_key][0], "role_key": role_key}, headers=auth_headers(world.token),
+    )
+    assert granted.status_code == 204, granted.text
+
+    assert world.generic_link(closed, record, related, requirement, token=token).status_code in (403, 404)

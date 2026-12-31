@@ -28,6 +28,7 @@ import { useStrings } from "../../context/TerminologyContext";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import { useTagFilter } from "../../hooks/useTagFilter";
@@ -51,6 +52,8 @@ import {
   ARCHITECTURE_STATUS_LABEL, ARCHITECTURE_STATUS_TONE, type ArchitectureConnection, type ArchitectureElement,
   type ArchitectureRecordStatus, isOutOfUse,
 } from "./types";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 const STATUSES = Object.keys(ARCHITECTURE_STATUS_LABEL) as ArchitectureRecordStatus[];
 
@@ -62,12 +65,13 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
   const reference = useArchitectureReference(projectId);
 
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES, LEGACY_STATUS_PARAMS);
   const [typeFilter, setTypeFilter] = useUrlText("type");
   const [elementFilter, setElementFilter] = useUrlText("element");
   const listSort = useListSort("connections", CONNECTION_SORT_KEYS, "code");
   const [openOnly, setOpenOnly] = useOpenOnly(initial, STATUSES);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -82,11 +86,11 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
   useEffect(() => {
     if (!projectId) return;
     let active = true;
-    projectConnectionApi(projectId).list({ include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope })
+    projectConnectionApi(projectId).list({ include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope })
       .then((list) => { if (active) { setConnections(list); setLoadError(null); } })
       .catch((err) => { if (active) setLoadError(toErrorMessage(err, "System Architecture is not enabled for this project, or you do not have access to it.")); });
     return () => { active = false; };
-  }, [projectId, includeArchived, refreshKey, tagFilter.listFilters, projectScope.scope]);
+  }, [projectId, listEnded, refreshKey, tagFilter.listFilters, projectScope.scope]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -138,7 +142,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
     },
   ];
 
-  const shown = useOptionalColumns("architecture_connections", columns, { projectId, artefactType: "architecture_connection", rows: connections, rowId: (c) => c.id });
+  const shown = useOptionalColumns("architecture_connections", columns, { empty: usePageListEmpty(connections), records: { projectId, artefactType: "architecture_connection", rows: connections, rowId: (c) => c.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -161,7 +165,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
   const emptyBecauseOfOpenOnly = openOnly && filtered.length === 0 && connections.some((c) => matches(c, false));
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         records={{ projectId, recordType: "architecture_connection", filters: filterParams().toString(), onImported: () => setRefreshKey((k) => k + 1) }}
@@ -189,7 +193,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
             <ProjectScopeFilter scope={projectScope} />
             <TagFilterField projectId={projectId} artefactType="architecture_connection" filter={tagFilter} />
             <SortField list={listSort} columns={columns} />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >
@@ -198,7 +202,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
           ariaLabel="Connections" columns={shown.columns} rows={sorted} rowKey={(c) => c.id}
           selection={{
             selected: folders.selected, onChange: folders.setSelected, label: (c) => `Select ${c.unique_code}`,
-            selectable: (c) => c.project_id === projectId, allLabel: "Select all connections",
+            selectable: (c) => c.project_id === projectId, notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all connections",
           }}
           sort={listSort.sort} onSort={listSort.onHeaderSort}
           placements={{ projectId, artefactType: "architecture_connection", rowId: (c) => c.id }}
@@ -206,7 +210,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
           emptyState={
             <p className="text-muted">
               {emptyBecauseOfOpenOnly
-                ? "No open connections. Untick Open only to include retired ones."
+                ? "No open connections. Untick Open only to include withdrawn ones."
                 : connections.length === 0 ? "No connections recorded for this project yet." : "No connections match these filters."}
             </p>
           }

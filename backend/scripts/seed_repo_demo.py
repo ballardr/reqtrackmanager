@@ -6,14 +6,15 @@ Seeds the "ReqTrackManager (this product)" demo project from the committed fixtu
 assessment, known gaps and architecture principles.
 
 Responsibilities:
-- Create the project and its content through the real HTTP API with `seed_demo_data`'s helpers; idempotent by skipping.
+- Create the project and its requirements through the real HTTP API with `seed_demo_data`'s helpers, then run each module's
+  repository-records step (`ModuleDefinition.seed_hooks`, target `repo_demo`); idempotent by skipping.
 
 Design decisions:
 - Decisions attributed to the user, and the original design choices, are Approved; agent decisions awaiting a veto are
   Under review. Requirements for versions the log records as implemented are completed, Massif ones Approved, the rest Draft.
 - Open known gaps become Risks, loaded by default because the policies are public (`--skip-gaps` leaves them out).
 
-Dependencies: `httpx`, the helpers and shared client (`web`) of `seed_demo_data`.
+Dependencies: `httpx`, the helpers and shared client (`web`) of `seed_demo_data`, `app.seeding.context`.
 
 Run from `tests/container` (after `seed_demo_data.py`, which also calls it):
     docker compose exec backend python scripts/seed_repo_demo.py
@@ -28,6 +29,9 @@ from pathlib import Path
 
 import httpx
 import seed_demo_data as base
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the application package, when run as `python scripts/<name>.py`
+from app.seeding.context import SeedContext, run_phase  # noqa: E402
 
 FIXTURE_PATH = Path(__file__).resolve().parent / "data" / "repo_demo.json"
 PROJECT_NAME = "ReqTrackManager (this product)"
@@ -98,128 +102,6 @@ def seed_requirements(headers: dict, org_id: str, project: dict, fixture: dict) 
     return len(fixture["requirements"])
 
 
-def seed_decisions(headers: dict, project_id: str, fixture: dict, owner_id: str) -> int:
-    """Creates the decisions and walks each to the state its attribution implies.
-
-    Args:
-        headers: Authorization headers of the project manager.
-        project_id: The project's id.
-        fixture: The demo fixture.
-        owner_id: The user who owns every decision.
-
-    Returns:
-        The number of decisions created.
-    """
-    types = base.list_decision_types(headers, project_id)
-    for decision in fixture["decisions"]:
-        record = base.create_decision(
-            headers, project_id, title=decision["title"], decision_statement=decision["statement"],
-            decision_type_id=types[decision["type"]]["id"], owner_id=owner_id, rationale=decision["rationale"],
-            context=f"Recorded in docs/decisions.md under \"{decision['section']}\".",
-        )
-        attribution = decision["decided_by"]
-        if attribution:
-            base.tag_record(headers, project_id, "decision", record["id"], [f"Decided by {attribution}"])
-        if attribution == "Agent":
-            base.advance_decision_to_review(headers, project_id, record["id"])
-        else:
-            base.propose_and_approve_decision(headers, project_id, record["id"], approval_comment="Recorded in the decisions log.")
-    return len(fixture["decisions"])
-
-
-def seed_compliance(headers: dict, org_id: str, project_id: str, fixture: dict) -> int:
-    """Creates the SOC 2 standard, assigns it to the project, assesses each criterion and records the policies as evidence.
-
-    Args:
-        headers: Authorization headers of the project manager.
-        org_id: The organisation's id.
-        project_id: The project's id.
-        fixture: The demo fixture.
-
-    Returns:
-        The number of criteria assessed.
-    """
-    standard_spec = fixture["standard"]
-    standard = base.create_compliance_standard(
-        headers, org_id, reference=standard_spec["reference"], name=standard_spec["name"],
-        description=standard_spec["description"], issuing_organisation="AICPA",
-    )
-    version = base.list_compliance_versions(headers, org_id, standard["id"])[0]
-    reference_ids: dict[str, str] = {}
-    for group in standard_spec["groups"]:
-        parent = base.create_compliance_requirement(
-            headers, org_id, standard["id"], version["id"], name=group["name"], reference=group["reference"],
-            reasoning=f"Criteria group {group['reference']} of the Trust Services Criteria.",
-        )
-        reference_ids[group["reference"]] = parent["id"]
-        for criterion in group["criteria"]:
-            child = base.create_compliance_requirement(
-                headers, org_id, standard["id"], version["id"], name=criterion["name"], reference=criterion["reference"],
-                description=f"{criterion['control']}\n\nEvidence: {criterion['evidence']}",
-                reasoning=f"Criterion {criterion['reference']} of the Trust Services Criteria.",
-                parent_requirement_id=parent["id"],
-            )
-            reference_ids[criterion["reference"]] = child["id"]
-    base.publish_compliance_version(headers, org_id, standard["id"], version["id"])
-    assignment = base.assign_compliance_standard(headers, org_id, project_id, standard["id"], version["id"])
-    by_requirement = {pcr["requirement_id"]: pcr["id"] for pcr in base.list_compliance_requirements(headers, project_id, assignment["id"])}
-    assessed = 0
-    pcr_by_policy: dict[str, list[str]] = {}
-    for group in standard_spec["groups"]:
-        for criterion in group["criteria"]:
-            pcr_id = by_requirement[reference_ids[criterion["reference"]]]
-            base.update_compliance_assessment(
-                headers, project_id, assignment["id"], pcr_id, compliance_status=criterion["status"],
-                justification=criterion["status_note"] if criterion["status"] == "non_compliant" else "",
-                notes=criterion["status_note"],
-            )
-            assessed += 1
-            for policy in criterion["policies"]:
-                pcr_by_policy.setdefault(policy, []).append(pcr_id)
-    for policy in fixture["policies"]:
-        base.create_compliance_evidence(
-            headers, project_id, title=policy["title"],
-            notes=f"docs/soc2/policies/{policy['file']}.md", pcr_ids=pcr_by_policy.get(policy["file"], []),
-        )
-    return assessed
-
-
-def seed_risks_and_principles(headers: dict, project_id: str, fixture: dict, owner_id: str, include_gaps: bool) -> tuple[int, int]:
-    """Creates a risk for each open known gap and a guiding principle for each architecture principle.
-
-    Args:
-        headers: Authorization headers of the project manager.
-        project_id: The project's id.
-        fixture: The demo fixture.
-        owner_id: The user who owns every record.
-        include_gaps: Whether the known gaps are loaded as risks.
-
-    Returns:
-        The number of risks and of guiding principles created.
-    """
-    risks = 0
-    if include_gaps:
-        risk_types = base.list_effective_risk_types(headers, project_id)
-        levels = base.get_risk_levels(headers, project_id)
-        for gap in fixture["gaps"]:
-            base.create_risk(
-                headers, project_id, levels, risk_type_id=risk_types[gap["type"]]["id"],
-                owner={"type": "user", "id": owner_id}, title=gap["title"], statement=gap["statement"],
-                risk_event=f"Known gap in docs/soc2/policies/{gap['policy']}.md",
-            )
-            risks += 1
-    for principle in fixture["principles"]:
-        record = base.create_project_guiding_principle(
-            headers, project_id, name=principle["name"], principle_statement=principle["statement"],
-            rationale="Core Architecture Principles in docs/solution-architecture.md.", priority="high",
-            owner={"type": "user", "id": owner_id},
-        )
-        base.propose_and_approve_project_guiding_principle(
-            headers, project_id, record["id"], approval_comment="Recorded in the architecture document.",
-        )
-    return risks, len(fixture["principles"])
-
-
 def seed_repo_demo(
     headers: dict, org: dict, *, admin_user_id: str, member_user_ids: list[str], include_gaps: bool = True,
 ) -> dict | None:
@@ -244,8 +126,8 @@ def seed_repo_demo(
         print(f"{PROJECT_NAME!r} already exists. Skipping.")
         return None
     fixture = load_fixture()
-    for module_key in ("decisions", "context_strategy", "risk_management"):
-        base.enable_module(headers, org["id"], module_key)
+    ctx = SeedContext(headers=headers, org=org, fixture=fixture, owner_id=admin_user_id, include_gaps=include_gaps, counts={})
+    run_phase(ctx, "repo_demo", "prepare")
     print(f"Creating {PROJECT_NAME!r}...")
     project = base.create_project(
         headers, org["id"], PROJECT_NAME,
@@ -255,13 +137,11 @@ def seed_repo_demo(
     for user_id in member_user_ids:
         base.assign_project_role(headers, project["id"], user_id, "stakeholder")
     print("  Requirements, stages...")
-    counts = {"requirements": seed_requirements(headers, org["id"], project, fixture)}
-    print("  Decisions (this takes a few minutes)...")
-    counts["decisions"] = seed_decisions(headers, project["id"], fixture, admin_user_id)
-    print("  SOC 2 standard, assessments, evidence...")
-    counts["criteria"] = seed_compliance(headers, org["id"], project["id"], fixture)
-    print("  Risks, guiding principles...")
-    counts["risks"], counts["principles"] = seed_risks_and_principles(headers, project["id"], fixture, admin_user_id, include_gaps)
+    ctx.project = project
+    ctx.counts["requirements"] = seed_requirements(headers, org["id"], project, fixture)
+    print("  Decisions, SOC 2 standard, assessments, evidence, risks and guiding principles (this takes a few minutes)...")
+    run_phase(ctx, "repo_demo", "records")
+    counts = ctx.counts
     return counts
 
 

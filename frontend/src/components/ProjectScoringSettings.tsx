@@ -13,13 +13,16 @@ import { useEffect, useState } from "react";
 import {
   projectScoringApi, SCORING_SOURCE_LABEL, type ScoringScheme,
 } from "../api/scoring";
+import { lockedEntryKeys } from "../api/configurationLocks";
 import { toErrorMessage, useToast } from "../context/ToastContext";
+import { useConfigurationLocks } from "../hooks/useConfigurationLocks";
 import { LabeledSelect } from "./LabeledSelect";
 import { OverridePill } from "./OverridePill";
 import { ScoringCriteria } from "./ScoringCriteria";
 import { ScoringEnabledModels } from "./ScoringEnabledModels";
 import { ScoringModelBands } from "./ScoringModelBands";
 import { ScoringSection } from "./ScoringSection";
+import { SettingLockNote } from "./SettingLockNote";
 import { ScoringAxisLevels } from "./ScoringAxisLevels";
 import { Spinner } from "./Spinner";
 import { useStrings } from "../context/TerminologyContext";
@@ -37,6 +40,9 @@ export function ProjectScoringSettings({ projectId, schemeKey }: { projectId: st
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const reload = () => setReloadKey((k) => k + 1);
+  const configurationLocks = useConfigurationLocks(projectId);
+  const modelLock = configurationLocks.lockOf("core:scoring_default_model");
+  const modelLocked = lockedEntryKeys(modelLock).has(schemeKey);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +59,9 @@ export function ProjectScoringSettings({ projectId, schemeKey }: { projectId: st
       cancelled = true;
     };
   }, [projectId, schemeKey, reloadKey]);
+
+  /** Stores a settings group's value; rejects to its form. */
+  const store = async (action: () => Promise<ScoringScheme>) => setScheme(await action());
 
   async function mutate(action: () => Promise<ScoringScheme>, success: string) {
     try {
@@ -75,18 +84,22 @@ export function ProjectScoringSettings({ projectId, schemeKey }: { projectId: st
             label="Default model"
             value={scheme.default_model_key}
             placeholder={null}
+            disabled={modelLocked}
             options={scheme.models.map((m) => ({ value: m.key, label: m.label }))}
             onChange={(model) =>
               void mutate(() => projectScoringApi.setDefaultModel(projectId, schemeKey, model), "Default model saved.")}
           />
-          <OverridePill
-            custom={scheme.default_model_source === "project"}
-            defaultLabel={SCORING_SOURCE_LABEL[scheme.default_model_source]}
-            resetLabel={RESET_LABEL}
-            onReset={() =>
-              void mutate(() => projectScoringApi.setDefaultModel(projectId, schemeKey, null), "Default model reset.")}
-          />
+          {!modelLocked && (
+            <OverridePill
+              custom={scheme.default_model_source === "project"}
+              defaultLabel={SCORING_SOURCE_LABEL[scheme.default_model_source]}
+              resetLabel={RESET_LABEL}
+              onReset={() =>
+                void mutate(() => projectScoringApi.setDefaultModel(projectId, schemeKey, null), "Default model reset.")}
+            />
+          )}
         </div>
+        {modelLocked && <SettingLockNote lock={modelLock} />}
       </ScoringSection>
 
       {scheme.side_by_side_models && (
@@ -96,7 +109,7 @@ export function ProjectScoringSettings({ projectId, schemeKey }: { projectId: st
             scheme={scheme}
             custom={scheme.enabled_models_source === "project"}
             resetLabel={RESET_LABEL}
-            onSave={(models) => mutate(() => criteria.setEnabledModels(models), "Models shown saved.")}
+            onSave={(models) => store(() => criteria.setEnabledModels(models))}
             onReset={() => mutate(() => criteria.setEnabledModels(null), "Models shown reset.")}
           />
         </ScoringSection>
@@ -124,10 +137,10 @@ export function ProjectScoringSettings({ projectId, schemeKey }: { projectId: st
           scheme={scheme}
           isCustom={(m) => m.bands_source === "project"}
           resetLabel={RESET_LABEL}
-          onSave={(model, bands) => mutate(() => projectScoringApi.setBands(projectId, schemeKey, model, bands), "Rating bands saved.")}
+          onSave={(model, bands) => store(() => projectScoringApi.setBands(projectId, schemeKey, model, bands))}
           onReset={(model) => mutate(() => projectScoringApi.setBands(projectId, schemeKey, model, null), "Rating bands reset.")}
           isCellsCustom={(m) => m.cell_ratings_source === "project"}
-          onSaveCells={(model, cells) => mutate(() => projectScoringApi.setCellRatings(projectId, schemeKey, model, cells), "Cell ratings saved.")}
+          onSaveCells={(model, cells) => store(() => projectScoringApi.setCellRatings(projectId, schemeKey, model, cells))}
           onResetCells={(model) => mutate(() => projectScoringApi.setCellRatings(projectId, schemeKey, model, null), "Cell ratings reset.")}
         />
       </ScoringSection>

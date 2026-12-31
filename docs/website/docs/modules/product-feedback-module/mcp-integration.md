@@ -4,38 +4,41 @@ sidebar_position: 47
 
 # AI assistant (MCP) integration
 
-Product Feedback contributes 34 tools to ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md), the mechanism an AI assistant such as Claude Code uses to read and update records. They register when the module is enabled for an organisation, and every one follows the usual MCP write mode: the server must have writes enabled and the signed-in account's own role decides what it may change.
+An AI assistant reads, triages and updates Enhancement requests through ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md). They are the [generic record tools](../../api-integrations/ai-assistants-mcp/overview.md#generic-record-tools) and [parts, settings, vocabularies and reports tools](../../api-integrations/ai-assistants-mcp/overview.md#parts-settings-vocabularies-and-reports) that every module shares, called with the names below; eight further tools cover demand, closing the loop and the inbox. They work while the module is on.
 
-## What's covered
+## What is available
 
-| Category | Count | Covers |
+| Kind | Name | Notes |
 | --- | --- | --- |
-| Read | 13 | Listing and fetching requests (filters include status, open only, search, scored or unscored, requests with or without a linked Pain Point, and a missing criterion), versions, comments, the scoring scheme, the demand breakdown (paged), the close-the-loop view, open loops, merges, references, the external system and channel lists, and the project's submission setting. |
-| Create / update / status | 3 | Creating a request, changing it, and moving it between statuses. Declining needs a reason. |
-| Merge | 2 | Merging a request into another, and undoing it. |
-| Close the loop | 1 | Marking requesters told, or withdrawing it. |
-| References and channels | 4 | Adding, changing and removing an external reference, and setting a requester's channel. |
-| Comments | 1 | Adding a comment. |
-| Organisation inbox | 5 | Listing and creating inbox requests, the inbox's scoring scheme and system list, and moving an inbox request into a project. |
-| Reports | 5 | The five [reports](./reports.md), read-only. |
-
-Requesters, Pain Points and Requirements are linked with the **core link tools** (link types **Requested by**, **Addresses** and **Realised by**). There is **no tool to delete or archive a request**, and none that defines or hides scoring criteria: those stay in the app. Moving a request to **Delivered** is left to a person's judgement; an assistant should do it only when asked.
+| Record type | `enhancement_request` | List, read, create and edit; comments. Moves: `transition` (to a status), `merge`, `unmerge` |
+| Parts of a request | `reference`, `version`, `merge` | External references, history and the requests merged into it |
+| Settings | `product_feedback.feedback_settings`, `product_feedback.request_scoring_scheme`, `product_feedback.inbox_scoring_scheme` | Who may submit, and the criteria and models to score with |
+| Vocabulary | `product_feedback.request_channels` | How a requester asked |
+| Demand | `product_feedback_get_request_demand`, `product_feedback_set_requester_channel` | The requesters, the count and the weighted demand |
+| Closing the loop | `product_feedback_list_open_loops`, `product_feedback_get_request_close_the_loop`, `product_feedback_mark_requesters_informed` | Which requesters are still to be told |
+| Organisation inbox | `product_feedback_list_inbox_requests`, `product_feedback_create_inbox_request`, `product_feedback_move_inbox_request_to_project` | *Not found* while the inbox is switched off |
+| Reports | The five [reports](./reports.md) | Run with `run_report`, for example `product_feedback.demand-ranking` |
 
 ## What you can ask for
 
-| You ask | Tool it maps to |
+| You ask | What the assistant calls |
 | --- | --- |
-| "What are our most-requested enhancements?" | `product_feedback_get_demand_ranking_report` |
-| "Which requests have no Pain Point?" | `product_feedback_get_unlinked_requests_report` |
-| "Which requests are still unscored on Ease?" | `product_feedback_list_requests` (`missing_axis`) |
-| "Which open requests address no Pain Point?" | `product_feedback_list_requests` (`pain_points`) |
-| "Who asked for ENH-001, and how?" | `product_feedback_get_request_demand` |
-| "Merge ENH-004 into ENH-001." | `product_feedback_merge_request` |
-| "Who still needs to hear about the delivered requests?" | `product_feedback_list_open_loops` |
-| "Mark Priya's ask as told." | `product_feedback_mark_requesters_informed` |
-| "Add the Jira epic FAL-214 as the delivery reference." | `product_feedback_add_request_reference` |
-| "What has been waiting more than 30 days?" | `product_feedback_get_triage_ageing_report` |
+| "What are our most-requested enhancements?" | `run_report` for `product_feedback.demand-ranking` |
+| "Which requests have no Pain Point?" | `run_report` for `product_feedback.unlinked-requests` |
+| "Which requests are still unscored on Ease?" | `list_records` for `enhancement_request`, filtered by `missing_axis` |
+| "Who are the requesters of ENH-001, and how did each ask?" | `product_feedback_get_request_demand` |
+| "Merge ENH-004 into ENH-001." | `transition_record` with `merge` |
+| "Add the Jira epic FAL-214 as the delivery reference." | `create_record_part` for `reference` |
+| "Who still needs to hear about the completed requests?" | `product_feedback_list_open_loops` |
+| "What has been waiting more than 30 days?" | `run_report` for `product_feedback.triage-ageing` |
+
+## Rules
+
+- Requesters, Pain Points and Requirements are linked with the core link tools (**Requested by**, **Addresses** and **Realised by**).
+- Rejecting a request needs a reason. Moving one to **Completed** is a person's judgement, so an assistant does it only when asked.
+- Marking a requester as told records it and sends nothing.
+- No tool deletes a request, or defines or hides scoring criteria.
 
 ## Where this fits
 
-See [Reports](./reports.md) for what each report returns, and [AI assistants (MCP) → Agent skill](../../api-integrations/ai-assistants-mcp/agent-skill.mdx) for the usage guidance an assistant is given for this module.
+[AI assistants (MCP) → Overview](../../api-integrations/ai-assistants-mcp/overview.md) describes connecting a client, write mode and default scope, and the [Agent skill](../../api-integrations/ai-assistants-mcp/agent-skill.mdx) carries the guidance an assistant follows.

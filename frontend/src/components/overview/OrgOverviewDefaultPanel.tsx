@@ -56,7 +56,7 @@ export function OrgOverviewDefaultPanel({ organizationId }: { organizationId: st
       </div>
       {open && (
         <Modal title={t.orgEditTitle} size="lg" dirty={dirty} onClose={close}>
-          <OverviewEditor target={{ kind: "organisation", organizationId }} onSaved={close} onCancel={close} onDirtyChange={setDirty} />
+          <OverviewEditor target={{ kind: "organisation", organizationId }} onSaved={close} onCancel={close} onDirtyChange={setDirty} onStored={() => void load()} />
         </Modal>
       )}
     </>

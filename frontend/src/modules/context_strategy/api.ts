@@ -1,9 +1,9 @@
 /**
  * Module: modules/context_strategy/api
  *
- * Thin wrapper functions over `api` (frontend/src/api/client.ts) for every Strategy, Future State, Pain Point, Guiding
+ * Thin wrapper functions over `api` (frontend/src/api/client.ts) for every Strategy, Pain Point, Guiding
  * Principle and Open Question endpoint of `backend/app/modules/context_strategy/{router,project_router}.py`, as
- * `modules/decisions/api.ts` does for its module. See `buildFutureStateApi`, `buildGuidingPrincipleApi` and
+ * `modules/decisions/api.ts` does for its module. See `buildGuidingPrincipleApi` and
  * `projectOpenQuestionApi` for why each is a factory or a flat object.
  *
  * Strategy's backend gives every endpoint an identical organisation- and project-scoped twin (same schemas, suffixes
@@ -12,6 +12,7 @@
  * diverges between scopes can be pulled out of the factory.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import type { FileAsset, PrincipalRef } from "../../api/types";
@@ -20,11 +21,6 @@ import type {
   ContextStrategyLink,
   EffectivePainPointType,
   OrgPainPointSubmissionSettings,
-  FutureState,
-  FutureStateComment,
-  FutureStateFieldValues,
-  FutureStateLinkKind,
-  FutureStateVersion,
   GuidingPrinciple,
   GuidingPrincipleComment,
   GuidingPrincipleFieldValues,
@@ -47,10 +43,12 @@ import type {
   PainPointSubmissionSettings,
   PainPointTypeDefinition,
   ProjectPainPointType,
+  EffectiveStrategyType,
   Strategy,
   StrategyComment,
   StrategyFieldValues,
   StrategyLinkKind,
+  StrategyTypeDefinition,
   StrategyVersion,
 } from "./types";
 
@@ -87,12 +85,6 @@ function buildStrategyApi(base: (id: string) => string) {
     listVersions(id: string, strategyId: string) {
       return api.get<StrategyVersion[]>(`${base(id)}/strategies/${strategyId}/versions`);
     },
-    archive(id: string, strategyId: string) {
-      return api.post<Strategy>(`${base(id)}/strategies/${strategyId}/archive`);
-    },
-    unarchive(id: string, strategyId: string) {
-      return api.post<Strategy>(`${base(id)}/strategies/${strategyId}/unarchive`);
-    },
 
     // --- Lifecycle transitions ------------------------------------------------
     propose(id: string, strategyId: string) {
@@ -106,9 +98,6 @@ function buildStrategyApi(base: (id: string) => string) {
     },
     approve(id: string, strategyId: string, comment?: string) {
       return api.post<Strategy>(`${base(id)}/strategies/${strategyId}/approve`, { comment: comment || null });
-    },
-    activate(id: string, strategyId: string, comment?: string) {
-      return api.post<Strategy>(`${base(id)}/strategies/${strategyId}/activate`, { comment: comment || null });
     },
     supersede(id: string, strategyId: string, comment?: string) {
       return api.post<Strategy>(`${base(id)}/strategies/${strategyId}/supersede`, { comment: comment || null });
@@ -132,6 +121,13 @@ function buildStrategyApi(base: (id: string) => string) {
     },
     removeCommentAttachment(id: string, strategyId: string, commentId: string, fileId: string) {
       return api.delete<void>(`${base(id)}/strategies/${strategyId}/comments/${commentId}/files/${fileId}`);
+    },
+    deleteComment(id: string, strategyId: string, commentId: string) {
+      return api.delete<void>(`${base(id)}/strategies/${strategyId}/comments/${commentId}`);
+    },
+    reactToComment(id: string, strategyId: string, commentId: string, reacted: boolean) {
+      const url = `${base(id)}/strategies/${strategyId}/comments/${commentId}/reaction`;
+      return setCommentReaction(url, reacted);
     },
 
     // --- Direct file attachments -------------------------------------------
@@ -172,122 +168,56 @@ export const projectStrategyApi = buildStrategyApi(projectBase);
  * `organization_id`. */
 export const orgStrategyApi = buildStrategyApi(orgBase);
 
-// --- Future State ------------------------------------------------
+// --- Strategy types ---------------------------------------------
 
-export interface FutureStateListFilters extends TagListFilters, ScopeListFilters {
-  include_archived?: boolean;
-}
+/** The organisation's list of Strategy types (`/strategy-types` on the organisation's router). */
+export const orgStrategyTypeApi = {
+  list(organizationId: string) {
+    return api.get<StrategyTypeDefinition[]>(`${orgBase(organizationId)}/strategy-types`);
+  },
+  create(organizationId: string, name: string, _text?: string, extras?: { code_prefix?: string | null }) {
+    return api.post<StrategyTypeDefinition>(`${orgBase(organizationId)}/strategy-types`, { name, code_prefix: extras?.code_prefix ?? null });
+  },
+  move(organizationId: string, typeId: string, position: number) {
+    return api.post<StrategyTypeDefinition>(`${orgBase(organizationId)}/strategy-types/${typeId}/move`, { position });
+  },
+  update(organizationId: string, typeId: string, values: { name?: string; is_active?: boolean; code_prefix?: string | null }) {
+    return api.patch<StrategyTypeDefinition>(`${orgBase(organizationId)}/strategy-types/${typeId}`, values);
+  },
+  delete(organizationId: string, typeId: string) {
+    return api.delete<void>(`${orgBase(organizationId)}/strategy-types/${typeId}`);
+  },
+};
 
-/**
- * A sibling factory to `buildStrategyApi`, not a reuse: the endpoint shapes are identical, but the field list differs
- * (no `priority` or `time_horizon`; adds `target_date`), and one factory generic over both field shapes would need
- * TypeScript generics through every payload type to save one ~130-line function. It is parameterised the same way
- * (`base: (id: string) => string`) and points at `/future-states`.
- *
- * `target_date` needs no "explicitly set" flag on the client: `FutureStateUpdate` is a full-replace payload and the
- * router always passes `target_date_explicitly_set=True` for a `PUT` (`project_router.py`
- * `update_project_future_state`), so `update()` sends a date string to set it and `null` to clear it.
- */
-function buildFutureStateApi(base: (id: string) => string) {
-  return {
-    // --- CRUD ---------------------------------------------------------------
-    list(id: string, filters: FutureStateListFilters = {}) {
-      const query = listQuery(filters);
-      return api.get<FutureState[]>(`${base(id)}/future-states${query}`);
-    },
-    create(id: string, values: Omit<FutureStateFieldValues, "change_note">) {
-      return api.post<FutureState>(`${base(id)}/future-states`, values);
-    },
-    get(id: string, futureStateId: string) {
-      return api.get<FutureState>(`${base(id)}/future-states/${futureStateId}`);
-    },
-    update(id: string, futureStateId: string, values: FutureStateFieldValues) {
-      return api.put<FutureState>(`${base(id)}/future-states/${futureStateId}`, values);
-    },
-    listVersions(id: string, futureStateId: string) {
-      return api.get<FutureStateVersion[]>(`${base(id)}/future-states/${futureStateId}/versions`);
-    },
-    archive(id: string, futureStateId: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/archive`);
-    },
-    unarchive(id: string, futureStateId: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/unarchive`);
-    },
-
-    // --- Lifecycle transitions ------------------------------------------------
-    propose(id: string, futureStateId: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/propose`);
-    },
-    submitForReview(id: string, futureStateId: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/submit-for-review`);
-    },
-    sendBack(id: string, futureStateId: string, comment: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/send-back`, { comment });
-    },
-    approve(id: string, futureStateId: string, comment?: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/approve`, { comment: comment || null });
-    },
-    activate(id: string, futureStateId: string, comment?: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/activate`, { comment: comment || null });
-    },
-    supersede(id: string, futureStateId: string, comment?: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/supersede`, { comment: comment || null });
-    },
-    retire(id: string, futureStateId: string, comment?: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/retire`, { comment: comment || null });
-    },
-
-    // --- Comments ---------------------------------------------------------
-    listComments(id: string, futureStateId: string) {
-      return api.get<FutureStateComment[]>(`${base(id)}/future-states/${futureStateId}/comments`);
-    },
-    addComment(id: string, futureStateId: string, body: string) {
-      return api.post<FutureStateComment>(`${base(id)}/future-states/${futureStateId}/comments`, { body });
-    },
-    editComment(id: string, futureStateId: string, commentId: string, body: string) {
-      return api.patch<FutureStateComment>(`${base(id)}/future-states/${futureStateId}/comments/${commentId}`, { body });
-    },
-    uploadCommentAttachment(id: string, futureStateId: string, commentId: string, file: File) {
-      return api.postFile<FileAsset>(`${base(id)}/future-states/${futureStateId}/comments/${commentId}/files`, file);
-    },
-    removeCommentAttachment(id: string, futureStateId: string, commentId: string, fileId: string) {
-      return api.delete<void>(`${base(id)}/future-states/${futureStateId}/comments/${commentId}/files/${fileId}`);
-    },
-
-    // --- Direct file attachments -------------------------------------------
-    listFiles(id: string, futureStateId: string) {
-      return api.get<FileAsset[]>(`${base(id)}/future-states/${futureStateId}/files`);
-    },
-    uploadFile(id: string, futureStateId: string, file: File) {
-      return api.postFile<FileAsset>(`${base(id)}/future-states/${futureStateId}/files`, file);
-    },
-    unlinkFile(id: string, futureStateId: string, fileId: string) {
-      return api.delete<void>(`${base(id)}/future-states/${futureStateId}/files/${fileId}`);
-    },
-
-    // --- Relationships -------------------------------------------
-    listRelationships(id: string, futureStateId: string) {
-      return api.get<ContextStrategyLink[]>(`${base(id)}/future-states/${futureStateId}/relationships`);
-    },
-    createRelationship(id: string, futureStateId: string, kind: FutureStateLinkKind, targetId: string) {
-      return api.post<ContextStrategyLink>(`${base(id)}/future-states/${futureStateId}/relationships`, {
-        kind, target_id: targetId,
-      });
-    },
-    createSupersessionLink(id: string, futureStateId: string, oldFutureStateId: string, comment?: string) {
-      return api.post<ContextStrategyLink>(`${base(id)}/future-states/${futureStateId}/supersessions`, {
-        old_future_state_id: oldFutureStateId, comment: comment || null,
-      });
-    },
-  };
-}
-
-/** Every Future State endpoint, project-scoped — `id` parameters below are a
- * `project_id`. */
-export const projectFutureStateApi = buildFutureStateApi(projectBase);
-/** Every Future State endpoint, org-scoped — `id` parameters below are an
- * `organization_id`. */
-export const orgFutureStateApi = buildFutureStateApi(orgBase);
+/** A project's view of the Strategy types: the effective list, its own additions and overrides, hiding an organisation type and restoring it. */
+export const projectStrategyTypeApi = {
+  list(projectId: string) {
+    return api.get<EffectiveStrategyType[]>(`${projectBase(projectId)}/strategy-types`);
+  },
+  createLocal(projectId: string, name: string, displayOrder?: number, _text?: string, extras?: { code_prefix?: string | null }) {
+    return api.post<unknown>(`${projectBase(projectId)}/strategy-types`, {
+      name, display_order: displayOrder ?? null, code_prefix: extras?.code_prefix ?? null,
+    });
+  },
+  override(
+    projectId: string, typeRefId: string,
+    values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null; code_prefix?: string | null },
+  ) {
+    return api.put<unknown>(`${projectBase(projectId)}/strategy-types/${typeRefId}`, values);
+  },
+  move(projectId: string, typeRefId: string, position: number) {
+    return api.post<unknown>(`${projectBase(projectId)}/strategy-types/${typeRefId}/move`, { position });
+  },
+  delete(projectId: string, typeRefId: string) {
+    return api.delete<void>(`${projectBase(projectId)}/strategy-types/${typeRefId}`);
+  },
+  listHidden(projectId: string) {
+    return api.get<HiddenDefinition[]>(`${projectBase(projectId)}/strategy-types/hidden`);
+  },
+  restore(projectId: string, orgTypeIds?: string[]) {
+    return api.post<unknown>(`${projectBase(projectId)}/strategy-types/restore`, { org_type_ids: orgTypeIds ?? null });
+  },
+};
 
 // --- Pain Point --------------------------------------------------
 //
@@ -331,9 +261,9 @@ export const orgPainPointTypeApi = {
       name, definition: definition ?? null,
     });
   },
-  move(organizationId: string, painPointTypeId: string, direction: "up" | "down") {
+  move(organizationId: string, painPointTypeId: string, position: number) {
     return api.post<PainPointTypeDefinition>(
-      `${orgBase(organizationId)}/pain-point-types/${painPointTypeId}/move`, { direction }
+      `${orgBase(organizationId)}/pain-point-types/${painPointTypeId}/move`, { position }
     );
   },
   update(organizationId: string, painPointTypeId: string, values: { name?: string; is_active?: boolean; definition?: string }) {
@@ -362,6 +292,9 @@ export const projectPainPointApi = {
     values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null; definition?: string | null },
   ) {
     return api.put<ProjectPainPointType>(`${projectBase(projectId)}/pain-point-types/${typeRefId}`, values);
+  },
+  moveType(projectId: string, typeRefId: string, position: number) {
+    return api.post<unknown>(`${projectBase(projectId)}/pain-point-types/${typeRefId}/move`, { position });
   },
   deleteType(projectId: string, typeRefId: string) {
     return api.delete<void>(`${projectBase(projectId)}/pain-point-types/${typeRefId}`);
@@ -416,17 +349,8 @@ export const projectPainPointApi = {
       `${projectBase(projectId)}/pain-points/${painPointId}/scores${scoringQuery(params)}`, { scores },
     );
   },
-  archive(projectId: string, painPointId: string) {
-    return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/archive`);
-  },
-  unarchive(projectId: string, painPointId: string) {
-    return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/unarchive`);
-  },
 
   // --- Lifecycle (branching) -------------------------------------------------
-  triage(projectId: string, painPointId: string, comment?: string) {
-    return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/triage`, { comment: comment || null });
-  },
   reject(projectId: string, painPointId: string, comment: string) {
     return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/reject`, { comment });
   },
@@ -435,9 +359,6 @@ export const projectPainPointApi = {
   },
   accept(projectId: string, painPointId: string, comment?: string) {
     return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/accept`, { comment: comment || null });
-  },
-  address(projectId: string, painPointId: string, comment?: string) {
-    return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/address`, { comment: comment || null });
   },
   close(projectId: string, painPointId: string, comment?: string) {
     return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/close`, { comment: comment || null });
@@ -458,6 +379,13 @@ export const projectPainPointApi = {
   },
   removeCommentAttachment(projectId: string, painPointId: string, commentId: string, fileId: string) {
     return api.delete<void>(`${projectBase(projectId)}/pain-points/${painPointId}/comments/${commentId}/files/${fileId}`);
+  },
+  deleteComment(projectId: string, painPointId: string, commentId: string) {
+    return api.delete<void>(`${projectBase(projectId)}/pain-points/${painPointId}/comments/${commentId}`);
+  },
+  reactToComment(projectId: string, painPointId: string, commentId: string, reacted: boolean) {
+    const url = `${projectBase(projectId)}/pain-points/${painPointId}/comments/${commentId}/reaction`;
+    return setCommentReaction(url, reacted);
   },
 
   // --- Direct file attachments ("evidence") ----------------------------------
@@ -513,12 +441,6 @@ function buildGuidingPrincipleApi(base: (id: string) => string) {
     listVersions(id: string, guidingPrincipleId: string) {
       return api.get<GuidingPrincipleVersion[]>(`${base(id)}/guiding-principles/${guidingPrincipleId}/versions`);
     },
-    archive(id: string, guidingPrincipleId: string) {
-      return api.post<GuidingPrinciple>(`${base(id)}/guiding-principles/${guidingPrincipleId}/archive`);
-    },
-    unarchive(id: string, guidingPrincipleId: string) {
-      return api.post<GuidingPrinciple>(`${base(id)}/guiding-principles/${guidingPrincipleId}/unarchive`);
-    },
 
     // --- Lifecycle transitions (no `submit-for-review` — Guiding Principle's
     // own shorter lifecycle has no `under_review` step) ------------------------
@@ -530,9 +452,6 @@ function buildGuidingPrincipleApi(base: (id: string) => string) {
     },
     approve(id: string, guidingPrincipleId: string, comment?: string) {
       return api.post<GuidingPrinciple>(`${base(id)}/guiding-principles/${guidingPrincipleId}/approve`, { comment: comment || null });
-    },
-    activate(id: string, guidingPrincipleId: string, comment?: string) {
-      return api.post<GuidingPrinciple>(`${base(id)}/guiding-principles/${guidingPrincipleId}/activate`, { comment: comment || null });
     },
     supersede(id: string, guidingPrincipleId: string, comment?: string) {
       return api.post<GuidingPrinciple>(`${base(id)}/guiding-principles/${guidingPrincipleId}/supersede`, { comment: comment || null });
@@ -556,6 +475,13 @@ function buildGuidingPrincipleApi(base: (id: string) => string) {
     },
     removeCommentAttachment(id: string, guidingPrincipleId: string, commentId: string, fileId: string) {
       return api.delete<void>(`${base(id)}/guiding-principles/${guidingPrincipleId}/comments/${commentId}/files/${fileId}`);
+    },
+    deleteComment(id: string, guidingPrincipleId: string, commentId: string) {
+      return api.delete<void>(`${base(id)}/guiding-principles/${guidingPrincipleId}/comments/${commentId}`);
+    },
+    reactToComment(id: string, guidingPrincipleId: string, commentId: string, reacted: boolean) {
+      const url = `${base(id)}/guiding-principles/${guidingPrincipleId}/comments/${commentId}/reaction`;
+      return setCommentReaction(url, reacted);
     },
 
     // --- Direct file attachments -------------------------------------------
@@ -619,24 +545,10 @@ export const projectOpenQuestionApi = {
   update(projectId: string, openQuestionId: string, values: OpenQuestionFieldValues & { owner: PrincipalRef | null }) {
     return api.put<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}`, values);
   },
-  archive(projectId: string, openQuestionId: string) {
-    return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/archive`);
-  },
-  unarchive(projectId: string, openQuestionId: string) {
-    return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/unarchive`);
-  },
 
-  // --- Lifecycle (branching, two branch points) -------------------------------
+  // --- Lifecycle (branching) -------------------------------
   investigate(projectId: string, openQuestionId: string, comment?: string) {
     return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/investigate`, { comment: comment || null });
-  },
-  markReadyForDecision(projectId: string, openQuestionId: string, comment?: string) {
-    return api.post<OpenQuestion>(
-      `${projectBase(projectId)}/open-questions/${openQuestionId}/mark-ready-for-decision`, { comment: comment || null }
-    );
-  },
-  withdraw(projectId: string, openQuestionId: string, comment: string) {
-    return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/withdraw`, { comment });
   },
   resolve(projectId: string, openQuestionId: string, comment?: string) {
     return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/resolve`, { comment: comment || null });
@@ -657,6 +569,13 @@ export const projectOpenQuestionApi = {
   },
   removeCommentAttachment(projectId: string, openQuestionId: string, commentId: string, fileId: string) {
     return api.delete<void>(`${projectBase(projectId)}/open-questions/${openQuestionId}/comments/${commentId}/files/${fileId}`);
+  },
+  deleteComment(projectId: string, openQuestionId: string, commentId: string) {
+    return api.delete<void>(`${projectBase(projectId)}/open-questions/${openQuestionId}/comments/${commentId}`);
+  },
+  reactToComment(projectId: string, openQuestionId: string, commentId: string, reacted: boolean) {
+    const url = `${projectBase(projectId)}/open-questions/${openQuestionId}/comments/${commentId}/reaction`;
+    return setCommentReaction(url, reacted);
   },
 
   // --- Direct file attachments ("evidence") ----------------------------------

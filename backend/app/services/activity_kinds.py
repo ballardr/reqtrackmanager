@@ -74,7 +74,7 @@ CORE_ACTION_KINDS: dict[str, str] = {
                      "activated", "retired", "superseded", "proposed", "accepted", "archived", "unarchived", "restored",
                      "investigating", "triaged", "ready_for_decision", "addressed", "workflow_changed", "reconciled",
                      "approval_invalidated", "draft_discarded", "acknowledged", "enabled", "disabled",
-                     "treatment_needs_reassessment", "steps_skipped", "self_approved"), STATUS),
+                     "treatment_needs_reassessment", "steps_skipped", "self_approved", "stale_reminded", "still_needed"), STATUS),
     **dict.fromkeys(("linked", "unlinked", "relationship_added", "relationship_removed", "requirement_linked",
                      "requirement_unlinked", "action_linked", "action_unlinked", "evidence_linked", "evidence_unlinked",
                      "file_attached", "file_linked", "file_unlinked", "comment_file_attached", "comment_file_removed",
@@ -96,9 +96,10 @@ CORE_ACTION_KINDS: dict[str, str] = {
 
 #: Audit events kept for the audit trail only, never listed on a History or Activity page: the discussion shows the
 #: comment itself (`services.changes` merges the comments in), and a reaction or a removed attachment is not a change to
-#: the record. Written by `services.engagement.audit_comment`.
+#: the record. Written by `services.module_attachments`.
 AUDIT_TRAIL_ONLY_ACTIONS: frozenset[str] = frozenset({
-    "comment_added", "comment_edited", "comment_reacted", "comment_reaction_removed", "comment_attachment_removed",
+    "comment_added", "comment_edited", "comment_deleted", "comment_reacted", "comment_reaction_removed",
+    "comment_file_attached", "comment_file_removed", "comment_attachment_removed",
 })
 #: The record types whose comments those events are written against.
 AUDIT_TRAIL_ONLY_ENTITY_TYPES: frozenset[str] = frozenset({"requirement", "change_request", "requirement_action"})
@@ -137,7 +138,7 @@ CORE_METADATA_TYPES: dict[str, str] = {
         "scoring_enabled_models", "scoring_cell_rating_set", "scoring_band_set", "report_layout", "report_pack",
         "report_pack_set", "report_snippet", "report_folder", "report_placement", "report_run", "generated_report",
         "request_channel", "request_channel_definition", "external_system", "requirement_type", "artefact_type_link_rule", "restore",
-        "project_definition_sharing",
+        "project_definition_sharing", "record_review", "reinstate_window", "withdrawal_reason", "end_reason",
         "change_request_task", "change_request_vote", "baseline", "organization_module", "organization_module_subcomponent",
         "organization", "organization_dashboard", "announcement", "policy", "report_font", "server_module_default", "system",
     ), "structure"),

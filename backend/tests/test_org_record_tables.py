@@ -19,7 +19,6 @@ import pytest
 from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.modules.context_strategy.tests.test_context_strategy_relationships_api import (
-    _create_org_future_state,
     _create_org_strategy,
     _create_strategy,
 )
@@ -36,10 +35,10 @@ from app.modules.stakeholders.tests.test_stakeholder_api import _create_org_stak
 from app.modules.stakeholders.tests.test_stakeholder_groups import _group
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
 
-STRATEGY, FUTURE_STATE, GUIDING_PRINCIPLE, PERSONA, STAKEHOLDER, GROUP = (
-    "strategy", "future_state", "guiding_principle", "persona", "stakeholder", "stakeholder_group",
+STRATEGY, GUIDING_PRINCIPLE, PERSONA, STAKEHOLDER, GROUP = (
+    "strategy", "guiding_principle", "persona", "stakeholder", "stakeholder_group",
 )
-ORG_TYPES = (STRATEGY, FUTURE_STATE, GUIDING_PRINCIPLE, PERSONA, STAKEHOLDER, GROUP)
+ORG_TYPES = (STRATEGY, GUIDING_PRINCIPLE, PERSONA, STAKEHOLDER, GROUP)
 #: Organisation-owned types whose organisation list only exports (they give a reason in `not_importable`).
 EXPORT_ONLY_ORG_TYPES = ("compliance_requirement",)
 #: Types with an organisation tier whose export/import is exercised by their own module's tests (the inbox of Product
@@ -53,7 +52,6 @@ SH = "/api/v1/orgs/{oid}/modules/stakeholders"
 #: type -> (the column a test edits, its new value, a minimal create row)
 EDIT = {
     STRATEGY: ("objective", "Win every segment", {"title": "New strategy", "objective": "Grow"}),
-    FUTURE_STATE: ("desired_state", "Fully automated", {"title": "New future state"}),
     GUIDING_PRINCIPLE: ("rationale", "People get hurt otherwise", {"name": "New principle", "principle_statement": "Be safe"}),
     PERSONA: ("goals", "Finish the day early", {"name": "New persona"}),
     STAKEHOLDER: ("target_cadence", "Monthly", {"name": "New stakeholder"}),
@@ -82,7 +80,6 @@ def world(client, admin_token):
         assert resp.status_code in (200, 204), resp.text
     records = {
         STRATEGY: _create_org_strategy(client, token, org["id"]),
-        FUTURE_STATE: _create_org_future_state(client, token, org["id"]),
         GUIDING_PRINCIPLE: _create_org_guiding_principle(client, token, org["id"]),
         PERSONA: _create_org_persona(client, token, org["id"]),
         STAKEHOLDER: _create_org_stakeholder(client, token, org["id"]),
@@ -261,7 +258,7 @@ def test_a_filter_the_organisation_list_cannot_honour_is_refused(world):
 def test_an_organisation_filter_narrows_the_file(world):
     _create_org_persona(world["client"], world["token"], world["org"]["id"], name="Zebra")
     assert [r["name"] for r in _rows(_export(world, PERSONA, search="zebra"))] == ["Zebra"]
-    assert _rows(_export(world, PERSONA, status="retired")) == []
+    assert _rows(_export(world, PERSONA, status="withdrawn")) == []
 
 
 # --- personal data ----------------------------------------------------------------------------------------------
@@ -363,3 +360,48 @@ def test_every_organisation_tier_declares_its_gate_and_columns_with_the_same_key
         assert tier.subcomponent or not definition.sub_components, f"{key} needs the sub-component its module declares"
         assert (tier.create is not None and tier.update is not None) or key in get_not_importable_types(), key
         assert tier.filter_params <= provider.filter_params | {"include_archived"}, key
+
+
+# --- copy -------------------------------------------------------------------------------------------------------------
+
+
+def _copy(world, record_type: str, code: str, *, title: str | None = None, token: str | None = None):
+    return world["client"].post(
+        f"{_base(world, record_type)}/rows/{code}/copy", json={} if title is None else {"title": title},
+        headers=auth_headers(token or world["token"]),
+    )
+
+
+@pytest.mark.parametrize("record_type", ORG_TYPES)
+def test_a_copy_of_an_organisation_record_is_a_new_record_of_the_organisation(world, record_type):
+    source = _rows(_export(world, record_type))[0]
+    resp = _copy(world, record_type, source["code"])
+    assert resp.status_code == 201, resp.text
+    copied = resp.json()
+    rows = {r["code"].removeprefix(f"{world['org']['code']}-"): r for r in _rows(_export(world, record_type))}
+    assert len(rows) == 2 and copied["code"] in rows and copied["code"] != source["code"].removeprefix(f"{world['org']['code']}-")
+    title_key = "name" if "name" in source else "title"
+    assert rows[copied["code"]][title_key] == f"{source[title_key]} (copy)"
+
+
+def test_a_copy_of_an_organisation_record_may_be_given_its_own_title(world):
+    source = _rows(_export(world, PERSONA))[0]
+    copied = _copy(world, PERSONA, source["code"], title="Night shift lead").json()
+    names = [r["name"] for r in _rows(_export(world, PERSONA))]
+    assert "Night shift lead" in names and copied["artefact_type"] == PERSONA
+
+
+def test_a_member_who_may_not_create_cannot_copy_an_organisation_record(world):
+    source = _rows(_export(world, PERSONA))[0]
+    resp = _copy(world, PERSONA, source["code"], token=_plain_member(world))
+    assert resp.status_code == 403, resp.text
+    assert len(_rows(_export(world, PERSONA))) == 1
+    unknown = _copy(world, PERSONA, "PER-999")
+    assert unknown.status_code == 404, unknown.text
+
+
+def test_the_organisation_columns_say_whether_the_caller_may_copy(world):
+    mine = world["client"].get(f"{_base(world, PERSONA)}/columns", headers=auth_headers(world["token"])).json()
+    assert mine["copyable"] is True and mine["can_copy"] is True
+    plain = world["client"].get(f"{_base(world, PERSONA)}/columns", headers=auth_headers(_plain_member(world))).json()
+    assert plain["copyable"] is True and plain["can_copy"] is False

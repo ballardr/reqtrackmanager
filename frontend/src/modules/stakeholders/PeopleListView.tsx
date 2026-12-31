@@ -57,7 +57,7 @@ export function PeopleListView({
       scopeLabel="project"
       emptyText="Nothing recorded for this project yet."
       showScope
-      // Personas, Stakeholders and Needs share one lifecycle (draft, active, retired), so one map serves them all.
+      // Personas, Stakeholders and Needs share one lifecycle (draft, active, withdrawn), so one map serves them all.
       statusLabel={PERSONA_STATUS_LABEL}
       statusTone={PERSONA_STATUS_TONE}
       scopeLabels={PERSONA_SCOPE_LABEL}

@@ -12,9 +12,10 @@ REQUEST_STATUS_LABEL: dict[str, str] = {
     "new": "New",
     "under_review": "Under review",
     "accepted": "Accepted",
-    "delivered": "Delivered",
-    "declined": "Declined",
-    "duplicate": "Duplicate",
+    "completed": "Completed",
+    "rejected": "Rejected",
+    "withdrawn": "Withdrawn",
+    "abandoned": "Abandoned",
 }
 
 # Badge tones, mirroring the `*_TONE` maps in the frontend types by hand (a test pins them).
@@ -22,9 +23,10 @@ REQUEST_STATUS_TONE: dict[str, str] = {
     "new": "info",
     "under_review": "info",
     "accepted": "accent",
-    "delivered": "accent",
-    "declined": "muted",
-    "duplicate": "muted",
+    "completed": "accent",
+    "rejected": "muted",
+    "withdrawn": "muted",
+    "abandoned": "muted",
 }
 
 SUBMISSION_POLICY_LABEL: dict[str, str] = {

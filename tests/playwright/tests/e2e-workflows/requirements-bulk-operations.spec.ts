@@ -5,7 +5,7 @@ import { loginAs, openProject, PERSONAS, PROJECT_NAMES, selectProjectAdminGroup 
 /**
  * Job to be done: `RequirementsPage`'s list/table view supports selecting several requirements at once and applying
  * a bulk action to all of them (style guide "Pattern: bulk operations on a list"). Covers the golden path for both
- * bulk actions: archive and move-to-stage. The page loops over the existing single-requirement archive/update
+ * bulk actions: end and move-to-stage. The page loops over the existing single-requirement archive/update
  * endpoints client-side, so this spec is also the end-to-end proof that the loop reaches the server for every
  * selected row, not only the first.
  *
@@ -14,7 +14,7 @@ import { loginAs, openProject, PERSONAS, PROJECT_NAMES, selectProjectAdminGroup 
  * requirements, so it passes standalone or repeated against the same database.
  */
 test.describe("requirements list: bulk operations", () => {
-  test("select multiple requirements, bulk-archive, and bulk-move to a stage", async ({ page }) => {
+  test("select multiple requirements, bulk-end, and bulk-move to a stage", async ({ page }) => {
     const stamp = Date.now();
     const stageName = `E2E Bulk Target ${stamp}`;
     const names = [
@@ -57,7 +57,7 @@ test.describe("requirements list: bulk operations", () => {
     // list is paginated and shared Alpha-1 grows every run, so a new row
     // isn't guaranteed to be on page one. Setting the search once, up
     // front, also avoids the search-vs-reload race described below — the
-    // search never changes again while archive/move reloads are in flight.
+    // search never changes again while end/move reloads are in flight.
     await page.getByPlaceholder("Search by name or ID").fill(String(stamp));
 
     await test.step("create four throwaway requirements", async () => {
@@ -69,34 +69,26 @@ test.describe("requirements list: bulk operations", () => {
       }
     });
 
-    await test.step("select two rows via their own checkboxes and bulk-archive them", async () => {
+    await test.step("select two rows via their own checkboxes and end them", async () => {
       await rowCheckbox(names[0]).check();
       await rowCheckbox(names[1]).check();
       await expect(page.getByText("2 selected")).toBeVisible();
 
-      await page.getByRole("button", { name: "Archive selected" }).click();
-      const dialog = page.getByRole("dialog", { name: "Archive 2 requirements?" });
+      await page.getByRole("button", { name: "End selected" }).click();
+      const dialog = page.getByRole("dialog", { name: "End 2 requirements?" });
       await expect(dialog).toBeVisible();
-      await dialog.getByRole("button", { name: "Archive selected" }).click();
+      await dialog.getByRole("button", { name: "End selected" }).click();
 
       await expect(page.getByText("2 updated")).toBeVisible();
       await expect(page.getByText(names[0])).not.toBeVisible();
       await expect(page.getByText(names[1])).not.toBeVisible();
       // The selection and toolbar are gone once the batch completes.
       await expect(page.getByText(/\d+ selected/)).not.toBeVisible();
-      await expect(page.getByRole("button", { name: "Archive selected" })).not.toBeVisible();
+      await expect(page.getByRole("button", { name: "End selected" })).not.toBeVisible();
     });
 
     await test.step("select the remaining two rows and bulk-move them to the new stage", async () => {
-      // Selects the two remaining fixtures via their own row checkboxes,
-      // the same way the archive step above does — not the search box +
-      // header "Select all" combination, which races this page's own
-      // documented fetch effect (no request-cancellation guard: a fresh
-      // reload still in flight from the archive step above can resolve
-      // after a newly-filtered one and silently overwrite it). Header-
-      // checkbox "select all loaded rows" behaviour has its own dedicated
-      // Storybook coverage (`SelectAllHeaderCheckbox`); this spec only
-      // needs the golden path.
+      // The header's "select all loaded rows" checkbox has its own Storybook coverage (`SelectAllHeaderCheckbox`).
       await expect(page.getByText(names[2])).toBeVisible();
       await expect(page.getByText(names[3])).toBeVisible();
       await rowCheckbox(names[2]).check();

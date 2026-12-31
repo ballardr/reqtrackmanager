@@ -8,10 +8,10 @@
  *
  * Responsibilities:
  * - Offer exactly what the server says the person may do (`actions`): approve as the lifecycle's Promote move; reject,
- *   withdraw, revoke, resubmit, record a review and archive or restore from the actions menu; edit.
+ *   withdraw, revoke, resubmit and record a review from the actions menu; edit.
  * - Ask for the comment a move needs before sending it.
  *
- * Design decisions: evidence of an approved or archived exception is shown without the upload and remove controls.
+ * Design decisions: evidence of an approved or ended exception is shown without the upload and remove controls.
  */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -45,7 +45,7 @@ import { exceptionListPath } from "./paths";
 import { exceptionCoverLabel, EXCEPTION_STATUS_DESCRIPTION, EXCEPTION_STATUS_LABEL, EXCEPTION_STATUS_TONE } from "./types";
 import type { ExceptionDetail, ExceptionStatus } from "./types";
 
-const MAIN_PATH: readonly ExceptionStatus[] = ["requested", "approved"];
+const MAIN_PATH: readonly ExceptionStatus[] = ["under_review", "approved"];
 
 /** The moves that ask for a comment first, with what each dialog says. */
 const MOVES = {
@@ -54,12 +54,8 @@ const MOVES = {
     intro: "The record is then excepted from the rule. Approving your own request needs a comment and is marked as self-approved.",
   },
   reject: { title: "Reject this exception?", confirm: "Reject", required: true, done: "Exception rejected.", intro: "A comment saying why is required." },
-  revoke: {
-    title: "Revoke this exception?", confirm: "Revoke", required: true, done: "Exception revoked.",
-    intro: "The record is no longer excepted from the rule. A comment saying why is required.",
-  },
-  withdraw: { title: "Withdraw this request?", confirm: "Withdraw", required: false, done: "Request withdrawn.", intro: "It can be requested again." },
-  resubmit: { title: "Request this exception again?", confirm: "Request again", required: false, done: "Exception requested again.", intro: "It returns to Requested for a new decision." },
+  cancel: { title: "Cancel this request?", confirm: "Cancel request", required: false, done: "Request cancelled.", intro: "It can be requested again." },
+  resubmit: { title: "Request this exception again?", confirm: "Request again", required: false, done: "Exception requested again.", intro: "It returns to Under review for a new decision." },
 } as const;
 
 type Move = keyof typeof MOVES;
@@ -103,14 +99,14 @@ export function ExceptionDetailPage() {
     });
   }
 
-  const promote: LifecyclePromote | undefined = exception.status !== "requested" ? undefined
+  const promote: LifecyclePromote | undefined = exception.status !== "under_review" ? undefined
     : may.has("approve") ? approval.approve("approved", () => setMove("approve"))
     : { to: "approved", blockedReason: approval.blockedReason ?? "You may not approve this exception." };
   const offPath = MAIN_PATH.includes(exception.status) ? undefined : {
     key: exception.status,
     label: EXCEPTION_STATUS_LABEL[exception.status],
     description: EXCEPTION_STATUS_DESCRIPTION[exception.status],
-    after: exception.status === "revoked" ? "approved" : "requested",
+    after: exception.status === "withdrawn" ? "approved" : "under_review",
   };
 
   return (
@@ -121,13 +117,13 @@ export function ExceptionDetailPage() {
         recordLabel="Traceability exception"
         title={exception.title}
         code={exception.unique_code}
+        copy={{ artefactType: "traceability_exception", code: exception.unique_code, projectId }}
         approval={approval.status}
         tags={<RecordTags projectId={projectId} artefactType="traceability_exception" artefactId={exception.id} />}
-        back={{ to: exceptionListPath(projectId), label: "Traceability Exceptions" }}
+        back={{ to: exceptionListPath(projectId), label: "Traceability exceptions" }}
         badges={
           <>
             {exception.rule_changed && <Badge tone="warning">Rule changed since approval</Badge>}
-            {exception.is_archived && <Badge tone="muted">Archived</Badge>}
             <Badge tone={exception.covers ? "accent" : "muted"}>{exceptionCoverLabel(exception)}</Badge>
             <Badge tone={EXCEPTION_STATUS_TONE[exception.status]}>{EXCEPTION_STATUS_LABEL[exception.status]}</Badge>
           </>
@@ -140,14 +136,15 @@ export function ExceptionDetailPage() {
           promote,
         }}
         onEdit={may.has("edit") ? () => setDialog("edit") : undefined}
+        endState={{
+          artefactType: "traceability_exception", recordId: exception.id, projectId, onChanged: () => void exceptionApi.get(projectId, exceptionId).then(setException),
+          stateLabels: EXCEPTION_STATUS_LABEL, refreshKey: exception.status,
+        }}
         actions={[
           may.has("reject") && { label: "Reject", danger: true, onSelect: () => setMove("reject") },
-          may.has("withdraw") && { label: "Withdraw", onSelect: () => setMove("withdraw") },
-          may.has("revoke") && { label: "Revoke", danger: true, onSelect: () => setMove("revoke") },
+          may.has("cancel") && { label: "Cancel request", onSelect: () => setMove("cancel") },
           may.has("resubmit") && { label: "Request again", onSelect: () => setMove("resubmit") },
           may.has("review") && { label: "Record a review", onSelect: () => setDialog("review") },
-          may.has("archive") && { label: "Archive", onSelect: () => void act("archive", "Exception archived.") },
-          may.has("unarchive") && { label: "Restore", onSelect: () => void act("unarchive", "Exception restored.") },
         ]}
       />
 
@@ -199,10 +196,10 @@ export function ExceptionDetailPage() {
         recordId={exception.id}
         noun="exception"
         currentUserId={user?.id}
-        attachmentsReadOnly={approved || exception.is_archived || !may.has("edit")}
+        attachmentsReadOnly={approved || exception.is_ended || !may.has("edit")}
         attachmentsHint={
           approved ? "This exception is approved; its evidence is fixed."
-            : exception.is_archived ? "This exception is archived." : "Only the requester or a Traceability Manager may change the evidence."
+            : exception.is_ended ? "This exception has ended." : "Only the requester or a Traceability Manager may change the evidence."
         }
       />
 

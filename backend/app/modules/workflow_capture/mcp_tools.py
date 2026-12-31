@@ -63,7 +63,7 @@ _FLOW = _path("flow_id", "The flow, one of the `flows` of the workflow.")
 _ROW_VERSION = _body(
     "row_version", "integer", "The record's `row_version` as last read (409 when another change came first).", required=True,
 )
-_INCLUDE_ARCHIVED = _query("include_archived", "boolean", "Also list archived workflows.")
+_INCLUDE_ARCHIVED = _query("include_archived", "boolean", "Also list withdrawn and abandoned workflows.")
 _SEARCH = _query("search", "string", "Text matched against the code, name and description.")
 _VIEW = _query(
     "view", "string",
@@ -168,13 +168,13 @@ def _reads() -> list[McpToolDefinition]:
     return [
         _tool(
             "list_workflows",
-            "Lists the project's workflows (code, title, status, owner, counts). Archived ones only on request.",
+            "Lists the project's workflows (code, title, status, owner, counts). Archived and withdrawn ones only on request.",
             "GET", "/workflows",
             [
                 _INCLUDE_ARCHIVED, _SEARCH,
                 _query(
                     "status", "string",
-                    "Only workflows in this state: draft, in_review, approved or archived. An approved workflow with a "
+                    "Only workflows in this state: draft, under_review, approved or withdrawn. An approved workflow with a "
                     "pending revision counts as approved.",
                 ),
                 _query("type", "string", "Only workflows of the workflow type with this name (as `workflow_capture_list_workflow_types` names it)."),
@@ -230,7 +230,7 @@ def _reads() -> list[McpToolDefinition]:
         ),
         _tool(
             "get_actor_options",
-            "The records a lane may name as its actor: Personas, Stakeholders, Stakeholder Groups and architecture elements.",
+            "The records a lane may name as its actor: Personas, Stakeholders, Stakeholder groups and architecture elements.",
             "GET", "/workflows/{workflow_id}/actor-options", [_WORKFLOW],
         ),
         _tool(
@@ -271,7 +271,7 @@ def _writes() -> list[McpToolDefinition]:
         ),
         _tool(
             "delete_workflow",
-            "Deletes a draft workflow with its steps. Archive an approved one with `workflow_capture_transition_workflow`.",
+            "Deletes a draft workflow with its steps. Withdraw an approved one with `workflow_capture_transition_workflow`.",
             "DELETE", "/workflows/{workflow_id}", [_WORKFLOW, _DELETE_LINKS],
         ),
         _tool(
@@ -440,10 +440,11 @@ def _process() -> list[McpToolDefinition]:
     return [
         _tool(
             "transition_workflow",
-            "Moves a workflow to `draft`, `in_review`, `approved` or `archived`; `get_workflow` lists the moves you may make. "
+            "Moves a workflow to `draft`, `under_review` or `approved`; `get_workflow` lists the moves you may make. To withdraw or "
+            "abandon a workflow use `withdraw_record` or `abandon_record`. "
             "Submitting and approving run the flow check and refuse errors. Only an approver may approve; a project may skip "
             "the review step, so a draft can be approved directly. Through MCP, approving also needs the project's and "
-            "organisation's AI approval switches (otherwise ask a person to approve on screen). Approving also archives the "
+            "organisation's AI approval switches (otherwise ask a person to approve on screen). Approving also withdraws the "
             "workflows it replaces; `archive_outcomes` in the response says what happened to each. To change an approved "
             "workflow use `workflow_capture_start_revision`.",
             "POST", "/workflows/{workflow_id}/transition",
@@ -463,8 +464,8 @@ def _process() -> list[McpToolDefinition]:
         _tool(
             "copy_workflow",
             "Makes a draft workflow that starts as a copy of another workflow's lanes, areas, stages and steps (fresh step "
-            "codes; links, comments and tags are not copied). With `replaces`, the copy also replaces the source: approving "
-            "the copy archives the source. Then link what it addresses with `workflow_capture_link_addresses`.",
+            "codes; links and comments are not copied, tags and places are). With `replaces`, the copy also replaces the "
+            "source: approving the copy archives the source. Then link what it addresses with `workflow_capture_link_addresses`.",
             "POST", "/workflows/copy",
             [_body("source_workflow_id", "uuid", "The workflow to copy.", required=True),
              _body("title", "string", "The copy's title; by default the source's with \" (copy)\"."),
@@ -473,8 +474,9 @@ def _process() -> list[McpToolDefinition]:
         ),
         _tool(
             "supersede_workflow",
-            "Records that this workflow replaces another workflow of the project. Approving this workflow then archives the "
-            "replaced one; when this one is already approved the replaced one is archived at once. The response's "
+            "Records that this workflow replaces another workflow of the project. Approving this workflow then takes the "
+            "replaced one out of use (an approved one is withdrawn with the reason Superseded, any other archived); when this one is "
+            "already approved this happens at once. The response's "
             "`archive_outcomes` says whether it was archived and, if not, why (for example another workflow calls it).",
             "POST", "/workflows/{workflow_id}/supersede",
             [

@@ -58,7 +58,7 @@ export const ShowsAxesAndDefaults: Story = {
     await expect(canvas.getByText("Severity")).toBeInTheDocument();
     await expect(canvas.getByText("Frequency")).toBeInTheDocument();
     // Levels are weight-ordered, not manually reordered.
-    await expect(canvas.queryByRole("button", { name: "Move up" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
     // On an organisation page the module default is not a state to show: no pill, and no reset while nothing is custom.
     await expect(canvas.queryByText("Module default")).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Reset to module default" })).toBeNull();
@@ -161,6 +161,7 @@ export const CustomCriteriaAndModelsShown: Story = {
     await expect(canvas.getByRole("button", { name: "Edit Strategic fit" })).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Hide Impact" })).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("checkbox", { name: "Show Weighted value" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save models shown" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       `/api/v1/orgs/${ORG_ID}/scoring-schemes/enhancement_request/enabled-models`, { models: ["ice"] },
     ));

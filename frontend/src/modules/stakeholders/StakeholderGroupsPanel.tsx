@@ -28,7 +28,12 @@ import type { CollectedLink } from "../../api/artefactLinks";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { placeOf, reorderRowsOf, type ReorderRow } from "../../components/reorderSlots";
+import { ReorderGrip, RowReorder, type RowMove } from "../../components/RowReorder";
+import { t } from "../../i18n/strings";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { FolderTreeList, type FolderTreeColumn } from "../../components/FolderTreeList";
 import { ListActions } from "../../components/ListActions";
 import { LabeledSelect } from "../../components/LabeledSelect";
@@ -40,11 +45,11 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
 import { useOpenFolders } from "../../hooks/useOpenFolders";
-import { useUrlSort } from "../../hooks/useUrlFilter";
+import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import type { FolderNode } from "../../utils/reportFolders";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { orgStakeholderApi, orgStakeholderGroupApi, projectStakeholderApi, projectStakeholderGroupApi } from "./api";
-import { type GroupNode, ancestorsOf, buildGroupTree, groupFolderNodes, parentGroupIds } from "./groupTree";
+import { type GroupNode, ancestorsOf, buildGroupTree, groupFolderNodes, groupsWithParents, parentGroupIds } from "./groupTree";
 import { GroupsFromTextModal } from "./GroupsFromTextModal";
 import { StakeholderGroupFormModal } from "./StakeholderGroupFormModal";
 import type {
@@ -54,6 +59,7 @@ import { STAKEHOLDER_SCOPE_LABEL } from "./types";
 import { Badge } from "../../components/Badge";
 import { MarkdownView } from "../../components/MarkdownView";
 
+const strings = t();
 const MEMBER_SORT_KEYS = ["name", "membership"] as const;
 
 /** The text of the Membership column: a direct member of the group, or one of a group beneath it. */
@@ -105,6 +111,8 @@ export function StakeholderGroupsPanel({
   // The hook keeps a set of ids per list; here it holds the collapsed groups, so a new group under a parent is visible.
   const [collapsed, setCollapsed] = useOpenFolders(`stakeholder-groups-collapsed-${tier}-${scopeId}`);
   const [memberSort, setMemberSort] = useUrlSort(MEMBER_SORT_KEYS);
+  const [memberSearch, setMemberSearch] = useUrlText("member_search");
+  const [search, setSearch] = useUrlText("group_search");
   const opened = useRef(false);
 
   useEffect(() => {
@@ -143,18 +151,6 @@ export function StakeholderGroupsPanel({
   const tree = useMemo(() => buildGroupTree(groups ?? []), [groups]);
   const nodes = useMemo(() => groupFolderNodes(tree), [tree]);
   const expanded = useMemo(() => new Set(parentGroupIds(tree).filter((id) => !collapsed.has(id))), [tree, collapsed]);
-  // A group's siblings of its own tier, in order: Move up and Move down act among them.
-  const siblingsById = useMemo(() => {
-    const found = new Map<string, GroupNode[]>();
-    const visit = (level: GroupNode[]) => {
-      for (const n of level) {
-        found.set(n.id, level.filter((g) => g.scope === n.scope));
-        visit(n.children);
-      }
-    };
-    visit(tree);
-    return found;
-  }, [tree]);
   const selected = groups?.find((g) => g.id === selectedId) ?? null;
   const editable = (g: StakeholderGroup) => g.scope === tier;
 
@@ -261,20 +257,26 @@ export function StakeholderGroupsPanel({
     },
   ];
 
+  const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? "";
+  /** A group is put in order among its siblings of its own tier, and only where that tier is edited. */
+  const tierOf = (id: string) => {
+    const group = groups.find((g) => g.id === id);
+    return group && editable(group) ? group.scope : null;
+  };
+  function moveGroup(rows: ReorderRow[], move: RowMove) {
+    const position = placeOf(rows, move, tierOf);
+    void act(() => groupApi.move(scopeId, move.id, position), strings.reorder.moved(groupName(move.id), position), "Could not move this group.");
+  }
+
   /** The row's actions menu; a group of the other tier (the organisation's, in a project) has none. */
   function actionsFor(group: GroupNode) {
     return editable(group) ? <ActionMenu triggerLabel={`Actions for ${group.name}`} items={menuFor(group)} /> : null;
   }
 
   function menuFor(group: GroupNode): ActionMenuItem[] {
-    const siblings = siblingsById.get(group.id) ?? [];
-    const index = siblings.findIndex((g) => g.id === group.id);
-    const moveFailed = "Could not move this group.";
     return [
       { label: "Edit", onSelect: () => { setFormError(null); setForm({ initial: group }); } },
       { label: `Add group under ${group.name}`, onSelect: () => { setFormError(null); setForm({ parentId: group.id }); } },
-      { label: "Move up", disabled: index <= 0, onSelect: () => void act(() => groupApi.move(scopeId, group.id, "up"), "Group moved.", moveFailed) },
-      { label: "Move down", disabled: index === siblings.length - 1, onSelect: () => void act(() => groupApi.move(scopeId, group.id, "down"), "Group moved.", moveFailed) },
       { label: "Delete", danger: true, onSelect: () => setDeleting(group) },
     ];
   }
@@ -305,36 +307,60 @@ export function StakeholderGroupsPanel({
         {organizationId && <ListActions organizationId={organizationId} recordType="stakeholder_group" onImported={reload} />}
       </div>
 
-      <FolderTreeList<GroupNode>
-        nodes={nodes}
-        order="given"
-        label="Stakeholder groups"
-        expanded={expanded}
-        onToggle={(id, open) => setCollapsed(id, !open)}
-        folderIcon={() => <Users aria-hidden="true" />}
-        itemView={() => ({ icon: <Users aria-hidden="true" />, iconLabel: "Stakeholder group" })}
-        onOpenItem={(g) => setSelectedId(g.id)}
-        isSelected={(g) => g.id === selectedId}
-        columns={columns}
-        emptyText="No Stakeholder groups yet. Groups classify stakeholders — for example by client or business group — and can be nested."
-        renderItemActions={actionsFor}
-        renderFolderActions={(node) => (node.item ? actionsFor(node.item) : null)}
-      />
+      <FilteredRows
+        sectionKey="stakeholders.groups" rows={groups} noun="groups" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+        searchPlaceholder="Search by name or code" searchText={(g) => [g.name, g.unique_code]}
+      >
+        {(matching) => {
+          const shown = search.trim() ? groupsWithParents(groups, matching) : { nodes, expanded };
+          const orderRows = reorderRowsOf(shown.nodes, shown.expanded);
+          return (
+            <RowReorder
+              rows={orderRows} siblingsOnly groupOf={tierOf} enabled={!search.trim()} disabledReason={strings.reorder.clearSearch}
+              noun="group" labelOf={groupName} onMove={(move) => moveGroup(orderRows, move)}
+            >
+            <FolderTreeList<GroupNode>
+              nodes={shown.nodes}
+              order="given"
+              label="Stakeholder groups"
+              expanded={shown.expanded}
+              onToggle={(id, open) => setCollapsed(id, !open)}
+              folderIcon={() => <Users aria-hidden="true" />}
+              itemView={() => ({ icon: <Users aria-hidden="true" />, iconLabel: "Stakeholder group" })}
+              onOpenItem={(g) => setSelectedId(g.id)}
+              isSelected={(g) => g.id === selectedId}
+              columns={columns}
+              emptyText="No Stakeholder groups yet. Groups classify stakeholders — for example by client or business group — and can be nested."
+              renderGrip={(node) => <ReorderGrip id={node.id} />}
+              renderItemActions={actionsFor}
+              renderFolderActions={(node) => (node.item ? actionsFor(node.item) : null)}
+            />
+            </RowReorder>
+          );
+        }}
+      </FilteredRows>
 
       {selected && (
         <div className="stack" style={{ gap: "var(--space-3)" }} aria-label={`Members of ${selected.name}`} role="region">
           <h2 style={{ margin: 0, fontSize: "1rem" }}>Members of {selected.name}</h2>
           {selected.description && <MarkdownView className="text-muted" text={selected.description} />}
           {members === null ? <Spinner /> : (
-            <DirectoryTable
-              ariaLabel={`Members of ${selected.name}`}
-              columns={memberColumns}
-              rows={shownMembers}
-              rowKey={(m) => m.stakeholder_id}
-              sort={memberSort}
-              onSort={(key) => setMemberSort(cycleSort(memberSort, key as (typeof MEMBER_SORT_KEYS)[number]))}
-              emptyState={<p className="text-muted" style={{ margin: 0 }}>No stakeholders in this group yet.</p>}
-            />
+            <FilteredRows
+              sectionKey="stakeholders.groupMembers" rows={shownMembers} noun="members" search={memberSearch} onSearch={setMemberSearch} searchAbove={DEFAULT_LIST_CAP}
+              searchPlaceholder="Search by name" searchText={(m) => [m.name]}
+            >
+              {(matching) => (
+                <DirectoryTable
+                  ariaLabel={`Members of ${selected.name}`}
+                  columns={memberColumns}
+                  rows={matching}
+                  rowKey={(m) => m.stakeholder_id}
+                  sort={memberSort}
+                  onSort={(key) => setMemberSort(cycleSort(memberSort, key as (typeof MEMBER_SORT_KEYS)[number]))}
+                  emptyState={<p className="text-muted" style={{ margin: 0 }}>No stakeholders in this group yet.</p>}
+                />
+              )}
+            </FilteredRows>
           )}
           {editable(selected) && (
             <div className="row" style={{ gap: "var(--space-3)", alignItems: "flex-end" }}>

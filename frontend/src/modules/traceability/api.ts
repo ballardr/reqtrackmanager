@@ -7,7 +7,12 @@
  * and governance health with its settings. `organizationId` / `projectId` match the endpoint's scope.
  */
 import { api } from "../../api/client";
+import type { StaleRowInput } from "../../api/stalePolicy";
 import type {
+  ConfigurationApply,
+  ConfigurationRequirement,
+  ProfileConfiguration,
+  ProjectConfiguration,
   AccessPreview,
   ApprovalPolicyValues,
   BaselineFields,
@@ -15,6 +20,7 @@ import type {
   BaselinePreview,
   BaselineSettings,
   ExemptionValues,
+  GovernanceOverview,
   Health,
   CrossProjectCounting,
   CrossProjectSettings,
@@ -35,14 +41,18 @@ import type {
   ProfileDetail,
   ProfileLifecycle,
   ProfileRequiredGroups,
+  LinkReviewRule,
+  ProfileLinkReview,
   ProfileReview,
   ProfileStageWorkflow,
   ProfileTarget,
   ProfileTargetKind,
   ProfileUpdateValues,
+  ProjectProfileView,
   ProjectApproval,
   ProjectBaseline,
   ProjectProfiles,
+  ProjectLinkReview,
   ProjectReview,
   RequiredGroupValues,
   ReviewSettingsValues,
@@ -89,6 +99,10 @@ export const profileApi = {
     api.get<ProfileLifecycle>(`${profileUrl(organizationId, profileId)}/lifecycle`),
   setLifecycleRequired: (organizationId: string, profileId: string, artefactType: string, required: string[]) =>
     api.put<ProfileLifecycle>(`${profileUrl(organizationId, profileId)}/lifecycle/${artefactType}`, { required }),
+  setStale: (organizationId: string, profileId: string, row: StaleRowInput) =>
+    api.post<ProfileLifecycle>(`${profileUrl(organizationId, profileId)}/lifecycle-stale`, row),
+  removeStale: (organizationId: string, profileId: string, artefactType: string) =>
+    api.delete<ProfileLifecycle>(`${profileUrl(organizationId, profileId)}/lifecycle-stale/${encodeURIComponent(artefactType)}`),
   setLifecycleSkip: (organizationId: string, profileId: string, forbidden: boolean) =>
     api.put<ProfileLifecycle>(`${profileUrl(organizationId, profileId)}/lifecycle/skip`, { forbidden }),
   stageWorkflow: (organizationId: string, profileId: string) =>
@@ -109,6 +123,21 @@ export const profileApi = {
     api.get<ProfileReview>(`${profileUrl(organizationId, profileId)}/review`),
   setReview: (organizationId: string, profileId: string, artefactType: string, settings: ReviewSettingsValues) =>
     api.put<ProfileReview>(`${profileUrl(organizationId, profileId)}/review/${artefactType}`, settings),
+
+  linkReview: (organizationId: string, profileId: string) =>
+    api.get<ProfileLinkReview>(`${profileUrl(organizationId, profileId)}/link-review`),
+  /** Replaces the profile's link review rows. */
+  setLinkReview: (organizationId: string, profileId: string, rules: LinkReviewRule[]) =>
+    api.put<ProfileLinkReview>(`${profileUrl(organizationId, profileId)}/link-review`, { rules }),
+
+  configuration: (organizationId: string, profileId: string) =>
+    api.get<ProfileConfiguration>(`${profileUrl(organizationId, profileId)}/configuration`),
+  /** Replaces the profile's configuration requirements. */
+  setConfiguration: (organizationId: string, profileId: string, rows: ConfigurationRequirement[]) =>
+    api.put<ProfileConfiguration>(`${profileUrl(organizationId, profileId)}/configuration`, { rows }),
+  /** Applies the profile's Apply once and Apply and lock requirements again to every project it reaches. */
+  applyConfiguration: (organizationId: string, profileId: string) =>
+    api.post<ConfigurationApply>(`${profileUrl(organizationId, profileId)}/configuration/apply`),
 
   baseline: (organizationId: string, profileId: string) =>
     api.get<ProfileBaseline>(`${profileUrl(organizationId, profileId)}/baseline`),
@@ -149,6 +178,11 @@ export const healthDefaultApi = {
 /** A project's profiles, choices, policy and governance health. */
 export const projectGovernanceApi = {
   profiles: (projectId: string) => api.get<ProjectProfiles>(`${projectBase(projectId)}/profiles`),
+  /** Every governance setting of the project with its source, lock and the people who can change it. */
+  overview: (projectId: string) => api.get<GovernanceOverview>(`${projectBase(projectId)}/governance-overview`),
+  /** A profile that reaches the project, read as it applies there. */
+  profileInProject: (projectId: string, profileId: string) =>
+    api.get<ProjectProfileView>(`${projectBase(projectId)}/profiles/${profileId}/in-project`),
   /** Opts out of a Default profile (`false`), in to an Opt-in profile (`true`) or clears the choice (`null`). */
   setChoice: (projectId: string, profileId: string, optedIn: boolean | null) =>
     api.put<ProjectProfiles>(`${projectBase(projectId)}/profiles/${profileId}/choice`, { opted_in: optedIn }),
@@ -166,6 +200,19 @@ export const projectGovernanceApi = {
   /** Sets the project's own review settings for a type; `null` follows the nearest ancestor project. */
   setReview: (projectId: string, artefactType: string, settings: ReviewSettingsValues | null) =>
     api.put<ProjectReview>(`${projectBase(projectId)}/review-policies/${artefactType}`, { settings }),
+
+  linkReview: (projectId: string) => api.get<ProjectLinkReview>(`${projectBase(projectId)}/link-review-policies`),
+  /** Replaces the project's own link review rows; `null` follows the nearest ancestor project. */
+  setLinkReview: (projectId: string, rules: LinkReviewRule[] | null) =>
+    api.put<ProjectLinkReview>(`${projectBase(projectId)}/link-review-policies`, { rules }),
+
+  configuration: (projectId: string) => api.get<ProjectConfiguration>(`${projectBase(projectId)}/configuration-requirements`),
+  /** Replaces the project's own configuration requirements; `null` follows the nearest ancestor project. */
+  setConfiguration: (projectId: string, rows: ConfigurationRequirement[] | null) =>
+    api.put<ProjectConfiguration>(`${projectBase(projectId)}/configuration-requirements`, { rows }),
+  /** Applies the project's Apply once and Apply and lock requirements again, including a value the project has changed. */
+  applyConfiguration: (projectId: string) =>
+    api.post<ConfigurationApply>(`${projectBase(projectId)}/configuration-requirements/apply`),
 
   baseline: (projectId: string) => api.get<ProjectBaseline>(`${projectBase(projectId)}/baseline-policy`),
   /** Sets the project's own baseline policy; `null` follows the nearest ancestor project. */
@@ -185,15 +232,17 @@ export const projectGovernanceApi = {
 
 /** Export and import of governance policy files, for the organisation's profiles and for a project's own profiles and policy. */
 export const policyFileApi = {
-  exportOrganization: (organizationId: string, profileIds: string[]) =>
-    api.get<PolicyFile>(`${orgBase(organizationId)}/policy-files/export${profileQuery(profileIds)}`),
+  exportOrganization: (organizationId: string, profileIds: string[], kinds: string[] = []) =>
+    api.get<PolicyFile>(`${orgBase(organizationId)}/policy-files/export${profileQuery(profileIds, kindQuery(kinds))}`),
   previewOrganization: (organizationId: string, file: PolicyFile, choices: PolicyImportChoices) =>
     api.post<PolicyPlan>(`${orgBase(organizationId)}/policy-files/preview`, { file, ...choices }),
   applyOrganization: (organizationId: string, file: PolicyFile, choices: PolicyImportChoices, digest: string) =>
     api.post<PolicyPlan>(`${orgBase(organizationId)}/policy-files/apply`, { file, ...choices, preview_digest: digest }),
-  exportProject: (projectId: string, profileIds: string[], includeOwnPolicies: boolean) =>
+  exportProject: (projectId: string, profileIds: string[], includeOwnPolicies: boolean, options: PolicyExportOptions = {}) =>
     api.get<PolicyFile>(
-      `${projectBase(projectId)}/policy-files/export${profileQuery(profileIds, [`include_own_policies=${includeOwnPolicies}`])}`,
+      `${projectBase(projectId)}/policy-files/export${profileQuery(profileIds, [
+        `include_own_policies=${includeOwnPolicies}`, ...kindQuery(options.kinds ?? []), ...(options.scope ? [`scope=${options.scope}`] : []),
+      ])}`,
     ),
   previewProject: (projectId: string, file: PolicyFile, choices: PolicyImportChoices) =>
     api.post<PolicyPlan>(`${projectBase(projectId)}/policy-files/preview`, { file, ...choices }),
@@ -222,6 +271,17 @@ export const setupFileApi = {
 /** @param sections The section keys to export (none exports all). @returns The query string. */
 function sectionQuery(sections: string[]): string {
   return sections.length > 0 ? `?${sections.map((key) => `section=${encodeURIComponent(key)}`).join("&")}` : "";
+}
+
+/** What a project's policy file export is limited to: the policy kinds (none is every kind) and whether it carries the policy in effect. */
+export interface PolicyExportOptions {
+  kinds?: string[];
+  scope?: "own" | "in_effect";
+}
+
+/** @param kinds The policy kinds to export (none exports every kind). @returns The `kind` query parameters. */
+function kindQuery(kinds: string[]): string[] {
+  return kinds.map((kind) => `kind=${encodeURIComponent(kind)}`);
 }
 
 /** @param profileIds The profiles to export (none exports all). @param extra More query parameters. @returns The query string. */

@@ -126,7 +126,8 @@ def fake(tmp_path):
     docker.write_text(_FAKE_DOCKER)
     docker.chmod(0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DEMO_", "IMAGE_TAG", "GHCR_"))}
-    env.update(PATH=f"{bin_dir}:{env['PATH']}", FAKE=str(state), PREFIX=PREFIX, FAKE_PULL="same", DEMO_HOST_STATE_DIR=str(tmp_path / "host"))
+    env.update(PATH=f"{bin_dir}:{env['PATH']}", FAKE=str(state), PREFIX=PREFIX, FAKE_PULL="same", DEMO_HOST_STATE_DIR=str(tmp_path / "host"),
+               DEMO_SECRETS_FILE=str(tmp_path / "secrets.env"))
     for service in SERVICES:
         (state / f"{PREFIX}-{service}:latest".replace("/", "_").replace(":", "_")).write_text(f"sha256:{1:064d}")
     return env, state, state / "log"

@@ -30,15 +30,12 @@ from sqlalchemy import select
 from app.database import SessionLocal
 from app.models.requirement import Requirement, RequirementVersion
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleVersion,
     Strategy,
     StrategyVersion,
 )
 from app.modules.context_strategy.tests.test_context_strategy_api import _PAYLOAD as STRATEGY_PAYLOAD
-from app.modules.context_strategy.tests.test_context_strategy_future_state_api import _PAYLOAD as FUTURE_STATE_PAYLOAD
 from app.modules.context_strategy.tests.test_context_strategy_guiding_principle_api import (
     _PAYLOAD as GUIDING_PRINCIPLE_PAYLOAD,
 )
@@ -241,7 +238,6 @@ def test_a_requirement_approval_applies_on_top_of_a_concurrent_edit(world):
     ("collection", "model", "version_model", "fk_name", "payload", "field"),
     [
         ("strategies", Strategy, StrategyVersion, "strategy_id", STRATEGY_PAYLOAD, "title"),
-        ("future-states", FutureState, FutureStateVersion, "future_state_id", FUTURE_STATE_PAYLOAD, "title"),
         (
             "guiding-principles", GuidingPrinciple, GuidingPrincipleVersion, "guiding_principle_id",
             GUIDING_PRINCIPLE_PAYLOAD, "name",
@@ -266,7 +262,7 @@ def test_a_context_strategy_edit_and_transition_apply_on_top_of_a_concurrent_edi
 
     proposed = _raced(world, model, version_model, fk_name, record["id"], "POST", f"{base}/{record['id']}/propose", None)
     assert proposed["version_number"] == 5
-    assert proposed["status"] == "proposed"
+    assert proposed["status"] == "under_review"
 
 
 @pytest.mark.parametrize(

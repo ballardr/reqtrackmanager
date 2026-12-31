@@ -27,6 +27,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { HeadedSection } from "./HeadedSection";
 import { InlineMessage } from "./InlineMessage";
 import { Modal } from "./Modal";
+import { Notice } from "./Notice";
 import { OneTimeSecret } from "./OneTimeSecret";
 import { PrincipalBadge } from "./PrincipalBadge";
 import { ServiceBadge } from "./ServiceBadge";
@@ -49,9 +50,11 @@ function tokenState(token: ServiceUserToken, text: ReturnType<typeof useStrings>
  * @param onEdit Opens the edit form for this service user.
  * @param onChanged Called after a change so the list reloads.
  * @param onClose Closes the dialog.
+ * @param issueOnOpen Opens the Issue token form with the dialog (the Users list's Issue token row action).
+ * @param promptToIssue Shows the prompt to issue a first token, until one exists (a service user just created).
  */
 export function ServiceUserDetailModal({
-  organizationId, serviceUser, projects, onEdit, onChanged, onClose,
+  organizationId, serviceUser, projects, onEdit, onChanged, onClose, issueOnOpen = false, promptToIssue = false,
 }: {
   organizationId: string;
   serviceUser: ServiceUser;
@@ -59,13 +62,15 @@ export function ServiceUserDetailModal({
   onEdit: () => void;
   onChanged: () => void;
   onClose: () => void;
+  issueOnOpen?: boolean;
+  promptToIssue?: boolean;
 }) {
   const strings = useStrings();
   const text = strings.serviceUsers;
   const run = useMutation();
   const [tokens, setTokens] = useState<ServiceUserToken[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [issuing, setIssuing] = useState(false);
+  const [issuing, setIssuing] = useState(issueOnOpen && serviceUser.is_active && !serviceUser.is_archived);
   const [issueError, setIssueError] = useState<string | null>(null);
   const [secret, setSecret] = useState<ServiceUserTokenCreated | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -155,6 +160,7 @@ export function ServiceUserDetailModal({
             <button className="btn btn-primary" onClick={() => { setIssueError(null); setIssuing(true); }}>{text.issueToken}</button>
           ) : undefined}
         >
+        {promptToIssue && !secret && tokens?.length === 0 && serviceUser.is_active && <Notice>{text.issuePrompt}</Notice>}
         {secret && (
           <OneTimeSecret
             title={text.tokenSecretTitle} hint={secret.notice || text.tokenSecretHint} secret={secret.token}
@@ -205,7 +211,8 @@ export function ServiceUserDetailModal({
         </HeadedSection>
       </div>
 
-      {issuing && (
+      {/* Mounted after the dialog and its tokens: a form that mounts in the same pass as the dialog stacks beneath it. */}
+      {issuing && tokens !== null && (
         <ServiceUserTokenModal
           organizationId={organizationId} projects={projects} error={issueError}
           onCancel={() => setIssuing(false)} onSave={(draft) => void issue(draft)}

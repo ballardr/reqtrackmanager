@@ -48,4 +48,4 @@ A database backup holds password hashes and the encrypted columns, so the backup
 
 - [Configuration reference](../installation-deployment/configuration-reference.md) — every secret-bearing environment variable, in one table.
 - [SOC 2 compliance posture](./soc-2-compliance-posture.md) — this page's mechanisms are what closes the "plaintext secret storage" gap that policy package used to document as open; that page also states candidly what's still *not* done here (notably: no documented key-rotation process yet).
-- [Core Features → Zip export/import](../core-features/zip-export-import.md) — Restricted-classified secrets (SMTP/OIDC credentials, password hashes) are deliberately never included in an export bundle, consistent with the classification above; they're re-entered by hand after a restore.
+- [Core Features → Zip export/import](../core-features/zip-export-import.md) — Restricted-classified secrets (SMTP/OIDC credentials, password hashes) are deliberately never included in an export bundle, consistent with the classification above; they're re-entered manually after a restore.

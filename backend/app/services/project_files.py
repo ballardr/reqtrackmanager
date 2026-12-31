@@ -32,7 +32,7 @@ Dependencies: SQLAlchemy models for the attachment link tables, `schemas.file`.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
@@ -40,14 +40,14 @@ from typing import Literal
 from sqlalchemy import ColumnElement, and_, not_, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.change_request import ReviewComment
-from app.models.enums import ReviewTargetType
-from app.models.file import CommentFile, FileAsset, RequirementActionFile, RequirementFile
+from app.models.enums import ArtefactType
+from app.models.file import FileAsset, RequirementActionFile, RequirementFile
 from app.models.project import Project
+from app.models.record_comment import RecordComment, RecordCommentFile
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_action import RequirementAction
 from app.models.user import User
-from app.schemas.file import FileAssetOut, ProjectFileOut
+from app.schemas.file import FileAssetOut, FileSortKey, ProjectFileOut
 from app.services.project_access import accessible_project_ids
 from app.services.rbac import session_may_reach_project
 
@@ -181,14 +181,15 @@ def file_rows(
     if filters.wants("comment_attachment"):
         for asset, uploaded_at, project_id, comment_id, req_id, req_code, req_name in db.execute(  # query-order-ok: entries are sorted below
             select(
-                FileAsset, CommentFile.created_at, Requirement.project_id, ReviewComment.id, Requirement.id,
+                FileAsset, RecordCommentFile.created_at, Requirement.project_id, RecordComment.id, Requirement.id,
                 Requirement.unique_code, RequirementVersion.name,
             )
-            .join(CommentFile, CommentFile.file_id == FileAsset.id)
-            .join(ReviewComment, ReviewComment.id == CommentFile.comment_id)
+            .join(RecordCommentFile, RecordCommentFile.file_id == FileAsset.id)
+            .join(RecordComment, RecordComment.id == RecordCommentFile.comment_id)
             .join(
                 Requirement,
-                (Requirement.id == ReviewComment.target_id) & (ReviewComment.target_type == ReviewTargetType.REQUIREMENT),
+                (Requirement.id == RecordComment.record_id)
+                & (RecordComment.artefact_type == ArtefactType.REQUIREMENT.value),
             )
             .join(
                 RequirementVersion,
@@ -247,6 +248,34 @@ def project_file_rows(db: Session, project_id: uuid.UUID, filters: FileFilters |
         One row per file per place it hangs (a file linked to two requirements is two rows), newest link first.
     """
     return [row for _project, row in file_rows(db, [project_id], filters)]
+
+
+#: The value each sortable column of a Files page orders by: text without regard to case, as the page shows it.
+_SORT_VALUES: dict[FileSortKey, Callable[[ProjectFileOut], str | int | datetime | tuple[str, str]]] = {
+    "filename": lambda row: row.file.filename.casefold(),
+    "project": lambda row: (row.from_project_name or "").casefold(),
+    "origin": lambda row: (row.source, (row.action_unique_code or row.requirement_unique_code or "").casefold()),
+    "uploaded_by": lambda row: row.uploaded_by_display_name.casefold(),
+    "uploaded_at": lambda row: row.file.created_at,
+    "size": lambda row: row.file.size_bytes,
+}
+
+
+def sorted_file_rows(rows: list[ProjectFileOut], sort: FileSortKey | None, order: Literal["asc", "desc"]) -> list[ProjectFileOut]:
+    """Orders a Files page's rows by one of its columns, before the page is cut from them.
+
+    Args:
+        rows: Every row the filters leave, in the default order (newest upload first).
+        sort: The column, or `None` for the default order.
+        order: The direction.
+
+    Returns:
+        The ordered rows; rows with the same value keep the default order, so paging never repeats or skips one.
+    """
+    if sort is None:
+        return rows
+    # A reversed sort is stable as well, so equal rows stay newest first in either direction.
+    return sorted(rows, key=_SORT_VALUES[sort], reverse=order == "desc")
 
 
 def row_identity(row: ProjectFileOut) -> tuple:

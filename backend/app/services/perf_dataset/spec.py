@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 #: Bumped when the generator's output shape changes, so snapshots made by an older generator are not reused.
-GENERATOR_VERSION = 2
+GENERATOR_VERSION = 3
 
 
 class ProfileError(ValueError):
@@ -53,6 +53,8 @@ class Ratios:
             its ancestry), which the application treats as dormant (counted unavailable, never shown).
         hub_max_degree: Links planted on the most-linked record of each type (capped by the records available to
             link from), so every project has a real hub; 0 plants none.
+        hub_max_share: The largest share of a type's records linked to its planted hub, so a rule that asks for a link
+            to the hub's type is met by some records and not by all.
         compliance: The profiles' `compliance` section as pairs: `standards_per_org`, `requirements_per_standard`,
             `required_action_fraction` and `standards_per_project`. Empty when the profiles omit it (no compliance data).
         records: `(artefact type, records per requirement)` for every other registered type, from `ratios.records` in
@@ -69,6 +71,7 @@ class Ratios:
     cross_level_link_fraction: float
     dormant_link_fraction: float = 0.0
     hub_max_degree: int = 0
+    hub_max_share: float = 1.0
     placements_per_record: float = 0.0
     references_per_record: float = 0.0
     aliases_per_requirement: float = 0.0
@@ -265,6 +268,7 @@ def build_spec(profiles: dict, *, tier: str, breadth: str = "single", density: s
         cross_level_link_fraction=_number(profiles, "cross_level_link_fraction", profiles.get("cross_level_link_fraction", 0)),
         dormant_link_fraction=_number(profiles, "dormant_link_fraction", profiles.get("dormant_link_fraction", 0)),
         hub_max_degree=int(_number(profiles, "hub_max_degree", profiles.get("hub_max_degree", 0))),
+        hub_max_share=_number(profiles, "hub_max_share", profiles.get("hub_max_share", 1)),
         placements_per_record=_number(profiles, "ratios.placements_per_record", ratios.get("placements_per_record", 0)),
         references_per_record=_number(profiles, "ratios.references_per_record", ratios.get("references_per_record", 0)),
         aliases_per_requirement=_number(profiles, "ratios.aliases_per_requirement", ratios.get("aliases_per_requirement", 0)),

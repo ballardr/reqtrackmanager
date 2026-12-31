@@ -7,7 +7,8 @@ artefact type, and the batch loader that reads the values.
 Responsibilities:
 - The builders a `ReportFieldProvider` is written with (`from_search`, `text_field`, `enum_field`, `date_field`,
   `principal_field`, `name_lookup_field`); `field_catalogue` for the picker; `load_records` (one query per type);
-  `format_value`. Every placeable type also gets the shared `placements` text field, built here.
+  `format_value`. Every placeable type also gets the shared `placements` text field, and every type with a review date the
+  shared `review_date` date field, both built here.
 
 Design decisions:
 - Fields are opt-in: an undeclared column (Restricted, consent-sensitive) is unreachable, as for search.
@@ -37,6 +38,7 @@ from app.modules.registry import (
     ArtefactSearchProvider,
     ReportField,
     ReportFieldProvider,
+    dropped_states,
     get_not_placeable_types,
     get_report_field_providers,
 )
@@ -48,6 +50,7 @@ from app.services.external_reference_surfaces import (
 from app.services.placements import PLACEMENTS_FIELD_KEY, placement_texts
 from app.services.principals import principal_labels, principal_ref, principal_text
 from app.services.project_hierarchy import get_project_chain_ids
+from app.services.record_reviews import REVIEW_COLUMN_KEY, REVIEW_COLUMN_LABEL, reviews_for_records, schedule_of
 from app.services.tags import tag_names_for_records
 
 #: Keys the engine builds from the provider's identity columns; a provider's own field may not use them.
@@ -92,7 +95,7 @@ class ReportRecord:
         unique_code: The bare stored code; a report names it through `ReportContext.code`/`org_code`.
         title: Display title.
         status: Status display label, empty for a type without a lifecycle.
-        is_archived: Archived flag.
+        is_ended: Whether the record is Withdrawn or Abandoned.
         updated_at: Last change (UTC).
         version: The current version number for a versioned type, else `None`.
         tags: Comma-separated tag text, empty when none (filled only when asked for).
@@ -107,7 +110,7 @@ class ReportRecord:
     unique_code: str
     title: str
     status: str
-    is_archived: bool
+    is_ended: bool
     updated_at: datetime | None
     tags: str = ""
     values: dict[str, Any] = field(default_factory=dict)
@@ -299,6 +302,8 @@ def field_catalogue(artefact_type: str) -> list[FieldInfo]:
         own.append(FieldInfo(PLACEMENTS_FIELD_KEY, "Component and category", "text"))
     if REFERENCES_COLUMN_KEY not in {f.key for f in provider.fields}:
         own.append(FieldInfo(REFERENCES_COLUMN_KEY, REFERENCES_FIELD_LABEL, "text"))
+    if schedule_of(artefact_type) is not None and REVIEW_COLUMN_KEY not in {f.key for f in provider.fields}:
+        own.append(FieldInfo(REVIEW_COLUMN_KEY, REVIEW_COLUMN_LABEL, "date"))
     return reserved + own
 
 
@@ -337,6 +342,8 @@ def field_domain(db: Session, artefact_type: str, key: str, project_ids: Sequenc
         return None  # free text
     if key == REFERENCES_COLUMN_KEY and key not in by_key:
         return None  # free text
+    if key == REVIEW_COLUMN_KEY and key not in by_key and schedule_of(artefact_type) is not None:
+        return None  # a date
     if key not in by_key:
         raise UnknownReportFieldError(f"{artefact_type}.{key}")
     report_field = by_key[key]
@@ -402,12 +409,16 @@ def load_records(
     wanted: list[ReportField] = []
     with_placements = False
     with_references = False
+    with_review = False
     for key in dict.fromkeys(k for k in field_keys if k not in RESERVED_FIELD_KEYS):
         if key == PLACEMENTS_FIELD_KEY and key not in by_key and artefact_type not in get_not_placeable_types():
             with_placements = True
             continue
         if key == REFERENCES_COLUMN_KEY and key not in by_key:
             with_references = True
+            continue
+        if key == REVIEW_COLUMN_KEY and key not in by_key and schedule_of(artefact_type) is not None:
+            with_review = True
             continue
         if key not in by_key:
             raise UnknownReportFieldError(f"{artefact_type}.{key}")
@@ -416,7 +427,7 @@ def load_records(
     cols = provider.columns
     selected: list[Any] = [
         cols.id.label("_id"), cols.project_id.label("_project_id"), cols.code.label("_code"),
-        cols.title.label("_title"), cols.status.label("_status"), cols.is_archived.label("_archived"),
+        cols.title.label("_title"), cols.status.label("_status"),
         cols.updated_at.label("_updated"),
     ]
     if cols.organization_id is not None:
@@ -441,13 +452,14 @@ def load_records(
         for row in rows for i, f in enumerate(wanted) if f.kind == "principal"
     ])
 
+    dropped = dropped_states(artefact_type)
     out: dict[uuid.UUID, ReportRecord] = {}
     for row in rows:
         record = ReportRecord(
             artefact_type=artefact_type, id=row._id, project_id=row._project_id,
             organization_id=row._org if cols.organization_id is not None else None,
             unique_code=row._code or "", title=row._title or "",
-            status=_label(provider.status_labels, row._status), is_archived=bool(row._archived),
+            status=_label(provider.status_labels, row._status), is_ended=str(getattr(row._status, "value", row._status)) in dropped,
             updated_at=_as_utc(row._updated), version=row._version if cols.version is not None else None,
         )
         for i, f in enumerate(wanted):
@@ -471,6 +483,10 @@ def load_records(
         for rid, text in reference_texts(db, artefact_type, list(out)).items():
             if rid in out:
                 out[rid].values[REFERENCES_COLUMN_KEY] = text
+    if with_review and out:
+        for rid, row in reviews_for_records(db, artefact_type, list(out)).items():
+            if rid in out and row.review_date is not None:
+                out[rid].values[REVIEW_COLUMN_KEY] = row.review_date
     if with_tags and out:
         for rid, names in tag_names_for_records(db, artefact_type, list(out)).items():
             if rid in out:

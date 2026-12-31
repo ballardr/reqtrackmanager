@@ -21,6 +21,7 @@ from app.modules.compliance.tests.test_project_compliance_api import (
     _setup_published_standard_with_tree,
 )
 from tests.conftest import auth_headers, create_org_user, create_project, login
+from tests.record_urls import end_record
 
 EVIDENCE, ASSESSMENT, ACTION, REQUIREMENT = (
     "compliance_evidence", "project_compliance_requirement", "compliance_required_action_assessment", "compliance_requirement",
@@ -148,7 +149,7 @@ def test_the_evidence_lists_filters_reach_the_export(client, admin_token, org_id
     other = _evidence(client, admin_token, project["id"], title="Other cert")
     assert [r["code"] for r in _rows(_export(client, admin_token, project["id"], EVIDENCE, validity="expiring_soon"))] == [expiring["unique_code"]]
     assert [r["code"] for r in _rows(_export(client, admin_token, project["id"], EVIDENCE, search="other"))] == [other["unique_code"]]
-    client.post(f"{_project_base(project['id'])}/evidence/{other['id']}/archive", headers=auth_headers(admin_token))
+    end_record(client, f"{_project_base(project['id'])}/evidence/{other['id']}", auth_headers(admin_token))
     assert len(_rows(_export(client, admin_token, project["id"], EVIDENCE))) == 1
     assert len(_rows(_export(client, admin_token, project["id"], EVIDENCE, include_archived="true"))) == 2
     assert _export(client, admin_token, project["id"], EVIDENCE, nonsense="1").status_code == 422
@@ -163,7 +164,7 @@ def test_a_projects_assessments_export_with_the_clause_reference_as_the_code(cli
     assert {r["code"] for r in rows} == {"4", "4.1"}
     row = next(r for r in rows if r["code"] == "4.1")
     assert (row["standard"], row["version"], row["requirement"]) == ("EMC-1", "2.0", "Temperature")
-    assert (row["applicability"], row["compliance_status"], row["approval_state"]) == ("Applicable", "Not started", "Not assessed")
+    assert (row["applicability"], row["compliance_status"], row["approval_state"]) == ("Applicable", "Not started", "Needs assessment")
     assert [r["code"] for r in _rows(_export(client, admin_token, project["id"], ASSESSMENT, search="temperature"))] == ["4.1"]
     assert len(_rows(_export(client, admin_token, project["id"], ASSESSMENT, assignment=assignment["id"]))) == 2
     assert _rows(_export(client, admin_token, project["id"], ASSESSMENT, assignment=str(uuid.uuid4()))) == []
@@ -196,7 +197,7 @@ def test_the_requirements_of_assigned_versions_export_with_the_organisation_qual
     rows = _rows(_export(client, admin_token, project["id"], REQUIREMENT))
     organisation_code = client.get(f"/api/v1/orgs/{org_id}", headers=auth_headers(admin_token)).json()["code"]
     assert {r["code"] for r in rows} == {f"{organisation_code}-4", f"{organisation_code}-4.1"}
-    assert {r["version_status"] for r in rows} == {"Published"}
+    assert {r["version_status"] for r in rows} == {"Active"}
 
 
 def test_the_organisation_lists_every_standards_requirements_narrowed_by_standard_and_version(client, admin_token, org_id):

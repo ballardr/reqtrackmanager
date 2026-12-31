@@ -40,7 +40,7 @@ test.describe("System Architecture: a connection type's default protocol", () =>
 
     await test.step("set a default protocol on a new connection type; the list shows it", async () => {
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Connection Types", "System Architecture");
+      await selectProjectAdminGroup(page, "Connection types", "System Architecture");
       await page.getByRole("button", { name: "Add connection type", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "Add connection type" });
       await dialog.getByLabel("Name", { exact: true }).fill(typeName);

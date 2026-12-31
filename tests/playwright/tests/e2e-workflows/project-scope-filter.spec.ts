@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD } from "./helpers";
+import { deleteOrgOnCleanup, finishOverviewEdit, installCleanupHook, loginAs, PASSWORD } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -131,7 +131,7 @@ test.describe("list scope filter across nested projects", () => {
       await expect(row).toContainText(`From ${parent.name}`);
       await expect(row).toContainText(`${parent.code}-${parentReq.code}`);
       await expect(row.getByRole("checkbox")).toHaveCount(0);
-      await expect(row.getByRole("button", { name: "Move up" })).toHaveCount(0);
+      await expect(row.getByRole("button", { name: /^Move / })).toHaveCount(0);
       // The options are explained in a tooltip, not in a permanent line under the select.
       await expect(page.getByText("Includes records from related")).toHaveCount(0);
       await page.getByRole("button", { name: "Help: Show records from" }).hover();
@@ -182,8 +182,7 @@ test.describe("list scope filter across nested projects", () => {
       await expect(page.getByRole("combobox", { name: SCOPE_LABEL })).toHaveCount(0);
       await page.getByRole("button", { name: "Customise overview" }).click();
       await page.getByRole("combobox", { name: SCOPE_LABEL }).selectOption({ label: "This + parent projects" });
-      await page.getByRole("button", { name: "Save" }).click();
-      await expect(page.getByText("Overview saved.")).toBeVisible();
+      await finishOverviewEdit(page);
       const totals = page.locator('[data-widget-id="record-totals"]');
       await expect(totals.locator(".card", { hasText: "Total records" })).toContainText(/Requirements\s*2(?!\d)/);
       // A figure read beyond this project says so.
@@ -209,9 +208,10 @@ test.describe("list scope filter across nested projects", () => {
 
     await loginAs(page, world.adminEmail, PASSWORD);
     await page.goto("/preferences");
-    // The choice is saved by a background request: wait for it before leaving the page.
+    // Save stores the choice by a request: wait for it before leaving the page.
     const saved = page.waitForResponse((r) => r.url().endsWith("/api/v1/auth/me/preferences") && r.request().method() === "PATCH");
     await page.getByRole("combobox", { name: "Default list scope" }).selectOption({ label: "This + parent and child projects" });
+    await page.getByRole("button", { name: "Save preferences" }).first().click();
     expect((await saved).ok()).toBeTruthy();
     await expect(page.getByRole("combobox", { name: "Default list scope" })).toHaveValue("both");
 

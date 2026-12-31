@@ -8,11 +8,12 @@ Request/response models for the change request workflow (C-G-03, C-G-12), plus r
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.models.change_request import ChangeRequestVersion
 from app.models.enums import (
     ChangeRequestKind,
     ChangeRequestStatus,
@@ -21,6 +22,7 @@ from app.models.enums import (
     RequirementLevel,
 )
 from app.schemas.artefact_links import LinkOrientation
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
@@ -112,7 +114,7 @@ class ChangeRequestCreate(BaseModel):
     kind: ChangeRequestKind
     requirement_id: UUID | None = None
     changed_fields: list[str] = []
-    proposed_name: str | None = None
+    proposed_name: Annotated[str, name_of(ChangeRequestVersion.proposed_name)] | None = None
     proposed_reasoning: str | None = None
     proposed_clarification: str | None = None
     proposed_description: str | None = None
@@ -132,7 +134,7 @@ class ChangeRequestCreate(BaseModel):
     # ADD_ACTION only (see `ChangeRequestVersion` for the mutually exclusive link-existing-vs-create-new
     # split); also REMOVE_ACTION's only field: which linked action to unlink on approval.
     proposed_action_link_id: UUID | None = None
-    proposed_action_title: str | None = None
+    proposed_action_title: Annotated[str, name_of(ChangeRequestVersion.proposed_action_title)] | None = None
     proposed_action_description: str | None = None
     proposed_action_type_id: UUID | None = None
     proposed_action_assignee: PrincipalRef | None = None
@@ -188,6 +190,9 @@ class ChangeRequestOut(ProjectScopedRow):
     proposed_links: list[ProposedLinkOut] = []
     proposed_link_count: int = 0
     proposed_link_id: UUID | None = None
+    # REMOVE_LINK on the detail read: the link to remove as the viewer reads it ("Depends on DEC-003 title"), with the
+    # far end named only when the viewer may open it.
+    proposed_link_label: str | None = None
 
 
 class ChangeRequestDecision(BaseModel):

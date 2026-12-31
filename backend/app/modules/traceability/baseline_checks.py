@@ -2,7 +2,7 @@
 Module: modules.traceability.baseline_checks
 
 The module's baseline checks, registered as `BaselineCheckProvider`s: required fields and required approvals (the
-`baseline_policies` part) and the traceability rules at the Required level (the `traceability_rules` part). Other modules
+`baseline_policies` part) and the traceability rules at the Blocking level (the `traceability_rules` part). Other modules
 register their own checks through the same hook; whether a check runs is the project's baseline policy (`baseline_policy`).
 
 Responsibilities:
@@ -10,7 +10,10 @@ Responsibilities:
   kind of record (a sub-type) is demanded of records of that kind only.
 - `required_approvals`: a stage baseline can approve every requirement it holds that is still a draft, and a manual
   baseline holds only requirements that are already approved.
-- `traceability_rules`: every record meets every Required traceability rule that applies to it.
+- `traceability_rules`: every record meets every Blocking traceability rule that applies to it.
+- `links_reviewed`: no record holds a link marked for review (the record at its other end left force) that the link review policy
+  requires to be handled. The check is switched on for a project by a link review row with `review_required`, whatever the
+  project's baseline policy enables (`baseline_policy.resolve_project_policy`).
 
 Design decisions:
 - A field is one of the type's list columns (`RecordColumn`), read through the type's own record table with the person who
@@ -30,7 +33,16 @@ Design decisions:
 - A rule met only by carried-over links fails like an unmet one (`rule_evaluation`); a rule that cannot be evaluated fails
   nothing, and the status view reports it. A check names no viewer, so it counts every live link into a parent or child
   project when cross-project traceability is on. A rule an approved exception covers fails nothing. A failure names the rule and
-  what is missing, never another record.
+  what is missing; the linked records that stand in the way travel with it as `blockers`, and the refusal names only those
+  the person may open.
+- A rule may be enforced at some points only (`GovernanceTraceabilityRule.enforce_at`): the check judges a rule only at the
+  points the baseline or approval stands for (`status.points_of`). The records a baseline or approval holds count as
+  approved when a rule asks about the approval of the record at the other end of a link, so a baseline that approves a set
+  does not refuse the set for the links its members have to each other.
+- At a move the check judges the rules that refuse a change of status (`refuse_move`), and only those whose chosen states
+  hold the state being entered. The record counts as already in that state, so a rule that applies when a question is
+  completed is judged before the question is completed. The check asks for itself to run at moves (`rules_check_moves`), so
+  such a rule needs no baseline policy.
 - A check only reads and never commits.
 
 Dependencies: `baseline_policy` (the fields to require), `modules.registry` (record tables), `services.approval_policy`
@@ -40,7 +52,7 @@ and `services.approval_separation` (who may approve), `status` (rule results), `
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from sqlalchemy import select
@@ -53,17 +65,22 @@ from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
 from app.modules import registry
 from app.modules.registry import RecordFilters
-from app.modules.seams import BaselineCheckContext, BaselineCheckFailure
-from app.modules.traceability import baseline_policy
+from app.modules.seams import BaselineCheckContext, BaselineCheckFailure, BlockingRecord
+from app.modules.traceability import baseline_policy, rules
+from app.modules.traceability.baseline_check_keys import LINKS_REVIEWED_KEY
 from app.modules.traceability.enums import RuleLevel, TraceabilityState
 from app.modules.traceability.rule_evaluation import LeafResult
-from app.modules.traceability.status import RULES_CHECK_KEY, RuleStatus, record_statuses
-from app.services import approval_policy, approval_separation, record_summaries
+from app.modules.traceability.status import RULES_CHECK_KEY, RuleStatus, points_of, record_statuses, refuses_move
+from app.services import approval_policy, approval_separation, link_review, record_summaries
 from app.services.rbac import get_effective_project_roles
 from app.services.requirement_types import requirement_subtypes
 
 REQUIRED_FIELDS_KEY = "required_fields"
 REQUIRED_APPROVALS_KEY = "required_approvals"
+
+#: The most records that left force one failure of `links_reviewed` names.
+MAX_ENDED_BLOCKERS = 10
+
 #: Record types whose approval `required_approvals` judges.
 APPROVAL_CHECKED_TYPES = ("requirement",)
 
@@ -95,14 +112,13 @@ def check_required_fields(
         if provider is None or not ids:
             continue
         columns = {c.key: c for c in provider.columns(db, project)}
-        records = _records_to_judge(db, context, provider, project, actor, artefact_type, ids)
+        records, prepared = _prepared_records(db, context, provider, project, actor, artefact_type, ids)
         if not records:
             continue
         subtypes = (
             registry.resolve_record_subtypes(db, project.id, artefact_type, [provider.id_of(r) for r in records])
             if any(sub is not None for sub in by_subtype) else {}
         )
-        prepared = provider.prepare(db, project, records) if provider.prepare is not None else None
         for record in sorted(records, key=provider.code_of):
             keys = {*by_subtype.get(None, ()), *by_subtype.get(subtypes.get(provider.id_of(record)), ())}
             for column in (columns[k] for k in sorted(keys) if k in columns):
@@ -112,6 +128,61 @@ def check_required_fields(
                         message=f"The field {column.label} is required and is blank.", code=provider.code_of(record),
                     ))
     return failures
+
+
+def blank_fields(
+    db: Session, project: Project, actor: User, artefact_type: str, record_id: uuid.UUID,
+    fields: Collection[tuple[str, str | None]],
+) -> set[tuple[str, str | None]]:
+    """Which required fields one record leaves blank, by the reading `check_required_fields` makes.
+
+    Args:
+        db: Active session (read only).
+        project: The record's project.
+        actor: The person asking, who may open the record.
+        artefact_type: Its record type.
+        record_id: The record.
+        fields: The required fields as `(column key, sub-type or None)`.
+
+    Returns:
+        Those that apply to the record and are blank; empty for a type with no record table.
+    """
+    provider = registry.get_record_table_providers().get(artefact_type)
+    if provider is None:
+        return set()
+    context = BaselineCheckContext(project_id=project.id, kind="approval", actor_id=actor.id)
+    records, prepared = _prepared_records(db, context, provider, project, actor, artefact_type, {record_id})
+    if not records:
+        return set()
+    columns = {c.key: c for c in provider.columns(db, project)}
+    subtype = (
+        registry.resolve_record_subtypes(db, project.id, artefact_type, [record_id]).get(record_id)
+        if any(wanted is not None for _, wanted in fields) else None
+    )
+    return {
+        (key, wanted) for key, wanted in fields
+        if key in columns and (wanted is None or wanted == subtype) and not columns[key].get(prepared, records[0]).strip()
+    }
+
+
+def _prepared_records(
+    db: Session, context: BaselineCheckContext, provider: registry.RecordTableProvider, project: Project, actor: User | None,
+    artefact_type: str, ids: set[uuid.UUID],
+) -> tuple[list[Any], Any]:
+    """`_records_to_judge` with what the type's columns read beside them (`RecordTableProvider.prepare`).
+
+    Inside `memoize_module_state()` the records the person can list are kept, so governance health, which judges the same
+    records as each kind of baseline and approval, reads them once.
+    """
+    memo = registry.module_state_memo()
+    key = ("required_field_records", project.id, artefact_type, context.actor_id, frozenset(ids))
+    if memo is not None and context.kind != "move" and key in memo:
+        return memo[key]
+    records = _records_to_judge(db, context, provider, project, actor, artefact_type, ids)
+    prepared = provider.prepare(db, project, records) if records and provider.prepare is not None else None
+    if memo is not None and context.kind in ("stage", "manual"):
+        memo[key] = (records, prepared)
+    return records, prepared
 
 
 def _records_to_judge(
@@ -172,7 +243,7 @@ def check_required_approvals(
             failure(i, code, f"The requirement is not approved (status {status.value.replace('_', ' ')}).")
             for i, code, _, status in rows if status != RequirementStatus.APPROVED
         ]
-    pending = [(i, code, creator) for i, code, creator, status in rows if status in (RequirementStatus.DRAFT, RequirementStatus.REVIEWED)]
+    pending = [(i, code, creator) for i, code, creator, status in rows if status in (RequirementStatus.DRAFT, RequirementStatus.UNDER_REVIEW)]
     if not pending:
         return []
     actor = None if context.actor_id is None else db.get(User, context.actor_id)
@@ -221,10 +292,19 @@ def _rule_message(status: RuleStatus) -> str:
     return f"{named} is not met: {missing}."
 
 
+def _blockers(status: RuleStatus) -> tuple[BlockingRecord, ...]:
+    """The linked records that stand in the way of a rule, from each requirement that is not met (a record once)."""
+    seen: dict[tuple[str, uuid.UUID], BlockingRecord] = {}
+    for leaf in status.leaves:
+        for blocker in leaf.blocking:
+            seen.setdefault((blocker.artefact_type, blocker.artefact_id), blocker)
+    return tuple(seen.values())
+
+
 def check_traceability_rules(
     db: Session, context: BaselineCheckContext, record_ids: dict[str, Sequence[uuid.UUID]],
 ) -> list[BaselineCheckFailure]:
-    """`BaselineCheckProvider.check` for the Required traceability rules.
+    """`BaselineCheckProvider.check` for the Blocking traceability rules.
 
     Args:
         db: Active session (read only).
@@ -232,15 +312,29 @@ def check_traceability_rules(
         record_ids: The records by type.
 
     Returns:
-        One failure per record and Required rule it does not meet with links a person authored or confirmed and no approved
-        exception covers; empty when every record meets, or is excepted from, every rule that applies to it.
+        One failure per record and Blocking rule it does not meet with links a person authored or confirmed and no approved
+        exception covers; empty when every record meets, or is excepted from, every rule that applies to it. A rule enforced
+        only at other points (`enforce_at`) is not judged. The records the baseline or approval holds count as approved
+        where a rule asks about the approval of the record at the other end of a link. At a move only the rules that refuse
+        entry to `context.target_state` are judged.
     """
     project = db.get(Project, context.project_id)
     if project is None:
         return []
+    moving = context.kind == "move"
+    target = context.target_state if moving else None
+
+    def refuses_this_move(entry: rules.EffectiveRule) -> bool:
+        return refuses_move(entry, target)
+
+    points = points_of(context.kind, automated=context.automated)
     failures: list[BaselineCheckFailure] = []
     for artefact_type, ids in sorted(record_ids.items()):
-        found = record_statuses(db, project, artefact_type, ids, viewer_id=None, levels=(RuleLevel.REQUIRED,))
+        approving = not moving or target in (registry.approved_states(artefact_type) or ())
+        found = record_statuses(
+            db, project, artefact_type, ids, viewer_id=None, levels=(RuleLevel.REQUIRED,), at=None if moving else points,
+            only=refuses_this_move if moving else None, assume_approved=record_ids if approving else None, assume_status=target,
+        )
         failing = [
             (record_id, rule)
             for record_id, status in sorted(found.records.items())
@@ -255,6 +349,61 @@ def check_traceability_rules(
             code = None if summary is None else leading_code(summary.label)
             failures.append(BaselineCheckFailure(
                 artefact_type=artefact_type, artefact_id=record_id, check_key=RULES_CHECK_KEY, message=_rule_message(rule),
-                code=code or "",
+                code=code or "", blockers=_blockers(rule),
+            ))
+    return failures
+
+
+def rules_check_moves(db: Session, project_id: uuid.UUID) -> bool:
+    """`BaselineCheckProvider.runs_at_moves` for the traceability rules: whether a rule in effect for the project refuses a
+    change of status."""
+    project = db.get(Project, project_id)
+    return project is not None and any(refuses_move(entry) for entry in rules.effective_rules(db, project))
+
+
+def check_links_reviewed(
+    db: Session, context: BaselineCheckContext, record_ids: dict[str, Sequence[uuid.UUID]],
+) -> list[BaselineCheckFailure]:
+    """`BaselineCheckProvider.check` for links marked for review.
+
+    Args:
+        db: Active session (read only).
+        context: The baseline being written or the approval or move being made.
+        record_ids: The records by type.
+
+    Returns:
+        One failure per record that holds at least one marked link the project's link review policy requires to be handled,
+        naming how many and carrying the records that left force as blockers; empty when no record does.
+    """
+    project = db.get(Project, context.project_id)
+    if project is None:
+        return []
+    policy = link_review.policy_for(db, project.id)
+    failures: list[BaselineCheckFailure] = []
+    for artefact_type, ids in sorted(record_ids.items()):
+        counts: dict[uuid.UUID, int] = {}
+        ended: dict[uuid.UUID, tuple[BlockingRecord, ...]] = {}
+        for record_id, links in link_review.marked_links_of(db, artefact_type, list(ids)).items():
+            demanded = [link for link in links if policy.effect(artefact_type, link.link_type_id).review_required]
+            if demanded:
+                counts[record_id] = len(demanded)
+                ended[record_id] = tuple(
+                    BlockingRecord(*link_review.ended_of(link), "has left force")
+                    for link in demanded[:MAX_ENDED_BLOCKERS]
+                )
+        if not counts:
+            continue
+        summaries = record_summaries.read_summaries(db, project.id, artefact_type, sorted(counts))
+        for record_id, required in sorted(counts.items()):
+            summary = summaries.get(record_id)
+            code = None if summary is None else leading_code(summary.label)
+            many = required != 1
+            failures.append(BaselineCheckFailure(
+                artefact_type=artefact_type, artefact_id=record_id, check_key=LINKS_REVIEWED_KEY,
+                message=(
+                    f"{required} {'links point' if many else 'link points'} to a record that left force; "
+                    f"confirm, replace or remove {'them' if many else 'it'}."
+                ),
+                code=code or "", blockers=ended[record_id],
             ))
     return failures

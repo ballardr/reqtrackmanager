@@ -69,7 +69,7 @@ export function RequestFilterFields({
           options={[{ value: "none", label: "None linked" }, { value: "some", label: "At least one linked" }]}
         />
       )}
-      <FilterCheckbox label="Show archived" checked={filters.includeArchived} onChange={filters.setIncludeArchived} />
+      <FilterCheckbox label="Show ended" checked={filters.includeArchived} onChange={filters.setIncludeArchived} />
     </>
   );
 }

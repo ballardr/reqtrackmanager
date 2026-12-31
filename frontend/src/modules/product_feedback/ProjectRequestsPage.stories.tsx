@@ -7,7 +7,9 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { expectHeaderSorts } from "../../testing/sortHelpers";
 import { buildRequest, buildRequestScheme, buildUnscoredRequest, ORG_USERS, PROJECT_ID } from "./requestFixtures";
 import { ProjectRequestsPage } from "./ProjectRequestsPage";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import type { EnhancementRequest, FeedbackAccess } from "./types";
+import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
 
 const REQUESTS: EnhancementRequest[] = [
   buildRequest(),
@@ -16,9 +18,9 @@ const REQUESTS: EnhancementRequest[] = [
     id: "request-3", unique_code: "ENH-003", title: "Bulk edit", status: "accepted", pain_point_count: 2, requester_count: 3,
     weighted_demand: 7.5, loop_open_count: 0,
   }),
-  buildRequest({ id: "request-4", unique_code: "ENH-004", title: "Old idea", status: "delivered", pain_point_count: 1, loop_open_count: 2 }),
+  buildRequest({ id: "request-4", unique_code: "ENH-004", title: "Old idea", status: "completed", pain_point_count: 1, loop_open_count: 2 }),
   buildRequest({
-    id: "request-5", unique_code: "ENH-005", title: "Excel please", status: "duplicate", allowed_next_statuses: [],
+    id: "request-5", unique_code: "ENH-005", title: "Excel please", status: "rejected", allowed_next_statuses: [],
     merged_into: { id: "request-1", unique_code: "ENH-001", title: "Export" },
   }),
 ];
@@ -82,6 +84,12 @@ export const OpensOnOpenRequestsWithScoreAndWarnings: Story = {
   },
 };
 
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...OpensOnOpenRequestsWithScoreAndWarnings,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Enhancement requests"),
+};
+
 /** The score columns follow the enabled models, ICE and RICE here. */
 export const ShowsAScoreColumnPerEnabledModel: Story = {
   beforeEach: () => mockApis(),
@@ -113,7 +121,7 @@ export const ALinkNamingAStatusOpensOnIt: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const table = await canvas.findByRole("table", { name: "Enhancement requests" });
-    await expect(canvas.getByLabelText("Status")).toHaveValue("delivered");
+    await expect(canvas.getByLabelText("Status")).toHaveValue("completed");
     await expect(within(table).getByRole("link", { name: "ENH-004" })).toBeInTheDocument();
     await expect(within(table).queryByRole("link", { name: "ENH-001" })).not.toBeInTheDocument();
   },
@@ -279,5 +287,14 @@ export const CodeHeaderSortsTheRequests: Story = {
     const ascending = [...codes].sort();
     await expect(codes).toEqual(ascending);
     await expectHeaderSorts(table, "Code", [...ascending].reverse(), ascending);
+  },
+};
+
+/** On a desktop window the Title column keeps its floor width, so a long name is read over a few lines. */
+export const LongNameStaysReadable: Story = {
+  decorators: [(Story) => <div style={{ width: DESKTOP_CONTENT_WIDTH }}><Story /></div>],
+  beforeEach: () => mockApis(),
+  play: async ({ canvasElement }) => {
+    await expectNameReadable(await within(canvasElement).findByRole("table", { name: "Enhancement requests" }), "Title");
   },
 };

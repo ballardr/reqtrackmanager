@@ -142,6 +142,7 @@ export const ALargeDiagramArrangesQuickly: Story = {
     const { ratio } = growthRatio(
       () => arrange(small.many, small.lines, { direction: "LR" }),
       () => arrange(large.many, large.lines, { direction: "LR" }),
+      { limit: RATIO_LIMIT },
     );
     const frames = arrange(large.many, large.lines, { direction: "LR" });
     await expect(frames.size).toBe(400);

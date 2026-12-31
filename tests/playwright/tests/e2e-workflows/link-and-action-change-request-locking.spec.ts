@@ -105,8 +105,8 @@ test.describe("action/link change-request locking", () => {
 
     await test.step("approving that change request actually unlinks the action", async () => {
       await page.goto(`/projects/${projectId}/change-requests/${unlinkActionCrId}`);
-      await promoteTo(page, "Submitted");
-      await expectCurrentStep(page, "Submitted");
+      await promoteTo(page, "Under review");
+      await expectCurrentStep(page, "Under review");
       await promoteTo(page, "Approved");
       await expectCurrentStep(page, "Approved");
 
@@ -163,8 +163,8 @@ test.describe("action/link change-request locking", () => {
 
     await test.step("approving that change request actually removes the link", async () => {
       await page.goto(`/projects/${projectId}/change-requests/${removeLinkCrId}`);
-      await promoteTo(page, "Submitted");
-      await expectCurrentStep(page, "Submitted");
+      await promoteTo(page, "Under review");
+      await expectCurrentStep(page, "Under review");
       await promoteTo(page, "Approved");
       await expectCurrentStep(page, "Approved");
 
@@ -210,8 +210,8 @@ test.describe("action/link change-request locking", () => {
 
     await test.step("approving that change request actually creates the link", async () => {
       await page.goto(`/projects/${projectId}/change-requests/${addLinkCrId}`);
-      await promoteTo(page, "Submitted");
-      await expectCurrentStep(page, "Submitted");
+      await promoteTo(page, "Under review");
+      await expectCurrentStep(page, "Under review");
       await promoteTo(page, "Approved");
       // An add-link request approves through the merge dialog link ticked by default.
       await page.getByRole("dialog", { name: "Approve change request" }).getByRole("button", { name: "Approve and merge 1 link" }).click();

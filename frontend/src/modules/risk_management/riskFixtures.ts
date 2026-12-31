@@ -66,7 +66,6 @@ export const RISK_TYPES = [
 export function buildRisk(overrides: Partial<Risk> = {}): Risk {
   return {
     id: RISK_ID, project_id: PROJECT_ID, unique_code: "RSK-001", creator_id: "user-1",
-    is_archived: false, archived_at: null, archived_by: null,
     title: "Supplier firmware may be late", statement: "If the supplier slips, integration testing starts late.",
     cause: "Single-source supplier with no contractual date.", risk_event: "Firmware delivered after week 12.",
     consequence: "Integration window shrinks by a month.", risk_type_id: "rt-2", risk_type_name: "Schedule",

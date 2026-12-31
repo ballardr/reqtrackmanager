@@ -1,12 +1,13 @@
 """
 Module: perf.prepare_run
 
-Sets the password of every generated person and of the server administrator to this run's throwaway one. Runs
-inside the performance stack's backend container (`PERF_STACK=1`, this directory mounted at `/perf`).
+Sets the password of every generated person and of the server administrator to this run's throwaway one, and the server's
+limit on each organisation's large operations to this run's. Runs inside the performance stack's backend container (`PERF_STACK=1`, this directory mounted at `/perf`).
 
 Responsibilities:
 - After a dataset snapshot is restored (its password hashes belong to the run that made it), set one bcrypt hash
   on the server administrator and on every `@perf.example.com` account.
+- Set the default limit from `PERF_WORK_LIMIT` (0 or unset: none), whatever the snapshot carries, so runs compare.
 
 Design decisions:
 - One hash for all accounts (bcrypt is deliberately slow), applied with a single UPDATE.
@@ -29,6 +30,7 @@ def main() -> int:
     from sqlalchemy import update
 
     from app.database import SessionLocal
+    from app.models.organization import ServerSettings
     from app.models.user import User
     from app.security import hash_password
     from app.services.perf_dataset.build import RefusedToRun, require_perf_stack
@@ -49,6 +51,8 @@ def main() -> int:
         admins = db.execute(
             update(User).where(User.email == os.environ["SERVER_ADMIN_EMAIL"].lower()).values(password_hash=admin_hashed, token_version=User.token_version + 1)
         ).rowcount
+        work_limit = int(os.environ.get("PERF_WORK_LIMIT") or 0) or None
+        db.execute(update(ServerSettings).values(default_work_limit=work_limit))
         db.commit()
     finally:
         db.close()

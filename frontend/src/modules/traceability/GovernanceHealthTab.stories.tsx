@@ -22,6 +22,10 @@ const LIVE: Health = {
     { artefact_type: "risk", label: "Risk", due: 3 },
     { artefact_type: "requirement", label: "Requirement", due: 0 },
   ],
+  stale_records: [
+    { artefact_type: "requirement", label: "Requirement", stale: 3, due_to_abandon: 1 },
+    { artefact_type: "decision", label: "Decision", stale: 0, due_to_abandon: 0 },
+  ],
   checks: {
     status: "current", run_by: null, run_at: null,
     checks: [
@@ -50,6 +54,28 @@ const meta: Meta<typeof GovernanceHealthTab> = {
 export default meta;
 
 type Story = StoryObj<typeof GovernanceHealthTab>;
+
+/** Inactive records are listed per record type when a stale policy applies, and the section is absent otherwise. */
+export const InactiveRecords: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue(LIVE);
+  },
+  play: async ({ canvasElement }) => {
+    const table = within(await within(canvasElement).findByRole("table", { name: "Inactive records by record type" }));
+    await expect(table.getByRole("row", { name: /Requirement/ })).toHaveTextContent("3");
+    await expect(table.getByRole("row", { name: /Requirement/ })).toHaveTextContent("1");
+  },
+};
+
+export const NoInactiveSectionWithoutAPolicy: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue({ ...LIVE, stale_records: [] });
+  },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("table", { name: "Progress by record category" });
+    await expect(within(canvasElement).queryByRole("table", { name: "Inactive records by record type" })).not.toBeInTheDocument();
+  },
+};
 
 /** Live figures: categories with progress, reviews due and the check results. */
 export const Live: Story = {

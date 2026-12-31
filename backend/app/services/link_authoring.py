@@ -6,13 +6,16 @@ Generic link creation and removal for any artefact of a project: the one authori
 
 Responsibilities:
 - Offer the link types usable from an artefact (`usable_options`).
-- Confirm a carried-over link (`confirm_link_for_artefact`), under the same authority as removing it.
+- Confirm a carried-over link or a link marked for review (`confirm_link_for_artefact`), under the same authority as removing it.
+- Replace a marked link with a link to another record (`replace_link_for_artefact`).
 - Create (`create_link_for_artefact`) and remove (`delete_link_for_artefact`) a link after checking: both ends
   are visible records of the project (module enabled, `view` held); the caller holds `link` or `manage` on the
   page artefact's type, or is a stakeholder, project administrator or manager linking a core record while no
   involved requirement is approved; the link type belongs to the organisation, is not dedicated, and its
   restriction and both ends' type rules allow it; and no approved requirement is linked where a change request
   is required.
+- Ask the governance policy whether the link may be made (`services.link_gate`, `GovernanceSeam.LINK`) with the new link
+  in a savepoint, so a refusal (409) leaves nothing behind even when the caller carries on.
 - Share `require_page_artefact`, `related_project_or_404` and `linkable_types_for_project` with the finder in
   `services.link_browse`, so the picker never offers what creation would refuse.
 - Link across nesting: with `other_project_id` the other end may be in an ancestor or descendant project the
@@ -48,7 +51,8 @@ from app.modules.registry import (
     get_module_registry,
     get_not_linkable_types,
 )
-from app.services import reading_terms
+from app.modules.seams import ProposedLink
+from app.services import link_gate, link_review, reading_terms
 from app.services.audit import log_event
 from app.services.link_graph import ArtefactResolver, is_locked_requirement
 from app.services.link_nesting import is_link_live, related_projects
@@ -198,11 +202,20 @@ def require_link_authority(resolver: ArtefactResolver, artefact_type: str) -> st
     )
 
 
-def require_unlocked_for_role(db: Session, authority: str, ends: list[tuple[str, uuid.UUID]]) -> None:
+def require_unlocked_for_role(
+    db: Session, authority: str, ends: list[tuple[str, uuid.UUID]], *, adding: bool = True,
+) -> None:
     """When the user links by default role alone, none of the `ends` may be an approved requirement.
 
     Holders of `link` or `manage` are not asked: the Link permission exists to link records in any
-    state. Everyone else changes an approved requirement's links through a change request.
+    state. Everyone else adds a link to an approved requirement through a change request; a change request
+    cannot remove or confirm a link, so the refusal of those names the Link permission as the way forward.
+
+    Args:
+        db: Active session (read only).
+        authority: The authority the person acts under.
+        ends: The records at the two ends of the link.
+        adding: `True` when the link is being added, `False` when it is removed or confirmed.
 
     Raises:
         HTTPException: 403 when `authority` is the default role and an end is approved.
@@ -210,10 +223,14 @@ def require_unlocked_for_role(db: Session, authority: str, ends: list[tuple[str,
     if authority != DEFAULT_ROLE_AUTHORITY:
         return
     if any(is_locked_requirement(db, artefact_type, artefact_id) for artefact_type, artefact_id in ends):
+        way_forward = (
+            "otherwise propose the change in a change request."
+            if adding
+            else "a change request cannot remove or confirm a link, so ask a person who holds the Link permission."
+        )
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "An approved requirement's links can be changed directly only with the Link permission; "
-            "otherwise propose the change in a change request.",
+            f"An approved requirement's links can be changed directly only with the Link permission; {way_forward}",
         )
 
 
@@ -237,7 +254,8 @@ def create_link_for_artefact(
         db: Active session; the link and audit event are added, not committed.
         project: The project the request is scoped to (membership already checked).
         user_id: The acting user.
-        artefact_type / artefact_id: The page artefact.
+        artefact_type / artefact_id: The page artefact; a retired record type name stands for the type that holds its
+            records now.
         link_type_id: The link type to use.
         outgoing: True when the page artefact is the link's source.
         other_type / other_id: The record at the other end.
@@ -253,11 +271,14 @@ def create_link_for_artefact(
             neither `link` nor `manage` held; 400 the link type is not usable (not available to the
             project, hidden, dedicated, a rule forbids the pair, or its nesting scope
             forbids this pair of projects) or it is a self-link or the other project is
-            archived; 409 a duplicate, or a change request is required for an
-            approved requirement.
+            archived; 409 a duplicate, a change request is required for an
+            approved requirement, or the governance policy refuses the link (`services.link_gate`).
     """
+    from app.modules.registry import resolve_retired_type_name
+
+    artefact_type, other_type = resolve_retired_type_name(artefact_type), resolve_retired_type_name(other_type)
     resolver = ArtefactResolver(db, project, user_id)
-    require_page_artefact(db, resolver, project, artefact_type, artefact_id)
+    page = require_page_artefact(db, resolver, project, artefact_type, artefact_id)
     authority = require_link_authority(resolver, artefact_type)
     if other_type not in get_linkable_artefact_types():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Linked record not found.")
@@ -299,22 +320,34 @@ def create_link_for_artefact(
     ):
         raise HTTPException(status.HTTP_409_CONFLICT, "These records are already linked this way.")
     page_project_id, far_project_id = project.id, other_project.id
+    source_project_id = page_project_id if outgoing else far_project_id
+    target_project_id = far_project_id if outgoing else page_project_id
+    gate = link_gate.begin(db, ProposedLink(
+        source_type=source_type, source_id=source_id, source_project_id=source_project_id,
+        target_type=target_type, target_id=target_id, target_project_id=target_project_id, link_type_id=link_type.id,
+    ))
     try:
-        link = create_link(
-            db, source_type=source_type, source_id=source_id, target_type=target_type, target_id=target_id,
-            link_type_id=link_type.id, created_by=user_id, project_id=project.id, enforce_offered=True,
-            source_project_id=page_project_id if outgoing else far_project_id,
-            target_project_id=far_project_id if outgoing else page_project_id,
-        )
+        with db.begin_nested():
+            link = create_link(
+                db, source_type=source_type, source_id=source_id, target_type=target_type, target_id=target_id,
+                link_type_id=link_type.id, created_by=user_id, project_id=project.id, enforce_offered=True,
+                source_project_id=source_project_id, target_project_id=target_project_id,
+            )
+            gate.assert_allowed(db)
     except LinkRuleError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    link_review.mark_new_link(db, link, (
+        ("source" if outgoing else "target", page.status),
+        ("target" if outgoing else "source", other.status),
+    ))
     audit_link(db, link, action="created", actor_id=user_id, projects=(project, other_project), via_detail={
         "link_type_id": str(link_type.id), "authorised_by": authority,
+        **({"review_kind": link.review_kind} if link.review_kind else {}),
     })
     return CreatedLink(link=link, link_type=link_type, outgoing=outgoing, other_type=other_type, other=other)
 
 
-def _touching_link_or_404(db: Session, link_id: uuid.UUID, artefact_type: str, artefact_id: uuid.UUID) -> ArtefactLink:
+def touching_link_or_404(db: Session, link_id: uuid.UUID, artefact_type: str, artefact_id: uuid.UUID) -> ArtefactLink:
     """The link `link_id` when it has the page artefact at one end, else 404."""
     link = db.get(ArtefactLink, link_id)
     if link is None or (artefact_type, artefact_id) not in (
@@ -324,7 +357,7 @@ def _touching_link_or_404(db: Session, link_id: uuid.UUID, artefact_type: str, a
     return link
 
 
-def _other_end_project(
+def other_end_project(
     db: Session, project: Project, user_id: uuid.UUID, link: ArtefactLink, artefact_type: str, artefact_id: uuid.UUID,
 ) -> Project:
     """The project of the far end of a link the page artefact is changing: `project` for a same-project link.
@@ -364,7 +397,8 @@ def confirm_link_for_artefact(
     link_id: uuid.UUID,
 ) -> None:
     """Confirms a carried-over link touching the page artefact: removes its `note`, so it reads as a link a person
-    stands behind (a traceability rule no longer reports it as inherited).
+    stands behind (a traceability rule no longer reports it as inherited), and the review mark of a link to a record that
+    left force, so the link is kept as it is.
 
     Needs the same authority as removing the link, structural and dedicated links included, since the link itself does
     not change. For the same reason a project that sends link changes to approved requirements through a change request
@@ -379,21 +413,79 @@ def confirm_link_for_artefact(
 
     Raises:
         HTTPException: 404 the artefact is not visible or the link does not touch it; 403 neither `link` nor `manage`
-            held, or the default role and an end is approved; 409 the link carries no note to confirm.
+            held, or the default role and an end is approved; 409 the link carries no note and no review mark to confirm.
     """
     resolver = ArtefactResolver(db, project, user_id)
     require_page_artefact(db, resolver, project, artefact_type, artefact_id)
     authority = require_link_authority(resolver, artefact_type)
-    link = _touching_link_or_404(db, link_id, artefact_type, artefact_id)
-    other_project = _other_end_project(db, project, user_id, link, artefact_type, artefact_id)
-    require_unlocked_for_role(db, authority, [(link.source_type, link.source_id), (link.target_type, link.target_id)])
-    if link.note is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This link was not carried over, so there is nothing to confirm.")
+    link = touching_link_or_404(db, link_id, artefact_type, artefact_id)
+    other_project = other_end_project(db, project, user_id, link, artefact_type, artefact_id)
+    require_unlocked_for_role(
+        db, authority, [(link.source_type, link.source_id), (link.target_type, link.target_id)], adding=False,
+    )
+    if link.note is None and link.review_end is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "This link was not carried over and is not marked for review, so there is nothing to confirm.",
+        )
     audit_link(db, link, action="link_confirmed", actor_id=user_id, projects=(project, other_project), via_detail={
         "note": link.note, "authorised_by": authority,
+        **({"review_kind": link.review_kind, "review_state": link.review_state} if link.review_end else {}),
     })
     link.note = None
+    link.review_end = link.review_kind = link.review_state = link.review_marked_at = None
     db.flush()
+
+
+def replace_link_for_artefact(
+    db: Session,
+    *,
+    project: Project,
+    user_id: uuid.UUID,
+    artefact_type: str,
+    artefact_id: uuid.UUID,
+    link_id: uuid.UUID,
+    other_type: str,
+    other_id: uuid.UUID,
+    other_project_id: uuid.UUID | None = None,
+) -> CreatedLink:
+    """Replaces a link marked for review with a link of the same type and direction to another record.
+
+    The page artefact is the record that depends on the one that left force. The new link goes through every check of
+    `create_link_for_artefact` and the old one through every check of `delete_link_for_artefact`, in one transaction.
+
+    Args:
+        db: Active session; both changes and their audit events are added, not committed.
+        project: The project the request is scoped to (membership already checked).
+        user_id: The acting user.
+        artefact_type / artefact_id: The page artefact, the record that depends on the one that left force.
+        link_id: The marked link.
+        other_type / other_id: The record the new link points to (a Superseded record's successor, for instance).
+        other_project_id: The project of that record when it is an ancestor or descendant project's.
+
+    Returns:
+        The new link.
+
+    Raises:
+        HTTPException: 404 the artefact or link is not visible; 409 the link is not marked, or the page artefact is the
+            record that left force; otherwise as `create_link_for_artefact` and `delete_link_for_artefact`.
+    """
+    link = touching_link_or_404(db, link_id, artefact_type, artefact_id)
+    if link.review_end is None or link.link_type_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This link is not marked for review, so there is nothing to replace.")
+    if link_review.dependant_of(link) != (artefact_type, artefact_id):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Open the record that depends on the one that left force to replace this link.",
+        )
+    outgoing = (link.source_type, link.source_id) == (artefact_type, artefact_id)
+    created = create_link_for_artefact(
+        db, project=project, user_id=user_id, artefact_type=artefact_type, artefact_id=artefact_id,
+        link_type_id=link.link_type_id, outgoing=outgoing, other_type=other_type, other_id=other_id,
+        other_project_id=other_project_id,
+    )
+    delete_link_for_artefact(
+        db, project=project, user_id=user_id, artefact_type=artefact_type, artefact_id=artefact_id, link_id=link_id,
+    )
+    return created
 
 
 def delete_link_for_artefact(
@@ -422,7 +514,7 @@ def delete_link_for_artefact(
     resolver = ArtefactResolver(db, project, user_id)
     require_page_artefact(db, resolver, project, artefact_type, artefact_id)
     authority = require_link_authority(resolver, artefact_type)
-    link = _touching_link_or_404(db, link_id, artefact_type, artefact_id)
+    link = touching_link_or_404(db, link_id, artefact_type, artefact_id)
     if link.link_type_id is None:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -434,9 +526,9 @@ def delete_link_for_artefact(
             status.HTTP_400_BAD_REQUEST,
             f'"{link_type.forward_name}" links belong to their own action and cannot be removed here.',
         )
-    other_project = _other_end_project(db, project, user_id, link, artefact_type, artefact_id)
+    other_project = other_end_project(db, project, user_id, link, artefact_type, artefact_id)
     require_unlocked_for_role(
-        db, authority, [(link.source_type, link.source_id), (link.target_type, link.target_id)]
+        db, authority, [(link.source_type, link.source_id), (link.target_type, link.target_id)], adding=False,
     )
     source_project, target_project = (
         (project, project) if other_project is project

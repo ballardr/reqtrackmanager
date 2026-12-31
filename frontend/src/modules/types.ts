@@ -69,7 +69,7 @@ export interface ProjectAdminSectionDef {
 }
 
 /**
- * One top-level nav-rail link a Tier A module contributes to `Layout.tsx`'s "Global" section ("Compliance Standards"
+ * One top-level nav-rail link a Tier A module contributes to `Layout.tsx`'s "Global" section ("Compliance standards"
  * as a cross-organisation, project-like entity). It has no parent-owned data for the module (`Layout.tsx` does not know
  * which organisation or project a global tab concerns): `railCollapsed` is the only prop, so the link renders like
  * every other rail entry (`NavRailLink`, exported from `components/NavRailLink.tsx`). The module's `render` owns all its
@@ -277,7 +277,7 @@ export interface TierAModuleDefinition {
   /** This module's always-mounted, top-level routes, with `TierAModuleRoute`'s `{path, element}` shape, spliced into
    * `App.tsx`'s `<Routes>` for every installed module and not gated on a project's or organisation's enabled modules as
    * `routes` is. For a cross-organisation surface with no single project or organisation to check enablement against
-   * (Compliance Standards' `/standards`, `/standards/:standardId`, `/standards/settings/:orgId`). `App.tsx` consumes
+   * (Compliance standards' `/standards`, `/standards/:standardId`, `/standards/settings/:orgId`). `App.tsx` consumes
    * this generically (`installedModules.flatMap(m => m.globalRoutes ?? [])`) and never imports a module's pages, which
    * live in the module's directory, never under `frontend/src/pages/`. Omitted (or empty) for a module with no such
    * route. */
@@ -319,6 +319,12 @@ export interface TierAModuleDefinition {
   recordListColumns?: RecordListColumnDef[];
   /** Cards this module adds to every record detail page, whatever the record type. Omitted for a module with none. */
   recordDetailCards?: RecordDetailCardDef[];
+  /** The addresses this module's navigation entries read on every page, answered by the application shell's combined read
+   * (`api/pageReads.ts`). The server names the same routes in `ModuleDefinition.shell_reads`. */
+  shellReads?: string[];
+  /** The addresses this module's cards read on a record's detail page, answered by the page's combined read. The server
+   * names the same routes in `ModuleDefinition.record_page_reads`. */
+  recordPageReads?: (record: { projectId: string; artefactType: string; artefactId: string }) => string[];
   /** This module's accent colour for `.entity-accent-card` / `.entity-accent-row` styling (`styles/theme.css`): the
    * left-border stripe of a list row showing this module's entity kind among others (see
    * `modules/entityAccentColor.ts`). One literal hex pair per module, never a CSS variable in `theme.css`: a core file

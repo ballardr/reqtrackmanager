@@ -3,7 +3,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
 import type { ArtefactLinkCandidate, ArtefactLinkTypeOption, LinkGraph } from "../api/artefactLinks";
-import type { ActionTypeDefinition, ChangeEntry, FileAsset, LinkTypeDefinition, ModuleNavEntry, OrgUser, ProjectRole, RequirementAction, RequirementVersionEntry } from "../api/types";
+import type { ActionResult, ActionTypeDefinition, ChangeEntry, FileAsset, LinkTypeDefinition, ModuleNavEntry, OrgUser, ProjectRole, RequirementAction, RequirementVersionEntry } from "../api/types";
 import {
   buildCandidate, buildGraph, buildGraphNode, buildOption,
 } from "../testing/artefactLinksFixtures";
@@ -26,11 +26,10 @@ import {
   buildRequirementTypes,
 } from "../testing/storybook-helpers";
 import { currentLifecycleStep, promoteViaTrack } from "../testing/lifecycleTrack";
-import { chooseRecordAction, recordActionNames } from "../testing/recordActions";
+import { recordActionNames } from "../testing/recordActions";
 import { buildAlias, buildAliasSettings, buildAliasTree } from "../testing/requirementAliasFixtures";
 import type { ApprovalStatus } from "../api/approvalSeparation";
 import { RequirementDetailPage } from "./RequirementDetailPage";
-import { clickThatCloses } from "../testing/clickThatCloses";
 
 const PROJECT_ID = "project-1";
 const REQUIREMENT_ID = "requirement-1";
@@ -51,7 +50,7 @@ function mockRequirementDetailApis(
     linkGraph?: LinkGraph;
     linkOptions?: ArtefactLinkTypeOption[];
     linkCandidates?: ArtefactLinkCandidate[];
-    linkedActions?: RequirementAction[];
+    linkedActions?: (RequirementAction & { result?: ActionResult | null })[];
     projectActions?: RequirementAction[];
     history?: RequirementVersionEntry[];
     // The record's activity timeline (the aside's Activity tab).
@@ -173,7 +172,7 @@ export const ListsTheCodesOfTheComponentsARequirementSitsIn: Story = {
 };
 
 /** Components and codes sits below the requirement's own details and above the discussion, which is last. */
-export const ComponentsAndCodesSitsBelowTheDetailsAndAboveTheDiscussion: Story = {
+export const ComponentsAndCodesSitsBelowTheDetailsAndAboveTheComments: Story = {
   beforeEach: ListsTheCodesOfTheComponentsARequirementSitsIn.beforeEach,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -181,7 +180,7 @@ export const ComponentsAndCodesSitsBelowTheDetailsAndAboveTheDiscussion: Story =
     const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     await expect(headings.indexOf("Details")).toBeLessThan(headings.indexOf("Components and codes"));
     await expect(headings.indexOf("Components and codes")).toBeLessThan(headings.indexOf("Versions"));
-    await expect(headings[headings.length - 1]).toBe("Discussion");
+    await expect(headings[headings.length - 1]).toBe("Comments");
   },
 };
 
@@ -244,15 +243,15 @@ export const TrackShowsReviewedOnlyForAReviewedRequirement: Story = {
   },
 };
 
-/** A requirement that already holds Reviewed shows that step, current, and can still be promoted to Approved. */
-export const ReviewedRequirementShowsItsStep: Story = {
+/** A requirement that is under review shows that step, current, and can still be promoted to Approved. */
+export const UnderReviewRequirementShowsItsStep: Story = {
   beforeEach: () => {
-    mockRequirementDetailApis(["project_manager"], { status: "reviewed" });
+    mockRequirementDetailApis(["project_manager"], { status: "under_review" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("button", { name: "Next step: Approved" });
-    await expect(currentLifecycleStep(canvasElement)).toBe("Reviewed");
+    await expect(currentLifecycleStep(canvasElement)).toBe("Under review");
   },
 };
 
@@ -333,78 +332,41 @@ export const NamedApproverIsOfferedApproval: Story = {
 
 /** A project manager can archive and, because status is "approved", mark the requirement completed. Approved is locked for
  * every role (C-G-12), so "Make change request" is offered instead of an edit form, and "Approve" is not. */
-export const ManagerCanArchiveAndComplete: Story = {
+export const ManagerCanComplete: Story = {
   beforeEach: () => {
     mockRequirementDetailApis(["project_manager"], { status: "approved" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Requirement actions" })).toBeInTheDocument());
-    await expect(await recordActionNames(canvas, "Requirement")).toContain("Archive");
-    await expect(canvas.getByRole("button", { name: "Next step: Completed" })).toBeInTheDocument();
+        await expect(canvas.getByRole("button", { name: "Next step: Completed" })).toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Requirement")).toContain("Make change request");
     await expect(canvas.queryByRole("button", { name: "Next step: Approved" })).not.toBeInTheDocument();
   },
 };
 
-/** Archiving opens the shared `ConfirmDialog`, then shows a success toast (Principle 7) before navigating back to the list. */
-export const ArchivingConfirmsAndShowsToast: Story = {
+/** A withdrawn requirement shows the Withdrawn step off the main path; the end-state moves come from the server. */
+export const WithdrawnRequirementShowsItsOffPathStep: Story = {
   beforeEach: () => {
-    mockRequirementDetailApis(["project_manager"], { status: "approved" });
-    spyOn(api, "delete").mockResolvedValue(undefined);
+    mockRequirementDetailApis(["project_manager"], { status: "withdrawn" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Requirement actions" })).toBeInTheDocument());
-    await chooseRecordAction(canvas, "Requirement", "Archive");
-
-    const dialog = within(document.body).getByRole("dialog", { name: "Archive this requirement?" });
-    clickThatCloses(within(dialog).getByRole("button", { name: "Archive" }));
-
-    await waitFor(() =>
-      expect(api.delete).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/requirements/${REQUIREMENT_ID}`)
-    );
-    await expect(within(document.body).getByText("Requirement archived")).toBeInTheDocument();
-  },
-};
-
-/** Cancelling the dialog leaves the requirement untouched: no delete call, no toast. */
-export const ArchivingCanBeCancelled: Story = {
-  beforeEach: () => {
-    mockRequirementDetailApis(["project_manager"], { status: "approved" });
-    spyOn(api, "delete").mockResolvedValue(undefined);
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Requirement actions" })).toBeInTheDocument());
-    await chooseRecordAction(canvas, "Requirement", "Archive");
-
-    const dialog = within(document.body).getByRole("dialog", { name: "Archive this requirement?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-
-    await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
-    await expect(api.delete).not.toHaveBeenCalled();
-  },
-};
-
-/** An archived requirement shows "Restore" instead of "Archive" and an "Archived" badge; Restore calls `/unarchive` directly with
- * no `ConfirmDialog` (as `ProjectAdminPage.tsx`'s unarchive button) and shows a success toast. */
-export const ArchivedRequirementShowsRestoreButton: Story = {
-  beforeEach: () => {
-    mockRequirementDetailApis(["project_manager"], { is_archived: true });
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Requirement actions" })).toBeInTheDocument());
-    await expect(await recordActionNames(canvas, "Requirement")).toEqual(expect.arrayContaining(["Restore"]));
     await expect(await recordActionNames(canvas, "Requirement")).not.toContain("Archive");
-    await expect(canvas.getByText("Archived", { selector: ".badge" })).toBeInTheDocument();
+    await expect(currentLifecycleStep(canvasElement)).toBe("Withdrawn");
+  },
+};
 
-    await chooseRecordAction(canvas, "Requirement", "Restore");
-    await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/requirements/${REQUIREMENT_ID}/unarchive`)
-    );
-    await expect(within(document.body).getByText("Requirement restored")).toBeInTheDocument();
+/** An abandoned requirement shows the Abandoned step off the main path. */
+export const AbandonedRequirementShowsItsOffPathStep: Story = {
+  beforeEach: () => {
+    mockRequirementDetailApis(["project_manager"], { status: "abandoned" });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Requirement actions" })).toBeInTheDocument());
+    await expect(currentLifecycleStep(canvasElement)).toBe("Abandoned");
   },
 };
 
@@ -436,8 +398,7 @@ export const LockedRequirementIsReadOnlyForManager: Story = {
     await waitFor(() => expect(canvas.getAllByRole("img", { name: /^Locked: use a change request to modify/ }).length).toBeGreaterThan(0));
     await expect(canvas.queryByLabelText("Name")).not.toBeInTheDocument();
     // Archive is still available to a manager even while locked.
-    await expect(await recordActionNames(canvas, "Requirement")).toContain("Archive");
-  },
+      },
 };
 
 export const ReviewSectionRecordOutcome: Story = {
@@ -459,7 +420,7 @@ export const PostComment: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText(/Jamie Lee/)).toBeInTheDocument());
-    await userEvent.type(canvas.getByPlaceholderText("Add comment"), "Looks correct to me.");
+    await userEvent.type(canvas.getByLabelText("Add a comment"), "Looks correct to me.");
     await userEvent.click(canvas.getByRole("button", { name: "Add comment" }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
   },
@@ -511,7 +472,7 @@ export const LinksPanelShowsAComplianceClauseLink: Story = {
       linkGraph: buildGraph([[
         buildGraphNode({
           type: "compliance_requirement", id: "clause-1", type_label: "Compliance standard clause",
-          label: "ISO-27001 v2.0 · A.5.15 Logical access control", status: "published", project_id: null,
+          label: "ISO-27001 v2.0 · A.5.15 Logical access control", status: "active", project_id: null,
         }),
         { id: "clause-link", phrase: "Derives from", flow: "upstream", outgoing: true },
       ]]),
@@ -523,7 +484,7 @@ export const LinksPanelShowsAComplianceClauseLink: Story = {
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Compliance standard clause" })).toBeInTheDocument());
     await expect(canvas.getByText("ISO-27001 v2.0 · A.5.15 Logical access control")).toBeInTheDocument();
     await expect(canvas.getByText("Derives from", { selector: ".artefact-links__phrase-label" })).toBeInTheDocument();
-    await expect(canvas.getByText("Published")).toBeInTheDocument();
+    await expect(canvas.getByText("Active")).toBeInTheDocument();
   },
 };
 
@@ -674,13 +635,13 @@ export const RemoveLinkRoutesThroughChangeRequestOnceLinksLocked: Story = {
 export const ActionsCardPopulated: Story = {
   beforeEach: () => {
     mockRequirementDetailApis(["stakeholder"], {}, {
-      linkedActions: [buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow", outcome_status: "completed" })],
+      linkedActions: [{ ...buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow" }), result: { requirement_id: "req-1", result: "passed" as const, note: null, recorded_by: "user-1", recorded_at: "2026-02-01T09:00:00Z" } }],
     });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText(/ACT-001/)).toBeInTheDocument());
-    await expect(canvas.getByText("Completed", { selector: ".badge" })).toBeInTheDocument();
+    await expect(canvas.getByText("Passed", { selector: ".badge" })).toBeInTheDocument();
   },
 };
 
@@ -814,7 +775,7 @@ export const CreateAndLinkActionRoutesThroughChangeRequestOnceLocked: Story = {
 export const UnlinkActionConfirms: Story = {
   beforeEach: () => {
     mockRequirementDetailApis(["stakeholder"], {}, {
-      linkedActions: [buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow", outcome_status: "completed" })],
+      linkedActions: [{ ...buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow" }), result: { requirement_id: "req-1", result: "passed" as const, note: null, recorded_by: "user-1", recorded_at: "2026-02-01T09:00:00Z" } }],
     });
     spyOn(api, "delete").mockResolvedValue(undefined);
   },
@@ -839,7 +800,7 @@ export const UnlinkActionConfirms: Story = {
 export const UnlinkActionRoutesThroughChangeRequestOnceLocked: Story = {
   beforeEach: () => {
     mockRequirementDetailApis(["stakeholder"], { is_locked: true, status: "approved" }, {
-      linkedActions: [buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow", outcome_status: "completed" })],
+      linkedActions: [{ ...buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow" }), result: { requirement_id: "req-1", result: "passed" as const, note: null, recorded_by: "user-1", recorded_at: "2026-02-01T09:00:00Z" } }],
     });
     spyOn(api, "post").mockResolvedValue({});
     spyOn(api, "delete").mockResolvedValue(undefined);
@@ -867,7 +828,7 @@ export const UnlinkActionRoutesThroughChangeRequestOnceLocked: Story = {
 };
 
 /**
- * C-C-03: "Make change request", the archive confirm dialog and every other `strings.requirements.*` string read the
+ * C-C-03: "Make change request" and every other `strings.requirements.*` string read the
  * project's Terminology (the `{requirement}`/`{changeRequest}` tokens) through `useStrings()`, so an override reaches this page.
  */
 export const TerminologyOverrideAppliesThroughoutPage: Story = {
@@ -880,10 +841,6 @@ export const TerminologyOverrideAppliesThroughoutPage: Story = {
     await waitFor(() => expect(canvas.getByRole("button", { name: "Spec actions" })).toBeInTheDocument());
     // The "Make a change request" menu item picks up the {changeRequest} token.
     await expect(await recordActionNames(canvas, "Spec")).toContain("Make ECR");
-
-    // The archive confirm dialog's title picks up the {requirement} token.
-    await chooseRecordAction(canvas, "Spec", "Archive");
-    await expect(within(document.body).getByRole("dialog", { name: "Archive this Spec?" })).toBeInTheDocument();
   },
 };
 
@@ -896,7 +853,7 @@ export const VersionHistoryShowsLabelledStatus: Story = {
       history: [
         {
           version_number: 1, name: "Reset password", reasoning: "r", clarification: "", description: "",
-          status: "reviewed", owner: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true }, target_stage_id: "s1", level: "requirement", type_name: null,
+          status: "under_review", owner: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true }, target_stage_id: "s1", level: "requirement", type_name: null,
           change_note: "Initial submission", change_request_id: null, created_by: "user-1",
           created_at: "2026-01-01T00:00:00Z", valid_to: "2026-01-02T00:00:00Z",
         },
@@ -906,8 +863,8 @@ export const VersionHistoryShowsLabelledStatus: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Initial submission")).toBeInTheDocument());
-    await expect(canvas.getByRole("cell", { name: "Reviewed" })).toBeInTheDocument();
-    await expect(canvas.queryByRole("cell", { name: "reviewed" })).not.toBeInTheDocument();
+    await expect(canvas.getByRole("cell", { name: "Under review" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("cell", { name: "under_review" })).not.toBeInTheDocument();
   },
 };
 
@@ -920,7 +877,7 @@ export const VersionsInTheBodyActivityInTheAsideTab: Story = {
       history: [
         {
           version_number: 1, name: "Reset password", reasoning: "r", clarification: "", description: "",
-          status: "reviewed", owner: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true }, target_stage_id: "s1", level: "requirement", type_name: null,
+          status: "under_review", owner: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true }, target_stage_id: "s1", level: "requirement", type_name: null,
           change_note: "Initial submission", change_request_id: null, created_by: "user-1",
           created_at: "2026-01-01T00:00:00Z", valid_to: "2026-01-02T00:00:00Z",
         },
@@ -1042,5 +999,5 @@ export const CreateActionAssigneeUnassign: Story = {
   },
 };
 
-export const LightTheme: Story = { ...ManagerCanArchiveAndComplete, globals: { theme: "light" } };
-export const DarkTheme: Story = { ...ManagerCanArchiveAndComplete, globals: { theme: "dark" } };
+export const LightTheme: Story = { ...ManagerCanComplete, globals: { theme: "light" } };
+export const DarkTheme: Story = { ...ManagerCanComplete, globals: { theme: "dark" } };

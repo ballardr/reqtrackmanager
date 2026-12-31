@@ -8,6 +8,7 @@
 import { fn } from "storybook/test";
 
 import { ApiError } from "../api/client";
+import { moveItem } from "../components/reorderSlots";
 import type { PlacementTree } from "../api/placements";
 import type { NodeValues, StructureApi, StructureCounts, StructureKind, SuggestionRequest } from "../api/structure";
 import type { Category, Component } from "../api/types";
@@ -98,13 +99,11 @@ export function buildStructureApi(
       const list: Array<Component | Category> = kind === "component" ? tree.components : tree.categories;
       Object.assign(list.find((n) => n.id === id) ?? {}, values);
     }),
-    move: fn(async (_p: string, kind: StructureKind, id: string, direction: "up" | "down") => {
+    move: fn(async (_p: string, kind: StructureKind, id: string, position: number) => {
       const list = siblings(kind, id);
       const index = list.findIndex((n) => n.id === id);
-      const other = direction === "up" ? index - 1 : index + 1;
-      if (other < 0 || other >= list.length) return;
-      [list[index].sort_order, list[other].sort_order] = [list[other].sort_order, list[index].sort_order];
-      list.sort((a, b) => a.sort_order - b.sort_order);
+      moveItem(list, index, position - 1).forEach((node, order) => { node.sort_order = order; });
+      (kind === "component" ? tree.components : tree.categories).sort((a, b) => a.sort_order - b.sort_order);
     }),
     moveCategoryTo: fn(async (_p: string, categoryId: string, componentId: string) => {
       const category = tree.categories.find((c) => c.id === categoryId);

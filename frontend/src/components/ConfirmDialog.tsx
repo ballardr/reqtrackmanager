@@ -39,7 +39,7 @@ export function ConfirmDialog({
 
   return (
     <Modal title={title} onClose={onCancel}>
-      <div className="stack">
+      <div className="stack" data-form-conformance-ok="confirmation dialog: a short footer of its own (style guide, Pattern: form header)">
         {/* A div, not a p: a message may embed block content (a checkbox field) and a p cannot hold a div. */}
         <div className="text-muted" style={{ margin: 0 }}>
           {message}

@@ -45,11 +45,11 @@ async function setup(page: Page, request: APIRequestContext) {
 }
 
 /**
- * Job to be done: Pain Point submission is for Pain Point Managers by default (ordinary requests go to Enhancement
+ * Job to be done: Pain point submission is for Pain Point Managers by default (ordinary requests go to Enhancement
  * Requests); a project or the organisation can allow any project member, and a member sees the reason instead of a
  * New button wherever it is restricted.
  */
-test.describe("Context & Strategy: Pain Point submission policy", () => {
+test.describe("Context & Strategy: Pain point submission policy", () => {
   installCleanupHook();
 
   test("the default restricts members and a project allows them", async ({ page, request }) => {
@@ -65,7 +65,7 @@ test.describe("Context & Strategy: Pain Point submission policy", () => {
     await test.step("the project administrator allows any project member", async () => {
       await loginAs(page, adminEmail, PASSWORD);
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Pain Point Submission", "Pain Points");
+      await selectProjectAdminGroup(page, "Pain point submission", "Pain points");
       await expect(page.getByTestId("pain-point-submission-inherited")).toContainText(
         "Inherited from the platform default: Pain Point Managers only.",
       );
@@ -93,14 +93,14 @@ test.describe("Context & Strategy: Pain Point submission policy", () => {
     await test.step("the organisation administrator allows any project member by default", async () => {
       await loginAs(page, adminEmail, PASSWORD);
       await page.goto(`/orgs/${org.id}/admin`);
-      await selectOrgAdminGroup(page, "Pain Point Submission", "Pain Points");
+      await selectOrgAdminGroup(page, "Pain point submission", "Pain points");
       await page.getByLabel("Who can submit a Pain Point by default").selectOption({ label: "Any project member" });
       await expect(page.getByText("Submission default saved.")).toBeVisible();
     });
 
     await test.step("the project shows the inherited value and a member can submit", async () => {
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Pain Point Submission", "Pain Points");
+      await selectProjectAdminGroup(page, "Pain point submission", "Pain points");
       await expect(page.getByTestId("pain-point-submission-inherited")).toContainText(
         "Inherited from the organisation: Any project member.",
       );
@@ -112,7 +112,7 @@ test.describe("Context & Strategy: Pain Point submission policy", () => {
     await test.step("the project restricts it again for itself", async () => {
       await loginAs(page, adminEmail, PASSWORD);
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Pain Point Submission", "Pain Points");
+      await selectProjectAdminGroup(page, "Pain point submission", "Pain points");
       await page.getByLabel("Who can submit a Pain Point").selectOption({ label: "Pain Point Managers only" });
       await expect(page.getByText("Submission setting saved.")).toBeVisible();
       await loginAs(page, memberEmail, PASSWORD);

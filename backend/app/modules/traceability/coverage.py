@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
+from app.modules.registry import summary_is_dropped
 from app.modules.traceability import cross_project, matrix_view, record_lists
 from app.modules.traceability import status as traceability_status
 from app.modules.traceability.enums import RecordTraceabilityStatus, RuleLevel, TraceabilityState
@@ -63,6 +64,7 @@ class RulesCoverage:
         complete / inherited / excepted / incomplete: Applicable records by overall status.
         rules: Per rule, in the project's rule order.
         unevaluated: Names of rules that could not be evaluated.
+        links_left_out: A link was not counted because the viewer may not open the record it leads to.
     """
 
     applicable: int
@@ -72,6 +74,7 @@ class RulesCoverage:
     incomplete: int
     rules: tuple[RuleCoverage, ...]
     unevaluated: tuple[str, ...]
+    links_left_out: bool = False
 
 
 @dataclass(frozen=True)
@@ -102,12 +105,11 @@ def type_coverage(
         viewer_id: Whose access limits counting across projects.
         with_rules: Whether traceability rules are in effect for the project.
     """
-    ids = [s.id for s in record_summaries.list_summaries(db, project.id, artefact_type) if not s.is_archived]
+    ids = [s.id for s in record_summaries.list_summaries(db, project.id, artefact_type) if not summary_is_dropped(artefact_type, s)]
+    # The rules read every link of the records they judge, which then also answers which records have none.
+    judged = _rules_coverage(db, project, artefact_type, ids, viewer_id) if with_rules else None
     orphans = len(record_lists.orphans(db, project.id, artefact_type, ids)) if ids else 0
-    return TypeCoverage(
-        artefact_type, len(ids), orphans,
-        _rules_coverage(db, project, artefact_type, ids, viewer_id) if with_rules else None,
-    )
+    return TypeCoverage(artefact_type, len(ids), orphans, judged)
 
 
 def _rules_coverage(
@@ -136,7 +138,7 @@ def _rules_coverage(
             )
             for rule_id, (name, level) in names.items()
         ),
-        unevaluated=found.unevaluated,
+        unevaluated=found.unevaluated, links_left_out=found.links_left_out,
     )
 
 
@@ -157,8 +159,8 @@ class ColumnCoverage:
 
 def matrix_coverage(
     db: Session, project: Project, matrix: Matrix, *, viewer_id: uuid.UUID,
-) -> tuple[int, tuple[ColumnCoverage, ...]]:
-    """`(first-column records, reach per further column)` of a matrix.
+) -> tuple[int, tuple[ColumnCoverage, ...], bool]:
+    """`(first-column records, reach per further column, whether a link was left out for the viewer's access)` of a matrix.
 
     Args:
         db: Active session (read only).
@@ -173,4 +175,4 @@ def matrix_coverage(
     for depth in range(1, len(matrix.levels) + 1):
         any_path, authored = found.reach(depth)
         columns.append(ColumnCoverage(len(authored), len(any_path - authored), len(roots) - len(any_path)))
-    return len(roots), tuple(columns)
+    return len(roots), tuple(columns), scope.left_out

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from app.modules.architecture.tests._security_sweep import MEMBER_WRITES, WRITES, call, fill, minimal_body, routes
+from app.modules.architecture.tests._security_sweep import WRITES, call, fill, minimal_body, routes
 from app.modules.architecture.tests._security_world import World, build, records
 
 
@@ -66,14 +66,13 @@ def test_another_projects_records_are_unreachable_through_a_project_the_caller_c
 
 
 def test_a_plain_member_is_refused_by_every_write_route(client, admin_token):
-    """RBAC: a member of the project who holds no module role cannot write through any route of its own project, apart
-    from commenting, which needs only the right to read the record."""
+    """RBAC: a member of the project who holds no module role cannot write through any route of its own project."""
     world = build(client, admin_token, "Review member")
     failures: list[str] = []
     # The member works in project 1; it has records of its own for the routes to find.
     own = records(client, world.a.admin, world.a.p1, "Own")
     for method, path, route in routes(client.app):
-        if method not in WRITES or "{project_id}" not in path or MEMBER_WRITES.search(path):
+        if method not in WRITES or "{project_id}" not in path:
             continue
         url = fill(path, {"project_id": world.a.p1["id"]}, own)
         resp = call(client, method, url, world.member, minimal_body(route), route)

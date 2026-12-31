@@ -6,6 +6,8 @@ picture, or its alternative text when the file is confidential, another record's
 own organisation, so none depends on state left by another test.
 """
 
+# module-ownership-ok: Markdown pictures are a core mechanism; a Decision is the sample record with attachments of its own
+
 from __future__ import annotations
 
 import io

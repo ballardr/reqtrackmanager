@@ -3,7 +3,8 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
 import type { OverviewCatalogue, OverviewLayout, OverviewWidget } from "../../api/types";
-import { withRouter, withTerminology } from "../../testing/storybook-helpers";
+import { withEditorChoices, withRouter, withTerminology } from "../../testing/storybook-helpers";
+import { clearEditorDrafts } from "../../utils/editorDrafts";
 import { OrgOverviewDefaultPanel } from "./OrgOverviewDefaultPanel";
 
 const widget = (id: string, metric: string): OverviewWidget => ({
@@ -32,7 +33,8 @@ function mockServer(current: OverviewLayout) {
 const meta: Meta<typeof OrgOverviewDefaultPanel> = {
   title: "Components/Overview/OrgOverviewDefaultPanel",
   component: OrgOverviewDefaultPanel,
-  decorators: [withTerminology(), withRouter("/orgs/org-1/admin", "*")],
+  decorators: [withTerminology(), withRouter("/orgs/org-1/admin", "*"), withEditorChoices(false)],
+  beforeEach: () => { clearEditorDrafts(); },
   args: { organizationId: "org-1" },
 };
 export default meta;

@@ -31,6 +31,7 @@ from app.modules.risk_management.tests._helpers import (
     user_ref,
 )
 from tests.conftest import auth_headers
+from tests.record_urls import end_record
 
 
 def _days(n: int) -> str:
@@ -108,7 +109,7 @@ def _build_rich_project(client, token, org, project) -> dict[str, dict]:
     assert assess(client, token, project["id"], stale["id"], link_id, status="needs_reassessment", rationale="").status_code == 200
 
     archived = create_risk(client, token, project["id"], title="Dropped idea")
-    assert client.post(f"{base}/risks/{archived['id']}/archive", headers=h).status_code == 200
+    assert end_record(client, f"{base}/risks/{archived['id']}", h).status_code == 200
     return {"main": main, "stale": stale, "archived": archived}
 
 
@@ -137,7 +138,7 @@ def test_project_export_import_round_trips_risks(client, admin_token):
     assert new["inherent_rating"]["label"] == old["inherent_rating"]["label"] == "High"
     assert new["residual_rating"]["label"] == old["residual_rating"]["label"]
     assert new["effective_treatment_count"] == 1 and new["is_effectively_treated"]
-    assert after[built["archived"]["unique_code"]]["is_archived"] is True
+    assert after[built["archived"]["unique_code"]]["status"] == "abandoned"
     assert after[built["stale"]["unique_code"]]["risk_type_name"] == "Cost"
 
     new_base = project_base(new_id)

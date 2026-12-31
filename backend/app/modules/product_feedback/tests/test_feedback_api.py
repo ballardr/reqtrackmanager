@@ -9,6 +9,7 @@ import uuid
 from app.modules.product_feedback.tests._helpers import (
     add_member,
     create_request,
+    get_request,
     grant_project_role,
     project_base,
     setup,
@@ -16,6 +17,7 @@ from app.modules.product_feedback.tests._helpers import (
     user_ref,
 )
 from tests.conftest import auth_headers
+from tests.record_urls import end_record, restore_record
 
 
 def _get(client, token, project_id, request_id) -> dict:
@@ -35,7 +37,7 @@ def test_a_request_is_created_new_with_a_project_code_and_its_content(client, ad
         ("Other", "PROJ-1", "https://jira.example/PROJ-1", "delivery")
     ]
     assert request["owner"] is None
-    assert request["allowed_next_statuses"] == ["under_review", "declined"]
+    assert request["allowed_next_statuses"] == ["under_review", "rejected"]
     assert create_request(client, token, project["id"], title="Second")["unique_code"] == "ENH-002"
 
 
@@ -106,13 +108,13 @@ def test_the_lifecycle_moves_along_the_main_line_and_back(client, admin_token):
     _, project, token = setup(client, admin_token, "Feedback Lifecycle Co")
     base = project_base(project["id"])
     request = create_request(client, token, project["id"])
-    for target in ("under_review", "accepted", "delivered"):
+    for target in ("under_review", "accepted", "completed"):
         resp = transition(client, token, base, request["id"], target)
         assert resp.status_code == 200, resp.text
         assert resp.json()["status"] == target
     assert transition(client, token, base, request["id"], "accepted").json()["status"] == "accepted"
     assert [v["status"] for v in client.get(f"{base}/requests/{request['id']}/versions", headers=auth_headers(token)).json()] == [
-        "new", "under_review", "accepted", "delivered", "accepted",
+        "new", "under_review", "accepted", "completed", "accepted",
     ]
 
 
@@ -120,43 +122,52 @@ def test_an_illegal_move_is_refused_with_a_conflict(client, admin_token):
     _, project, token = setup(client, admin_token, "Feedback Illegal Co")
     base = project_base(project["id"])
     request = create_request(client, token, project["id"])
-    resp = transition(client, token, base, request["id"], "delivered")
-    assert resp.status_code == 409 and "New" in resp.json()["detail"] and "Delivered" in resp.json()["detail"]
+    resp = transition(client, token, base, request["id"], "completed")
+    assert resp.status_code == 409 and "New" in resp.json()["detail"] and "Completed" in resp.json()["detail"]
 
 
 def test_declining_needs_a_reason_which_is_stored_and_cleared_on_reopening(client, admin_token):
-    _, project, token = setup(client, admin_token, "Feedback Decline Co")
+    _, project, token = setup(client, admin_token, "Feedback Reject Co")
     base = project_base(project["id"])
     request = create_request(client, token, project["id"])
-    assert transition(client, token, base, request["id"], "declined").status_code == 409
-    assert transition(client, token, base, request["id"], "declined", "   ").status_code == 409
-    declined = transition(client, token, base, request["id"], "declined", "Out of scope for this product.").json()
-    assert declined["status"] == "declined" and declined["decline_reason"] == "Out of scope for this product."
-    assert declined["allowed_next_statuses"] == ["new"]
+    assert transition(client, token, base, request["id"], "rejected").status_code == 409
+    assert transition(client, token, base, request["id"], "rejected", "   ").status_code == 409
+    rejected = transition(client, token, base, request["id"], "rejected", "Out of scope for this product.").json()
+    assert rejected["status"] == "rejected" and rejected["decline_reason"] == "Out of scope for this product."
+    assert rejected["allowed_next_statuses"] == ["new"]
     reopened = transition(client, token, base, request["id"], "new").json()
     assert reopened["decline_reason"] == ""
 
 
-def test_a_request_cannot_be_moved_to_duplicate_directly(client, admin_token):
+def test_a_request_cannot_be_withdrawn_by_a_status_move_and_a_merged_one_cannot_move(client, admin_token):
     _, project, token = setup(client, admin_token, "Feedback Duplicate Co")
     base = project_base(project["id"])
     request = create_request(client, token, project["id"])
-    resp = transition(client, token, base, request["id"], "duplicate")
-    assert resp.status_code == 409 and "merged" in resp.json()["detail"]
-    assert "duplicate" not in request["allowed_next_statuses"]
+    other = create_request(client, token, project["id"], title="Other")
+    for target in ("under_review", "accepted"):
+        transition(client, token, base, request["id"], target)
+    resp = transition(client, token, base, request["id"], "withdrawn")
+    assert resp.status_code == 409 and "End action" in resp.json()["detail"]
+    assert "withdrawn" not in get_request(client, token, project["id"], request["id"])["allowed_next_statuses"]
+    merged = client.post(
+        f"{base}/requests/{other['id']}/merge", json={"canonical_id": request["id"]}, headers=auth_headers(token),
+    )
+    assert merged.status_code == 200 and merged.json()["allowed_next_statuses"] == []
+    resp = transition(client, token, base, other["id"], "new")
+    assert resp.status_code == 409 and "unmerging" in resp.json()["detail"]
 
 
 def test_archiving_hides_a_request_from_the_list_and_blocks_status_changes(client, admin_token):
     _, project, token = setup(client, admin_token, "Feedback Archive Co")
     base = project_base(project["id"])
     request = create_request(client, token, project["id"])
-    resp = client.post(f"{base}/requests/{request['id']}/archive", headers=auth_headers(token))
-    assert resp.status_code == 200 and resp.json()["is_archived"] is True
+    resp = end_record(client, f"{base}/requests/{request['id']}", auth_headers(token))
+    assert resp.status_code == 200 and resp.json()["kind"] in ("withdrawn", "abandoned")
     assert client.get(base + "/requests", headers=auth_headers(token)).json() == []
     assert len(client.get(base + "/requests", params={"include_archived": "true"}, headers=auth_headers(token)).json()) == 1
     assert transition(client, token, base, request["id"], "under_review").status_code == 409
-    resp = client.post(f"{base}/requests/{request['id']}/unarchive", headers=auth_headers(token))
-    assert resp.json()["is_archived"] is False
+    resp = restore_record(client, f"{base}/requests/{request['id']}", auth_headers(token))
+    assert resp.json()["kind"] not in ("withdrawn", "abandoned")
     assert transition(client, token, base, request["id"], "under_review").status_code == 200
 
 
@@ -166,7 +177,7 @@ def test_the_list_filters_by_status_open_only_and_search(client, admin_token):
     a = create_request(client, token, project["id"], title="Alpha exporter")
     b = create_request(client, token, project["id"], title="Beta importer", description="zzmatch")
     c = create_request(client, token, project["id"], title="Gamma")
-    transition(client, token, base, b["id"], "declined", "No.")
+    transition(client, token, base, b["id"], "rejected", "No.")
     transition(client, token, base, c["id"], "under_review")
 
     def ids(**params) -> set:
@@ -175,7 +186,7 @@ def test_the_list_filters_by_status_open_only_and_search(client, admin_token):
         return {r["id"] for r in resp.json()}
 
     assert ids() == {a["id"], b["id"], c["id"]}
-    assert ids(status="declined") == {b["id"]}
+    assert ids(status="rejected") == {b["id"]}
     assert ids(open_only="true") == {a["id"], c["id"]}
     assert ids(search="ZZMATCH") == {b["id"]}
     assert ids(search=a["unique_code"]) == {a["id"]}
@@ -193,7 +204,7 @@ def test_a_member_submits_and_comments_but_only_a_triager_edits_and_moves(client
     assert client.get(path, headers=auth_headers(member)).status_code == 200
     assert client.put(path, json={"title": "Hijack"}, headers=auth_headers(member)).status_code == 403
     assert transition(client, member, base, request["id"], "under_review").status_code == 403
-    assert client.post(f"{path}/archive", headers=auth_headers(member)).status_code == 403
+    assert end_record(client, path, auth_headers(member)).status_code == 403
     assert client.post(f"{path}/comments", json={"body": "Me too"}, headers=auth_headers(member)).status_code == 201
 
     assert client.put(path, json={"title": "Reworded"}, headers=auth_headers(triager)).status_code == 200
@@ -261,18 +272,20 @@ def test_every_mutation_is_audit_logged_against_the_request(client, admin_token)
     request = create_request(client, token, project["id"])
     path = f"{base}/requests/{request['id']}"
     client.put(path, json={"description": "Changed."}, headers=h)
-    transition(client, token, base, request["id"], "declined", "Not now.")
-    client.post(f"{path}/archive", headers=h)
-    client.post(f"{path}/unarchive", headers=h)
+    transition(client, token, base, request["id"], "under_review", "Looking.")
+    end_record(client, path, h)
+    restore_record(client, path, h)
     client.post(f"{path}/comments", json={"body": "Hello"}, headers=h)
     with SessionLocal() as db:
         events = list(db.scalars(
             select(AuditEvent).where(AuditEvent.entity_type == "enhancement_request", AuditEvent.entity_id == request["id"])
             .order_by(AuditEvent.created_at)
         ))
-    assert [e.action for e in events] == ["created", "updated", "status_changed", "archived", "unarchived", "comment_added"]
+    assert [e.action for e in events] == [
+        "created", "updated", "status_changed", "abandoned", "restarted", "comment_added",
+    ]
     assert all(str(e.project_id) == project["id"] for e in events)
-    assert events[2].detail == {"from": "new", "to": "declined", "comment": "Not now."}
+    assert events[2].detail == {"from": "new", "to": "under_review", "comment": "Looking."}
     assert "Changed." not in str([e.detail for e in events])  # content is never put in the audit trail
 
 

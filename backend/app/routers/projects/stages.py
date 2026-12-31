@@ -27,10 +27,10 @@ from app.models.requirement import Baseline, RequirementVersion
 from app.models.stage_workflow import StageWorkflow, StageWorkflowPhase
 from app.models.user import User
 from app.schemas.project import (
+    OrderMove,
     ProjectStageCreate,
     ProjectStageOut,
     ProjectStageUpdate,
-    StageMove,
     StageReviewDeadlineSet,
     StageReviewResponseCreate,
     StageReviewResponseOut,
@@ -176,7 +176,7 @@ def list_stages(project_id: UUID, current_user: User = Depends(require_project_v
 
 @router.post("/{project_id}/stages/{stage_id}/move", response_model=list[ProjectStageOut])
 def move_stage_in_order(
-    project_id: UUID, stage_id: UUID, payload: StageMove,
+    project_id: UUID, stage_id: UUID, payload: OrderMove,
     project: Project = Depends(require_project_manage), current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -187,12 +187,10 @@ def move_stage_in_order(
     Raises:
         HTTPException: 404 if the stage is not in the project; 400 if `position` is beyond the last stage.
     """
-    stages, moved = move_stage_order(db, project.id, stage_id, direction=payload.direction, position=payload.position)
-    if moved:
+    stages, detail = move_stage_order(db, project.id, stage_id, payload)
+    if detail is not None:
         log_event(db, entity_type="project_stage", entity_id=stage_id, action="reordered", actor_id=current_user.id,
-                  project_id=project.id, organization_id=project.organization_id,
-                  detail={"direction": payload.direction, "position": payload.position,
-                          "new_position": next(i for i, s in enumerate(stages, 1) if s.id == stage_id)})
+                  project_id=project.id, organization_id=project.organization_id, detail=detail)
     db.commit()
     return _stages_out(db, stages, current_user)
 
@@ -364,7 +362,7 @@ def transition_stage(
     except WorkflowConflict as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except BaselineRefused as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(exc)) from exc
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(exc, db, project)) from exc
     _notify_stage_transition(db, project, stage, current_user.id)
     db.commit()
     db.refresh(stage)

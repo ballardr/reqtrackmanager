@@ -23,6 +23,7 @@ Design decisions:
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
@@ -54,8 +55,6 @@ from app.modules.stakeholders.models import (
     ProjectStakeholderType,
     ProjectStakeholderVisibility,
     Stakeholder,
-    StakeholderComment,
-    StakeholderCommentFile,
     StakeholderFile,
     StakeholderGroupMember,
     StakeholderNeed,
@@ -66,7 +65,8 @@ from app.modules.stakeholders.models import (
 from app.modules.stakeholders.scoring import INFLUENCE_AXIS_KEY, INTEREST_AXIS_KEY, STAKEHOLDER_SCORING_SCHEME_KEY
 from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
-from app.services.current_versions import current_versions, primed_current_version
+from app.services.current_versions import current_versions, prime_current_versions, prime_records, primed_current_version
+from app.services.ended_filter import live_versioned
 from app.services.external_references import forget_record_references
 from app.services.files import delete_file
 from app.services.lifecycles import check_move
@@ -74,10 +74,12 @@ from app.services.link_types import ensure_org_link_type
 from app.services.lookups import get_or_404
 from app.services.placements import forget_record_placements
 from app.services.project_hierarchy import get_ancestor_chain
+from app.services.record_comments import forget_record_comments
 from app.services.relationships import create_link, delete_link, get_all_links, get_link_between
 from app.services.sequences import code_owner, generate_unique_code
 from app.services.tags import forget_record_tags
 from app.services.type_vocabulary import TypeVocabulary
+from app.services.withdrawal import delete_outcomes
 
 STAKEHOLDERS_MODULE_KEY = "stakeholders"
 PERSONA_ARTEFACT_TYPE = "persona"
@@ -113,9 +115,10 @@ PERSONA_CONTENT_FIELDS: tuple[str, ...] = (
 )
 
 PERSONA_ALLOWED_TRANSITIONS: dict[PersonaStatus, frozenset[PersonaStatus]] = {
-    PersonaStatus.DRAFT: frozenset({PersonaStatus.ACTIVE, PersonaStatus.RETIRED}),
-    PersonaStatus.ACTIVE: frozenset({PersonaStatus.RETIRED}),
-    PersonaStatus.RETIRED: frozenset({PersonaStatus.ACTIVE}),
+    PersonaStatus.DRAFT: frozenset({PersonaStatus.ACTIVE, PersonaStatus.ABANDONED}),
+    PersonaStatus.ACTIVE: frozenset({PersonaStatus.WITHDRAWN}),
+    PersonaStatus.WITHDRAWN: frozenset({PersonaStatus.ACTIVE}),
+    PersonaStatus.ABANDONED: frozenset({PersonaStatus.DRAFT}),
 }
 
 
@@ -234,22 +237,11 @@ def apply_persona_new_version(
     return new_version
 
 
-def archive_record(db: Session, record: Persona | Stakeholder | StakeholderNeed, actor: User) -> None:
-    """Soft-archives a persona, stakeholder or need."""
-    record.is_archived = True
-    record.archived_at = datetime.now(UTC)
-    record.archived_by = actor.id
-
-
-def unarchive_record(db: Session, record: Persona | Stakeholder | StakeholderNeed) -> None:
-    """Reverses `archive_record`."""
-    record.is_archived = False
-    record.archived_at = None
-    record.archived_by = None
-
-
-archive_persona = archive_record
-unarchive_persona = unarchive_record
+def _record_type(record: Persona | Stakeholder | StakeholderNeed) -> str:
+    """The registered type of a persona, stakeholder or need."""
+    if isinstance(record, Persona):
+        return PERSONA_ARTEFACT_TYPE
+    return STAKEHOLDER_ARTEFACT_TYPE if isinstance(record, Stakeholder) else NEED_ARTEFACT_TYPE
 
 
 def transition_persona(
@@ -387,7 +379,7 @@ def list_project_visible_personas(
         )
     )
     if not include_archived:
-        query = query.where(Persona.is_archived.is_(False))
+        query = query.where(live_versioned(PERSONA_ARTEFACT_TYPE, Persona, PersonaVersion, PersonaVersion.persona_id))
     personas = list(db.scalars(query.order_by(Persona.created_at)).all())
     if include_hidden:
         return personas
@@ -408,19 +400,19 @@ def organization_personas(db: Session, organization_id: uuid.UUID, *, include_ar
     """The personas the organisation itself owns, oldest first: the organisation list endpoint and the record table share it."""
     query = select(Persona).where(Persona.organization_id == organization_id, Persona.scope == PersonaScope.ORGANIZATION)
     if not include_archived:
-        query = query.where(Persona.is_archived.is_(False))
+        query = query.where(live_versioned(PERSONA_ARTEFACT_TYPE, Persona, PersonaVersion, PersonaVersion.persona_id))
     return list(db.scalars(query.order_by(Persona.created_at)).all())
 
 
 def persona_scoring_targets(db: Session, project_id: uuid.UUID) -> list[ScoringTarget]:
     """`ModuleDefinition.scoring_target_providers["persona"]`: the project's
-    visible, non-archived personas with their effective weights. Returns
-    `[]` when the `persona` sub-component is off for the project; only
-    `ACTIVE` personas are flagged `is_active`."""
+    visible personas with their effective weights, a Withdrawn or Abandoned one included so scores that name it stay
+    listed. Returns `[]` when the `persona` sub-component is off for the project; only `ACTIVE` personas are flagged
+    `is_active`."""
     project = db.get(Project, project_id)
     if project is None or not is_module_subcomponent_enabled(db, project_id, STAKEHOLDERS_MODULE_KEY, "persona"):
         return []
-    personas = list_project_visible_personas(db, project)
+    personas = list_project_visible_personas(db, project, include_archived=True)
     versions = current_versions(db, PersonaVersion, "persona_id", [p.id for p in personas])
     weights = resolve_persona_weights(db, project_id, {p.id: versions[p.id].weight for p in personas})
     return [
@@ -478,9 +470,10 @@ STAKEHOLDER_CONTENT_FIELDS: tuple[str, ...] = (
 )
 
 STAKEHOLDER_ALLOWED_TRANSITIONS: dict[StakeholderStatus, frozenset[StakeholderStatus]] = {
-    StakeholderStatus.DRAFT: frozenset({StakeholderStatus.ACTIVE, StakeholderStatus.RETIRED}),
-    StakeholderStatus.ACTIVE: frozenset({StakeholderStatus.RETIRED}),
-    StakeholderStatus.RETIRED: frozenset({StakeholderStatus.ACTIVE}),
+    StakeholderStatus.DRAFT: frozenset({StakeholderStatus.ACTIVE, StakeholderStatus.ABANDONED}),
+    StakeholderStatus.ACTIVE: frozenset({StakeholderStatus.WITHDRAWN}),
+    StakeholderStatus.WITHDRAWN: frozenset({StakeholderStatus.ACTIVE}),
+    StakeholderStatus.ABANDONED: frozenset({StakeholderStatus.DRAFT}),
 }
 
 GridQuadrant = Literal["manage_closely", "keep_satisfied", "keep_informed", "monitor"]
@@ -767,7 +760,7 @@ def list_project_visible_stakeholders(
         )
     )
     if not include_archived:
-        query = query.where(Stakeholder.is_archived.is_(False))
+        query = query.where(live_versioned(STAKEHOLDER_ARTEFACT_TYPE, Stakeholder, StakeholderVersion, StakeholderVersion.stakeholder_id))
     stakeholders = list(db.scalars(query.order_by(Stakeholder.created_at)).all())
     if include_hidden:
         return stakeholders
@@ -790,7 +783,7 @@ def organization_stakeholders(db: Session, organization_id: uuid.UUID, *, includ
         Stakeholder.organization_id == organization_id, Stakeholder.scope == StakeholderScope.ORGANIZATION
     )
     if not include_archived:
-        query = query.where(Stakeholder.is_archived.is_(False))
+        query = query.where(live_versioned(STAKEHOLDER_ARTEFACT_TYPE, Stakeholder, StakeholderVersion, StakeholderVersion.stakeholder_id))
     return list(db.scalars(query.order_by(Stakeholder.created_at)).all())
 
 
@@ -807,7 +800,8 @@ def find_stakeholder_for_user(
     )
     return db.scalar(
         select(Stakeholder).join(StakeholderVersion, StakeholderVersion.stakeholder_id == Stakeholder.id).where(
-            Stakeholder.scope == scope, owner, Stakeholder.is_archived.is_(False),
+            Stakeholder.scope == scope, owner,
+            live_versioned(STAKEHOLDER_ARTEFACT_TYPE, Stakeholder, StakeholderVersion, StakeholderVersion.stakeholder_id),
             StakeholderVersion.valid_to.is_(None), StakeholderVersion.user_id == user_id,
         )
     )
@@ -929,6 +923,37 @@ def add_represents_link(
     )
 
 
+def prime_linked_people(db: Session, artefact_type: str, record_ids: Iterable[uuid.UUID]) -> None:
+    """Reads the Stakeholders and Personas at the far end of the records' links, with their current versions, for the
+    per-record helpers of an export to answer from.
+
+    Args:
+        db: Active session (read only), inside `memoize_module_state()`; elsewhere this has no lasting effect.
+        artefact_type: The records' type; their links are read already (`prime_links`).
+        record_ids: The records.
+    """
+    people: dict[str, set[uuid.UUID]] = {STAKEHOLDER_ARTEFACT_TYPE: set(), PERSONA_ARTEFACT_TYPE: set()}
+    for record_id in record_ids:
+        for link in get_all_links(db, artefact_type, record_id):
+            outgoing = link.source_type == artefact_type and link.source_id == record_id
+            far_type, far_id = (link.target_type, link.target_id) if outgoing else (link.source_type, link.source_id)
+            if far_type in people:
+                people[far_type].add(far_id)
+    prime_people(db, stakeholder_ids=people[STAKEHOLDER_ARTEFACT_TYPE], persona_ids=people[PERSONA_ARTEFACT_TYPE])
+
+
+def prime_people(
+    db: Session, *, stakeholder_ids: Iterable[uuid.UUID] = (), persona_ids: Iterable[uuid.UUID] = (),
+) -> None:
+    """Reads Stakeholders and Personas with their current versions, in at most four statements (`prime_records`)."""
+    for model, version_model, key, ids in (
+        (Stakeholder, StakeholderVersion, "stakeholder_id", stakeholder_ids), (Persona, PersonaVersion, "persona_id", persona_ids),
+    ):
+        wanted = sorted(set(ids))
+        prime_records(db, model, wanted)
+        prime_current_versions(db, version_model, key, [i for i in wanted if primed_current_version(version_model, i) is None])
+
+
 def list_represented_personas(db: Session, stakeholder: Stakeholder, organization_id: uuid.UUID) -> list[tuple[Any, Persona]]:
     """`(link, persona)` for every Persona `stakeholder` represents."""
     type_id = _represents_type_id(db, organization_id)
@@ -975,13 +1000,13 @@ def erase_stakeholder(db: Session, stakeholder: Stakeholder, actor: User) -> Non
     is off and the routers log no names), so none need scrubbing.
     """
     file_ids = set(db.scalars(select(StakeholderFile.file_id).where(StakeholderFile.stakeholder_id == stakeholder.id)))
-    comment_ids = select(StakeholderComment.id).where(StakeholderComment.stakeholder_id == stakeholder.id)
-    file_ids |= set(db.scalars(select(StakeholderCommentFile.file_id).where(StakeholderCommentFile.comment_id.in_(comment_ids))))
     for link in get_all_links(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id, include_cross_project=True):
         delete_link(db, link)
     forget_record_tags(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id)
+    forget_record_comments(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id)
     forget_record_placements(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id)
     forget_record_references(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id)
+    delete_outcomes(db, STAKEHOLDER_ARTEFACT_TYPE, [stakeholder.id])
     notify_record_deleted(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id, actor.id)
     db.execute(delete(StakeholderGroupMember).where(StakeholderGroupMember.stakeholder_id == stakeholder.id))
     # The attachment rows cascade from the stakeholder; the bytes must be
@@ -1013,9 +1038,10 @@ def resolve_stakeholder_file_project_id(db: Session, file_id: uuid.UUID) -> uuid
 NEED_CONTENT_FIELDS: tuple[str, ...] = ("name", "description", "rationale", "status", "owner_type", "owner_id")
 
 NEED_ALLOWED_TRANSITIONS: dict[NeedStatus, frozenset[NeedStatus]] = {
-    NeedStatus.DRAFT: frozenset({NeedStatus.ACTIVE, NeedStatus.RETIRED}),
-    NeedStatus.ACTIVE: frozenset({NeedStatus.RETIRED}),
-    NeedStatus.RETIRED: frozenset({NeedStatus.ACTIVE}),
+    NeedStatus.DRAFT: frozenset({NeedStatus.ACTIVE, NeedStatus.ABANDONED}),
+    NeedStatus.ACTIVE: frozenset({NeedStatus.WITHDRAWN}),
+    NeedStatus.WITHDRAWN: frozenset({NeedStatus.ACTIVE}),
+    NeedStatus.ABANDONED: frozenset({NeedStatus.DRAFT}),
 }
 
 # §10.5's relationship names for the Need's two link directions.
@@ -1117,7 +1143,7 @@ def list_project_needs(db: Session, project_id: uuid.UUID, *, include_archived: 
     """The project's needs, oldest first."""
     query = select(StakeholderNeed).where(StakeholderNeed.project_id == project_id)
     if not include_archived:
-        query = query.where(StakeholderNeed.is_archived.is_(False))
+        query = query.where(live_versioned(NEED_ARTEFACT_TYPE, StakeholderNeed, StakeholderNeedVersion, StakeholderNeedVersion.need_id))
     return list(db.scalars(query.order_by(StakeholderNeed.created_at)).all())
 
 

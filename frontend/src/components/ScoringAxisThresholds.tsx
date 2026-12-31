@@ -6,16 +6,17 @@
  * keeps the inherited values or sets its own for every level (a set, so thresholds never fall out of order);
  * `OverridePill` says which and offers the way back.
  *
- * The caller owns saving and its feedback; this component holds the draft and validates it as the server does (every
+ * The caller stores the values and this component holds the draft behind one Save and validates it as the server does (every
  * level filled, none negative, each above the one before).
  */
 import { useState } from "react";
 
 import { type ScoringAxis } from "../api/scoring";
 import { t } from "../i18n/strings";
-import { FieldCaption } from "./FieldHelp";
 import { InlineTextInput } from "./FormFields";
+import { HeadedSection } from "./HeadedSection";
 import { OverridePill } from "./OverridePill";
+import { SettingsForm } from "./SettingsForm";
 
 const strings = t();
 
@@ -40,8 +41,8 @@ function validate(axis: ScoringAxis, draft: Record<string, string>): string | nu
 
 /**
  * @param axis The derived axis as the project sees it (its `thresholds_source` and each level's `threshold` in force and `org_threshold`).
- * @param onSave Persists the project's thresholds by level id.
- * @param onReset Clears the project's own thresholds so it inherits.
+ * @param onSave Persists the project's thresholds by level id; rejects to report a failure beside Save.
+ * @param onReset Clears the project's own thresholds so it inherits; the caller reports the outcome.
  */
 export function ScoringAxisThresholds({
   axis, onSave, onReset,
@@ -72,44 +73,42 @@ export function ScoringAxisThresholds({
   }
 
   return (
-    <div className="stack" style={{ gap: "var(--space-3)" }}>
-      <div className="row" style={{ gap: "var(--space-3)", alignItems: "center", flexWrap: "wrap" }}>
-        <FieldCaption label="Thresholds" help={strings.help.scoringThresholds} />
+    <HeadedSection
+      title="Thresholds" help={strings.help.scoringThresholds} level={4}
+      titleExtra={
         <OverridePill
           custom={source === "project"} defaultLabel={SOURCE_LABEL[source === "project" ? "organisation" : source]}
           resetLabel="Use inherited values" onReset={() => void run(onReset)} disabled={busy}
         />
-      </div>
-      <div className="definition-grid" style={{ gridTemplateColumns: "minmax(10rem, 1.5fr) 6.5rem 8rem 10rem minmax(12rem, 3fr)" }}>
-        <span className="definition-grid__head">Level</span>
-        <span className="definition-grid__head">Weight</span>
-        <span className="definition-grid__head">Organisation</span>
-        <span className="definition-grid__head">From (this project)</span>
-        <span className="definition-grid__head">Guidance</span>
-        {axis.levels.map((level) => (
-          <div key={level.id} style={{ display: "contents" }}>
-            <span className="definition-grid__cell">{level.name}</span>
-            <span className="definition-grid__cell">{level.weight}</span>
-            <span className="definition-grid__cell text-muted">{level.org_threshold ?? ""}</span>
-            <div className="definition-grid__cell">
-              <InlineTextInput
-                type="number" ariaLabel={`${axis.label} ${level.name} threshold in this project`} value={draft[level.id] ?? ""}
-                onChange={(value) => setDraft((d) => ({ ...d, [level.id]: value }))}
-              />
+      }
+    >
+      <SettingsForm
+        dirty={dirty && !error && !busy} successMessage="Thresholds saved." saveName="Save thresholds"
+        onSave={() => onSave(Object.fromEntries(axis.levels.map((l) => [l.id, Number(draft[l.id])])))}
+      >
+        <div className="definition-grid" style={{ gridTemplateColumns: "minmax(10rem, 1.5fr) 6.5rem 8rem 10rem minmax(12rem, 3fr)" }}>
+          <span className="definition-grid__head">Level</span>
+          <span className="definition-grid__head">Weight</span>
+          <span className="definition-grid__head">Organisation</span>
+          <span className="definition-grid__head">From (this project)</span>
+          <span className="definition-grid__head">Guidance</span>
+          {axis.levels.map((level) => (
+            <div key={level.id} style={{ display: "contents" }}>
+              <span className="definition-grid__cell">{level.name}</span>
+              <span className="definition-grid__cell">{level.weight}</span>
+              <span className="definition-grid__cell text-muted">{level.org_threshold ?? ""}</span>
+              <div className="definition-grid__cell">
+                <InlineTextInput
+                  type="number" ariaLabel={`${axis.label} ${level.name} threshold in this project`} value={draft[level.id] ?? ""}
+                  onChange={(value) => setDraft((d) => ({ ...d, [level.id]: value }))}
+                />
+              </div>
+              <span className="definition-grid__cell text-muted">{level.description ?? ""}</span>
             </div>
-            <span className="definition-grid__cell text-muted">{level.description ?? ""}</span>
-          </div>
-        ))}
-      </div>
-      {error && dirty && <div style={{ color: "var(--color-danger)" }}>{error}</div>}
-      <div className="row" style={{ gap: "var(--space-3)" }}>
-        <button
-          type="button" className="btn btn-primary" disabled={!dirty || !!error || busy}
-          onClick={() => void run(() => onSave(Object.fromEntries(axis.levels.map((l) => [l.id, Number(draft[l.id])]))))}
-        >
-          Save thresholds
-        </button>
-      </div>
-    </div>
+          ))}
+        </div>
+        {error && dirty && <div style={{ color: "var(--color-danger)" }}>{error}</div>}
+      </SettingsForm>
+    </HeadedSection>
   );
 }

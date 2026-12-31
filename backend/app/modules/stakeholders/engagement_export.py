@@ -42,6 +42,8 @@ from app.modules.stakeholders.models import (
 from app.modules.stakeholders.service import (
     get_current_persona_version,
     get_current_stakeholder_version,
+    prime_linked_people,
+    prime_people,
 )
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
 from app.services.bundle_record_links import link_key, restored_record
@@ -180,6 +182,10 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     assets: dict[UUID, FileAsset] = {}
     prime_links(db, ENGAGEMENT_ARTEFACT_TYPE, ids)
     prime_links(db, FINDING_ARTEFACT_TYPE, [f.id for f in findings])
+    prime_linked_people(db, ENGAGEMENT_ARTEFACT_TYPE, ids)
+    prime_people(db, persona_ids={a.persona_id for rows in extras["anonymous"].values() for a in rows if a.persona_id})
+    rel.prime_targets(db, project, ENGAGEMENT_ARTEFACT_TYPE, ids)
+    rel.prime_targets(db, project, FINDING_ARTEFACT_TYPE, [f.id for f in findings])
     prime_record_tag_names(db, ENGAGEMENT_ARTEFACT_TYPE, ids)
     prime_record_placements(db, ENGAGEMENT_ARTEFACT_TYPE, ids)
     prime_record_references(db, ENGAGEMENT_ARTEFACT_TYPE, ids)

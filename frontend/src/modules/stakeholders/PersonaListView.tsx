@@ -28,6 +28,8 @@ export function PersonaListView({
   typeOptions,
   includeArchived,
   onIncludeArchivedChange,
+  statusFilter,
+  onStatusFilterChange,
   includeHidden,
   onIncludeHiddenChange,
   onShowHidden,
@@ -49,6 +51,9 @@ export function PersonaListView({
   typeOptions: { value: string; label: string }[];
   includeArchived: boolean;
   onIncludeArchivedChange: (next: boolean) => void;
+  /** The Status filter, when the caller holds it; see `RecordListView`. */
+  statusFilter?: string;
+  onStatusFilterChange?: (next: string) => void;
   includeHidden?: boolean;
   /** Offered on the project page only; omit where there is nothing to hide. */
   onIncludeHiddenChange?: (next: boolean) => void;
@@ -94,6 +99,8 @@ export function PersonaListView({
       ]}
       includeArchived={includeArchived}
       onIncludeArchivedChange={onIncludeArchivedChange}
+      statusFilter={statusFilter}
+      onStatusFilterChange={onStatusFilterChange}
       includeHidden={includeHidden}
       onIncludeHiddenChange={onIncludeHiddenChange}
       onShowHidden={onShowHidden}

@@ -12,8 +12,8 @@ directly from `User`/`Organization` rather than through this link table.
 `RequirementActionFile` (requirement actions) mirrors `RequirementFile`
 exactly, one column renamed (`action_id` instead of `requirement_id`) —
 actions get their own direct-attachment table rather than reusing
-`RequirementFile`, matching the existing `RequirementFile`/`CommentFile`
-split (direct attachment vs. discussion-comment attachment) one level up.
+`RequirementFile`. A file attached to a discussion comment is a
+`RecordCommentFile` (`models.record_comment`), not one of these.
 """
 
 from __future__ import annotations
@@ -93,16 +93,3 @@ class RequirementActionFile(UUIDPKMixin, Base):
     linked_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     # Defaulted so a bundle import that creates links without it succeeds.
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-
-
-class CommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file directly uploaded as an attachment to a `ReviewComment` — the
-    one place a user may still attach a file to a requirement outside of
-    creation or a change request (C-G-12 governs the requirement's own
-    fields and its direct-attachment endpoint, not its discussion thread)."""
-
-    __tablename__ = "comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("review_comments.id", ondelete="CASCADE"), index=True)
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))

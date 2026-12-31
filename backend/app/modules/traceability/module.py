@@ -17,6 +17,7 @@ Registered contributions:
   review schedule and health figure (`exception_governance`), its dataset generator (`exception_perf`), its requester and
   approver as principal references, its notification types and its bundle entries (`exception_bundle`). It takes no links
   (`not_linkable`).
+- The policy a generated performance dataset is measured under (`perf_policy`).
 - Traceability matrices (`matrices`, `matrix_view`, `matrix_router`), in the `traceability_matrices` part and
   independent of rules: saved and ad hoc matrices generated from the links, with files, coverage (`coverage`), and on
   every record type's lists the link columns and the **Orphans only** filter (`record_lists`:
@@ -32,7 +33,8 @@ Registered contributions:
   (`approval_policy`: the roles and groups that may approve a record type), the review policy (`review_policy`: the interval,
   reminder lead and default owner of a record type) and the baseline policy (`baseline_policy`: the checks that run before
   a baseline and the fields a record must have filled) of governance profiles and projects, each in force while its
-  sub-component is effective.
+  sub-component is effective; and the link guard (`link_guard`: refuses a link that breaks a Blocking rule when it is made),
+  in force with the rules part.
 - `hold_provider` (`hold`): an Enforced profile keeps the module and every part switched on in the projects it applies
   to, and the control of project policy keeps on the parts of the kinds a project is not allowed to define.
 - Control of project policy (`definition_control`, `definition_router`): which kinds of policy (lifecycle settings,
@@ -41,7 +43,7 @@ Registered contributions:
   (`definition_kinds`).
 - `managed_group_providers` (`required_groups`): the organisation groups and defined project groups a profile requires
   of the projects it applies to, granted and locked by core (`services.managed_grants`).
-- `baseline_check_providers`: the required-fields, required-approvals and Required traceability rule checks
+- `baseline_check_providers`: the required-fields, required-approvals and Blocking traceability rule checks
   (`baseline_checks`); a check runs only where a baseline policy enables it, before a baseline or an approval.
 - Roles: Governance Manager and Traceability Manager, each as a project role and an organisation role (the organisation
   role also holds the project atom, so it manages every project's policy).
@@ -78,12 +80,16 @@ from app.modules.registry import (
     ModuleScheduledJob,
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
+    PerfPolicy,
     PrincipalReference,
+    RecordCopier,
+    SeedHook,
 )
 from app.modules.seams import (
     BaselineCheckProvider,
     GovernanceSeam,
     ModuleAdministrativePermission,
+    PageRead,
     PolicyResolver,
     ProfileContributor,
 )
@@ -92,6 +98,8 @@ from app.modules.traceability import (
     baseline_checks,
     baseline_policy,
     bundle,
+    configuration_health,
+    configuration_policy,
     definition_control,
     exception_governance,
     exception_perf,
@@ -100,12 +108,19 @@ from app.modules.traceability import (
     health,
     hold,
     lifecycle_policy,
+    link_guard,
+    link_review_health,
+    link_review_policy,
     matrices,
+    perf_policy,
+    policy_wording,
     profiles,
+    record_expectations,
     record_lists,
     required_groups,
     review_policy,
     rule_fields,
+    rule_references,
     rules,
     setup_sections,
     stage_workflow_policy,
@@ -117,6 +132,7 @@ from app.modules.traceability._shared import (
     APPROVE_TRACEABILITY_EXCEPTIONS,
     BASELINE_DEFINITION_KIND,
     BASELINE_POLICIES,
+    CONFIGURATION_DEFINITION_KIND,
     CROSS_PROJECT_SETTING_ENTITY_TYPE,
     CROSS_PROJECT_TRACEABILITY,
     DEFINITION_CONTROL_ENTITY_TYPE,
@@ -126,6 +142,7 @@ from app.modules.traceability._shared import (
     GOVERNANCE_MANAGER_ROLE,
     GOVERNANCE_ORG_MANAGER_ROLE,
     LIFECYCLE_POLICIES,
+    LINK_REVIEW_DEFINITION_KIND,
     MANAGE_ORG_GOVERNANCE,
     MANAGE_ORG_TRACEABILITY,
     MANAGE_PROJECT_GOVERNANCE,
@@ -143,11 +160,15 @@ from app.modules.traceability._shared import (
     TRACEABILITY_RULES,
 )
 from app.modules.traceability.configuration import CONFIGURATION_SECTIONS
+from app.modules.traceability.interface_declarations import INTERFACE_GAPS, NO_SCREEN
+from app.modules.traceability.mcp_families import MCP_KEPT_TYPED, MCP_SETTINGS, MCP_VOCABULARIES
+from app.modules.traceability.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.traceability.mcp_tools import build_mcp_tools
 from app.modules.traceability.models import (
     GovernanceReviewPolicy,
     TraceabilityException,
 )
+from app.modules.traceability.reports_definitions import REPORT_DEFINITIONS
 from app.services.project_definitions import LIFECYCLE_KIND, STAGE_WORKFLOW_KIND
 
 # Hand-written agent usage guidance, embedded in the MCP skill (see ModuleDefinition.mcp_guidance).
@@ -180,16 +201,28 @@ def resolve_file_owner_project_id(db: Session, file_id: UUID) -> UUID | None:
 
 
 def _subtype_in_use(db: Session, artefact_type: str, organization_id: UUID, project_id: UUID | None, name: str) -> str | None:
-    """Why a kind of record cannot be renamed or removed: an approval policy or a required field is limited to it.
+    """Why a kind of record cannot be renamed or removed: an approval policy or a required field is limited to it, or a
+    project must offer it.
 
     Returns:
-        The reasons of both policies joined, or `None` when neither names the kind.
+        The reasons joined, or `None` when nothing names the kind.
     """
     reasons = (
         approval_policy.subtype_in_use_message(db, artefact_type, organization_id, project_id, name),
         baseline_policy.subtype_in_use_message(db, artefact_type, organization_id, project_id, name),
+        configuration_policy.type_lock_message(db, artefact_type, organization_id, project_id, name),
     )
     return " ".join(r for r in reasons if r) or None
+
+
+def _org_group_block(db: Session, group_id: UUID) -> str | None:
+    """Why an organisation group cannot be deleted: an approval policy or a condition of a traceability rule names it."""
+    return approval_policy.org_group_block_message(db, group_id) or rule_references.group_block_message(db, group_id)
+
+
+def _project_group_block(db: Session, group_id: UUID) -> str | None:
+    """Why a project group cannot be deleted, as `_org_group_block`."""
+    return approval_policy.project_group_block_message(db, group_id) or rule_references.group_block_message(db, group_id)
 
 
 def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUID]:
@@ -200,8 +233,12 @@ def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUI
     return set(db.scalars(select(TraceabilityException.id).where(TraceabilityException.project_id.in_(project_ids))))
 
 
+_PROJECT_ROUTES = "/api/v1/projects/{project_id}/modules/traceability"
+
 MODULE_DEFINITION = ModuleDefinition(
     key=TRACEABILITY_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     name="Traceability & Governance",
     description=(
         "Governance: lifecycle, approval, review and baseline policy per record type, set by the organisation as "
@@ -223,7 +260,8 @@ MODULE_DEFINITION = ModuleDefinition(
         export=bundle.export_project_data, import_=bundle.import_project_data, import_late=bundle.import_late_project_data,
         template_record_keys=frozenset({bundle.EXCEPTIONS_KEY}), template_reset=bundle.reset_for_template,
         template_configuration_keys=frozenset({
-            bundle.CHOICES_KEY, bundle.OWN_PROFILES_KEY, bundle.APPROVAL_POLICIES_KEY, bundle.REVIEW_POLICIES_KEY, bundle.BASELINE_POLICY_KEY,
+            bundle.CHOICES_KEY, bundle.OWN_PROFILES_KEY, bundle.APPROVAL_POLICIES_KEY, bundle.REVIEW_POLICIES_KEY,
+            bundle.LINK_REVIEW_POLICIES_KEY, bundle.CONFIGURATION_REQUIREMENTS_KEY, bundle.BASELINE_POLICY_KEY,
             bundle.HEALTH_SETTINGS_KEY, bundle.RULES_KEY, bundle.HIDDEN_RULES_KEY, bundle.MATRICES_KEY,
             bundle.HIDDEN_MATRICES_KEY,
         }),
@@ -268,6 +306,17 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         PolicyResolver(seam=GovernanceSeam.REVIEW, resolve=review_policy.resolve_policy, sub_component=REVIEW_POLICIES),
         PolicyResolver(
+            seam=GovernanceSeam.LINK_REVIEW, resolve_project=link_review_policy.resolve_project_policy,
+            sub_component=REVIEW_POLICIES,
+        ),
+        PolicyResolver(
+            seam=GovernanceSeam.LINK, resolve_project=link_guard.resolve_project_policy, sub_component=TRACEABILITY_RULES,
+            may_apply=link_guard.may_apply,
+        ),
+        PolicyResolver(
+            seam=GovernanceSeam.CONFIGURATION_REQUIREMENTS, resolve_project=configuration_policy.resolve_project_policy,
+        ),
+        PolicyResolver(
             seam=GovernanceSeam.STAGE_WORKFLOW, resolve_project=stage_workflow_policy.resolve_project_policy,
             sub_component=LIFECYCLE_POLICIES,
         ),
@@ -290,39 +339,55 @@ MODULE_DEFINITION = ModuleDefinition(
             sub_component=BASELINE_POLICIES,
         ),
         BaselineCheckProvider(
+            key=baseline_checks.LINKS_REVIEWED_KEY, name="Links to review", artefact_types=(),
+            check=baseline_checks.check_links_reviewed, sub_component=REVIEW_POLICIES, at_moves=True,
+        ),
+        BaselineCheckProvider(
             key=status.RULES_CHECK_KEY, name="Traceability rules", artefact_types=(),
-            check=baseline_checks.check_traceability_rules, sub_component=TRACEABILITY_RULES,
+            check=baseline_checks.check_traceability_rules, sub_component=TRACEABILITY_RULES, at_moves=True,
+            runs_at_moves=baseline_checks.rules_check_moves,
         ),
     ),
+    record_expectation_providers=record_expectations.PROVIDERS,
     managed_group_providers=(required_groups.PROVIDER,),
-    validate_org_group_deletion=approval_policy.org_group_block_message,
-    validate_project_group_deletion=approval_policy.project_group_block_message,
+    validate_org_group_deletion=_org_group_block,
+    validate_project_group_deletion=_project_group_block,
     validate_subtype_removal=_subtype_in_use,
+    validate_subtype_disabling=configuration_policy.type_lock_message,
     hold_provider=hold.PROVIDER,
+    module_demands=(configuration_policy.DEMANDS,),
     profile_contributors=(
         ProfileContributor(
             key=REQUIRED_GROUPS, name="Required groups", count_rows=required_groups.count_rows,
             export_rows=required_groups.export_rows, import_rows=required_groups.import_rows, sub_component=REQUIRED_GROUPS,
             row_key=required_groups.row_key, remove_rows=required_groups.remove_rows,
+            tables=('governance_required_groups',),
+            describe_row=policy_wording.describe_required_group,
         ),
         ProfileContributor(
             key="lifecycle", name="Lifecycle policy", count_rows=lifecycle_policy.count_rows,
             export_rows=lifecycle_policy.export_rows, import_rows=lifecycle_policy.import_rows,
             sub_component=LIFECYCLE_POLICIES, row_key=lifecycle_policy.row_key, definition_kind=LIFECYCLE_KIND,
             remove_rows=lifecycle_policy.remove_rows,
+            tables=('governance_lifecycle_requirements', 'governance_lifecycle_skip_policies', 'governance_stale_policies'),
+            describe_row=policy_wording.describe_lifecycle,
         ),
         ProfileContributor(
             key="stage_workflow", name="Stage workflow policy", count_rows=stage_workflow_policy.count_rows,
             export_rows=stage_workflow_policy.export_rows, import_rows=stage_workflow_policy.import_rows,
             sub_component=LIFECYCLE_POLICIES, row_key=stage_workflow_policy.row_key, definition_kind=STAGE_WORKFLOW_KIND,
             remove_rows=stage_workflow_policy.remove_rows,
+            tables=('governance_stage_workflow_policies',),
+            describe_row=policy_wording.describe_stage_workflow,
         ),
         ProfileContributor(
             key="approval", name="Approval policy", count_rows=approval_policy.count_rows,
             export_rows=approval_policy.export_rows, import_rows=approval_policy.import_rows,
             sub_component=APPROVAL_POLICIES, row_key=approval_policy.row_key, definition_kind=APPROVAL_DEFINITION_KIND,
-            export_project=approval_policy.export_project, import_project=approval_policy.import_project_rows,
+            export_project=approval_policy.export_project, import_project=approval_policy.import_project,
             remove_rows=approval_policy.remove_rows, remove_project=approval_policy.remove_project,
+            tables=('governance_approval_policies',),
+            describe_row=policy_wording.describe_approval,
         ),
         ProfileContributor(
             key="review", name="Review policy", count_rows=review_policy.count_rows,
@@ -330,6 +395,27 @@ MODULE_DEFINITION = ModuleDefinition(
             audit_rows=review_policy.audit_rows, row_key=review_policy.row_key, definition_kind=REVIEW_DEFINITION_KIND,
             export_project=review_policy.export_project, import_project=review_policy.import_project_rows,
             remove_rows=review_policy.remove_rows, remove_project=review_policy.remove_project,
+            tables=('governance_review_policies',),
+            describe_row=policy_wording.describe_review,
+        ),
+        ProfileContributor(
+            key="link_review", name="Link review policy", count_rows=link_review_policy.count_rows,
+            export_rows=link_review_policy.export_rows, import_rows=link_review_policy.import_rows,
+            sub_component=REVIEW_POLICIES, row_key=link_review_policy.row_key, definition_kind=LINK_REVIEW_DEFINITION_KIND,
+            export_project=link_review_policy.export_project, import_project=link_review_policy.import_project_rows,
+            remove_rows=link_review_policy.remove_rows, remove_project=link_review_policy.remove_project,
+            tables=('governance_link_review_policies',),
+            describe_row=policy_wording.describe_link_review,
+        ),
+        ProfileContributor(
+            key="configuration_requirements", name="Configuration requirements", count_rows=configuration_policy.count_rows,
+            export_rows=configuration_policy.export_rows, import_rows=configuration_policy.import_rows,
+            sub_component=BASELINE_POLICIES, row_key=configuration_policy.row_key,
+            definition_kind=CONFIGURATION_DEFINITION_KIND, export_project=configuration_policy.export_project,
+            import_project=configuration_policy.import_project_rows, remove_rows=configuration_policy.remove_rows,
+            remove_project=configuration_policy.remove_project,
+            tables=('governance_configuration_requirements',),
+            describe_row=policy_wording.describe_configuration,
         ),
         ProfileContributor(
             key="traceability_rules", name="Traceability rules", count_rows=rules.count_rows,
@@ -338,6 +424,8 @@ MODULE_DEFINITION = ModuleDefinition(
             project_permission=MANAGE_PROJECT_TRACEABILITY,
             export_project=rules.export_project, import_project=rules.import_project_rows,
             remove_rows=rules.remove_rows, remove_project=rules.remove_project,
+            tables=('governance_traceability_rules',),
+            describe_row=policy_wording.describe_rule,
         ),
         ProfileContributor(
             key="traceability_matrices", name="Traceability matrices", count_rows=matrices.count_rows,
@@ -346,6 +434,8 @@ MODULE_DEFINITION = ModuleDefinition(
             project_permission=MANAGE_PROJECT_TRACEABILITY,
             export_project=matrices.export_project, import_project=matrices.import_project_rows,
             remove_rows=matrices.remove_rows, remove_project=matrices.remove_project,
+            tables=('governance_traceability_matrices',),
+            describe_row=policy_wording.describe_matrix,
         ),
         ProfileContributor(
             key="baseline", name="Baseline policy", count_rows=baseline_policy.count_rows,
@@ -353,8 +443,15 @@ MODULE_DEFINITION = ModuleDefinition(
             row_key=baseline_policy.row_key, definition_kind=BASELINE_DEFINITION_KIND,
             export_project=baseline_policy.export_project, import_project=baseline_policy.import_project,
             remove_rows=baseline_policy.remove_rows, remove_project=baseline_policy.remove_project,
+            tables=('governance_baseline_policies',),
+            describe_row=policy_wording.describe_baseline,
         ),
     ),
+    profile_tables_not_in_file={
+        "governance_profile_targets": "The file's own `targets` section carries the reach, by project code.",
+        "governance_profile_exemptions": "The file's own `exemptions` section carries the exemptions, by project code.",
+        "governance_profile_choices": "A choice is a project's own decision about a profile; the setup file and the project bundle carry it.",
+    },
     artefact_types=(EXCEPTION_ARTEFACT_TYPE,),
     artefact_type_labels={EXCEPTION_ARTEFACT_TYPE: "Traceability exception"},
     not_linkable={
@@ -372,13 +469,22 @@ MODULE_DEFINITION = ModuleDefinition(
     record_attachments=exception_records.RECORD_ATTACHMENTS,
     markdown_fields=exception_records.MARKDOWN_FIELDS,
     record_tables=exception_records.RECORD_TABLES,
+    record_copiers={EXCEPTION_ARTEFACT_TYPE: RecordCopier(target="record")},
     scaling_probes=exception_records.SCALING_PROBES,
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.traceability.seed_demo:seed_records", 20),
+        SeedHook("demo", "links", "app.modules.traceability.seed_demo:seed_links", 20),
+        SeedHook("demo", "finish", "app.modules.traceability.seed_demo:seed_finish", 20),
+        SeedHook("demo", "summary", "app.modules.traceability.seed_demo:seed_summary", 20),
+    ),
     perf_generators={
         EXCEPTION_ARTEFACT_TYPE: PerfDatasetGenerator(generate=exception_perf.generate_exceptions, order=140),
     },
+    perf_policy=PerfPolicy(prepare=perf_policy.prepare, apply=perf_policy.apply),
     lifecycles=exception_governance.LIFECYCLES,
+    approved_change={"traceability_exception": "in_place"},
     review_adapters=exception_governance.REVIEW_ADAPTERS,
-    health_providers=exception_governance.HEALTH_PROVIDERS,
+    health_providers=(*exception_governance.HEALTH_PROVIDERS, link_review_health.PROVIDER, configuration_health.PROVIDER),
     notification_types=(*exceptions.NOTIFICATION_TYPES, *profiles.NOTIFICATION_TYPES),
     rule_condition_fields=rule_fields.FIELDS,
     stage_workflow_references=stage_workflow_policy.references,
@@ -398,16 +504,27 @@ MODULE_DEFINITION = ModuleDefinition(
     ),
     activity_metadata_types={
         "governance_profile": "structure", "governance_approval_policy": "structure", "governance_review_policy": "structure",
+        "governance_link_review_policy": "structure", "governance_configuration_requirement": "structure",
         "governance_baseline_policy": "structure", "governance_traceability_rule": "structure", "governance_health_settings": "structure",
         "governance_health_default": "structure", "governance_health": "structure",
         CROSS_PROJECT_SETTING_ENTITY_TYPE: "structure", matrices.MATRIX_AUDIT_ENTITY_TYPE: "structure",
         DEFINITION_CONTROL_ENTITY_TYPE: "structure",
     },
     record_list_filters=(record_lists.ORPHAN_FILTER,),
+    record_page_reads=(
+        PageRead(f"{_PROJECT_ROUTES}/status/{{artefact_type}}/{{record_id}}"),
+        PageRead(f"{_PROJECT_ROUTES}/exceptions", query="include_archived=true&record_id={record_id}"),
+    ),
     record_column_contributors=(record_lists.LINK_COLUMNS,),
     scheduled_jobs=(ModuleScheduledJob(job_id="health_snapshots", hour=None, minute=7, run=health.run_scheduled_refresh),),
     mcp_tools=build_mcp_tools(),
+    reports=REPORT_DEFINITIONS,
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=MCP_RECORD_TYPES,
+    mcp_settings=MCP_SETTINGS,
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_kept_typed=MCP_KEPT_TYPED,
+    mcp_retire_report_tools=True,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={
         "artefact_id": "get_record_by_code",

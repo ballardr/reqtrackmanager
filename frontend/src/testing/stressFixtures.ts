@@ -23,8 +23,8 @@ export const STRESS_TEXT = {
     + "column beside it is put under real pressure to stay where it belongs and not move at all",
   /** A 60 character word with no space or break opportunity. */
   word: "Supercalifragilisticexpialidocious_Supercalifragilisticexpial",
-  /** A long code, such as an organisation-qualified record code. */
-  code: "ACME-ENGINEERING-PLATFORM-REQ-000123",
+  /** The longest code a record can have: a ten-character owner code, a five-letter prefix and a six-digit number. */
+  code: "ENGPLATFRM-REQMT-000123",
   /** A long summary line, such as a vocabulary row's description. */
   summary: "Software · Solid, one-way, default protocol HTTPS, JSON · Under Software interface and every other system it touches",
 };

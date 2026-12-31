@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { loginAs, openProject, PERSONAS, PROJECT_NAMES, searchChangeRequests, chooseRecordMenuAction } from "./helpers";
+import { loginAs, openProject, PERSONAS, PROJECT_NAMES, searchChangeRequests, abandonRecord } from "./helpers";
 
 /**
  * Job to be done: the requirements list can be narrowed by search (name/ID, U-E-01), status/target-version/category
@@ -126,7 +126,7 @@ test.describe("requirements list filters and view-mode persistence", () => {
     // requirements exist can shift; ID (`unique_code`) has no null-fallback display (unlike Name on the CR side), so
     // comparing displayed text against its own sorted copy is a faithful check.
     await test.step("column-header sorting: ID ascending then descending", async () => {
-      const idHeader = page.getByRole("button", { name: "ID" });
+      const idHeader = page.getByRole("button", { name: "ID", exact: true });
       const idHeaderCell = page.locator("th", { has: idHeader });
 
       // The first `td.text-muted` in each row is always the ID cell,
@@ -254,7 +254,7 @@ test.describe("change requests list sorting", () => {
  * dynamically named fixture and withdraws it (a terminal status) rather than mutating shared seed data.
  */
 test.describe("change requests default to an active-only status filter", () => {
-  test("withdrawn CR is hidden by default and reappears under All statuses", async ({ page }) => {
+  test("abandoned CR is hidden by default and reappears under All statuses", async ({ page }) => {
     await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
     await openProject(page, PROJECT_NAMES.alpha1);
     await page.getByRole("link", { name: "Change requests", exact: true }).click();
@@ -269,11 +269,11 @@ test.describe("change requests default to an active-only status filter", () => {
     const crLink = page.getByRole("link", { name, exact: true });
     await expect(crLink).toBeVisible();
 
-    // Withdraw it (creator-only action) to reach a terminal, non-active
+    // Abandon it (creator-only action) to reach a terminal, non-active
     // status without needing project-manager decide permission.
     await crLink.click();
-    await chooseRecordMenuAction(page, "Withdraw");
-    await expect(page.getByText("Withdrawn", { exact: true })).toBeVisible();
+    await abandonRecord(page, "Change request", "Not needed");
+    await expect(page.getByText("Abandoned", { exact: true })).toBeVisible();
 
     // Back on the list: default view ("Active") hides it.
     await page.getByRole("link", { name: "Change requests", exact: true }).click();
@@ -285,8 +285,8 @@ test.describe("change requests default to an active-only status filter", () => {
     await page.getByLabel("Status", { exact: true }).selectOption("");
     await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
 
-    // Narrowing to the specific "Withdrawn" status also finds it.
-    await page.getByLabel("Status", { exact: true }).selectOption("withdrawn");
+    // Narrowing to the specific "Abandoned" status also finds it.
+    await page.getByLabel("Status", { exact: true }).selectOption("abandoned");
     await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
   });
 });

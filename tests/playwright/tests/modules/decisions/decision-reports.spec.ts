@@ -79,11 +79,9 @@ async function setup(page: Page, request: APIRequestContext) {
 
   const titles = { approved: `Adopt queue ${suffix}`, review: `Pick vendor ${suffix}`, draft: `Rename service ${suffix}` };
   const approved = await create(titles.approved);
-  await step(approved.id, "propose");
   await step(approved.id, "submit-for-review");
   await step(approved.id, "approve", {});
   const review = await create(titles.review);
-  await step(review.id, "propose");
   await step(review.id, "submit-for-review");
   await create(titles.draft);
   return { org, project, headers, titles, suffix };

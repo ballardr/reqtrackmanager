@@ -77,6 +77,7 @@ export function ChainTable({ view, projectId }: { view: ChainView; projectId: st
     },
   }));
   return (
+    // filter-not-needed: `MatrixViewer` holds the search and filters
     <DirectoryTable
       alignTop ariaLabel="Traceability matrix" columns={columns} rows={rows} rowKey={(row) => row.key}
       emptyState={<p className="text-muted">No row matches.</p>}
@@ -130,6 +131,7 @@ export function GridTable({ view, projectId }: { view: GridView; projectId: stri
   return (
     <div className="stack">
       {view.truncated && <p className="text-muted">The grid shows the first columns only. Download a file for the whole matrix.</p>}
+      {/* filter-not-needed: `MatrixViewer` holds the search and filters */}
       <DirectoryTable
         alignTop ariaLabel="Traceability grid" columns={columns} rows={rows} rowKey={({ record }) => record.record_id}
         emptyState={<p className="text-muted">No row matches.</p>}

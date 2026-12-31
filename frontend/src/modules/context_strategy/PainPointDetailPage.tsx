@@ -33,6 +33,7 @@ import { recordActivityKey } from "../../components/recordActivityKey";
 import { RecordTags } from "../../components/RecordTags";
 import { RecordField, RecordPrincipalField } from "../../components/RecordDetailParts";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
+import { toggledReaction } from "../../components/commentReactions";
 import { CommentConfirmDialog } from "../../components/CommentConfirmDialog";
 import { DetailLayout } from "../../components/DetailLayout";
 import { FileAttachmentList } from "../../components/FileAttachmentList";
@@ -47,7 +48,6 @@ import type { EffectivePainPointType, PainPoint, PainPointComment, PainPointFiel
 import { RecordHeader } from "../../components/RecordHeader";
 import { lifecycleSteps } from "../../components/lifecycleSteps";
 import type { LifecyclePromote } from "../../components/LifecycleTrack";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { Badge } from "../../components/Badge";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useProjectLifecycle } from "../../hooks/useProjectLifecycle";
@@ -55,10 +55,10 @@ import { useSkipSteps } from "../../components/useSkipSteps";
 import { withLifecycleSkip } from "../../api/client";
 import { DetailCard } from "../../components/DetailCard";
 
-/** The three optional-comment, positive/neutral-progression actions —
+/** The two optional-comment, positive/neutral-progression actions —
  * mirrors `StrategyDetailPage.tsx`'s `TransitionAction`/`TRANSITION_COPY`
- * shape for its own `approve`/`activate`/`supersede`/`retire` tier. */
-type OptionalCommentAction = "accept" | "address" | "close";
+ * shape for its own `approve` tier. */
+type OptionalCommentAction = "accept" | "close";
 
 const OPTIONAL_COMMENT_COPY: Record<OptionalCommentAction, { title: string; body: string; confirmLabel: string }> = {
   accept: {
@@ -66,15 +66,10 @@ const OPTIONAL_COMMENT_COPY: Record<OptionalCommentAction, { title: string; body
     body: "This moves it into active work. A comment is optional.",
     confirmLabel: "Accept",
   },
-  address: {
-    title: "Mark this Pain Point addressed?",
-    body: "This records that the underlying problem has been dealt with. A comment is optional.",
-    confirmLabel: "Address",
-  },
   close: {
-    title: "Close this Pain Point?",
+    title: "Complete this Pain Point?",
     body: "This ends its lifecycle. A comment is optional.",
-    confirmLabel: "Close",
+    confirmLabel: "Complete",
   },
 };
 
@@ -97,9 +92,9 @@ const MANDATORY_COMMENT_COPY: Record<MandatoryCommentAction, { title: string; hi
 };
 
 /** The move request that enters each later step a skip may target. */
-const SKIP_ACTIONS: Record<string, "accept" | "address" | "close"> = { accepted: "accept", addressed: "address", closed: "close" };
+const SKIP_ACTIONS: Record<string, "accept" | "close"> = { accepted: "accept", completed: "close" };
 
-const MAIN_PATH = ["submitted", "triaged", "accepted", "addressed", "closed"] as const;
+const MAIN_PATH = ["under_review", "accepted", "completed"] as const;
 
 export function PainPointDetailPage() {
   const { projectId, painPointId } = useParams<{ projectId: string; painPointId: string }>();
@@ -135,6 +130,16 @@ export function PainPointDetailPage() {
       setLoadError(toErrorMessage(err, "This Pain Point could not be found, or you do not have access to it."));
     });
   }, [projectId, painPointId]);
+
+  /** Reads the record again after a move made outside this page's own actions. */
+  async function reloadRecord() {
+    if (!projectId || !painPointId) return;
+    try {
+      setPainPoint(await projectPainPointApi.get(projectId, painPointId));
+    } catch (err) {
+      showToast(toErrorMessage(err, "Could not reload this Pain Point."), "error");
+    }
+  }
 
   async function reloadCommentsAndFiles() {
     if (!projectId || !painPointId) return;
@@ -199,20 +204,6 @@ export function PainPointDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Pain Point",
-    isArchived: painPoint?.is_archived ?? false,
-    hidden: !painPoint,
-    archiveBody: "This Pain Point will no longer appear in the active list. Nothing is deleted, and it remains available for historical purposes.",
-    onToggle: async () => {
-      if (!projectId || !painPoint) return;
-      await runTransition(
-        () => (painPoint.is_archived ? projectPainPointApi.unarchive(projectId, painPoint.id) : projectPainPointApi.archive(projectId, painPoint.id)),
-        painPoint.is_archived ? "Pain Point unarchived." : "Pain Point archived.",
-      );
-    },
-  });
-
   if (!projectId || !painPointId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (painPoint === null) return <Spinner />;
@@ -224,29 +215,25 @@ export function PainPointDetailPage() {
     return asset;
   };
 
-  // The next forward move: a plain call for triage, otherwise the move's comment dialog.
-  // The move goes to the next step the project uses, so a project that turned Triaged off promotes Submitted straight to Accepted.
+  // The next forward move opens its comment dialog. It goes to the next step the project uses.
   const next = lifecycle.nextOnPath(MAIN_PATH, painPoint.status);
   let promote: LifecyclePromote | undefined;
-  if (next === "triaged") {
-    promote = { to: "triaged", onPromote: () => runTransition(() => projectPainPointApi.triage(projectId, painPoint.id), "Pain Point triaged.") };
-  } else if (next === "accepted") {
+  if (next === "accepted") {
     promote = { to: "accepted", onPromote: () => setOptionalAction("accept") };
-  } else if (next === "addressed") {
-    promote = { to: "addressed", onPromote: () => setOptionalAction("address") };
-  } else if (next === "closed") {
-    promote = { to: "closed", onPromote: () => setOptionalAction("close") };
+  } else if (next === "completed") {
+    promote = { to: "completed", onPromote: () => setOptionalAction("close") };
   }
 
-  // A rejected or duplicate Pain Point ended after triage.
-  const offPath = painPoint.status === "rejected" || painPoint.status === "duplicate"
+  // A rejected or abandoned Pain Point ended while under review (a duplicate is rejected with the original as its
+  // successor); a withdrawn one was in work.
+  const offPath = painPoint.status === "rejected" || painPoint.status === "withdrawn" || painPoint.status === "abandoned"
     ? {
         key: painPoint.status,
         label: PAIN_POINT_STATUS_LABEL[painPoint.status],
         description: PAIN_POINT_STATUS_DESCRIPTION[painPoint.status],
         locked: true,
         lockedReason: TERMINAL_LOCKED_REASON,
-        after: lifecycle.lastOnPath(MAIN_PATH, "triaged"),
+        after: lifecycle.lastOnPath(MAIN_PATH, painPoint.status === "withdrawn" ? "accepted" : "under_review"),
       }
     : undefined;
 
@@ -267,8 +254,9 @@ export function PainPointDetailPage() {
         recordLabel="Pain Point"
         title={painPoint.title}
         code={painPoint.unique_code}
+        copy={{ artefactType: "pain_point", code: painPoint.unique_code, projectId }}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="pain_point" artefactId={painPoint.id} /> : undefined}
-        back={{ to: `/projects/${projectId}/modules/context_strategy/pain-points`, label: "Pain Points" }}
+        back={{ to: `/projects/${projectId}/modules/context_strategy/pain-points`, label: "Pain points" }}
         badges={
           <>
             {painPoint.is_intentional && <Badge tone="info">Intentional</Badge>}
@@ -283,17 +271,20 @@ export function PainPointDetailPage() {
           </>
         }
         onEdit={painPoint.is_locked ? undefined : () => setEditing(true)}
+        endState={{
+          artefactType: "pain_point", recordId: painPoint.id, projectId, onChanged: () => void reloadRecord(),
+          stateLabels: PAIN_POINT_STATUS_LABEL, refreshKey: painPoint.status,
+        }}
         actions={[
           skipSteps.menuRow,
-          lifecycle.canMove(painPoint.status, "rejected", painPoint.status === "triaged") && { label: "Reject", danger: true, onSelect: () => setMandatoryAction("reject") },
-          lifecycle.canMove(painPoint.status, "duplicate", painPoint.status === "triaged") && { label: "Mark duplicate", onSelect: () => setMandatoryAction("mark_duplicate") },
-          archive.item,
+          lifecycle.canMove(painPoint.status, "rejected", painPoint.status === "under_review") && { label: "Reject", danger: true, onSelect: () => setMandatoryAction("reject") },
+          lifecycle.canMove(painPoint.status, "rejected", painPoint.status === "under_review") && { label: "Mark duplicate", onSelect: () => setMandatoryAction("mark_duplicate") },
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
             lifecycleSteps(MAIN_PATH, PAIN_POINT_STATUS_LABEL, {
               descriptions: PAIN_POINT_STATUS_DESCRIPTION,
-              locked: { closed: TERMINAL_LOCKED_REASON },
+              locked: { completed: TERMINAL_LOCKED_REASON },
             }),
             painPoint.status,
           ),
@@ -303,7 +294,6 @@ export function PainPointDetailPage() {
           skip: skipSteps.track,
         }}
       />
-      {archive.dialog}
 
 
         <DetailCard>
@@ -345,6 +335,14 @@ export function PainPointDetailPage() {
           onEdit={async (commentId, body) => {
             const updated = await projectPainPointApi.editComment(projectId, painPoint.id, commentId, body);
             setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? updated : c)));
+          }}
+          onDelete={async (commentId) => {
+            await projectPainPointApi.deleteComment(projectId, painPoint.id, commentId);
+            setComments((prev) => (prev ?? []).filter((c) => c.id !== commentId));
+          }}
+          onToggleReaction={async (commentId, reacted) => {
+            await projectPainPointApi.reactToComment(projectId, painPoint.id, commentId, reacted);
+            setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? toggledReaction(c, reacted) : c)));
           }}
           onUploadAttachment={async (commentId, file) => {
             const asset = await projectPainPointApi.uploadCommentAttachment(projectId, painPoint.id, commentId, file);

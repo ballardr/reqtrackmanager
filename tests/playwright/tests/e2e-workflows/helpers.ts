@@ -338,6 +338,13 @@ export async function withFilters(page: Page, change: () => Promise<void>): Prom
   }
 }
 
+/** Opens the settings folded under a link type's row (its restrictions), where they are closed. */
+export async function openLinkTypeSettings(page: Page, forwardName: string): Promise<void> {
+  const toggle = page.getByRole("button", { name: `Restrictions of ${forwardName}: ` });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 /** `selectResourceMenuGroup` for `OrgAdminPage`. */
 export async function selectOrgAdminGroup(page: Page, groupLabel: string, parentLabel?: string): Promise<void> {
   await selectResourceMenuGroup(page, groupLabel, parentLabel);
@@ -497,7 +504,10 @@ const lastTotpStep = new Map<string, number>();
 export async function nextTotpCode(base32Secret: string): Promise<string> {
   for (;;) {
     const current = Math.floor(Date.now() / 30_000);
-    const step = Math.max(current - 1, (lastTotpStep.get(base32Secret) ?? Number.NEGATIVE_INFINITY) + 1);
+    // The server accepts one step either side of its own, so the previous step's code expires when this step ends: it is
+    // used only while enough of this step remains for the form to be sent.
+    const oldest = (current + 1) * 30_000 - Date.now() > 10_000 ? current - 1 : current;
+    const step = Math.max(oldest, (lastTotpStep.get(base32Secret) ?? Number.NEGATIVE_INFINITY) + 1);
     if (step <= current + 1) {
       lastTotpStep.set(base32Secret, step);
       return generateTotpCode(base32Secret, step * 30_000);
@@ -617,6 +627,19 @@ export async function apiHeaders(
   request: APIRequestContext, email: string, password: string = PASSWORD,
 ): Promise<Record<string, string>> {
   return { Authorization: `Bearer ${(await apiLogin(request, email, password)).access_token}` };
+}
+
+/**
+ * Finishes an edit of the overview: the primary button is Save while the person's Auto-save is off and Done while it is on,
+ * and either way the page says "Overview saved." once the layout is stored.
+ * @param scope Where the editor's buttons are (the page, or the dialog that holds the editor).
+ */
+export async function finishOverviewEdit(page: Page, scope: Page | Locator = page): Promise<void> {
+  const save = scope.getByRole("button", { name: "Save", exact: true });
+  const done = scope.getByRole("button", { name: "Done", exact: true });
+  await expect(save.or(done)).toBeVisible();
+  await (await save.count() > 0 ? save : done).click();
+  await expect(page.getByText("Overview saved.")).toBeVisible();
 }
 
 /**
@@ -844,6 +867,56 @@ export async function chooseRecordAction(page: Page, recordLabel: string, item: 
 }
 
 /**
+ * Withdraws the record on screen through its actions menu and the Withdraw dialog.
+ *
+ * Args:
+ *   page: A record detail page showing a record in an approved state.
+ *   recordLabel: The record's singular label as the page names it ("Persona", "Requirement").
+ *   reason: The name of the withdrawal reason to choose ("Retired", "Superseded", "Revoked").
+ *   options: `note` is typed into the Note field; `submit` (default true) clicks Withdraw, so a test can inspect a refusal.
+ *
+ * Returns:
+ *   The Withdraw dialog.
+ */
+export async function withdrawRecord(
+  page: Page, recordLabel: string, reason: string, options: { note?: string; submit?: boolean } = {},
+): Promise<Locator> {
+  await chooseRecordAction(page, recordLabel, "Withdraw");
+  const dialog = page.getByRole("dialog", { name: `Withdraw this ${recordLabel.toLowerCase()}` });
+  await dialog.getByLabel("Reason", { exact: false }).selectOption({ label: reason });
+  if (options.note) await dialog.getByLabel("Note").fill(options.note);
+  if (options.submit ?? true) {
+    await dialog.getByRole("button", { name: "Withdraw", exact: true }).click();
+  }
+  return dialog;
+}
+
+/**
+ * Abandons the record on screen through its actions menu and the Abandon dialog.
+ *
+ * Args:
+ *   page: A record detail page showing a record in a working state (draft or under review).
+ *   recordLabel: The record's singular label as the page names it ("Requirement", "Persona").
+ *   reason: The name of the abandon reason to choose ("Not needed", "Replaced", "Inactive", "Other").
+ *   options: `note` is typed into the Note field; `submit` (default true) clicks Abandon.
+ *
+ * Returns:
+ *   The Abandon dialog.
+ */
+export async function abandonRecord(
+  page: Page, recordLabel: string, reason: string, options: { note?: string; submit?: boolean } = {},
+): Promise<Locator> {
+  await chooseRecordAction(page, recordLabel, "Abandon");
+  const dialog = page.getByRole("dialog", { name: `Abandon this ${recordLabel.toLowerCase()}` });
+  await dialog.getByLabel("Reason", { exact: false }).selectOption({ label: reason });
+  if (options.note) await dialog.getByLabel("Note").fill(options.note);
+  if (options.submit ?? true) {
+    await dialog.getByRole("button", { name: "Abandon", exact: true }).click();
+  }
+  return dialog;
+}
+
+/**
  * The name of a record's (+) menu: "Add " and the nouns of the rows it holds ("Add tag or external reference", "Add
  * tag, component or external reference"), or the one row's own name.
  */
@@ -1022,6 +1095,30 @@ export async function createDisposableAdmin(request: APIRequestContext, label: s
 }
 
 /**
+ * A new server administrator who belongs to no organisation, for a spec that joins one: joining changes what the shared
+ * server administrator persona sees, which other specs running at the same time depend on. The right is withdrawn and
+ * the account deactivated on cleanup (the describe must call `installCleanupHook`). Call it before creating an
+ * organisation, so the account outlives the organisations it is the last administrator of.
+ *
+ * @returns The administrator's email (password `PASSWORD`).
+ */
+export async function createDisposableServerAdmin(request: APIRequestContext, label: string): Promise<string> {
+  const users = "http://localhost:8000/api/v1/system/users";
+  const email = `e2e-${label}-${crypto.randomUUID()}@example.com`;
+  const headers = await apiHeaders(request, SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
+  const made = await request.post(users, { headers, data: { mode: "password", email, display_name: `E2E ${label} Server Admin`, password: PASSWORD } });
+  expect(made.status(), await made.text()).toBe(201);
+  const { user_id: id } = await made.json();
+  onCleanup(async (cleanup) => {
+    const auth = await apiHeaders(cleanup, SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
+    await cleanup.put(`${users}/${id}/server-admin`, { headers: auth, data: { is_server_admin: false } });
+    await cleanup.post(`${users}/${id}/status`, { headers: auth, data: { action: "deactivate" } });
+  });
+  expect((await request.put(`${users}/${id}/server-admin`, { headers, data: { is_server_admin: true } })).status()).toBe(204);
+  return email;
+}
+
+/**
  * A disposable organisation with an organisation admin, a project and one saved document layout (a heading and a text
  * block), for a spec that needs a layout to open in the designer. The organisation is deleted on cleanup.
  *
@@ -1096,4 +1193,29 @@ export async function expectReasonTooltip(page: Page, checkbox: Locator, reason:
   await checkbox.locator("xpath=ancestor::label[1]").hover();
   await expect(page.getByRole("tooltip")).toHaveText(reason);
   await page.mouse.move(0, 0);
+}
+
+/**
+ * Gives a record type its own row in a per-type policy table, when it has none yet: the table lists only the general row
+ * and the types added.
+ *
+ * Args:
+ *   page: The page under test.
+ *   add: The policy's own "Add record type" button, which must be on screen.
+ *   label: The record type's name as the dialog lists it.
+ *   editor: The name of the editor dialog the table opens for an added row, which is closed again.
+ */
+export async function listRecordType(page: Page, add: Locator, label: string, editor?: string): Promise<void> {
+  await add.click();
+  const dialog = page.getByRole("dialog", { name: "Add record type" });
+  const option = dialog.getByRole("option", { name: label, exact: true });
+  if ((await option.count()) === 0) {
+    await dialog.getByRole("button", { name: "Close" }).click();
+    return;
+  }
+  await dialog.getByRole("combobox", { name: /Record type/ }).selectOption({ label });
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  if (editor) {
+    await page.getByRole("dialog", { name: editor }).getByRole("button", { name: "Close" }).click();
+  }
 }

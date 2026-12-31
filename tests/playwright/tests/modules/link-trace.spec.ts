@@ -17,6 +17,12 @@ installCleanupHook();
 const links = (page: import("@playwright/test").Page) => page.getByRole("region", { name: "Links", exact: true });
 const trace = (page: import("@playwright/test").Page) => page.getByRole("dialog", { name: /^Trace:/ });
 
+/** Opens the trace on one of its views. The dialog opens on the view the person last used, which another test may have changed. */
+async function openTrace(page: import("@playwright/test").Page, view: "Tree" | "Map") {
+  await links(page).getByRole("button", { name: "Trace" }).click();
+  await trace(page).getByRole("tab", { name: view }).click();
+}
+
 /** Builds a disposable org per call; the label carries a random part because `setUpOrg` names the org from the
  * millisecond clock, which two tests starting together on separate workers can share. */
 async function setUpChain(page: import("@playwright/test").Page) {
@@ -77,7 +83,7 @@ test.describe("link trace", () => {
   test("the tree shows upstream records, opens deeper branches on demand and keeps its direction", async ({ page }) => {
     const { labelA, labelB, painPointTitle, decisionPage } = await setUpChain(page);
     await page.goto(decisionPage);
-    await links(page).getByRole("button", { name: "Trace" }).click();
+    await openTrace(page, "Tree");
 
     await test.step("records are grouped by direction", async () => {
       const upstream = trace(page).getByRole("region", { name: /Upstream/ });
@@ -101,8 +107,7 @@ test.describe("link trace", () => {
   test("the map lays records out by direction, grows on demand, and following a record closes the dialog", async ({ page }) => {
     const { labelA, labelB, decisionPage, suffix } = await setUpChain(page);
     await page.goto(decisionPage);
-    await links(page).getByRole("button", { name: "Trace" }).click();
-    await trace(page).getByRole("tab", { name: "Map" }).click();
+    await openTrace(page, "Map");
 
     const map = trace(page).getByRole("region", { name: /^Map of the records linked to/ });
     const node = (name: string | RegExp) => map.getByRole("link", { name });
@@ -144,7 +149,7 @@ test.describe("link trace", () => {
     const { labelA, labelB, painPointTitle, decisionPage, archiveB } = await setUpChain(page);
     await archiveB();
     await page.goto(decisionPage);
-    await links(page).getByRole("button", { name: "Trace" }).click();
+    await openTrace(page, "Tree");
     const hide = trace(page).getByRole("checkbox", { name: "Hide inactive records" });
 
     await test.step("archived records show until hidden", async () => {
@@ -168,6 +173,42 @@ test.describe("link trace", () => {
       await expect(map.getByRole("link", { name: labelA })).toBeVisible();
       await expect(map.getByRole("link", { name: labelB })).toHaveCount(0);
       await expect(hide).toBeChecked();
+    });
+  });
+
+  test("the trace opens on the view last used, on another record and after a reload", async ({ page }) => {
+    const { labelB, decisionPage } = await setUpChain(page);
+    const mapTab = trace(page).getByRole("tab", { name: "Map", selected: true });
+    const map = trace(page).getByRole("region", { name: /^Map of the records linked to/ });
+
+    await page.goto(decisionPage);
+    await openTrace(page, "Tree");
+    const saved = page.waitForResponse((resp) => resp.request().method() === "PATCH" && (resp.request().postData() ?? "").includes("view_mode:link_trace"));
+    await trace(page).getByRole("tab", { name: "Map" }).click();
+    expect((await saved).ok()).toBeTruthy();
+
+    await test.step("on a record of another type", async () => {
+      await map.getByRole("link", { name: labelB }).click();
+      await expect(page).toHaveURL(/\/requirements\//);
+      await links(page).getByRole("button", { name: "Trace" }).click();
+      await expect(mapTab).toBeVisible();
+      await expect(map).toHaveAccessibleName(new RegExp(labelB));
+    });
+
+    await test.step("the traced record is inside the visible part of the map", async () => {
+      const visible = (await map.boundingBox())!;
+      const record = (await map.getByRole("link", { name: labelB }).boundingBox())!;
+      expect(record.x).toBeGreaterThanOrEqual(visible.x);
+      expect(record.x + record.width).toBeLessThanOrEqual(visible.x + visible.width);
+      expect(record.y).toBeGreaterThanOrEqual(visible.y);
+      expect(record.y + record.height).toBeLessThanOrEqual(visible.y + visible.height);
+    });
+
+    await test.step("after a reload", async () => {
+      await page.reload();
+      await links(page).getByRole("button", { name: "Trace" }).click();
+      await expect(mapTab).toBeVisible();
+      await expect(map).toBeVisible();
     });
   });
 });

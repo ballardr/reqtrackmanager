@@ -9,6 +9,8 @@
  *   history, and the report's first format when it does not offer that one. Choosing an option remembers nothing;
  *   the format is recorded only once a download has gone through.
  * - Disables the button and says why beside it when the report cannot be produced yet (`blockedReason`).
+ * - In a dialog the button is drawn in the dialog's header (`DialogHeaderActions`), so it stays reachable beside a long
+ *   parameter form; the reason stays under the format list. Elsewhere the button sits under the list.
  *
  * It neither runs nor names the report: `onDownload` is the host's job and resolves `true` when a file was delivered
  * or queued and `false` when it failed (the host has shown the error), which decides whether the choice is
@@ -21,6 +23,7 @@ import { REPORT_FORMAT } from "../api/reportFormats";
 import type { ReportFileKind } from "../api/reports";
 import { useStrings } from "../context/TerminologyContext";
 import { useUiPreference } from "../hooks/useUiPreference";
+import { DialogHeaderActions } from "./DialogHeaderActions";
 import { Tooltip } from "./Tooltip";
 import { defaultReportFormat, REPORT_FORMAT_PREFERENCE } from "../utils/reportFormatChoice";
 
@@ -55,6 +58,16 @@ export function ReportFormatDownload<K extends ReportFileKind>({
     }
   }
 
+  const button = (
+    <button
+      type="button" className="btn btn-primary" disabled={downloading || !!blockedReason}
+      aria-describedby={blockedReason ? reasonId : undefined} onClick={() => void download()}
+    >
+      <Download /> {downloading ? text.downloading : text.download}
+    </button>
+  );
+  const reason = blockedReason && <span id={reasonId} role="status" className="text-muted">{blockedReason}</span>;
+
   return (
     <div className="stack" style={{ gap: "var(--space-2)" }}>
       {kinds.length > 1 ? (
@@ -77,17 +90,7 @@ export function ReportFormatDownload<K extends ReportFileKind>({
           <p className="text-muted" style={{ margin: 0 }}>{text.formatOnly(REPORT_FORMAT[selected].label)}</p>
         </Tooltip>
       )}
-      <div className="row">
-        <button
-          type="button" className="btn btn-primary" disabled={downloading || !!blockedReason}
-          aria-describedby={blockedReason ? reasonId : undefined} onClick={() => void download()}
-        >
-          <Download /> {downloading ? text.downloading : text.download}
-        </button>
-        {blockedReason && (
-          <span id={reasonId} role="status" className="text-muted">{blockedReason}</span>
-        )}
-      </div>
+      <DialogHeaderActions trailing={reason}>{button}</DialogHeaderActions>
     </div>
   );
 }

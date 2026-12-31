@@ -6,6 +6,7 @@ import { ProjectContext } from "../../context/ProjectContextValue";
 import { buildUser, withStatefulAuth } from "../../testing/storybook-helpers";
 import { columnTexts, expectHeaderOrdersText, expectHeaderSorts } from "../../testing/sortHelpers";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { TextStress } from "../../testing/TextStress";
 import { RecordListView, type ListedRecord } from "./RecordListView";
 
@@ -63,6 +64,11 @@ export const RendersFixedAndKindColumnsThroughLabelMaps: Story = {
   },
 };
 
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Widgets"),
+};
+
 /** A record the organisation owns shows its code qualified by the organisation's code; a project record by the project's. */
 export const CodesAreQualifiedByOwner: Story = {
   decorators: [(Story) => (
@@ -90,7 +96,7 @@ export const NoStatusNoArchiveAndACustomTypeLabel: Story = {
     await expect(table.getByRole("columnheader", { name: "Channel" })).toBeInTheDocument();
     await expect(table.queryByRole("columnheader", { name: "Type" })).not.toBeInTheDocument();
     await expect(table.queryByRole("columnheader", { name: "Status" })).not.toBeInTheDocument();
-    await expect(canvas.queryByText("Show archived")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Show ended")).not.toBeInTheDocument();
     await expect(canvas.queryByText("All statuses")).not.toBeInTheDocument();
     await expect(canvas.getByText("All channels")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Log widget" })).toBeInTheDocument();

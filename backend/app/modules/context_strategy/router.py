@@ -1,7 +1,7 @@
 """
 Module: modules.context_strategy.router
 
-Org-scoped API for organisation-scoped Strategies, Future States and Guiding
+Org-scoped API for organisation-scoped Strategies and Guiding
 Principles (CRUD, lifecycle transitions, comments, files) and the Pain Point
 type vocabulary, mounted at `/api/v1/orgs/{organization_id}/modules/context_strategy`.
 Reads need `require_org_subcomponent_enabled`; edits the `org_*_owner` role,
@@ -10,8 +10,6 @@ approvals the `org_*_approver` role or a permission grant.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -23,57 +21,40 @@ from app.models.enums import OrgRole
 from app.models.file import FileAsset
 from app.models.organization import Organization
 from app.models.user import User
-from app.modules.context_strategy import edits
+from app.modules.context_strategy import edits, strategy_types, type_routes
 from app.modules.context_strategy._shared import (
     apply_value_error_as_conflict,
     context_strategy_link_to_out,
-    future_state_to_out,
-    get_future_state_in_scope,
     get_guiding_principle_in_scope,
     get_strategy_in_scope,
     guiding_principle_to_out,
     guiding_principle_versions_out,
     guiding_principles_to_out,
     require_approve_permission,
-    require_future_state_approve_permission,
-    require_future_state_manage_role,
     require_guiding_principle_approve_permission,
     require_guiding_principle_manage_role,
     require_manage_role,
     require_pain_point_type_admin_role,
+    strategy_edit_fields,
     strategy_to_out,
+    strategy_versions_out,
 )
-from app.modules.context_strategy.enums import FutureStateScope, GuidingPrincipleScope, StrategyScope
+from app.modules.context_strategy.comments import (
+    GUIDING_PRINCIPLE_COMMENTS,
+    STRATEGY_COMMENTS,
+)
+from app.modules.context_strategy.enums import GuidingPrincipleScope, StrategyScope
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateComment,
-    FutureStateCommentFile,
-    FutureStateFile,
-    FutureStateVersion,
     GuidingPrinciple,
-    GuidingPrincipleComment,
-    GuidingPrincipleCommentFile,
     GuidingPrincipleFile,
     PainPointTypeDefinition,
     Strategy,
-    StrategyComment,
-    StrategyCommentFile,
     StrategyFile,
     StrategyVersion,
 )
 from app.modules.context_strategy.reports import REPORT_ROUTERS
 from app.modules.context_strategy.schemas import (
     ContextStrategyLinkOut,
-    FutureStateCommentCreate,
-    FutureStateCommentOut,
-    FutureStateCommentUpdate,
-    FutureStateCreate,
-    FutureStateLinkCreate,
-    FutureStateOut,
-    FutureStateSupersessionCreate,
-    FutureStateTransitionRequest,
-    FutureStateUpdate,
-    FutureStateVersionOut,
     GuidingPrincipleCommentCreate,
     GuidingPrincipleCommentOut,
     GuidingPrincipleCommentUpdate,
@@ -101,61 +82,41 @@ from app.modules.context_strategy.schemas import (
     StrategyVersionOut,
 )
 from app.modules.context_strategy.service import (
-    FUTURE_STATE_ARTEFACT_TYPE,
     GUIDING_PRINCIPLE_ARTEFACT_TYPE,
     STRATEGY_ARTEFACT_TYPE,
-    activate_future_state,
-    activate_guiding_principle,
-    activate_strategy,
-    approve_future_state,
     approve_guiding_principle,
     approve_strategy,
-    archive_future_state,
-    archive_guiding_principle,
-    archive_strategy,
     clean_type_definition,
-    create_future_state_link,
-    create_future_state_supersession,
     create_guiding_principle_link,
     create_guiding_principle_supersession,
     create_org_pain_point_type,
     create_strategy_link,
     create_strategy_supersession,
     delete_org_pain_point_type,
-    get_current_future_state_version,
-    get_current_future_state_version_for_update,
     get_current_guiding_principle_version,
     get_current_guiding_principle_version_for_update,
     get_current_version,
     get_current_version_for_update,
-    is_future_state_locked,
     is_guiding_principle_locked,
     is_locked,
-    propose_future_state,
-    propose_guiding_principle,
     propose_strategy,
-    retire_future_state,
     retire_guiding_principle,
     retire_strategy,
-    send_future_state_back_to_draft,
     send_guiding_principle_back_to_draft,
     send_strategy_back_to_draft,
-    submit_future_state_for_review,
+    submit_guiding_principle_for_review,
     submit_strategy_for_review,
-    supersede_future_state,
     supersede_guiding_principle,
     supersede_strategy,
-    unarchive_future_state,
-    unarchive_guiding_principle,
-    unarchive_strategy,
 )
 from app.modules.context_strategy.submission_policy import get_org_submission_policy, set_org_submission_policy
 from app.schemas.file import FileAssetOut
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
+from app.services import module_attachments as att
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.current_versions import current_versions
 from app.services.files import delete_file, upload_file
-from app.services.module_attachments import comments_out
 from app.services.ordering import move_ordered
 from app.services.rbac import require_org_role, require_org_subcomponent_enabled
 from app.services.relationships import get_all_links
@@ -164,9 +125,6 @@ router = APIRouter(prefix="/api/v1/orgs/{organization_id}/modules/context_strate
 
 _SCOPE = StrategyScope.ORGANIZATION
 _require_view = require_org_subcomponent_enabled("context_strategy", "strategy")
-
-_FS_SCOPE = FutureStateScope.ORGANIZATION
-_require_future_state_view = require_org_subcomponent_enabled("context_strategy", "future_state")
 
 _GP_SCOPE = GuidingPrincipleScope.ORGANIZATION
 _require_guiding_principle_view = require_org_subcomponent_enabled("context_strategy", "guiding_principle")
@@ -203,6 +161,7 @@ def create_org_strategy(
         desired_future_state=payload.desired_future_state, rationale=payload.rationale,
         expected_outcomes=payload.expected_outcomes, constraints=payload.constraints,
         measures_of_success=payload.measures_of_success, priority=payload.priority, time_horizon=payload.time_horizon,
+        target_date=payload.target_date, assumptions=payload.assumptions, strategy_type_id=payload.strategy_type_id,
     )
     db.commit()
     db.refresh(strategy)
@@ -216,7 +175,8 @@ def list_org_strategies(
 ):
     strategies = edits.organization_strategies(db, organization_id, include_archived)
     versions = current_versions(db, StrategyVersion, "strategy_id", [s.id for s in strategies])
-    return [strategy_to_out(s, versions[s.id]) for s in strategies]
+    types = strategy_types.values_of(db, list(versions.values()))
+    return [strategy_to_out(s, versions[s.id], types) for s in strategies]
 
 
 @router.get("/strategies/{strategy_id}", response_model=StrategyOut)
@@ -239,12 +199,7 @@ def update_org_strategy(
     strategy = _get_strategy(db, organization_id, strategy_id)
     require_manage_role(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
     edits.edit_strategy_record(
-        db, edits.RecordOwner(organization_id), strategy, current_user,
-        title=payload.title, objective=payload.objective, current_state=payload.current_state,
-        desired_future_state=payload.desired_future_state, rationale=payload.rationale,
-        expected_outcomes=payload.expected_outcomes, constraints=payload.constraints,
-        measures_of_success=payload.measures_of_success, priority=payload.priority, time_horizon=payload.time_horizon,
-        change_note=payload.change_note,
+        db, edits.RecordOwner(organization_id), strategy, current_user, **strategy_edit_fields(payload),
     )
     db.commit()
     return strategy_to_out(strategy, get_current_version(db, strategy.id))
@@ -256,39 +211,7 @@ def list_org_strategy_versions(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     strategy = _get_strategy(db, organization_id, strategy_id)
-    return list(strategy.versions)
-
-
-@router.post("/strategies/{strategy_id}/archive", response_model=StrategyOut)
-def archive_org_strategy(
-    organization_id: UUID, strategy_id: UUID,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    strategy = _get_strategy(db, organization_id, strategy_id)
-    require_manage_role(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
-    if strategy.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is already archived.")
-    archive_strategy(db, strategy, current_user)
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="archived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return strategy_to_out(strategy, get_current_version(db, strategy.id))
-
-
-@router.post("/strategies/{strategy_id}/unarchive", response_model=StrategyOut)
-def unarchive_org_strategy(
-    organization_id: UUID, strategy_id: UUID,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    strategy = _get_strategy(db, organization_id, strategy_id)
-    require_manage_role(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
-    if not strategy.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is not archived.")
-    unarchive_strategy(db, strategy)
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="unarchived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return strategy_to_out(strategy, get_current_version(db, strategy.id))
+    return strategy_versions_out(strategy)
 
 
 # --- Lifecycle transitions ---------------------------------------------------
@@ -325,14 +248,14 @@ def send_org_strategy_back(
     organization_id: UUID, strategy_id: UUID, payload: StrategyTransitionRequest,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Sends a `PROPOSED`/`UNDER_REVIEW` Strategy back to `DRAFT` for
+    """Sends a `UNDER_REVIEW` Strategy back to `DRAFT` for
     rework — this module's "reject"-equivalent (see `enums.StrategyStatus`'s
     own docstring). A comment is required, mirroring every other mandatory-
     comment-on-rejection rule in this codebase."""
     if not (payload.comment or "").strip():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "A comment is required to send a Strategy back to draft.")
     strategy = _get_strategy(db, organization_id, strategy_id)
-    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
+    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None, strategy=strategy)
     current_version = get_current_version_for_update(db, strategy.id)
     apply_value_error_as_conflict(
         send_strategy_back_to_draft, db, strategy, current_version, current_user, comment=payload.comment,
@@ -347,25 +270,10 @@ def approve_org_strategy(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     strategy = _get_strategy(db, organization_id, strategy_id)
-    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
+    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None, strategy=strategy)
     current_version = get_current_version_for_update(db, strategy.id)
     apply_value_error_as_conflict(
         approve_strategy, db, strategy, current_version, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return strategy_to_out(strategy, get_current_version(db, strategy.id))
-
-
-@router.post("/strategies/{strategy_id}/activate", response_model=StrategyOut)
-def activate_org_strategy(
-    organization_id: UUID, strategy_id: UUID, payload: StrategyTransitionRequest,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    strategy = _get_strategy(db, organization_id, strategy_id)
-    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
-    current_version = get_current_version_for_update(db, strategy.id)
-    apply_value_error_as_conflict(
-        activate_strategy, db, strategy, current_version, current_user, comment=payload.comment,
     )
     db.commit()
     return strategy_to_out(strategy, get_current_version(db, strategy.id))
@@ -377,7 +285,7 @@ def supersede_org_strategy(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     strategy = _get_strategy(db, organization_id, strategy_id)
-    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
+    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None, strategy=strategy)
     current_version = get_current_version_for_update(db, strategy.id)
     apply_value_error_as_conflict(
         supersede_strategy, db, strategy, current_version, current_user, comment=payload.comment,
@@ -392,7 +300,7 @@ def retire_org_strategy(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     strategy = _get_strategy(db, organization_id, strategy_id)
-    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
+    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None, strategy=strategy)
     current_version = get_current_version_for_update(db, strategy.id)
     apply_value_error_as_conflict(
         retire_strategy, db, strategy, current_version, current_user, comment=payload.comment,
@@ -404,28 +312,13 @@ def retire_org_strategy(
 # --- Comments -----------------------------------------------------------
 
 
-def _comments_to_out(db: Session, comments: Sequence[StrategyComment]) -> list[StrategyCommentOut]:
-    return comments_out(db, comments, out=StrategyCommentOut, fk="strategy_id", file_model=StrategyCommentFile)
-
-
-def _comment_to_out(db: Session, comment: StrategyComment) -> StrategyCommentOut:
-    return _comments_to_out(db, [comment])[0]
-
-
 @router.post("/strategies/{strategy_id}/comments", response_model=StrategyCommentOut, status_code=status.HTTP_201_CREATED)
 def add_org_strategy_comment(
     organization_id: UUID, strategy_id: UUID, payload: StrategyCommentCreate,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    strategy = _get_strategy(db, organization_id, strategy_id)
-    comment = StrategyComment(strategy_id=strategy.id, author_id=current_user.id, body=payload.body)
-    db.add(comment)
-    db.flush()
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="comment_added",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _comment_to_out(db, comment)
+    record = _get_strategy(db, organization_id, strategy_id)
+    return att.add_comment(db, STRATEGY_COMMENTS, record, current_user, payload.body, organization_id=organization_id)
 
 
 @router.get("/strategies/{strategy_id}/comments", response_model=list[StrategyCommentOut])
@@ -433,11 +326,7 @@ def list_org_strategy_comments(
     organization_id: UUID, strategy_id: UUID,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    strategy = _get_strategy(db, organization_id, strategy_id)
-    comments = db.scalars(
-        select(StrategyComment).where(StrategyComment.strategy_id == strategy.id).order_by(StrategyComment.created_at)
-    ).all()
-    return _comments_to_out(db, comments)
+    return att.list_comments(db, STRATEGY_COMMENTS, _get_strategy(db, organization_id, strategy_id), current_user)
 
 
 @router.patch("/strategies/{strategy_id}/comments/{comment_id}", response_model=StrategyCommentOut)
@@ -445,50 +334,39 @@ def edit_org_strategy_comment(
     organization_id: UUID, strategy_id: UUID, comment_id: UUID, payload: StrategyCommentUpdate,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Author-only — not even a Strategy Owner may edit someone else's words."""
-    _get_strategy(db, organization_id, strategy_id)
-    comment = db.get(StrategyComment, comment_id)
-    if comment is None or comment.strategy_id != strategy_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may edit it.")
-    comment.body = payload.body
-    comment.edited_at = datetime.now(UTC)
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy_id, action="comment_edited",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _comment_to_out(db, comment)
+    """Author-only: not even the owner may edit someone else's words."""
+    record = _get_strategy(db, organization_id, strategy_id)
+    return att.edit_comment(db, STRATEGY_COMMENTS, record, comment_id, current_user, payload.body, organization_id=organization_id)
+
+
+@router.delete("/strategies/{strategy_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_org_strategy_comment(
+    organization_id: UUID, strategy_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    record = _get_strategy(db, organization_id, strategy_id)
+    att.delete_comment(db, STRATEGY_COMMENTS, record, comment_id, current_user, organization_id=organization_id)
+
+
+add_reaction_routes(
+    router, STRATEGY_COMMENTS, collection="/strategies", record_param="strategy_id", view=_require_view,
+    get_record=lambda db, ids, user: _get_strategy(db, ids["organization_id"], ids["strategy_id"]),
+)
 
 
 @router.post(
-    "/strategies/{strategy_id}/comments/{comment_id}/files", response_model=FileAssetOut,
-    status_code=status.HTTP_201_CREATED,
+    "/strategies/{strategy_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED,
 )
 async def upload_org_strategy_comment_attachment(
     organization_id: UUID, strategy_id: UUID, comment_id: UUID, file: UploadFile = File(...),
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Author-only, mirrors `modules.decisions.project_router.comments.
-    upload_decision_comment_attachment`'s pattern exactly."""
-    _get_strategy(db, organization_id, strategy_id)
-    comment = db.get(StrategyComment, comment_id)
-    if comment is None or comment.strategy_id != strategy_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may attach a file to it.")
-    data = await file.read()
-    asset = upload_file(
-        db, organization_id=organization_id, uploaded_by=current_user.id,
-        filename=file.filename or "file", content_type=file.content_type or "application/octet-stream", data=data,
+    """Author-only."""
+    record = _get_strategy(db, organization_id, strategy_id)
+    return await att.attach_to_comment(
+        db, STRATEGY_COMMENTS, record, comment_id, current_user, file, organization_id=organization_id,
     )
-    db.flush()
-    db.add(StrategyCommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=current_user.id))
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy_id, action="comment_file_attached",
-              actor_id=current_user.id, organization_id=organization_id, detail={"filename": asset.filename})
-    db.commit()
-    db.refresh(asset)
-    return asset
 
 
 @router.delete("/strategies/{strategy_id}/comments/{comment_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -496,27 +374,9 @@ def remove_org_strategy_comment_attachment(
     organization_id: UUID, strategy_id: UUID, comment_id: UUID, file_id: UUID,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    _get_strategy(db, organization_id, strategy_id)
-    comment = db.get(StrategyComment, comment_id)
-    if comment is None or comment.strategy_id != strategy_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may remove its attachments.")
-    link = db.scalar(
-        select(StrategyCommentFile).where(
-            StrategyCommentFile.comment_id == comment.id, StrategyCommentFile.file_id == file_id
-        )
-    )
-    if link is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this comment.")
-    asset = db.get(FileAsset, file_id)
-    db.delete(link)
-    db.flush()
-    if asset is not None:
-        delete_file(db, asset)
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy_id, action="comment_file_removed",
-              actor_id=current_user.id, organization_id=organization_id, detail={"file_id": str(file_id)})
-    db.commit()
+    """Author-only; the stored file is deleted with its link."""
+    record = _get_strategy(db, organization_id, strategy_id)
+    att.remove_comment_attachment(db, STRATEGY_COMMENTS, record, comment_id, file_id, current_user, organization_id=organization_id)
 
 
 # --- Direct file attachments -------------------------------------------------
@@ -586,431 +446,7 @@ def unlink_org_strategy_file(
     db.commit()
 
 
-# =============================================================================
-# --- Future State -------------------------------------------------
-# =============================================================================
-
-
-def _get_future_state(db: Session, organization_id: UUID, future_state_id: UUID) -> FutureState:
-    return get_future_state_in_scope(db, _FS_SCOPE, organization_id=organization_id, future_state_id=future_state_id)
-
-
-def _require_fs_creator_or_manage(db: Session, current_user: User, organization_id: UUID, future_state: FutureState) -> None:
-    if current_user.id == future_state.creator_id:
-        return
-    require_future_state_manage_role(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-
-
-# --- Future State CRUD -------------------------------------------------------
-
-
-@router.post("/future-states", response_model=FutureStateOut, status_code=status.HTTP_201_CREATED)
-def create_org_future_state(
-    organization_id: UUID, payload: FutureStateCreate,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    """Creates an organisation-scoped Future State in `DRAFT` status. Any
-    org member with the module enabled may create one — no `org_future_
-    state_owner` grant required, same posture as Strategy creation."""
-    org = db.get(Organization, organization_id)
-    if org is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
-    future_state = edits.create_future_state_record(
-        db, edits.RecordOwner(organization_id), current_user,
-        title=payload.title, current_state=payload.current_state, desired_state=payload.desired_state,
-        target_date=payload.target_date, outcomes=payload.outcomes, success_measures=payload.success_measures,
-        constraints=payload.constraints, assumptions=payload.assumptions,
-    )
-    db.commit()
-    db.refresh(future_state)
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-@router.get("/future-states", response_model=list[FutureStateOut])
-def list_org_future_states(
-    organization_id: UUID, include_archived: bool = False,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_states = edits.organization_future_states(db, organization_id, include_archived)
-    versions = current_versions(db, FutureStateVersion, "future_state_id", [fs.id for fs in future_states])
-    return [future_state_to_out(fs, versions[fs.id]) for fs in future_states]
-
-
-@router.get("/future-states/{future_state_id}", response_model=FutureStateOut)
-def get_org_future_state(
-    organization_id: UUID, future_state_id: UUID,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-@router.put("/future-states/{future_state_id}", response_model=FutureStateOut)
-def update_org_future_state(
-    organization_id: UUID, future_state_id: UUID, payload: FutureStateUpdate,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    """Direct edit of a Future State's content (a new `FutureStateVersion`,
-    same status). 409s once the current version is locked."""
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_manage_role(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    edits.edit_future_state_record(
-        db, edits.RecordOwner(organization_id), future_state, current_user,
-        title=payload.title, current_state=payload.current_state, desired_state=payload.desired_state,
-        target_date=payload.target_date, target_date_explicitly_set=True, outcomes=payload.outcomes,
-        success_measures=payload.success_measures, constraints=payload.constraints, assumptions=payload.assumptions,
-        change_note=payload.change_note,
-    )
-    db.commit()
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-@router.get("/future-states/{future_state_id}/versions", response_model=list[FutureStateVersionOut])
-def list_org_future_state_versions(
-    organization_id: UUID, future_state_id: UUID,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    return list(future_state.versions)
-
-
-@router.post("/future-states/{future_state_id}/archive", response_model=FutureStateOut)
-def archive_org_future_state(
-    organization_id: UUID, future_state_id: UUID,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_manage_role(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    if future_state.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Future State is already archived.")
-    archive_future_state(db, future_state, current_user)
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action="archived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-@router.post("/future-states/{future_state_id}/unarchive", response_model=FutureStateOut)
-def unarchive_org_future_state(
-    organization_id: UUID, future_state_id: UUID,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_manage_role(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    if not future_state.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Future State is not archived.")
-    unarchive_future_state(db, future_state)
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action="unarchived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-# --- Future State lifecycle transitions --------------------------------------
-
-
-@router.post("/future-states/{future_state_id}/propose", response_model=FutureStateOut)
-def propose_org_future_state(
-    organization_id: UUID, future_state_id: UUID,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    _require_fs_creator_or_manage(db, current_user, organization_id, future_state)
-    current_version = get_current_future_state_version_for_update(db, future_state.id)
-    apply_value_error_as_conflict(propose_future_state, db, future_state, current_version, current_user)
-    db.commit()
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-@router.post("/future-states/{future_state_id}/submit-for-review", response_model=FutureStateOut)
-def submit_org_future_state_for_review(
-    organization_id: UUID, future_state_id: UUID,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    _require_fs_creator_or_manage(db, current_user, organization_id, future_state)
-    current_version = get_current_future_state_version_for_update(db, future_state.id)
-    apply_value_error_as_conflict(submit_future_state_for_review, db, future_state, current_version, current_user)
-    db.commit()
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-@router.post("/future-states/{future_state_id}/send-back", response_model=FutureStateOut)
-def send_org_future_state_back(
-    organization_id: UUID, future_state_id: UUID, payload: FutureStateTransitionRequest,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    """Sends a `PROPOSED`/`UNDER_REVIEW` Future State back to `DRAFT` for
-    rework. A comment is required, mirroring Strategy's identical rule."""
-    if not (payload.comment or "").strip():
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "A comment is required to send a Future State back to draft.")
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_approve_permission(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    current_version = get_current_future_state_version_for_update(db, future_state.id)
-    apply_value_error_as_conflict(
-        send_future_state_back_to_draft, db, future_state, current_version, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-@router.post("/future-states/{future_state_id}/approve", response_model=FutureStateOut)
-def approve_org_future_state(
-    organization_id: UUID, future_state_id: UUID, payload: FutureStateTransitionRequest,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_approve_permission(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    current_version = get_current_future_state_version_for_update(db, future_state.id)
-    apply_value_error_as_conflict(
-        approve_future_state, db, future_state, current_version, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-@router.post("/future-states/{future_state_id}/activate", response_model=FutureStateOut)
-def activate_org_future_state(
-    organization_id: UUID, future_state_id: UUID, payload: FutureStateTransitionRequest,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_approve_permission(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    current_version = get_current_future_state_version_for_update(db, future_state.id)
-    apply_value_error_as_conflict(
-        activate_future_state, db, future_state, current_version, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-@router.post("/future-states/{future_state_id}/supersede", response_model=FutureStateOut)
-def supersede_org_future_state(
-    organization_id: UUID, future_state_id: UUID, payload: FutureStateTransitionRequest,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_approve_permission(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    current_version = get_current_future_state_version_for_update(db, future_state.id)
-    apply_value_error_as_conflict(
-        supersede_future_state, db, future_state, current_version, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-@router.post("/future-states/{future_state_id}/retire", response_model=FutureStateOut)
-def retire_org_future_state(
-    organization_id: UUID, future_state_id: UUID, payload: FutureStateTransitionRequest,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_approve_permission(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    current_version = get_current_future_state_version_for_update(db, future_state.id)
-    apply_value_error_as_conflict(
-        retire_future_state, db, future_state, current_version, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return future_state_to_out(future_state, get_current_future_state_version(db, future_state.id))
-
-
-# --- Future State comments ----------------------------------------------------
-
-
-def _fs_comments_to_out(db: Session, comments: Sequence[FutureStateComment]) -> list[FutureStateCommentOut]:
-    return comments_out(db, comments, out=FutureStateCommentOut, fk="future_state_id", file_model=FutureStateCommentFile)
-
-
-def _fs_comment_to_out(db: Session, comment: FutureStateComment) -> FutureStateCommentOut:
-    return _fs_comments_to_out(db, [comment])[0]
-
-
-@router.post(
-    "/future-states/{future_state_id}/comments", response_model=FutureStateCommentOut,
-    status_code=status.HTTP_201_CREATED,
-)
-def add_org_future_state_comment(
-    organization_id: UUID, future_state_id: UUID, payload: FutureStateCommentCreate,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    comment = FutureStateComment(future_state_id=future_state.id, author_id=current_user.id, body=payload.body)
-    db.add(comment)
-    db.flush()
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action="comment_added",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _fs_comment_to_out(db, comment)
-
-
-@router.get("/future-states/{future_state_id}/comments", response_model=list[FutureStateCommentOut])
-def list_org_future_state_comments(
-    organization_id: UUID, future_state_id: UUID,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    comments = db.scalars(
-        select(FutureStateComment).where(FutureStateComment.future_state_id == future_state.id)
-        .order_by(FutureStateComment.created_at)
-    ).all()
-    return _fs_comments_to_out(db, comments)
-
-
-@router.patch("/future-states/{future_state_id}/comments/{comment_id}", response_model=FutureStateCommentOut)
-def edit_org_future_state_comment(
-    organization_id: UUID, future_state_id: UUID, comment_id: UUID, payload: FutureStateCommentUpdate,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    """Author-only — not even a Future State Owner may edit someone else's words."""
-    _get_future_state(db, organization_id, future_state_id)
-    comment = db.get(FutureStateComment, comment_id)
-    if comment is None or comment.future_state_id != future_state_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may edit it.")
-    comment.body = payload.body
-    comment.edited_at = datetime.now(UTC)
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state_id, action="comment_edited",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _fs_comment_to_out(db, comment)
-
-
-@router.post(
-    "/future-states/{future_state_id}/comments/{comment_id}/files", response_model=FileAssetOut,
-    status_code=status.HTTP_201_CREATED,
-)
-async def upload_org_future_state_comment_attachment(
-    organization_id: UUID, future_state_id: UUID, comment_id: UUID, file: UploadFile = File(...),
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    """Author-only, mirrors Strategy's identical comment-attachment pattern."""
-    _get_future_state(db, organization_id, future_state_id)
-    comment = db.get(FutureStateComment, comment_id)
-    if comment is None or comment.future_state_id != future_state_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may attach a file to it.")
-    data = await file.read()
-    asset = upload_file(
-        db, organization_id=organization_id, uploaded_by=current_user.id,
-        filename=file.filename or "file", content_type=file.content_type or "application/octet-stream", data=data,
-    )
-    db.flush()
-    db.add(FutureStateCommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=current_user.id))
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state_id, action="comment_file_attached",
-              actor_id=current_user.id, organization_id=organization_id, detail={"filename": asset.filename})
-    db.commit()
-    db.refresh(asset)
-    return asset
-
-
-@router.delete(
-    "/future-states/{future_state_id}/comments/{comment_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT,
-)
-def remove_org_future_state_comment_attachment(
-    organization_id: UUID, future_state_id: UUID, comment_id: UUID, file_id: UUID,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    _get_future_state(db, organization_id, future_state_id)
-    comment = db.get(FutureStateComment, comment_id)
-    if comment is None or comment.future_state_id != future_state_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may remove its attachments.")
-    link = db.scalar(
-        select(FutureStateCommentFile).where(
-            FutureStateCommentFile.comment_id == comment.id, FutureStateCommentFile.file_id == file_id
-        )
-    )
-    if link is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this comment.")
-    asset = db.get(FileAsset, file_id)
-    db.delete(link)
-    db.flush()
-    if asset is not None:
-        delete_file(db, asset)
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state_id, action="comment_file_removed",
-              actor_id=current_user.id, organization_id=organization_id, detail={"file_id": str(file_id)})
-    db.commit()
-
-
-# --- Future State direct file attachments ------------------------------------
-
-
-@router.post("/future-states/{future_state_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)
-async def upload_org_future_state_file(
-    organization_id: UUID, future_state_id: UUID, file: UploadFile = File(...),
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    """Uploaded as an organisation shared resource (`is_org_resource=True`)
-    — same reasoning as Strategy's own org-scoped file uploads."""
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_manage_role(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    current_version = get_current_future_state_version(db, future_state.id)
-    if is_future_state_locked(current_version):
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "This Future State is past review; new attachments can no longer be added.",
-        )
-    data = await file.read()
-    asset = upload_file(
-        db, organization_id=organization_id, uploaded_by=current_user.id,
-        filename=file.filename or "file", content_type=file.content_type or "application/octet-stream", data=data,
-        is_org_resource=True,
-    )
-    db.flush()
-    db.add(
-        FutureStateFile(
-            future_state_id=future_state.id, file_id=asset.id, linked_by=current_user.id, created_at=asset.created_at,
-        )
-    )
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action="file_attached",
-              actor_id=current_user.id, organization_id=organization_id, detail={"filename": asset.filename})
-    db.commit()
-    db.refresh(asset)
-    return asset
-
-
-@router.get("/future-states/{future_state_id}/files", response_model=list[FileAssetOut])
-def list_org_future_state_files(
-    organization_id: UUID, future_state_id: UUID,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    return db.scalars(
-        select(FileAsset).join(FutureStateFile, FutureStateFile.file_id == FileAsset.id).where(
-            FutureStateFile.future_state_id == future_state.id
-        ).order_by(FileAsset.created_at, FileAsset.id)
-    ).all()
-
-
-@router.delete("/future-states/{future_state_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
-def unlink_org_future_state_file(
-    organization_id: UUID, future_state_id: UUID, file_id: UUID,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_manage_role(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    link = db.scalar(
-        select(FutureStateFile).where(
-            FutureStateFile.future_state_id == future_state.id, FutureStateFile.file_id == file_id
-        )
-    )
-    if link is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this Future State.")
-    asset = db.get(FileAsset, file_id)
-    db.delete(link)
-    db.flush()
-    if asset is not None:
-        delete_file(db, asset)
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action="file_unlinked",
-              actor_id=current_user.id, organization_id=organization_id, detail={"file_id": str(file_id)})
-    db.commit()
-
-
-# --- Pain Point types ----------------------------------------------
+# --- Pain point types ----------------------------------------------
 # Organisation-scoped `PainPointTypeDefinition` CRUD (the artefact is
 # project-scoped); mutations also need the `pain_point_type_admin` role.
 
@@ -1051,7 +487,7 @@ def create_pain_point_type(
     organization_id: UUID, payload: PainPointTypeCreate,
     current_user: User = Depends(_require_pain_point_type_view), db: Session = Depends(get_db),
 ):
-    """Creates a new organisation-scoped Pain Point type (§6.2 "Add types")."""
+    """Creates a new organisation-scoped Pain Point type."""
     require_pain_point_type_admin_role(db, current_user, organization_id=organization_id)
     try:
         pain_point_type = create_org_pain_point_type(db, organization_id, payload.name, payload.definition)
@@ -1068,32 +504,34 @@ def create_pain_point_type(
 def list_pain_point_types(
     organization_id: UUID, current_user: User = Depends(_require_pain_point_type_view), db: Session = Depends(get_db),
 ):
-    """Lists this organisation's Pain Point types, including inactive ones
+    """Lists this organisation's Pain point types, including inactive ones
     (an org admin managing the vocabulary needs to see and re-activate a
     disabled type, not just the active subset a project's effective list
     resolves to)."""
     return db.scalars(
         select(PainPointTypeDefinition)
         .where(PainPointTypeDefinition.organization_id == organization_id)
-        .order_by(PainPointTypeDefinition.sort_order)
+        .order_by(PainPointTypeDefinition.sort_order, PainPointTypeDefinition.id)
     ).all()
 
 
 @router.post("/pain-point-types/{pain_point_type_id}/move", response_model=PainPointTypeOut)
 def move_pain_point_type(
-    organization_id: UUID, pain_point_type_id: UUID, payload: MoveDirection,
+    organization_id: UUID, pain_point_type_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_pain_point_type_view), db: Session = Depends(get_db),
 ):
-    """Moves a Pain Point type up/down in display order (§6.2 "Reorder types")."""
+    """Changes a Pain Point type's place in display order, by one place or to a position."""
     require_pain_point_type_admin_role(db, current_user, organization_id=organization_id)
     result = move_ordered(
         db, PainPointTypeDefinition, [PainPointTypeDefinition.organization_id == organization_id],
-        pain_point_type_id, payload.direction,
+        pain_point_type_id, payload,
     )
-    log_event(db, entity_type="pain_point_type_definition", entity_id=pain_point_type_id, action="reordered",
-              actor_id=current_user.id, organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="pain_point_type_definition", entity_id=pain_point_type_id, action="reordered",
+                  actor_id=current_user.id, organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.patch("/pain-point-types/{pain_point_type_id}", response_model=PainPointTypeOut)
@@ -1135,7 +573,7 @@ def delete_pain_point_type(
     organization_id: UUID, pain_point_type_id: UUID,
     current_user: User = Depends(_require_pain_point_type_view), db: Session = Depends(get_db),
 ):
-    """Deletes an organisation-scoped Pain Point type (§6.2); 409 while any
+    """Deletes an organisation-scoped Pain Point type; 409 while any
     project still references it (`service.delete_org_pain_point_type`)."""
     require_pain_point_type_admin_role(db, current_user, organization_id=organization_id)
     pain_point_type = db.get(PainPointTypeDefinition, pain_point_type_id)
@@ -1176,8 +614,8 @@ def create_org_guiding_principle(
 ):
     """Creates an organisation-scoped Guiding Principle in `DRAFT` status.
     Any org member with the module enabled may create one — no `org_
-    guiding_principle_owner` grant required, same posture as Strategy/
-    Future State creation."""
+    guiding_principle_owner` grant required, same posture as
+    Strategy creation."""
     org = db.get(Organization, organization_id)
     if org is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
@@ -1242,42 +680,6 @@ def list_org_guiding_principle_versions(
     return guiding_principle_versions_out(db, guiding_principle.versions)
 
 
-@router.post("/guiding-principles/{guiding_principle_id}/archive", response_model=GuidingPrincipleOut)
-def archive_org_guiding_principle(
-    organization_id: UUID, guiding_principle_id: UUID,
-    current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
-):
-    guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
-    require_guiding_principle_manage_role(db, current_user, _GP_SCOPE, organization_id=organization_id, project_id=None)
-    if guiding_principle.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is already archived.")
-    archive_guiding_principle(db, guiding_principle, current_user)
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action="archived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return guiding_principle_to_out(
-        db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
-    )
-
-
-@router.post("/guiding-principles/{guiding_principle_id}/unarchive", response_model=GuidingPrincipleOut)
-def unarchive_org_guiding_principle(
-    organization_id: UUID, guiding_principle_id: UUID,
-    current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
-):
-    guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
-    require_guiding_principle_manage_role(db, current_user, _GP_SCOPE, organization_id=organization_id, project_id=None)
-    if not guiding_principle.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is not archived.")
-    unarchive_guiding_principle(db, guiding_principle)
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action="unarchived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return guiding_principle_to_out(
-        db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
-    )
-
-
 # --- Guiding Principle lifecycle transitions ----------------------------------
 
 
@@ -1289,7 +691,7 @@ def propose_org_guiding_principle(
     guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
     _require_gp_creator_or_manage(db, current_user, organization_id, guiding_principle)
     current_version = get_current_guiding_principle_version_for_update(db, guiding_principle.id)
-    apply_value_error_as_conflict(propose_guiding_principle, db, guiding_principle, current_version, current_user)
+    apply_value_error_as_conflict(submit_guiding_principle_for_review, db, guiding_principle, current_version, current_user)
     db.commit()
     return guiding_principle_to_out(
         db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
@@ -1301,7 +703,7 @@ def send_org_guiding_principle_back(
     organization_id: UUID, guiding_principle_id: UUID, payload: GuidingPrincipleTransitionRequest,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    """Sends a `PROPOSED` Guiding Principle back to `DRAFT` for rework —
+    """Sends a `UNDER_REVIEW` Guiding Principle back to `DRAFT` for rework —
     this module's "reject"-equivalent (see `enums.GuidingPrincipleStatus`'s
     own docstring). A comment is required, mirroring every other
     mandatory-comment-on-rejection rule in this codebase."""
@@ -1336,25 +738,6 @@ def approve_org_guiding_principle(
     current_version = get_current_guiding_principle_version_for_update(db, guiding_principle.id)
     apply_value_error_as_conflict(
         approve_guiding_principle, db, guiding_principle, current_version, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return guiding_principle_to_out(
-        db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
-    )
-
-
-@router.post("/guiding-principles/{guiding_principle_id}/activate", response_model=GuidingPrincipleOut)
-def activate_org_guiding_principle(
-    organization_id: UUID, guiding_principle_id: UUID, payload: GuidingPrincipleTransitionRequest,
-    current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
-):
-    guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
-    require_guiding_principle_approve_permission(
-        db, current_user, _GP_SCOPE, organization_id=organization_id, project_id=None,
-    )
-    current_version = get_current_guiding_principle_version_for_update(db, guiding_principle.id)
-    apply_value_error_as_conflict(
-        activate_guiding_principle, db, guiding_principle, current_version, current_user, comment=payload.comment,
     )
     db.commit()
     return guiding_principle_to_out(
@@ -1403,33 +786,13 @@ def retire_org_guiding_principle(
 # --- Guiding Principle comments -----------------------------------------------
 
 
-def _gp_comments_to_out(db: Session, comments: Sequence[GuidingPrincipleComment]) -> list[GuidingPrincipleCommentOut]:
-    return comments_out(db, comments, out=GuidingPrincipleCommentOut, fk="guiding_principle_id", file_model=GuidingPrincipleCommentFile)
-
-
-def _gp_comment_to_out(db: Session, comment: GuidingPrincipleComment) -> GuidingPrincipleCommentOut:
-    return _gp_comments_to_out(db, [comment])[0]
-
-
-@router.post(
-    "/guiding-principles/{guiding_principle_id}/comments", response_model=GuidingPrincipleCommentOut,
-    status_code=status.HTTP_201_CREATED,
-)
+@router.post("/guiding-principles/{guiding_principle_id}/comments", response_model=GuidingPrincipleCommentOut, status_code=status.HTTP_201_CREATED)
 def add_org_guiding_principle_comment(
     organization_id: UUID, guiding_principle_id: UUID, payload: GuidingPrincipleCommentCreate,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
-    comment = GuidingPrincipleComment(
-        guiding_principle_id=guiding_principle.id, author_id=current_user.id, body=payload.body,
-    )
-    db.add(comment)
-    db.flush()
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action="comment_added",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _gp_comment_to_out(db, comment)
+    record = _get_guiding_principle(db, organization_id, guiding_principle_id)
+    return att.add_comment(db, GUIDING_PRINCIPLE_COMMENTS, record, current_user, payload.body, organization_id=organization_id)
 
 
 @router.get("/guiding-principles/{guiding_principle_id}/comments", response_model=list[GuidingPrincipleCommentOut])
@@ -1437,12 +800,7 @@ def list_org_guiding_principle_comments(
     organization_id: UUID, guiding_principle_id: UUID,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
-    comments = db.scalars(
-        select(GuidingPrincipleComment).where(GuidingPrincipleComment.guiding_principle_id == guiding_principle.id)
-        .order_by(GuidingPrincipleComment.created_at)
-    ).all()
-    return _gp_comments_to_out(db, comments)
+    return att.list_comments(db, GUIDING_PRINCIPLE_COMMENTS, _get_guiding_principle(db, organization_id, guiding_principle_id), current_user)
 
 
 @router.patch("/guiding-principles/{guiding_principle_id}/comments/{comment_id}", response_model=GuidingPrincipleCommentOut)
@@ -1450,82 +808,49 @@ def edit_org_guiding_principle_comment(
     organization_id: UUID, guiding_principle_id: UUID, comment_id: UUID, payload: GuidingPrincipleCommentUpdate,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    """Author-only — not even a Guiding Principle Owner may edit someone
-    else's words."""
-    _get_guiding_principle(db, organization_id, guiding_principle_id)
-    comment = db.get(GuidingPrincipleComment, comment_id)
-    if comment is None or comment.guiding_principle_id != guiding_principle_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may edit it.")
-    comment.body = payload.body
-    comment.edited_at = datetime.now(UTC)
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle_id, action="comment_edited",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _gp_comment_to_out(db, comment)
+    """Author-only: not even the owner may edit someone else's words."""
+    record = _get_guiding_principle(db, organization_id, guiding_principle_id)
+    return att.edit_comment(db, GUIDING_PRINCIPLE_COMMENTS, record, comment_id, current_user, payload.body, organization_id=organization_id)
+
+
+@router.delete("/guiding-principles/{guiding_principle_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_org_guiding_principle_comment(
+    organization_id: UUID, guiding_principle_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    record = _get_guiding_principle(db, organization_id, guiding_principle_id)
+    att.delete_comment(db, GUIDING_PRINCIPLE_COMMENTS, record, comment_id, current_user, organization_id=organization_id)
+
+
+add_reaction_routes(
+    router, GUIDING_PRINCIPLE_COMMENTS, collection="/guiding-principles", record_param="guiding_principle_id", view=_require_guiding_principle_view,
+    get_record=lambda db, ids, user: _get_guiding_principle(db, ids["organization_id"], ids["guiding_principle_id"]),
+)
 
 
 @router.post(
-    "/guiding-principles/{guiding_principle_id}/comments/{comment_id}/files", response_model=FileAssetOut,
-    status_code=status.HTTP_201_CREATED,
+    "/guiding-principles/{guiding_principle_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED,
 )
 async def upload_org_guiding_principle_comment_attachment(
     organization_id: UUID, guiding_principle_id: UUID, comment_id: UUID, file: UploadFile = File(...),
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    """Author-only, mirrors Strategy's identical comment-attachment pattern."""
-    _get_guiding_principle(db, organization_id, guiding_principle_id)
-    comment = db.get(GuidingPrincipleComment, comment_id)
-    if comment is None or comment.guiding_principle_id != guiding_principle_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may attach a file to it.")
-    data = await file.read()
-    asset = upload_file(
-        db, organization_id=organization_id, uploaded_by=current_user.id,
-        filename=file.filename or "file", content_type=file.content_type or "application/octet-stream", data=data,
+    """Author-only."""
+    record = _get_guiding_principle(db, organization_id, guiding_principle_id)
+    return await att.attach_to_comment(
+        db, GUIDING_PRINCIPLE_COMMENTS, record, comment_id, current_user, file, organization_id=organization_id,
     )
-    db.flush()
-    db.add(GuidingPrincipleCommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=current_user.id))
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle_id,
-              action="comment_file_attached", actor_id=current_user.id, organization_id=organization_id,
-              detail={"filename": asset.filename})
-    db.commit()
-    db.refresh(asset)
-    return asset
 
 
-@router.delete(
-    "/guiding-principles/{guiding_principle_id}/comments/{comment_id}/files/{file_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-)
+@router.delete("/guiding-principles/{guiding_principle_id}/comments/{comment_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_org_guiding_principle_comment_attachment(
     organization_id: UUID, guiding_principle_id: UUID, comment_id: UUID, file_id: UUID,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    _get_guiding_principle(db, organization_id, guiding_principle_id)
-    comment = db.get(GuidingPrincipleComment, comment_id)
-    if comment is None or comment.guiding_principle_id != guiding_principle_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may remove its attachments.")
-    link = db.scalar(
-        select(GuidingPrincipleCommentFile).where(
-            GuidingPrincipleCommentFile.comment_id == comment.id, GuidingPrincipleCommentFile.file_id == file_id
-        )
-    )
-    if link is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this comment.")
-    asset = db.get(FileAsset, file_id)
-    db.delete(link)
-    db.flush()
-    if asset is not None:
-        delete_file(db, asset)
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle_id, action="comment_file_removed",
-              actor_id=current_user.id, organization_id=organization_id, detail={"file_id": str(file_id)})
-    db.commit()
+    """Author-only; the stored file is deleted with its link."""
+    record = _get_guiding_principle(db, organization_id, guiding_principle_id)
+    att.remove_comment_attachment(db, GUIDING_PRINCIPLE_COMMENTS, record, comment_id, file_id, current_user, organization_id=organization_id)
 
 
 # --- Guiding Principle direct file attachments --------------------------------
@@ -1540,7 +865,7 @@ async def upload_org_guiding_principle_file(
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
     """Uploaded as an organisation shared resource (`is_org_resource=True`)
-    — same reasoning as Strategy's/Future State's own org-scoped file
+    — same reasoning as Strategy's own org-scoped file
     uploads."""
     guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
     require_guiding_principle_manage_role(db, current_user, _GP_SCOPE, organization_id=organization_id, project_id=None)
@@ -1607,7 +932,7 @@ def unlink_org_guiding_principle_file(
 
 
 # --- cross-artefact relationships -----------------------------------
-# Org-scoped list and create endpoints for Strategy, Future State and Guiding
+# Org-scoped list and create endpoints for Strategy and Guiding
 # Principle, mirroring `project_router.py`.
 
 
@@ -1650,7 +975,7 @@ def create_org_strategy_supersession(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     new_strategy = _get_strategy(db, organization_id, strategy_id)
-    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
+    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None, strategy=new_strategy)
     old_strategy = db.get(Strategy, payload.old_strategy_id)
     if old_strategy is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Strategy not found.")
@@ -1664,69 +989,6 @@ def create_org_strategy_supersession(
     db.commit()
     db.refresh(link)
     return context_strategy_link_to_out(db, link, viewpoint_type=STRATEGY_ARTEFACT_TYPE, viewpoint_id=new_strategy.id)
-
-
-@router.get("/future-states/{future_state_id}/relationships", response_model=list[ContextStrategyLinkOut])
-def list_org_future_state_relationships(
-    organization_id: UUID, future_state_id: UUID,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    links = get_all_links(db, FUTURE_STATE_ARTEFACT_TYPE, future_state.id)
-    return [
-        context_strategy_link_to_out(db, link, viewpoint_type=FUTURE_STATE_ARTEFACT_TYPE, viewpoint_id=future_state.id)
-        for link in links
-    ]
-
-
-@router.post(
-    "/future-states/{future_state_id}/relationships", response_model=ContextStrategyLinkOut,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_org_future_state_relationship(
-    organization_id: UUID, future_state_id: UUID, payload: FutureStateLinkCreate,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_manage_role(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    link = apply_value_error_as_conflict(
-        create_future_state_link, db, future_state=future_state, kind=payload.kind, target_id=payload.target_id,
-        actor_id=current_user.id,
-    )
-    log_event(db, entity_type="context_strategy_link", entity_id=link.id, action="created",
-              actor_id=current_user.id, organization_id=organization_id,
-              detail={"kind": payload.kind.value, "future_state_id": str(future_state.id), "target_id": str(payload.target_id)})
-    db.commit()
-    db.refresh(link)
-    return context_strategy_link_to_out(db, link, viewpoint_type=FUTURE_STATE_ARTEFACT_TYPE, viewpoint_id=future_state.id)
-
-
-@router.post(
-    "/future-states/{future_state_id}/supersessions", response_model=ContextStrategyLinkOut,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_org_future_state_supersession(
-    organization_id: UUID, future_state_id: UUID, payload: FutureStateSupersessionCreate,
-    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
-):
-    new_future_state = _get_future_state(db, organization_id, future_state_id)
-    require_future_state_approve_permission(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
-    old_future_state = db.get(FutureState, payload.old_future_state_id)
-    if old_future_state is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Future State not found.")
-    link, _new_version = apply_value_error_as_conflict(
-        create_future_state_supersession, db, new_future_state=new_future_state, old_future_state=old_future_state,
-        actor=current_user, comment=payload.comment,
-    )
-    log_event(db, entity_type="context_strategy_link", entity_id=link.id, action="created",
-              actor_id=current_user.id, organization_id=organization_id,
-              detail={"kind": "supersession", "new_future_state_id": str(new_future_state.id),
-                      "old_future_state_id": str(old_future_state.id)})
-    db.commit()
-    db.refresh(link)
-    return context_strategy_link_to_out(
-        db, link, viewpoint_type=FUTURE_STATE_ARTEFACT_TYPE, viewpoint_id=new_future_state.id,
-    )
 
 
 @router.get("/guiding-principles/{guiding_principle_id}/relationships", response_model=list[ContextStrategyLinkOut])
@@ -1798,6 +1060,9 @@ def create_org_guiding_principle_supersession(
         db, link, viewpoint_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, viewpoint_id=new_guiding_principle.id,
     )
 
+
+# The Strategy type list.
+type_routes.add_organization_type_routes(router)
 
 # Reports (core `services.report_framework`, declared in `reports.py`).
 router.include_router(REPORT_ROUTERS.org)

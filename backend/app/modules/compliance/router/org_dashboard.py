@@ -50,7 +50,7 @@ from app.modules.compliance.service import (
     list_reviews_due_for_project,
     materialize_assessment_rows,
 )
-from app.services import notifications
+from app.services import heavy_work, notifications
 from app.services.audit import log_event
 
 router = APIRouter(tags=["compliance-org-dashboard"])
@@ -81,7 +81,7 @@ def create_project_compliance(
     organization_id: UUID, project_id: UUID, payload: ProjectComplianceCreate,
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
-    """Assigns a compliance standard version to a project (§7): a Compliance Manager decision (§26 does not list it for
+    """Assigns a compliance standard version to a project: a Compliance Manager decision (not one for
     Project Managers or Compliance Officers). Only a `PUBLISHED` version may be assigned (409 otherwise). The full
     per-requirement and per-required-action assessment rows are materialised in the same transaction
     (`service.materialize_assessment_rows`).
@@ -90,7 +90,7 @@ def create_project_compliance(
     is `project_router.create_project_compliance_self_service`, usable by a Project Manager."""
     _get_project_or_404(db, organization_id, project_id)
     _, version = _get_version_or_404(db, organization_id, payload.standard_id, payload.standard_version_id)
-    if version.status != ComplianceStandardVersionStatus.PUBLISHED:
+    if version.status != ComplianceStandardVersionStatus.ACTIVE:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Only a published standard version can be assigned to a project."
         )
@@ -135,11 +135,10 @@ def list_all_project_compliance(
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
     """Lists every `ProjectCompliance` assignment across this
-    organisation's projects, each with its computed §20 overall status —
-    the Compliance Manager's "View compliance across projects" capability
-    (§26). Manage-gated, not view-gated: §26 lists this specifically under
-    Compliance Manager, not under any project role or general org
-    membership."""
+    organisation's projects, each with its computed overall status —
+    the Compliance Manager's "View compliance across projects" capability.
+    Manage-gated, not view-gated: no project role and no organisation
+    membership alone gives it."""
     query = (
         select(ProjectCompliance)
         .join(Project, Project.id == ProjectCompliance.project_id)
@@ -182,9 +181,7 @@ def list_org_non_compliant_requirements(
     organization_id: UUID, current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
     """Every applicable, Non-Compliant requirement across every project in
-    this organisation (§22's "identifying projects with Non-Compliant
-    requirements" as its own drillable list, §23's related dashboard
-    count)."""
+    this organisation: the list behind the dashboard count."""
     results: list[OrgNonCompliantRequirementOut] = []
     cache = ComplianceVersionCache(db)
     cache.preload_organization(organization_id)
@@ -199,8 +196,7 @@ def list_org_pending_approvals(
     organization_id: UUID, current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
     """Every requirement currently `PENDING_APPROVAL` across every project
-    in this organisation (§22's "compliance assessments awaiting approval",
-    §23's related dashboard count)."""
+    in this organisation: the list behind the dashboard count."""
     results: list[OrgPendingApprovalOut] = []
     cache = ComplianceVersionCache(db)
     cache.preload_organization(organization_id)
@@ -279,8 +275,7 @@ def list_org_recent_activity(
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
     """The most recent compliance-assessment audit events across every
-    project in this organisation (§23's "Recently changed compliance
-    assessments")."""
+    project in this organisation."""
     return list_recent_compliance_activity(db, organization_id=organization_id, limit=limit)
 
 
@@ -291,16 +286,17 @@ def get_org_compliance_report(
     requirement_id: UUID | None = Query(None),
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
-    """Generates the organisation-wide compliance roll-up (§29) in `format` (PDF, Word, OpenDocument text, HTML, CSV,
+    """Generates the organisation-wide compliance roll-up in `format` (PDF, Word, OpenDocument text, HTML, CSV,
     Excel or OpenDocument spreadsheet). The PDF has one row per project and assigned standard version plus
     cross-project non-compliant, pending-approval and expiring-evidence appendices; the CSV has the same rows flat.
-    Manage-gated like every organisation-wide aggregation (§26).
+    Manage-gated like every organisation-wide aggregation.
 
     `project_id`, `standard_id`, `standard_version_id` and `requirement_id` are optional scoping filters (see
     `collect_org_compliance_report`) passed by the Export triggers of `OrgComplianceStandardsPanel.tsx` and
     `OrgComplianceOutstandingPanel.tsx`."""
     org = db.get(Organization, organization_id)
     assert org is not None  # the route's manage gate has loaded it
+    heavy_work.begin(organization_id, "report")
     data = collect_org_compliance_report(
         db, organization_id, project_id=project_id, standard_id=standard_id,
         standard_version_id=standard_version_id, requirement_id=requirement_id,
@@ -321,7 +317,7 @@ def archive_project_compliance(
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
     """Soft-archives a project's assignment to a standard, for when the project stops tracking compliance against it.
-    Never a hard delete: the `ProjectComplianceRequirement` rows beneath carry assessment and audit history (§16)."""
+    Never a hard delete: the `ProjectComplianceRequirement` rows beneath carry assessment and audit history."""
     project_compliance = _get_project_compliance_or_404(db, organization_id, project_id, project_compliance_id)
     project_compliance.is_archived = True
     project_compliance.archived_at = datetime.now(UTC)

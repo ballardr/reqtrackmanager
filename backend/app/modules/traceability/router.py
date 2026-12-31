@@ -40,15 +40,17 @@ from app.models.enums import OrgRole
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.seams import ApproverRole
+from app.modules.seams import ApproverRole, ConfigurationRequirement, LinkReviewRule
 from app.modules.traceability import (
     approval_policy,
     baseline_policy,
+    configuration_policy,
     cross_project_router,
     definition_router,
     grant_authority,
     health_router,
     lifecycle_policy,
+    link_review_policy,
     matrix_router,
     policy_file_router,
     profile_resolution,
@@ -63,7 +65,9 @@ from app.modules.traceability._shared import (
     APPROVAL_POLICIES,
     BASELINE_DEFINITION_KIND,
     BASELINE_POLICIES,
+    CONFIGURATION_DEFINITION_KIND,
     LIFECYCLE_POLICIES,
+    LINK_REVIEW_DEFINITION_KIND,
     MANAGE_ORG_GOVERNANCE,
     MANAGE_PROJECT_GOVERNANCE,
     REQUIRED_GROUPS,
@@ -75,6 +79,8 @@ from app.modules.traceability.enums import ProfileMode, ProfileOutcome, ProfileT
 from app.modules.traceability.models import GovernanceProfile
 from app.modules.traceability.profile_access import announce, authority, profile_manager, require_may_write
 from app.modules.traceability.profiles import TargetSpec
+from app.modules.traceability.reports_definitions import REPORT_ROUTERS
+from app.modules.traceability.rule_needs import RuleDemand
 from app.modules.traceability.schemas import (
     AccessPreviewIn,
     AccessPreviewOut,
@@ -91,6 +97,17 @@ from app.modules.traceability.schemas import (
     BaselineSettingsIn,
     BaselineSettingsOut,
     BaselineTypeOut,
+    ConfigurationApplyOut,
+    ConfigurationApplyResultOut,
+    ConfigurationCheckOut,
+    ConfigurationChoiceOut,
+    ConfigurationEntryOut,
+    ConfigurationModuleOut,
+    ConfigurationPartOut,
+    ConfigurationRequirementIO,
+    ConfigurationRequirementsSet,
+    ConfigurationSettingOut,
+    ConfigurationTypeOut,
     ExemptionSet,
     GrantAuthorityGroupOut,
     GrantAuthorityOut,
@@ -99,14 +116,20 @@ from app.modules.traceability.schemas import (
     LifecycleSkipSet,
     LifecycleStateOut,
     LifecycleTypePolicyOut,
+    LinkReviewLinkTypeOut,
+    LinkReviewRecordTypeOut,
+    LinkReviewRuleIO,
+    LinkReviewRulesSet,
     ProfileApprovalOut,
     ProfileApprovalTypeOut,
     ProfileBaselineOut,
+    ProfileConfigurationOut,
     ProfileContributionOut,
     ProfileCreate,
     ProfileDetailOut,
     ProfileExemptionOut,
     ProfileLifecycleOut,
+    ProfileLinkReviewOut,
     ProfileOut,
     ProfileProjectOut,
     ProfileRequiredGroupsOut,
@@ -124,12 +147,14 @@ from app.modules.traceability.schemas import (
     RequiredGroupOut,
     ReviewSettingsIn,
     ReviewSettingsOut,
+    RuleDemandOut,
     StageWorkflowOptionOut,
     StageWorkflowRequirementSet,
 )
 from app.routers import setup_files as setup_files_routes
+from app.schemas.stale_policy import StaleReasonOut, StaleRowIn, StaleRowOut, StaleTypeOut
 from app.services import approval_policy as core_approval
-from app.services import managed_grants
+from app.services import configuration_enforcement, managed_grants, stale_policy
 from app.services.principals import principal_out
 from app.services.project_definitions import LIFECYCLE_KIND, STAGE_WORKFLOW_KIND
 from app.services.rbac import (
@@ -153,6 +178,7 @@ router.include_router(matrix_router.org_routes)
 router.include_router(cross_project_router.org_routes)
 router.include_router(definition_router.org_routes)
 router.include_router(policy_file_router.org_routes)
+router.include_router(REPORT_ROUTERS.org)
 router.include_router(setup_file_routers[0])
 
 _module_on = require_org_module_enabled(TRACEABILITY_MODULE_KEY)
@@ -197,7 +223,8 @@ def profile_outs(db: Session, organization_id: UUID, wanted: Sequence[Governance
         {t.project_id for ts in rows.targets.values() for t in ts} | {e.project_id for es in rows.exemptions.values() for e in es}
         | {p.project_id for p in chosen if p.project_id is not None}
     )
-    names = profile_resolution.project_names(db, project_ids)
+    labels = profile_resolution.project_labels(db, project_ids)
+    names = {project_id: name for project_id, (name, _) in labels.items()}
     contributions = profiles.contribution_counts(db, organization_id, [p.id for p in chosen])
     return [
         ProfileOut(
@@ -213,8 +240,8 @@ def profile_outs(db: Session, organization_id: UUID, wanted: Sequence[Governance
             exemptions=sorted(
                 (
                     ProfileExemptionOut(
-                        project_id=e.project_id, project_name=names.get(e.project_id, ""), include_children=e.include_children,
-                        reason=e.reason,
+                        project_id=e.project_id, project_name=names.get(e.project_id, ""),
+                        project_code=labels.get(e.project_id, ("", ""))[1], include_children=e.include_children, reason=e.reason,
                     )
                     for e in rows.exemptions.get(p.id, ())
                 ),
@@ -237,7 +264,8 @@ def profile_detail(db: Session, profile: GovernanceProfile) -> ProfileDetailOut:
     gaps = profiles.effect_gaps(db, profile.id, [project.id for project, outcome, _ in reached if outcome.applies])
     projects = [
         ProfileProjectOut(
-            project_id=project.id, project_name=project.name, outcome=outcome, applies=outcome.applies, choice=choice,
+            project_id=project.id, project_name=project.name, project_code=project.code, outcome=outcome, applies=outcome.applies,
+            choice=choice,
             module_on=gaps.get(project.id, (True, []))[0], parts_off=gaps.get(project.id, (True, []))[1],
         )
         for project, outcome, choice in reached
@@ -391,6 +419,15 @@ def _lifecycle_out(db: Session, profile: GovernanceProfile) -> ProfileLifecycleO
             for t in policy.types
         ],
         skip_forbidden=policy.skip_forbidden,
+        stale=[
+            StaleRowOut(
+                artefact_type=r.artefact_type, remind_after_days=r.remind_after_days, abandon_after_days=r.abandon_after_days,
+                post_comment=r.post_comment, abandon_reason_id=r.abandon_reason_id,
+            )
+            for r in policy.stale
+        ],
+        stale_types=[StaleTypeOut(artefact_type=t, label=label, can_abandon=can) for t, label, can in stale_policy.stale_types()],
+        stale_reasons=[StaleReasonOut(id=r.id, name=r.name) for r in stale_policy.offered_reasons(db, org.id)],
     )
 
 
@@ -428,6 +465,40 @@ def set_profile_lifecycle_required(
         db, profile=profile, artefact_type=artefact_type, required=payload.required, actor_id=current_user.id,
     )
     announce(db, profile, current_user, "has a changed lifecycle policy")
+    db.commit()
+    return _lifecycle_out(db, profile)
+
+
+@router.post("/profiles/{profile_id}/lifecycle-stale", response_model=ProfileLifecycleOut, dependencies=_lifecycle_guards)
+def set_profile_stale(
+    organization_id: UUID, profile_id: UUID, payload: StaleRowIn, current_user: User = Depends(_manage),
+    db: Session = Depends(get_db),
+) -> ProfileLifecycleOut:
+    """Sets the days without activity after which a profile asks for a reminder, and an automatic abandon, of one record type."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, LIFECYCLE_KIND)
+    lifecycle_policy.set_stale(
+        db, profile=profile, artefact_type=payload.artefact_type, remind_after_days=payload.remind_after_days,
+        abandon_after_days=payload.abandon_after_days, post_comment=payload.post_comment,
+        abandon_reason_id=payload.abandon_reason_id, actor_id=current_user.id,
+    )
+    announce(db, profile, current_user, "has a changed lifecycle policy")
+    db.commit()
+    return _lifecycle_out(db, profile)
+
+
+@router.delete(
+    "/profiles/{profile_id}/lifecycle-stale/{artefact_type}", response_model=ProfileLifecycleOut, dependencies=_lifecycle_guards,
+)
+def delete_profile_stale(
+    organization_id: UUID, profile_id: UUID, artefact_type: str, current_user: User = Depends(_manage),
+    db: Session = Depends(get_db),
+) -> ProfileLifecycleOut:
+    """Removes the stale thresholds a profile sets for one record type (or `*`)."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, LIFECYCLE_KIND)
+    if lifecycle_policy.delete_stale(db, profile=profile, artefact_type=artefact_type, actor_id=current_user.id):
+        announce(db, profile, current_user, "has a changed lifecycle policy")
     db.commit()
     return _lifecycle_out(db, profile)
 
@@ -810,6 +881,61 @@ def set_profile_review(
     return _review_out(db, profile)
 
 
+def link_review_rule_out(rule: LinkReviewRule) -> LinkReviewRuleIO:
+    """A link review row as the API shape."""
+    return LinkReviewRuleIO(
+        artefact_type=rule.artefact_type, link_type_id=rule.link_type_id, review_required=rule.review_required,
+        not_valid=rule.not_valid, notify=rule.notify,
+    )
+
+
+def link_review_options_out(db: Session, organization_id: UUID) -> tuple[list[LinkReviewRecordTypeOut], list[LinkReviewLinkTypeOut]]:
+    """The record types and link types a link review row may name, as the API shape."""
+    types, link_types = link_review_policy.options(db, organization_id)
+    return (
+        [LinkReviewRecordTypeOut(artefact_type=t, label=label) for t, label in types],
+        [LinkReviewLinkTypeOut(id=lt.id, forward_name=lt.forward_name, reverse_name=lt.reverse_name) for lt in link_types],
+    )
+
+
+def link_review_rule_in(rule: LinkReviewRuleIO) -> LinkReviewRule:
+    """A link review row from the API shape."""
+    return LinkReviewRule(rule.artefact_type, rule.link_type_id, rule.review_required, rule.not_valid, rule.notify)
+
+
+def _link_review_out(db: Session, profile: GovernanceProfile) -> ProfileLinkReviewOut:
+    """The profile's link review policy as the API shape."""
+    record_types, link_types = link_review_options_out(db, profile.organization_id)
+    return ProfileLinkReviewOut(
+        rules=[link_review_rule_out(r) for r in link_review_policy.profile_rules(db, profile)],
+        record_types=record_types, link_types=link_types,
+    )
+
+
+@router.get("/profiles/{profile_id}/link-review", response_model=ProfileLinkReviewOut, dependencies=_review_guards)
+def get_profile_link_review(
+    organization_id: UUID, profile_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileLinkReviewOut:
+    """What the profile does with a link whose other record left force, per record type and link type."""
+    return _link_review_out(db, _profile_or_404(db, organization_id, profile_id))
+
+
+@router.put("/profiles/{profile_id}/link-review", response_model=ProfileLinkReviewOut, dependencies=_review_guards)
+def set_profile_link_review(
+    organization_id: UUID, profile_id: UUID, payload: LinkReviewRulesSet,
+    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileLinkReviewOut:
+    """Replaces the link review rows of a profile (none removes its policy)."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, LINK_REVIEW_DEFINITION_KIND)
+    link_review_policy.set_profile_rules(
+        db, profile=profile, rules=[link_review_rule_in(r) for r in payload.rules or []], actor_id=current_user.id,
+    )
+    announce(db, profile, current_user, "has a changed link review policy")
+    db.commit()
+    return _link_review_out(db, profile)
+
+
 def baseline_settings_out(settings: baseline_policy.BaselineSettings) -> BaselineSettingsOut:
     """Baseline settings as the API shape."""
     return BaselineSettingsOut(
@@ -848,6 +974,118 @@ def _baseline_out(db: Session, profile: GovernanceProfile) -> ProfileBaselineOut
         types=baseline_types_out(baseline_policy.required_field_types(db, profile.organization_id)),
         subtype_options=baseline_policy.subtype_options_by_type(db, profile.organization_id),
     )
+
+
+def configuration_requirement_out(row: ConfigurationRequirement) -> ConfigurationRequirementIO:
+    """A configuration requirement as the API shape."""
+    return ConfigurationRequirementIO(
+        kind=row.kind, key=row.key, sub_component=row.sub_component, level=row.level, enforcement=row.enforcement, value=row.value,
+    )
+
+
+def configuration_requirement_in(row: ConfigurationRequirementIO) -> ConfigurationRequirement:
+    """A configuration requirement from the API shape."""
+    return ConfigurationRequirement(
+        row.kind, row.key, row.level, row.sub_component, (), row.value if row.kind == "setting" else None, row.enforcement,
+    )
+
+
+def configuration_options_out(
+    db: Session, organization_id: UUID,
+) -> tuple[list[ConfigurationModuleOut], list[ConfigurationCheckOut], list[ConfigurationSettingOut]]:
+    """The modules, checks and settings a configuration requirement may name, as the API shape."""
+    modules, checks, settings = configuration_policy.options(db, organization_id)
+    return (
+        [
+            ConfigurationModuleOut(key=m.key, name=m.name, parts=[ConfigurationPartOut(key=k, name=n) for k, n in m.parts])
+            for m in modules
+        ],
+        [ConfigurationCheckOut(key=c.key, name=c.name, description=c.description, module_name=c.module_name) for c in checks],
+        [
+            ConfigurationSettingOut(
+                key=o.key, name=o.name, description=o.description, module_name=o.module_name, value_type=o.value_type,
+                ordered=o.ordered, choices=[ConfigurationChoiceOut(value=v, label=label) for v, label in o.choices],
+                entries=[
+                    ConfigurationEntryOut(key=k, label=label, choices=[ConfigurationChoiceOut(value=v, label=n) for v, n in choices])
+                    for k, label, choices in o.entries
+                ],
+                check_only_reason=o.check_only_reason,
+            )
+            for o in settings
+        ],
+    )
+
+
+def configuration_types_out(db: Session, organization_id: UUID, project: Project | None = None) -> list[ConfigurationTypeOut]:
+    """The record types whose sub-types a configuration requirement may name, as the API shape."""
+    return [
+        ConfigurationTypeOut(key=o.key, name=o.name, names=list(o.names))
+        for o in configuration_policy.type_options(db, organization_id, project)
+    ]
+
+
+def rule_demands_out(demands: Sequence[RuleDemand], rows: Sequence[ConfigurationRequirement]) -> list[RuleDemandOut]:
+    """What traceability rules ask for as the API shape, marking what one of `rows` already names."""
+    named = {configuration_policy.requirement_key(row) for row in rows}
+    return [
+        RuleDemandOut(
+            requirement=configuration_requirement_out(d.requirement), name=d.name, level=d.level, rules=d.rules, available=d.available,
+            covered=configuration_policy.requirement_key(d.requirement) in named,
+        )
+        for d in demands
+    ]
+
+
+def _configuration_out(db: Session, profile: GovernanceProfile) -> ProfileConfigurationOut:
+    """The profile's configuration requirements as the API shape."""
+    modules, checks, settings = configuration_options_out(db, profile.organization_id)
+    rows = configuration_policy.profile_rows(db, profile)
+    return ProfileConfigurationOut(
+        rows=[configuration_requirement_out(r) for r in rows],
+        rule_demands=rule_demands_out(configuration_policy.profile_rule_demands(db, profile), rows),
+        modules=modules, checks=checks, settings=settings, types=configuration_types_out(db, profile.organization_id),
+    )
+
+
+@router.get("/profiles/{profile_id}/configuration", response_model=ProfileConfigurationOut, dependencies=_baseline_guards)
+def get_profile_configuration(
+    organization_id: UUID, profile_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileConfigurationOut:
+    """The modules and configuration checks the profile requires of the projects it applies to."""
+    return _configuration_out(db, _profile_or_404(db, organization_id, profile_id))
+
+
+@router.put("/profiles/{profile_id}/configuration", response_model=ProfileConfigurationOut, dependencies=_baseline_guards)
+def set_profile_configuration(
+    organization_id: UUID, profile_id: UUID, payload: ConfigurationRequirementsSet,
+    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileConfigurationOut:
+    """Replaces the configuration requirements of a profile (none removes its policy)."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, CONFIGURATION_DEFINITION_KIND)
+    configuration_policy.set_profile_rows(
+        db, profile=profile, rows=[configuration_requirement_in(r) for r in payload.rows or []], actor_id=current_user.id,
+    )
+    announce(db, profile, current_user, "has changed configuration requirements")
+    configuration_enforcement.sync_organization(db, organization_id, actor=current_user)
+    db.commit()
+    return _configuration_out(db, profile)
+
+
+@router.post("/profiles/{profile_id}/configuration/apply", response_model=ConfigurationApplyOut, dependencies=_baseline_guards)
+def apply_profile_configuration(
+    organization_id: UUID, profile_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ConfigurationApplyOut:
+    """Applies the profile's `apply` and `lock` requirements again to every project it reaches, writing a value the
+    projects have changed since it was applied. A project the caller may not manage the settings of is skipped."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    results = configuration_enforcement.reconcile_organization(
+        db, organization_id, actor=current_user, reapply=frozenset({profile.name}),
+    )
+    db.commit()
+    return ConfigurationApplyOut(results=[
+        ConfigurationApplyResultOut(project_id=r.project_id, key=r.key, outcome=r.outcome, message=r.message) for r in results
+    ])
 
 
 @router.get("/profiles/{profile_id}/baseline", response_model=ProfileBaselineOut, dependencies=_baseline_guards)

@@ -32,8 +32,11 @@ import { useState, type HTMLAttributes, type ReactNode } from "react";
 
 import type { BadgeTone } from "../../api/types";
 import { CellText } from "../../components/CellText";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { FilterBadge } from "../../components/FilterBadge";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
@@ -137,6 +140,8 @@ export function RecordListView<R extends ListedRecord, V>({
   projectScope,
   includeArchived = false,
   onIncludeArchivedChange,
+  statusFilter: heldStatus,
+  onStatusFilterChange,
   includeHidden = false,
   onIncludeHiddenChange,
   onShowHidden,
@@ -189,6 +194,10 @@ export function RecordListView<R extends ListedRecord, V>({
   includeArchived?: boolean;
   /** Offered when passed; omit for a kind that cannot be archived. */
   onIncludeArchivedChange?: (next: boolean) => void;
+  /** The Status filter, when the caller holds it (with `onStatusFilterChange`) to ask the server for ended records; the list
+   * holds it itself when omitted (in the URL with `page`, where the page reads it). */
+  statusFilter?: string;
+  onStatusFilterChange?: (next: string) => void;
   includeHidden?: boolean;
   /** Offered on the project page only; omit where there is nothing to hide. */
   onIncludeHiddenChange?: (next: boolean) => void;
@@ -206,7 +215,9 @@ export function RecordListView<R extends ListedRecord, V>({
   // On a list page the filters live in the URL, so it comes back as it was left after a visit to a record;
   // embedded in another page (an organisation panel) they stay local, leaving that page's own parameters alone.
   const [search, setSearch] = useUrlText("q", !!page);
-  const [statusFilter, setStatusFilter] = useUrlText("status", !!page);
+  const [ownStatus, setOwnStatus] = useUrlText("status", !!page);
+  const statusFilter = heldStatus ?? ownStatus;
+  const setStatusFilter = onStatusFilterChange ?? setOwnStatus;
   const [typeFilter, setTypeFilter] = useUrlText("type", !!page);
   // The sort follows the filters: in the URL on a list page, local when embedded.
   const sortValues: Record<string, (record: R) => SortValue> = {
@@ -220,6 +231,7 @@ export function RecordListView<R extends ListedRecord, V>({
   };
   for (const column of [...columnsBeforeType, ...columnsAfterScope]) if (column.sortValue) sortValues[column.key] = column.sortValue;
   const listSort = useListSort(sectionKey, Object.keys(sortValues), "code", !page);
+  const viewMode = useViewMode(sectionKey, "list");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const canCreate = !!onCreate && !!renderCreateModal;
@@ -255,7 +267,7 @@ export function RecordListView<R extends ListedRecord, V>({
   const callerColumn = (column: RecordColumn<R>): DirectoryColumn<R> => ({ optional: true, hideBelow: true, ...column });
   const columns: DirectoryColumn<R>[] = [
     { key: "name", label: "Name", sortable: true, minWidth: "12rem", render: (r) => <>{nameIcon && <span className="record-name-icon">{nameIcon(r)}</span>}{r.name}<ProjectScopeLabel row={r} /></> },
-    { key: "code", label: "Code", sortable: true, render: (r) => <span className="text-muted record-code-cell"><ScopedRecordCode record={r} /></span> },
+    { key: "code", label: "Code", sortable: true, render: (r) => <span className="text-muted"><ScopedRecordCode record={r} /></span> },
     ...columnsBeforeType.map(callerColumn),
     ...(typeName
       ? [{
@@ -301,9 +313,14 @@ export function RecordListView<R extends ListedRecord, V>({
       : []),
   ];
 
-  const shown = useOptionalColumns(sectionKey, columns, tagFilter && (mixedRecordTypes || placementType)
-    ? { projectId: tagFilter.projectId, artefactType: mixedRecordTypes?.of ?? placementType ?? "", rows: records, rowId: (record) => record.id }
-    : undefined);
+  // A list embedded in another page keeps its filters out of the address, which there holds that page's own parameters.
+  const emptyPage = usePageListEmpty(records);
+  const shown = useOptionalColumns(sectionKey, columns, {
+    empty: page ? emptyPage : records.length === 0 && !statusFilter && !includeArchived,
+    records: tagFilter && (mixedRecordTypes || placementType)
+      ? { projectId: tagFilter.projectId, artefactType: mixedRecordTypes?.of ?? placementType ?? "", rows: records, rowId: (record) => record.id }
+      : undefined,
+  });
   const newButton = canCreate && (
     <button className="btn btn-primary" onClick={() => setCreating(true)}>
       {newLabel ?? `New ${noun}`}
@@ -337,7 +354,7 @@ export function RecordListView<R extends ListedRecord, V>({
           {tagFilter && <TagFilterField projectId={tagFilter.projectId} artefactType={mixedRecordTypes?.types ?? placementType ?? ""} filter={tagFilter.filter} />}
           <SortField list={listSort} columns={columns} titleKey="name" />
           {onIncludeArchivedChange && (
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={onIncludeArchivedChange} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={onIncludeArchivedChange} />
           )}
           {onIncludeHiddenChange && (
             <FilterCheckbox label="Show hidden" checked={includeHidden} onChange={onIncludeHiddenChange} />
@@ -345,7 +362,8 @@ export function RecordListView<R extends ListedRecord, V>({
         </FilterPanel>
   );
   const table = (
-        <DirectoryTable
+        <RecordList
+          view={viewMode} tile={{ name: (r) => r.name, extra: (r) => <>{nameIcon && <span className="record-name-icon">{nameIcon(r)}</span>}<ProjectScopeLabel row={r} /></> }}
           ariaLabel={ariaLabel}
           columns={shown.columns}
           rows={sortRows(filtered, listSort.sort, sortValues)}
@@ -353,7 +371,8 @@ export function RecordListView<R extends ListedRecord, V>({
           onSort={listSort.onHeaderSort}
           rowKey={(r) => r.id}
           placements={tagFilter && placementType ? { projectId: tagFilter.projectId, artefactType: placementType, rowId: (r) => r.id } : undefined}
-          onRowClick={(r) => { if (!r.project_hidden) onOpen(r); }}
+          onRowClick={onOpen}
+          rowNotOpenableReason={(r) => (r.project_hidden ? "This record is hidden in this project. Select Show to open it." : undefined)}
           emptyState={<p className="text-muted">{emptyText}</p>}
         />
   );

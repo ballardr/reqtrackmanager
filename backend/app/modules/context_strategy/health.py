@@ -2,14 +2,14 @@
 Module: modules.context_strategy.health
 
 Reports Context & Strategy progress to the governance health view (`modules.seams.HealthProvider`): the share of a
-project's Strategies, Future States and Guiding Principles that are approved or active, and the Open Questions still
+project's Strategies (a Future State is one) and Guiding Principles that are approved or active, and the Open Questions still
 outstanding.
 
 Responsibilities:
-- Count each type's project-scoped records in one grouped statement (the status of Strategy, Future State and Guiding
+- Count each type's project-scoped records in one grouped statement (the status of Strategy and Guiding
   Principle is on the current version row; an Open Question's is on the record). Organisation-scoped records belong to
-  no project and are not counted. Archived records, and superseded or retired ones, are left out of a completion total;
-  an Open Question that is resolved or withdrawn is done.
+  no project and are not counted. Withdrawn and abandoned records are left out of a completion total;
+  an Open Question that is completed or abandoned is done.
 
 Dependencies: `models`, `enums`, `services.health_core`.
 """
@@ -24,8 +24,6 @@ from sqlalchemy.orm import Session
 
 from app.modules.context_strategy.enums import OpenQuestionStatus
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleVersion,
     OpenQuestion,
@@ -33,7 +31,6 @@ from app.modules.context_strategy.models import (
     StrategyVersion,
 )
 from app.modules.context_strategy.service import (
-    FUTURE_STATE_ARTEFACT_TYPE,
     GUIDING_PRINCIPLE_ARTEFACT_TYPE,
     OPEN_QUESTION_ARTEFACT_TYPE,
     STRATEGY_ARTEFACT_TYPE,
@@ -41,14 +38,12 @@ from app.modules.context_strategy.service import (
 from app.modules.seams import HealthMeasure, HealthProvider
 from app.services.health_core import measure_from_counts, status_counts, versioned_status_counts
 
-#: The statuses a Strategy, Future State or Guiding Principle is still live in, and the ones that are settled.
-_SETTLED = {"approved", "active"}
-_LIVE = _SETTLED | {"draft", "proposed", "under_review"}
+#: The statuses a Strategy or Guiding Principle is still live in, and the ones that are settled.
+_SETTLED = {"active"}
+_LIVE = _SETTLED | {"draft", "under_review"}
 
-_OPEN_QUESTION_DONE = {OpenQuestionStatus.RESOLVED.value, OpenQuestionStatus.WITHDRAWN.value}
-_OPEN_QUESTION_COUNTED = _OPEN_QUESTION_DONE | {
-    OpenQuestionStatus.OPEN.value, OpenQuestionStatus.INVESTIGATING.value, OpenQuestionStatus.READY_FOR_DECISION.value,
-}
+_OPEN_QUESTION_DONE = {OpenQuestionStatus.COMPLETED.value}
+_OPEN_QUESTION_COUNTED = _OPEN_QUESTION_DONE | {OpenQuestionStatus.OPEN.value, OpenQuestionStatus.INVESTIGATING.value}
 
 
 def _versioned(record_model: Any, version_model: Any, fk: str) -> Callable[[Session, uuid.UUID], HealthMeasure]:
@@ -57,7 +52,7 @@ def _versioned(record_model: Any, version_model: Any, fk: str) -> Callable[[Sess
     def measure(db: Session, project_id: uuid.UUID) -> HealthMeasure:
         counts = versioned_status_counts(
             db, record_model, version_model, fk, version_model.status,
-            record_model.project_id == project_id, record_model.is_archived.is_(False),
+            record_model.project_id == project_id,
         )
         return measure_from_counts(counts, _LIVE, _SETTLED)
 
@@ -65,7 +60,7 @@ def _versioned(record_model: Any, version_model: Any, fk: str) -> Callable[[Sess
 
 
 def measure_open_questions(db: Session, project_id: uuid.UUID) -> HealthMeasure:
-    """The project's open questions, of which the resolved and withdrawn ones are done.
+    """The project's open questions, of which the completed ones are done.
 
     Args:
         db: An active database session (read only).
@@ -74,7 +69,7 @@ def measure_open_questions(db: Session, project_id: uuid.UUID) -> HealthMeasure:
     Returns:
         The total of live open questions and how many are no longer outstanding.
     """
-    counts = status_counts(db, OpenQuestion.status, OpenQuestion.project_id == project_id, OpenQuestion.is_archived.is_(False))
+    counts = status_counts(db, OpenQuestion.status, OpenQuestion.project_id == project_id)
     return measure_from_counts(counts, _OPEN_QUESTION_COUNTED, _OPEN_QUESTION_DONE)
 
 
@@ -82,10 +77,6 @@ HEALTH_PROVIDERS: tuple[HealthProvider, ...] = (
     HealthProvider(
         key="strategy", label="Strategies", artefact_type=STRATEGY_ARTEFACT_TYPE, kind="completion",
         measure=_versioned(Strategy, StrategyVersion, "strategy_id"),
-    ),
-    HealthProvider(
-        key="future_state", label="Future states", artefact_type=FUTURE_STATE_ARTEFACT_TYPE, kind="completion",
-        measure=_versioned(FutureState, FutureStateVersion, "future_state_id"),
     ),
     HealthProvider(
         key="guiding_principle", label="Guiding principles", artefact_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, kind="completion",

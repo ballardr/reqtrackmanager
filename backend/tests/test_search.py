@@ -374,14 +374,14 @@ def test_a_role_without_view_on_a_type_does_not_find_it(world):
     assert [h["id"] for h in _hits(_search(world, {"q": "alpha", **_scope_project(project)}, token))] == [str(req)]
 
 
-def test_archived_records_need_the_flag(world):
+def test_ended_records_need_the_flag(world):
     project = world.project()
     req = world.requirement(project, "Retired wording")
     resp = world.client.delete(f"/api/v1/projects/{project['id']}/requirements/{req}", headers=auth_headers(world.token))
     assert resp.status_code == 204, resp.text
     assert _hits(_search(world, {"q": "retired", **_scope_project(project)})) == []
     found = _hits(_search(world, {"q": "retired", "include_archived": True, **_scope_project(project)}))
-    assert [h["is_archived"] for h in found] == [True]
+    assert [h["is_ended"] for h in found] == [True]
 
 
 def test_filters_narrow_by_type_status_and_project(world):

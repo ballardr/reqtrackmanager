@@ -141,7 +141,6 @@ CORE_REPORT_FIELDS: dict[str, ReportFieldProvider] = {
         ),
         principal_field("assignee", "Assignee", RequirementAction.assignee_type, RequirementAction.assignee_id),
         date_field("due_date", "Due date", RequirementAction.due_date),
-        instant_field("completed_at", "Completed at", RequirementAction.completed_at),
         core_fields=("description", "assignee"),
     ),
     "change_request": from_search(

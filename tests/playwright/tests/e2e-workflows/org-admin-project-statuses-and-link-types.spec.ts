@@ -171,7 +171,7 @@ test.describe("org admin: project statuses and link types", () => {
         "forward_is_downstream"
       );
 
-      const row = inputWithValue(page, "E2E Precedes v2").locator("xpath=ancestor::div[contains(@class,'stack')][1]");
+      const row = inputWithValue(page, "E2E Precedes v2").locator("xpath=ancestor::div[contains(@class,'definition-grid__row')][1]");
       await row.getByTitle("Delete this link type").click();
       await expect(inputWithValue(page, "E2E Precedes v2")).toHaveCount(0);
       await expect(page.getByRole("dialog")).toHaveCount(0);

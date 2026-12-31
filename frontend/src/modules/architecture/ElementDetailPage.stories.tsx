@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
 import { buildComment, buildPin } from "../../testing/recordCommentsFake";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { expectTooltip } from "../../testing/tooltips";
-import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
+import { recordActionNames } from "../../testing/recordActions";
 import { buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
-import { buildConnection, buildElement, buildRecordDiagram, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
+import { buildConnection, buildDiagram, buildDiagramView, buildElement, buildRecordDiagram, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { ElementDetailPage } from "./ElementDetailPage";
 
 const PARENT = buildElement({ id: "el-0", unique_code: "ELM-000", name: "Platform", ports: [] });
@@ -47,7 +47,6 @@ export const ShowsPortsChildrenConnectionsAndSharing: Story = {
     await expect(connections.getByText("Client traffic")).toBeInTheDocument();
     await expect(await canvas.findByText("Shared infrastructure · 1 grant")).toBeInTheDocument();
     await expect(currentLifecycleStep(canvasElement)).toBe("Active");
-    await expect(await recordActionNames(canvas, "Element")).toContain("Retire");
     // The display note (drawn in the box) is shown apart from the description.
     await expect(canvas.getByText("Public entry point.")).toBeInTheDocument();
     await expect(canvas.getByText("Terminates client traffic.")).toBeInTheDocument();
@@ -70,6 +69,37 @@ export const DiagramsCardFollowsTheDetailsCard: Story = {
   },
 };
 
+/** The Diagrams card's menu adds the element to another block diagram without opening its editor, then reads its list again. */
+export const AddsTheElementToADiagramFromItsDiagramsCard: Story = {
+  beforeEach: () => {
+    const get = mockArchitectureReads({
+      elements: [PARENT, ELEMENT, CHILD], element: ELEMENT, recordDiagrams: [buildRecordDiagram()],
+      diagrams: [buildDiagram({ id: "dgm-1" }), buildDiagram({ id: "dgm-2", unique_code: "DGM-002", name: "Network view" })],
+      diagramViews: { "dgm-2": buildDiagramView({ diagram: buildDiagram({ id: "dgm-2", unique_code: "DGM-002", name: "Network view", version: 7 }) }) },
+    });
+    const post = spyOn(api, "post").mockResolvedValue(buildDiagram({ id: "dgm-2", version: 8 }));
+    return () => { get.mockRestore(); post.mockRestore(); };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("link", { name: /DGM-001 Main system/ });
+    const reads = () => (api.get as unknown as { mock: { calls: string[][] } }).mock.calls.filter(([path]) => path.endsWith("/elements/el-1/diagrams")).length;
+    const before = reads();
+    await userEvent.click(canvas.getByRole("button", { name: "Gateway diagram actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Add to a diagram" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Add Gateway to a diagram" }));
+    const select = dialog.getByRole("combobox", { name: "Diagram" });
+    await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
+    await userEvent.selectOptions(select, "dgm-2");
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      `/api/v1/projects/${PROJECT_ID}/modules/architecture/diagrams/dgm-2/placements`, expect.objectContaining({ version: 7, element_id: "el-1" }),
+    ));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  },
+};
+
 export const SharedElementIsReadOnly: Story = {
   parameters: { elementId: "el-9" },
   beforeEach: () => {
@@ -83,7 +113,7 @@ export const SharedElementIsReadOnly: Story = {
     await expect(canvas.getByText("Shared")).toBeInTheDocument();
     await expect(currentLifecycleStep(canvasElement)).toBe("Active");
     await expect(canvas.queryByRole("button", { name: /^Next step/ })).not.toBeInTheDocument();
-    await expect(await recordActionNames(canvas, "Element")).not.toContain("Retire");
+    await expect(await recordActionNames(canvas, "Element")).not.toContain("Withdraw");
     await expect(canvas.queryByRole("button", { name: "Add child" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Add port" })).not.toBeInTheDocument();
     await expect(canvas.getByText(/only its owner changes it/)).toBeInTheDocument();
@@ -99,8 +129,8 @@ export const ChangeStateOffersTheServersMoves: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("button", { name: "Next step: Proposed" })).toBeInTheDocument();
-    await expect((await recordActionNames(canvas, "Element")).slice(0, 3)).toEqual(["Promote to Proposed", "Activate directly", "Reject"]);
+    await expect(await canvas.findByRole("button", { name: "Next step: Under review" })).toBeInTheDocument();
+    await expect((await recordActionNames(canvas, "Element")).slice(0, 4)).toEqual(["Promote to Under review", "Copy", "Activate directly", "Reject"]);
   },
 };
 
@@ -109,17 +139,17 @@ export const PromoteMovesToTheNextStep: Story = {
   beforeEach: () => {
     const draft = buildElement({ status: "draft", version: 3 });
     const get = mockArchitectureReads({ elements: [PARENT, draft], element: draft, connections: [] });
-    const post = spyOn(api, "post").mockResolvedValue({ ...draft, status: "proposed", version: 4 } as never);
+    const post = spyOn(api, "post").mockResolvedValue({ ...draft, status: "under_review", version: 4 } as never);
     return () => { get.mockRestore(); post.mockRestore(); };
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Next step: Proposed" }));
-    await userEvent.click(within(document.body).getByRole("button", { name: "Promote to Proposed" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Next step: Under review" }));
+    await userEvent.click(within(document.body).getByRole("button", { name: "Promote to Under review" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      `/api/v1/projects/${PROJECT_ID}/modules/architecture/elements/el-1/status`, { version: 3, status: "proposed" },
+      `/api/v1/projects/${PROJECT_ID}/modules/architecture/elements/el-1/status`, { version: 3, status: "under_review" },
     ));
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Proposed"));
+    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Under review"));
   },
 };
 
@@ -131,24 +161,7 @@ export const TrackStepsDescribeEveryState: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expectTooltip(await canvas.findByText("Proposed", { selector: ".lifecycle-step__label *" }), "Put forward for consideration");
-  },
-};
-
-/** Moving sends the version the page was based on; a refusal from the server is shown. */
-export const MoveSendsTheVersionAndShowsARefusal: Story = {
-  beforeEach: () => {
-    const get = mockArchitectureReads({ elements: [PARENT, ELEMENT], element: ELEMENT, connections: [] });
-    const post = spyOn(api, "post").mockRejectedValue(new Error("Retire or move the active child elements first."));
-    return () => { get.mockRestore(); post.mockRestore(); };
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await chooseRecordAction(canvas, "Element", "Retire");
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      `/api/v1/projects/${PROJECT_ID}/modules/architecture/elements/el-1/status`, { version: 3, status: "retired" },
-    ));
-    await expect(await within(document.body).findByText("Retire or move the active child elements first.")).toBeInTheDocument();
+    await expectTooltip(await canvas.findByText("Under review", { selector: ".lifecycle-step__label *" }), "Put forward for consideration");
   },
 };
 

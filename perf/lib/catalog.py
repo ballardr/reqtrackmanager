@@ -55,6 +55,8 @@ class ScenarioSpec:
         max_seconds: Longest the scenario may run in total, whatever `min_requests` says.
         heavy: Opt-in on a shared host.
         needs_nested: Only meaningful with a nested breadth profile.
+        needs_policy: Only meaningful with a governance policy in force (`--policy`).
+        needs_tenants: Only meaningful with a breadth profile of two organisations or more.
         max_requirements: Skipped above this many requirements in the project.
         tiers: Run only at these tiers (None for every tier).
         repeats: Fixed number of repeats whatever the mode says (None for the mode's).
@@ -70,6 +72,8 @@ class ScenarioSpec:
     max_seconds: int = 900
     heavy: bool = False
     needs_nested: bool = False
+    needs_policy: bool = False
+    needs_tenants: bool = False
     max_requirements: Optional[int] = None
     tiers: Optional[tuple] = None
     repeats: Optional[int] = None
@@ -84,7 +88,7 @@ CATALOG: dict = {
         ScenarioSpec("search", "read", "global search within a project and across projects", users_quick=(2,), users_full=(1, 4, 8)),
         ScenarioSpec("links", "read", "link graph and links of a hub record, link candidates"),
         ScenarioSpec("edit", "write", "create, edit (new version + audit), comment and add an action", users_quick=(2,), users_full=(1, 4, 8)),
-        ScenarioSpec("write_steps", "write", "records through their write steps: a decision created, tagged, proposed, submitted and approved; a requirement created, edited, tagged, approved and completed; a change request created, submitted and decided", users_quick=(1,), users_full=(1, 4), measure_seconds=(30, 60)),
+        ScenarioSpec("write_steps", "write", "records through their write steps: a decision created, tagged, proposed for review and approved; a requirement created, edited, tagged, approved and completed; a change request created, submitted and decided", users_quick=(1,), users_full=(1, 4), measure_seconds=(30, 60)),
         ScenarioSpec("export_csv", "heavy", "the list as a CSV", users_quick=(1,), users_full=(1,), min_requests=3, heavy=True),
         ScenarioSpec("import_preview", "heavy", "preview of a CSV import of the project's own export", users_quick=(1,), users_full=(1,), min_requests=2, heavy=True, max_requirements=IMPORT_ROW_LIMIT),
         ScenarioSpec("report_pdf", "heavy", "a PDF report of the project (peak memory)", users_quick=(1,), users_full=(1,), min_requests=2, heavy=True),
@@ -107,6 +111,13 @@ CATALOG: dict = {
         ScenarioSpec("governance_health_checks", "read", "on-demand governance health with every baseline check enabled", users_quick=(1,), users_full=(1, 4), min_requests=3),
         ScenarioSpec("governance_health_snapshot", "read", "reading and recomputing a stored governance health snapshot", users_quick=(2,), users_full=(1, 4)),
         ScenarioSpec("traceability_cross_project", "read", "a parent's traceability over its descendants", users_quick=(1,), users_full=(1, 4), min_requests=8, needs_nested=True),
+        ScenarioSpec("policy_moves", "write", "changes of status a governance rule checks: an Architecture decision approved once it names a requirement and an engagement, one refused, and an open question completed by a decision", users_quick=(1,), users_full=(1, 4), measure_seconds=(30, 60)),
+        ScenarioSpec("policy_reads", "read", "the rules in force and the editor's options (the policy diagram), the governance overview, and each governed type's page statuses, link columns and record results", users_quick=(2,), users_full=(1, 4)),
+        ScenarioSpec("policy_files", "heavy", "a whole policy exported as a file, previewed unchanged, and imported as a new profile", users_quick=(1,), users_full=(1,), min_requests=12, heavy=True, needs_policy=True),
+        ScenarioSpec("page_reads", "read", "the combined reads a page makes when it opens: the shell, a project's shell and a record's panels", users_quick=(2,), users_full=(1, 4, 8)),
+        ScenarioSpec("tenant_alone", "write", "one organisation's people at work while the other organisation on the server is idle", users_quick=(4,), users_full=(8, 32), needs_tenants=True),
+        ScenarioSpec("tenant_beside_busy", "write", "the same work with as many people of a second organisation doing the same", users_quick=(4,), users_full=(8, 32), needs_tenants=True),
+        ScenarioSpec("tenant_beside_heavy", "heavy", "the same work with people of a second organisation exporting without pause", users_quick=(4,), users_full=(8,), heavy=True, needs_tenants=True),
         ScenarioSpec("project_scope", "read", "a parent's widened list and dashboard over its descendants", users_quick=(2,), users_full=(1, 4), needs_nested=True),
         ScenarioSpec(
             "capacity", "capacity", "steps the number of simulated connections up until the stack saturates or fails (one tier)",
@@ -132,7 +143,7 @@ def is_capacity(name: str) -> bool:
     return CATALOG[name].kind == "capacity"
 
 
-def scenarios_for(mode: str, *, allow_heavy: bool, nested: bool, soak: bool) -> list:
+def scenarios_for(mode: str, *, allow_heavy: bool, nested: bool, soak: bool, policy: bool = False, tenants: bool = False) -> list:
     """The scenario names a run executes.
 
     Args:
@@ -140,6 +151,8 @@ def scenarios_for(mode: str, *, allow_heavy: bool, nested: bool, soak: bool) -> 
         allow_heavy: Whether heavy scenarios may run (always true on a dedicated host).
         nested: Whether the breadth profile nests projects (enables `project_scope`).
         soak: Whether to add the soak (full mode only).
+        policy: Whether the run puts a governance policy in force.
+        tenants: Whether the breadth profile has two organisations or more.
 
     Returns:
         Scenario names in catalogue order.
@@ -150,7 +163,7 @@ def scenarios_for(mode: str, *, allow_heavy: bool, nested: bool, soak: bool) -> 
         spec = CATALOG[name]
         if spec.heavy and not allow_heavy:
             continue
-        if spec.needs_nested and not nested:
+        if (spec.needs_nested and not nested) or (spec.needs_policy and not policy) or (spec.needs_tenants and not tenants):
             continue
         chosen.append(name)
     if mode == "full" and soak and allow_heavy:

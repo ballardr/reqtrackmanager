@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { addRecordType } from "../../testing/addRecordType";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
@@ -30,8 +31,9 @@ export const ListsTheTypes: Story = {
     const canvas = within(canvasElement);
     const table = await canvas.findByRole("table", { name: "Approval policy by record type" });
     await expect(within(table).getByText("Quality Lead")).toBeInTheDocument();
-    await expect(within(table).getByText("None")).toBeInTheDocument();
     await expect(within(table).getByText("May also approve")).toBeInTheDocument();
+    // A type with no approvers of the profile's takes no row until it is added.
+    await expect(within(table).queryByText("Requirement")).not.toBeInTheDocument();
   },
 };
 
@@ -50,8 +52,7 @@ export const EditsOneTypesApprovers: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
-    await userEvent.click(await canvas.findByRole("button", { name: "Actions for Requirement approvers" }));
-    await userEvent.click(await body.findByRole("menuitem", { name: "Edit approvers" }));
+    await addRecordType(canvas, "Requirement");
     const dialog = within(await body.findByRole("dialog", { name: "Approvers: Requirement" }));
     await userEvent.click(dialog.getByRole("button", { name: "Approver roles" }));
     await userEvent.click(await body.findByRole("checkbox", { name: "Approver roles: Project Manager" }));
@@ -78,7 +79,9 @@ export const ListsAPolicyLimitedToOneType: Story = {
 /** Adding approvers for one type asks which type and sends it with the policy. */
 export const AddsApproversLimitedToOneType: Story = {
   beforeEach: () => {
-    spyOn(api, "get").mockResolvedValue(profileApproval());
+    const listed = profileApproval();
+    listed.types[0].policy = approvalPolicy({ roles: [{ kind: "custom", key: "role-qa", label: "Quality Lead" }] });
+    spyOn(api, "get").mockResolvedValue(listed);
     spyOn(api, "put").mockResolvedValue(profileApprovalWithSubtype());
   },
   play: async ({ canvasElement }) => {

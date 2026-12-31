@@ -14,9 +14,9 @@ from app.models.change_request import (
     ChangeRequestTask,
     ChangeRequestVersion,
     ChangeRequestVote,
-    ReviewComment,
 )
 from app.models.code_prefix import OrganizationCodePrefix, ProjectCodePrefix
+from app.models.configuration_application import ConfigurationApplication
 from app.models.credential_reset import CredentialResetToken
 from app.models.custom_field import CustomFieldDefinition
 from app.models.custom_role import (
@@ -27,16 +27,17 @@ from app.models.custom_role import (
     UserCustomRoleGrant,
 )
 from app.models.definition_suppression import ProjectDefinitionSuppression
-from app.models.engagement import CommentReaction, Subscription
+from app.models.engagement import Subscription
 from app.models.external_reference import (
     ExternalReference,
     ExternalSystemDefinition,
     ProjectExternalSystem,
 )
-from app.models.file import CommentFile, FileAsset, RequirementActionFile, RequirementFile
+from app.models.file import FileAsset, RequirementActionFile, RequirementFile
 from app.models.generated_report import GeneratedReport
 from app.models.group_manager import GroupManager
 from app.models.handle import OrganizationHandle
+from app.models.heavy_work import HeavyOperation, HeavyWorkRefusal
 from app.models.lifecycle import (
     OrganizationLifecycleExemption,
     OrganizationLifecycleRequirement,
@@ -75,8 +76,16 @@ from app.models.project import (
 from app.models.project_definition import ProjectDefinitionWithheld
 from app.models.project_status import ProjectStatusDefinition
 from app.models.rate_limit import RateLimitBucket
-from app.models.record_comment import RecordComment, RecordCommentPin
+from app.models.record_comment import RecordComment, RecordCommentFile, RecordCommentPin, RecordCommentReaction
+from app.models.record_outcome import (
+    EndReasonDefinition,
+    OrganizationReinstateWindow,
+    ProjectEndReason,
+    ProjectReinstateWindow,
+    RecordOutcome,
+)
 from app.models.record_policy import OrganizationRecordSensitivityOverride, ServerRecordSensitivityDefault
+from app.models.record_review import RecordReview
 from app.models.relationship import ArtefactLink
 from app.models.report_folder import ReportFolder
 from app.models.report_font import ServerReportFont
@@ -91,7 +100,7 @@ from app.models.requirement import (
     RequirementReview,
     RequirementVersion,
 )
-from app.models.requirement_action import RequirementAction
+from app.models.requirement_action import RequirementAction, RequirementActionResult
 from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import (
     ArtefactTypeLinkRule,
@@ -100,6 +109,7 @@ from app.models.requirement_link_type import (
     RequirementLinkTypeDefinition,
 )
 from app.models.requirement_type import ProjectRequirementType, RequirementTypeDefinition
+from app.models.scheduled_run import ScheduledRun
 from app.models.scoring import (
     ScoringBand,
     ScoringCellRating,
@@ -115,6 +125,7 @@ from app.models.sequence import OrganizationSequenceCounter, ProjectSequenceCoun
 from app.models.server_role import UserServerRole
 from app.models.service_user import ServiceUserProfile
 from app.models.stage_workflow import ComponentStageState, StagePhasePlan, StageWorkflow, StageWorkflowPhase
+from app.models.stale_policy import OrganizationStalePolicy, ProjectStalePolicy, RecordStaleReminder
 from app.models.tag import ArtefactTag, Tag
 from app.models.user import User
 
@@ -133,7 +144,20 @@ __all__ = [
     "RequirementTypeDefinition",
     "ArtefactPlacement",
     "RecordComment",
+    "RecordCommentFile",
+    "RecordCommentReaction",
     "RecordCommentPin",
+    "RecordReview",
+    "OrganizationStalePolicy",
+    "ProjectStalePolicy",
+    "RecordStaleReminder",
+    "ConfigurationApplication",
+    "RecordOutcome",
+    "OrganizationReinstateWindow",
+    "ProjectReinstateWindow",
+    "ProjectEndReason",
+    "EndReasonDefinition",
+    "RequirementActionResult",
     "ArtefactTag",
     "Tag",
     "Announcement",
@@ -143,13 +167,13 @@ __all__ = [
     "PolicyDocumentVersion",
     "AuditEvent",
     "RateLimitBucket",
+    "ScheduledRun",
     "LoginEvent",
     "ChangeRequest",
     "ChangeRequestTask",
     "ChangeRequestProposedLink",
     "ChangeRequestVersion",
     "ChangeRequestVote",
-    "ReviewComment",
     "CredentialResetToken",
     "CustomFieldDefinition",
     "CustomRoleDefinition",
@@ -157,16 +181,16 @@ __all__ = [
     "GroupCustomRoleGrant",
     "ProjectGroupCustomRoleGrant",
     "UserCustomRoleGrant",
-    "CommentReaction",
     "Subscription",
     "FileAsset",
     "GeneratedReport",
+    "HeavyOperation",
+    "HeavyWorkRefusal",
     "GroupManager",
     "OrganizationHandle",
     "RequirementAlias",
     "RequirementFile",
     "RequirementActionFile",
-    "CommentFile",
     "Notification",
     "NotificationPreference",
     "Organization",

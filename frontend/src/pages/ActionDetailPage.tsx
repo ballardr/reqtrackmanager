@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { api } from "../api/client";
+import { setCommentReaction } from "../api/commentReaction";
 import type {
   ActionTypeDefinition,
   Comment,
@@ -10,41 +11,50 @@ import type {
   OrgUser,
   PrincipalRef,
   RequirementAction,
-  RequirementActionOutcome,
 } from "../api/types";
-import { principalRef, REQUIREMENT_ACTION_OUTCOME_LABEL, savedPrincipalDisplay } from "../api/types";
+import { principalRef, REQUIREMENT_ACTION_STATUS_LABEL, savedPrincipalDisplay } from "../api/types";
 import { ArtefactLinksPanel } from "../components/ArtefactLinksPanel";
 import { RecordActivity } from "../components/RecordActivity";
 import { recordActivityKey } from "../components/recordActivityKey";
 import { RecordTags } from "../components/RecordTags";
-import { CommentThread } from "../components/CommentThread";
+import { ArtefactCommentsSection } from "../components/ArtefactCommentsSection";
 import { DetailLayout } from "../components/DetailLayout";
 import { FileAttachmentList } from "../components/FileAttachmentList";
 import { PrincipalBadge } from "../components/PrincipalBadge";
 import { Spinner } from "../components/Spinner";
 import { useAuth } from "../context/AuthContext";
 import { useStrings } from "../context/TerminologyContext";
-import { toErrorMessage, useToast } from "../context/ToastContext";
-import { Badge } from "../components/Badge";
+import { toErrorMessage } from "../context/ToastContext";
 import { RecordHeader } from "../components/RecordHeader";
-import { useConfirmedAction } from "../components/useConfirmedAction";
+import { lifecycleSteps } from "../components/lifecycleSteps";
 import { ActionFields } from "../components/ActionFields";
-import { LabeledSelect } from "../components/LabeledSelect";
+import { ActionResultsCard } from "../components/ActionResultsCard";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { DetailCard } from "../components/DetailCard";
+import { SettingsForm } from "../components/SettingsForm";
+import { anyChanged } from "../utils/anyChanged";
+
+/** The fields of an action as the page edits them. */
+interface ActionForm { title: string; description: string; actionTypeId: string; assignee: PrincipalRef | null; dueDate: string }
+
+/** @param action The stored action. @returns Its fields as the page edits them. */
+function storedForm(action: RequirementAction): ActionForm {
+  return {
+    title: action.title, description: action.description, actionTypeId: action.action_type_id,
+    assignee: principalRef(action.assignee), dueDate: action.due_date ?? "",
+  };
+}
 
 /**
- * Detail view for a single requirement action: an editable outcome-status control (a transition away from "pending"
- * stamps `completed_at` / `completed_by` server-side, see `RequirementActionUpdate`), the requirements this action is
- * linked to (the reverse of `RequirementDetailPage.tsx`'s Actions card), its file attachments (`FileAttachmentList`,
- * always enabled: actions have no lock concept) and a reused `CommentThread`.
+ * Detail view for a single requirement action: its fields, the result recorded for each requirement it serves
+ * (`ActionResultsCard`; an action has no outcome state of its own), its file attachments (`FileAttachmentList`,
+ * always enabled: actions have no lock concept) and the shared `ArtefactCommentsSection`.
  */
 export function ActionDetailPage() {
   const run = useMutation();
   const strings = useStrings();
   const { projectId, actionId } = useParams<{ projectId: string; actionId: string }>();
   const { user } = useAuth();
-  const { showToast } = useToast();
   const [action, setAction] = useState<RequirementAction | null>(null);
   const [actionTypes, setActionTypes] = useState<ActionTypeDefinition[]>([]);
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
@@ -52,10 +62,7 @@ export function ActionDetailPage() {
   const [files, setFiles] = useState<FileAsset[]>([]);
   const [comments, setComments] = useState<Comment[]>([]);
 
-  const [form, setForm] = useState<{
-    title: string; description: string; actionTypeId: string; assignee: PrincipalRef | null; dueDate: string;
-  }>({ title: "", description: "", actionTypeId: "", assignee: null, dueDate: "" });
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [form, setForm] = useState<ActionForm>({ title: "", description: "", actionTypeId: "", assignee: null, dueDate: "" });
   // Guards `form` against `reload()`, which runs after every unrelated mutation on this page (comment, file upload,
   // requirement link) and is not awaited, so it can still be in flight when the form is edited and saved and would
   // reset the edit to its last-saved value before Save is clicked (the race `advancedDirtyRef` in OrgAdminPage.tsx
@@ -81,10 +88,7 @@ export function ActionDetailPage() {
     setComments(comm);
     setFiles(fls);
     if (!formDirtyRef.current) {
-      setForm({
-        title: a.title, description: a.description, actionTypeId: a.action_type_id,
-        assignee: principalRef(a.assignee), dueDate: a.due_date ?? "",
-      });
+      setForm(storedForm(a));
     }
   }
 
@@ -115,62 +119,15 @@ export function ActionDetailPage() {
   }, [projectId]);
 
   async function save() {
-    setSaveError(null);
-    try {
-      await api.patch(`/api/v1/projects/${projectId}/actions/${actionId}`, {
-        title: form.title,
-        description: form.description,
-        action_type_id: form.actionTypeId,
-        assignee: form.assignee,
-        due_date: form.dueDate || null,
-      });
-      formDirtyRef.current = false;
-      showToast(strings.mutation.success("action", strings.mutation.past.save));
-      reload();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : strings.common.error);
-    }
-  }
-
-  async function setOutcome(outcome: RequirementActionOutcome) {
-    setSaveError(null);
-    try {
-      await api.patch(`/api/v1/projects/${projectId}/actions/${actionId}`, {
-        title: form.title,
-        description: form.description,
-        action_type_id: form.actionTypeId,
-        assignee: form.assignee,
-        due_date: form.dueDate || null,
-        outcome_status: outcome,
-      });
-      formDirtyRef.current = false;
-      showToast(strings.mutation.success("outcome", strings.mutation.past.update));
-      reload();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : strings.common.error);
-    }
-  }
-
-  async function archive() {
-    try {
-      await api.post(`/api/v1/projects/${projectId}/actions/${actionId}/archive`);
-      showToast(strings.actions.archivedToast);
-      reload();
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
-  }
-
-  // Restore has no `ConfirmDialog` (unlike archive), as `ProjectAdminPage.tsx`'s unarchive button: restoring is
-  // reversible (archive it again), so it is not a Tier-1-confirmed action.
-  async function restore() {
-    try {
-      await api.post(`/api/v1/projects/${projectId}/actions/${actionId}/unarchive`);
-      showToast(strings.actions.restoredToast);
-      reload();
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
+    await api.patch(`/api/v1/projects/${projectId}/actions/${actionId}`, {
+      title: form.title,
+      description: form.description,
+      action_type_id: form.actionTypeId,
+      assignee: form.assignee,
+      due_date: form.dueDate || null,
+    });
+    formDirtyRef.current = false;
+    await reload();
   }
 
   async function uploadFile(file: File) {
@@ -201,9 +158,14 @@ export function ActionDetailPage() {
     reload();
   }
 
+  async function deleteComment(commentId: string) {
+    if (!(await run(() => api.delete(`/api/v1/projects/${projectId}/actions/${actionId}/comments/${commentId}`), "delete", "comment"))) return;
+    reload();
+  }
+
   async function toggleReaction(commentId: string, reacted: boolean) {
     const url = `/api/v1/projects/${projectId}/actions/${actionId}/comments/${commentId}/reaction`;
-    if (!(await run(() => (reacted ? api.delete(url) : api.put(url)), { failure: "Could not update the reaction." }))) return;
+    if (!(await run(() => setCommentReaction(url, reacted), { failure: "Could not update the reaction." }))) return;
     reload();
   }
 
@@ -217,20 +179,9 @@ export function ActionDetailPage() {
     reload();
   }
 
-  const archiveAction = useConfirmedAction(
-    action && {
-      label: action.is_archived ? strings.actions.restoreAction : strings.actions.archiveAction,
-      danger: !action.is_archived,
-      immediate: action.is_archived,
-      title: strings.actions.archiveTitle,
-      message: strings.actions.archiveConfirm,
-      confirmLabel: strings.actions.archiveAction,
-      onConfirm: action.is_archived ? restore : archive,
-    },
-  );
-
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (!action) return <Spinner />;
+  const isWithdrawn = action.status === "withdrawn";
 
   return (
     <DetailLayout
@@ -249,62 +200,56 @@ export function ActionDetailPage() {
         back={projectId ? { to: `/projects/${projectId}/actions`, label: strings.actions.title } : undefined}
         title={action.title}
         code={action.unique_code}
+        copy={{ artefactType: "requirement_action", code: action.unique_code, projectId }}
         tags={projectId && actionId ? <RecordTags projectId={projectId} artefactType="requirement_action" artefactId={actionId} /> : undefined}
-        badges={action.is_archived ? <Badge>{strings.actions.archived}</Badge> : undefined}
-        actions={[archiveAction.item]}
+        endState={projectId && actionId ? {
+          artefactType: "requirement_action", recordId: actionId, projectId, onChanged: reload,
+          stateLabels: REQUIREMENT_ACTION_STATUS_LABEL, refreshKey: action.status,
+        } : undefined}
+        lifecycle={{
+          steps: lifecycleSteps(["active"], REQUIREMENT_ACTION_STATUS_LABEL, { descriptions: strings.actions.stateDescription }),
+          current: action.status,
+          offPath: { key: "withdrawn", label: REQUIREMENT_ACTION_STATUS_LABEL.withdrawn, description: strings.actions.stateDescription.withdrawn, after: "active" },
+        }}
       />
-      {archiveAction.dialog}
 
           <DetailCard>
-            <ActionFields
-              values={form}
-              onChange={(v) => updateForm(() => v)}
-              actionTypes={actionTypes}
-              orgUsers={orgUsers}
-              organizationId={organizationId}
-              projectId={projectId}
-              disabled={action.is_archived}
-              assigneeDisplay={savedPrincipalDisplay(form.assignee, action.assignee)}
-              archivedAssignee={<PrincipalBadge principal={action.assignee} placeholder={strings.reviews.unassigned} />}
-            />
-            {saveError && <div style={{ color: "var(--color-danger)" }}>{saveError}</div>}
-            {!action.is_archived && (
-              <button className="btn btn-primary" onClick={save} style={{ alignSelf: "flex-start" }}>
-                {strings.common.save}
-              </button>
-            )}
-            <LabeledSelect helpNotNeeded
-              label={strings.actions.outcome}
-              value={action.outcome_status}
-              onChange={(next) => setOutcome(next as RequirementActionOutcome)}
-              options={(["pending", "completed", "failed"] as RequirementActionOutcome[]).map((o) => ({
-                value: o, label: REQUIREMENT_ACTION_OUTCOME_LABEL[o],
-              }))}
-              placeholder={null}
-              disabled={action.is_archived}
-            />
-            {action.completed_at && (
-              <span className="text-muted" style={{ fontSize: "0.85rem" }}>
-                {strings.actions.completedAt}: {new Date(action.completed_at).toLocaleString()}
-              </span>
-            )}
+            <SettingsForm
+              dirty={anyChanged([[form, storedForm(action)]])} onSave={save} readOnly={isWithdrawn}
+              successMessage={strings.mutation.success("action", strings.mutation.past.save)}
+            >
+              <ActionFields
+                values={form}
+                onChange={(v) => updateForm(() => v)}
+                actionTypes={actionTypes}
+                orgUsers={orgUsers}
+                organizationId={organizationId}
+                projectId={projectId}
+                disabled={isWithdrawn}
+                assigneeDisplay={savedPrincipalDisplay(form.assignee, action.assignee)}
+                archivedAssignee={<PrincipalBadge principal={action.assignee} placeholder={strings.reviews.unassigned} />}
+              />
+            </SettingsForm>
           </DetailCard>
+
+          {projectId && (
+            <ActionResultsCard projectId={projectId} action={action} disabled={isWithdrawn} onChanged={setAction} />
+          )}
 
           <DetailCard heading={strings.requirements.attachments} rank="supporting">
             <FileAttachmentList files={files} onUpload={uploadFile} onRemove={removeFile} />
           </DetailCard>
 
-          <DetailCard heading={strings.requirements.discussion} rank="discussion">
-            <CommentThread
-              comments={comments}
-              onPost={postComment}
-              onToggleReaction={toggleReaction}
-              onUploadAttachment={uploadCommentAttachment}
-              onRemoveAttachment={removeCommentAttachment}
-              onEdit={editComment}
-              currentUserId={user?.id}
-            />
-          </DetailCard>
+          <ArtefactCommentsSection
+            comments={comments}
+            onPost={postComment}
+            onToggleReaction={toggleReaction}
+            onUploadAttachment={uploadCommentAttachment}
+            onRemoveAttachment={removeCommentAttachment}
+            onEdit={editComment}
+            onDelete={deleteComment}
+            currentUserId={user?.id}
+          />
     </DetailLayout>
   );
 }

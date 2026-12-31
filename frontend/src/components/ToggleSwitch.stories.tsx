@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { ToggleSwitch } from "./ToggleSwitch";
 
@@ -37,6 +37,50 @@ export const Disabled: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("switch")).toBeDisabled();
+  },
+};
+
+const REASON = "Kept on by the traceability rules:\n• Verified requirements\n• Tested risks\nAn organisation administrator can change it.";
+
+/** A switch that cannot be changed gives its reason to the pointer, and using it changes nothing. */
+export const UnavailableSaysWhyToThePointer: Story = {
+  args: { checked: true, unavailableReason: REASON, onChange: fn() },
+  play: async ({ canvasElement, args }) => {
+    const toggle = within(canvasElement).getByRole("switch", { name: "Require 2FA" });
+    await expect(toggle).toHaveAttribute("aria-disabled", "true");
+    await userEvent.hover(toggle);
+    await expect(await within(document.body).findByRole("tooltip")).toHaveTextContent(/Verified requirements.*Tested risks/);
+    await userEvent.click(toggle);
+    await userEvent.unhover(toggle);
+    // The press keeps the reason open, as a tap does.
+    await expect(within(document.body).getByRole("tooltip")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("tooltip")).not.toBeInTheDocument());
+    await expect(args.onChange).not.toHaveBeenCalled();
+  },
+};
+
+/** The keyboard reaches the switch, hears the reason as its description, and cannot change it. */
+export const UnavailableSaysWhyToTheKeyboard: Story = {
+  args: { checked: false, unavailableReason: "Turn on the module first.", onChange: fn() },
+  play: async ({ canvasElement, args }) => {
+    const toggle = within(canvasElement).getByRole("switch", { name: "Require 2FA" });
+    await userEvent.tab();
+    await expect(toggle).toHaveFocus();
+    await expect(toggle).toHaveAccessibleDescription("Turn on the module first.");
+    await userEvent.keyboard(" ");
+    await userEvent.keyboard("{Enter}");
+    await expect(args.onChange).not.toHaveBeenCalled();
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+  },
+};
+
+/** An empty reason leaves an ordinary switch. */
+export const NoReasonIsAnOrdinarySwitch: Story = {
+  args: { checked: false, unavailableReason: null, onChange: fn() },
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole("switch"));
+    await expect(args.onChange).toHaveBeenCalledWith(true);
   },
 };
 

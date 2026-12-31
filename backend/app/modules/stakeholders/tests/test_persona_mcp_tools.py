@@ -19,6 +19,10 @@ def test_all_declared_tools_resolve():
         "list_stakeholders", "get_stakeholder", "create_stakeholder", "update_stakeholder", "activate_stakeholder",
         "retire_stakeholder", "list_stakeholder_needs", "get_stakeholder_need", "create_stakeholder_need",
         "update_stakeholder_need", "activate_stakeholder_need", "retire_stakeholder_need",
+        # Comment tools.
+        "list_stakeholder_comments", "add_stakeholder_comment", "list_persona_comments", "add_persona_comment",
+        "list_stakeholder_need_comments", "add_stakeholder_need_comment", "list_engagement_comments",
+        "add_engagement_comment",
         # Link tools.
         "list_relationship_kinds", "list_relationship_targets", "list_incoming_relationships",
         "list_stakeholder_relationships", "add_stakeholder_relationship", "remove_stakeholder_relationship",

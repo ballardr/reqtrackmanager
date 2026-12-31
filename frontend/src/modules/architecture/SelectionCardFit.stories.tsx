@@ -28,6 +28,8 @@ const ELEMENTS = [
 const meta: Meta<typeof DiagramEditorPage> = {
   title: "Modules/Architecture/SelectionCard/Fit",
   component: DiagramEditorPage,
+  // Automatic saving waits far longer than a story, so an edit stays unsaved until a story saves it.
+  args: { autoSaveDelayMs: 600_000 },
   decorators: [
     withAuth(buildUser({ id: "user-1" })),
     withRouter(`/projects/${PROJECT_ID}/modules/architecture/diagrams/dgm-1`, "/projects/:projectId/modules/architecture/diagrams/:diagramId"),

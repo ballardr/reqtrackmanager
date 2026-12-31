@@ -106,7 +106,7 @@ export function ProjectEngagementsPage() {
   );
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <RecordListView<EngagementRow, EngagementFieldValues>
         page={{ title: "Engagements" }}
         exportRecords={{

@@ -1,16 +1,15 @@
 """
 Module: modules.decisions.project_router.relationships
 
-Relationship endpoints: list a Decision's relationships, and create a
-supersession, a Decision<->Requirement link or a Decision<->Decision link. Each
-create endpoint logs a `decision_link`/`created` audit event.
+Relationship endpoints: list a Decision's relationships and create a supersession (which logs a
+`decision_link`/`created` audit event). Other links are made through the shared artefact link route.
 """
 
 from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -22,15 +21,11 @@ from app.modules.decisions.models import Decision
 from app.modules.decisions.project_router._shared import _get_decision_in_project, _require_edit_role, _require_view
 from app.modules.decisions.project_router.workflow import _apply_value_error_as_conflict
 from app.modules.decisions.schemas import (
-    DecisionDecisionLinkCreate,
     DecisionLinkOut,
-    DecisionRequirementLinkCreate,
     DecisionSupersessionCreate,
 )
 from app.modules.decisions.service import (
     DECISION_ARTEFACT_TYPE,
-    create_decision_decision_link,
-    create_decision_requirement_link,
     create_supersession,
 )
 from app.services.audit import log_event
@@ -111,51 +106,3 @@ def create_decision_supersession(
     db.commit()
     db.refresh(link)
     return _link_to_out(db, link, new_decision.id)
-
-
-@router.post(
-    "/{decision_id}/requirement-links", response_model=DecisionLinkOut, status_code=status.HTTP_201_CREATED,
-)
-def create_decision_requirement_link_endpoint(
-    project_id: UUID, decision_id: UUID, payload: DecisionRequirementLinkCreate,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    decision = _get_decision_in_project(db, project_id, decision_id)
-    _require_edit_role(db, current_user, project)
-    requirement = db.get(Requirement, payload.requirement_id)
-    if requirement is None or requirement.project_id != project_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
-    link = _apply_value_error_as_conflict(
-        create_decision_requirement_link, db, decision=decision, requirement=requirement,
-        kind=payload.kind, actor_id=current_user.id,
-    )
-    log_event(db, entity_type="decision_link", entity_id=link.id, action="created",
-              actor_id=current_user.id, project_id=project_id,
-              detail={"kind": payload.kind.value, "decision_id": str(decision.id), "requirement_id": str(requirement.id)})
-    db.commit()
-    db.refresh(link)
-    return _link_to_out(db, link, decision.id)
-
-
-@router.post(
-    "/{decision_id}/decision-links", response_model=DecisionLinkOut, status_code=status.HTTP_201_CREATED,
-)
-def create_decision_decision_link_endpoint(
-    project_id: UUID, decision_id: UUID, payload: DecisionDecisionLinkCreate,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    source_decision = _get_decision_in_project(db, project_id, decision_id)
-    _require_edit_role(db, current_user, project)
-    target_decision = _get_decision_in_project(db, project_id, payload.target_decision_id)
-    link = _apply_value_error_as_conflict(
-        create_decision_decision_link, db, source_decision=source_decision, target_decision=target_decision,
-        kind=payload.kind, actor_id=current_user.id,
-    )
-    log_event(db, entity_type="decision_link", entity_id=link.id, action="created",
-              actor_id=current_user.id, project_id=project_id,
-              detail={"kind": payload.kind.value, "source_decision_id": str(source_decision.id), "target_decision_id": str(target_decision.id)})
-    db.commit()
-    db.refresh(link)
-    return _link_to_out(db, link, source_decision.id)

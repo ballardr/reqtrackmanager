@@ -80,7 +80,7 @@ def _get_pcr_for_project_or_404(db: Session, project_id: UUID, pcr_id: UUID) -> 
 
 
 def _notify_approval_invalidated(
-    db: Session, project_id: UUID, pcr: ProjectComplianceRequirement, *, actor_id: UUID
+    db: Session, project_id: UUID, pcr: ProjectComplianceRequirement, *, actor_id: UUID | None
 ) -> None:
     """Notifies this project's compliance officers that a material change
     invalidated an in-flight or decided approval (§18's "Compliance

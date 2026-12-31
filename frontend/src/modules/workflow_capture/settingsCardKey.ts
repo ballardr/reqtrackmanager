@@ -1,10 +1,10 @@
 /**
  * Module: modules/workflow_capture/settingsCardKey
  *
- * The key a Workflow Settings card's open state is remembered under, kept apart from the card component (Fast Refresh).
+ * The key a Workflow settings card's open state is remembered under, kept apart from the card component (Fast Refresh).
  */
 
-/** Which Workflow Settings page a card is on. */
+/** Which Workflow settings page a card is on. */
 export type SettingsScope = "project" | "organization";
 
 /**

@@ -40,12 +40,12 @@ from app.modules.architecture.schemas import (
     DiagramCreate,
     DiagramModel,
     DiagramOut,
+    DiagramStatusChange,
     DiagramUpdate,
     DiagramView,
     LayoutSave,
     PlacementAdd,
     PlacementIn,
-    StatusChange,
     TogglesSave,
 )
 from app.modules.architecture.service import (
@@ -57,7 +57,8 @@ from app.modules.architecture.service import (
 from app.modules.architecture.symbol_routes import SVG_HEADERS
 from app.modules.architecture.visibility import Viewer
 from app.modules.registry import is_module_subcomponent_enabled
-from app.services import report_images
+from app.services import lifecycle_parts, report_images
+from app.services.ended_filter import shows_ended
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
@@ -114,12 +115,16 @@ def add_diagram_routes(router: APIRouter) -> None:
         current_user: User = Depends(view_diagrams), db: Session = Depends(get_db),
         project_scope: ProjectScope = Depends(),
     ):
-        """The project's diagrams; archived ones only with `include_archived`."""
+        """The project's diagrams; ended ones only with `include_archived` or a status filter naming an ended state."""
         request_project = project_or_404(db, project_id)
 
         def rows_for(pid: uuid.UUID) -> list[DiagramOut]:
             found = filter_diagrams(
-                diagrams.list_diagrams(db, pid, include_archived=include_archived),
+                diagrams.list_diagrams(
+                    db, pid, include_archived=shows_ended(
+                        DIAGRAM_ARTEFACT_TYPE, include_archived, status_filter.value if status_filter else None,
+                    ),
+                ),
                 status_=status_filter.value if status_filter else None, open_only=open_only, search=search,
             )
             return diagrams.diagram_outs(
@@ -257,39 +262,17 @@ def add_diagram_routes(router: APIRouter) -> None:
 
     @router.post("/diagrams/{diagram_id}/status", response_model=DiagramOut)
     def change_diagram_status(
-        project_id: uuid.UUID, diagram_id: uuid.UUID, payload: StatusChange,
+        project_id: uuid.UUID, diagram_id: uuid.UUID, payload: DiagramStatusChange,
         current_user: User = Depends(view_diagrams), db: Session = Depends(get_db),
     ):
-        """Moves a diagram to another status."""
+        """Moves a diagram to another status; with `cascade_parts` the move to Active also approves the diagram's parts."""
         project = project_or_404(db, project_id)
         require_architect(db, current_user, project, DIAGRAM_MANAGE_PERMISSION)
         diagram = as_http(lambda: diagrams.change_diagram_status(
             db, project_id, current_user, diagram_id, payload.version, payload.status,
         ))
-        db.commit()
-        return out(db, diagram, current_user, project_id)
-
-    @router.post("/diagrams/{diagram_id}/archive", response_model=DiagramOut)
-    def archive_diagram(
-        project_id: uuid.UUID, diagram_id: uuid.UUID,
-        current_user: User = Depends(view_diagrams), db: Session = Depends(get_db),
-    ):
-        """Archives a diagram."""
-        project = project_or_404(db, project_id)
-        require_architect(db, current_user, project, DIAGRAM_MANAGE_PERMISSION)
-        diagram = as_http(lambda: diagrams.set_diagram_archived(db, project_id, current_user, diagram_id, True))
-        db.commit()
-        return out(db, diagram, current_user, project_id)
-
-    @router.post("/diagrams/{diagram_id}/unarchive", response_model=DiagramOut)
-    def unarchive_diagram(
-        project_id: uuid.UUID, diagram_id: uuid.UUID,
-        current_user: User = Depends(view_diagrams), db: Session = Depends(get_db),
-    ):
-        """Restores an archived diagram."""
-        project = project_or_404(db, project_id)
-        require_architect(db, current_user, project, DIAGRAM_MANAGE_PERMISSION)
-        diagram = as_http(lambda: diagrams.set_diagram_archived(db, project_id, current_user, diagram_id, False))
+        if payload.cascade_parts:
+            lifecycle_parts.approve_with_record(db, current_user, project, DIAGRAM_ARTEFACT_TYPE, diagram_id, payload.status.value)
         db.commit()
         return out(db, diagram, current_user, project_id)
 

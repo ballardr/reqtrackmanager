@@ -48,6 +48,7 @@ from app.modules.registry import (
     get_link_type_seed_owners,
     get_linkable_artefact_types,
     is_module_enabled,
+    resolve_retired_type_name,
 )
 from app.services import reading_terms
 from app.services.link_type_scope import (
@@ -60,23 +61,27 @@ from app.services.link_type_scope import (
 from app.services.project_hierarchy import get_project_chain_ids
 
 
-def normalise_artefact_types(types: Iterable[str] | None, *, field_name: str) -> list[str] | None:
+def normalise_artefact_types(
+    types: Iterable[str] | None, *, field_name: str, stored: Collection[str] | None = None,
+) -> list[str] | None:
     """Validates a restriction list for writing.
 
     Args:
         types: Artefact types, or `None`/empty for "any".
         field_name: Name used in the error message.
+        stored: The restriction the link type holds, whose names are accepted even when no module registers them (a
+            seed may reserve a type name), so an edit of something else on the type is not refused.
 
     Returns:
         The de-duplicated list in the given order, or `None` for any.
 
     Raises:
-        ValueError: If a value is not a registered artefact type.
+        ValueError: If a value is neither a registered artefact type nor in `stored`.
     """
     if not types:
         return None
-    valid = get_linkable_artefact_types()
-    cleaned = list(dict.fromkeys(types))
+    valid = get_linkable_artefact_types() | set(stored or ())
+    cleaned = list(dict.fromkeys(resolve_retired_type_name(t) for t in types))
     unknown = [t for t in cleaned if t not in valid]
     if unknown:
         raise ValueError(f"{field_name} contains unknown artefact type(s): {', '.join(sorted(unknown))}.")
@@ -153,13 +158,17 @@ def ensure_org_link_type(
     return link_type
 
 
-def ensure_org_seeds(db: Session, organization_id: uuid.UUID) -> None:
+def ensure_org_seeds(db: Session, organization_id: uuid.UUID) -> bool:
     """Creates every module-seeded link type the organisation lacks, for the
     modules enabled in it, so the pickers can offer them before first use.
 
     Types an admin deleted are recreated here, as they already were on first
     use by the module that needs them; restrict a type rather than deleting it
     to keep it out of the pickers.
+
+    Returns:
+        Whether a type was created, which the caller commits. A read that created nothing leaves its transaction open: a
+        commit expires what the request has loaded, so everything after it is read again.
     """
     enabled: dict[str, bool] = {}
     present = set(db.scalars(
@@ -178,16 +187,20 @@ def ensure_org_seeds(db: Session, organization_id: uuid.UUID) -> None:
         if any(enabled[key] for key in owners):
             wanted.append(forward_name)
     if not wanted:
-        return
+        if not present:
+            db.expire_all()  # as below: a deleted organisation has no link types, and its modules read as disabled
+        return False
     # Holds the organisation against deletion until the commit (the lock the inserts' foreign key takes anyway), so a
     # request that outlives its organisation seeds nothing.
     held = db.scalar(
         select(Organization.id).where(Organization.id == organization_id).with_for_update(read=True, key_share=True)
     )
     if held is None:
-        return
+        db.expire_all()  # what the request loaded is read again, so a deleted project answers 404 and not an empty list
+        return False
     for forward_name in wanted:
         ensure_org_link_type(db, organization_id, forward_name)
+    return True
 
 
 def list_org_artefact_types(db: Session, organization_id: uuid.UUID) -> list[str]:

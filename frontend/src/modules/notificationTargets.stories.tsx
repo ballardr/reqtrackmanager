@@ -111,6 +111,20 @@ export const RecordKindOpensTheRecord: Story = {
   },
 };
 
+/** A record the organisation owns has no project, so it opens at its organisation-level page. */
+export const RecordKindOpensAnOrganisationRecord: Story = {
+  render: () => <div>Organisation record targets</div>,
+  play: async () => {
+    const organizationRecord = (entity_type: string, organization_id: string | null) =>
+      resolveNotificationTarget(
+        buildNotification({ target_kinds: ["record"], entity_type, entity_id: "x-1", project_id: null, organization_id }),
+      );
+    await expect(organizationRecord("strategy", "o-1")).toBe("/orgs/o-1/modules/context_strategy/strategies/x-1");
+    await expect(organizationRecord("strategy", null)).toBeNull();
+    await expect(organizationRecord("risk", "o-1")).toBeNull();
+  },
+};
+
 /** A background report opens its page whether the run belonged to a project or to the whole organisation. */
 export const ReportRunsOpenTheirPage: Story = {
   render: () => <div>Report run targets</div>,

@@ -53,7 +53,7 @@ test.describe("Org Resources page", () => {
     await page.getByRole("link", { name: ORG_NAMES.alpha }).click();
     const orgPath = new URL(page.url()).pathname.replace(/\/resources.*$/, "");
 
-    // Alpha has no module sections, so Reports is the landing section: choose Tags first so each choice changes the address.
+    // Reports is the landing section: choose Tags first so each choice changes the address.
     await selectOrgResourcesGroup(page, "Tags");
     await expect(page).toHaveURL(/\/resources\/tags$/);
     await expect(page.getByText("Tags for records the organisation owns")).toBeVisible();
@@ -78,7 +78,7 @@ test.describe("Org Resources page", () => {
     await expect(page.getByRole("button", { name: "New element" })).toBeVisible();
 
     await page.goto(`/orgs/${org.id}/admin`);
-    await selectOrgAdminGroup(page, "Element Types", "System Architecture");
+    await selectOrgAdminGroup(page, "Element types", "System Architecture");
     await expect(page.locator("nav.resource-menu-nav").getByRole("link", { name: "Elements and Collections" })).toHaveCount(0);
   });
 });

@@ -10,7 +10,7 @@
  * Design decisions: a page limited to nobody is shown to every member (the form's help says so); deleting asks first
  * because the layout cannot be recovered (the style guide's destructive-action tier).
  */
-import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { api } from "../../api/client";
@@ -24,6 +24,8 @@ import { TextField } from "../FormFields";
 import { Modal } from "../Modal";
 import { PrincipalListField } from "../PrincipalListField";
 import { PrincipalBadge } from "../PrincipalBadge";
+import { flatRows, movableRows, moveItem } from "../reorderSlots";
+import { ReorderGrip, RowReorder, type RowMove } from "../RowReorder";
 import type { PrincipalRef } from "../../api/types";
 
 /** The kinds of principal a page may be limited to: a project group belongs to a project, not an organisation. */
@@ -97,12 +99,11 @@ export function ManageDashboardsDialog({
   const base = `/api/v1/orgs/${organizationId}/dashboards`;
   const movable = pages.filter((p) => !p.is_default);
 
-  async function move(page: OrgDashboard, delta: number) {
-    const ids = movable.map((p) => p.id);
-    const index = ids.indexOf(page.id);
-    const target = index + delta;
-    if (target < 0 || target >= ids.length) return;
-    [ids[index], ids[target]] = [ids[target], ids[index]];
+  const orderRows = flatRows(movable.map((p) => p.id));
+  const hasGrips = movableRows(orderRows, { nest: false }).size > 0;
+
+  async function move({ id, position }: RowMove) {
+    const ids = moveItem(movable.map((p) => p.id), movable.findIndex((p) => p.id === id), position);
     if (await run(() => api.put(`${base}/order`, { ids }), "move", t.noun)) onChanged();
   }
 
@@ -121,11 +122,15 @@ export function ManageDashboardsDialog({
         <div className="row" style={{ justifyContent: "flex-end" }}>
           <button type="button" className="btn btn-primary" onClick={() => setEditing("new")}><Plus /> {t.newPage}</button>
         </div>
-        {pages.map((page) => {
-          const index = movable.findIndex((p) => p.id === page.id);
-          return (
-            <div key={page.id} className="row" style={{ justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "var(--space-2)" }}>
+        <RowReorder
+          rows={orderRows} nest={false} enabled noun={t.noun} labelOf={(id) => movable.find((p) => p.id === id)?.name ?? ""}
+          onMove={(moved) => void move(moved)}
+        >
+        <div className="stack">
+        {pages.map((page) => (
+            <div key={page.id} className="row" data-reorder-row="" style={{ justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", paddingBottom: "var(--space-2)" }}>
               <div className="row" style={{ flexWrap: "wrap" }}>
+                {hasGrips && <span className="row-lead row-lead--slot">{!page.is_default && <ReorderGrip id={page.id} />}</span>}
                 <strong>{page.name}</strong>
                 {page.is_default && <span className="text-muted">{t.builtIn}</span>}
                 {page.restricted
@@ -133,12 +138,6 @@ export function ManageDashboardsDialog({
                   : <span className="text-muted">{t.visibleToEveryone}</span>}
               </div>
               <div className="row">
-                {!page.is_default && (
-                  <>
-                    <button type="button" className="btn" disabled={index <= 0} onClick={() => void move(page, -1)} aria-label={t.moveUp(page.name)}><ArrowUp /></button>
-                    <button type="button" className="btn" disabled={index === movable.length - 1} onClick={() => void move(page, 1)} aria-label={t.moveDown(page.name)}><ArrowDown /></button>
-                  </>
-                )}
                 <button type="button" className="btn" onClick={() => setEditing(page.id)} aria-label={t.editAria(page.name)} title={t.editAria(page.name)}><Pencil /></button>
                 <button type="button" className="btn" onClick={() => void duplicate(page)} aria-label={t.copyAria(page.name)} title={t.copyAria(page.name)}><Copy /></button>
                 {!page.is_default && (
@@ -146,8 +145,9 @@ export function ManageDashboardsDialog({
                 )}
               </div>
             </div>
-          );
-        })}
+        ))}
+        </div>
+        </RowReorder>
       </div>
       {editing !== null && (
         <DashboardFormDialog

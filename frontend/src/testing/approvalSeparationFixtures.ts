@@ -14,7 +14,7 @@ import type {
 export function buildProjectSeparation(overrides: Partial<ProjectSeparation> = {}): ProjectSeparation {
   return {
     artefact_type: "change_request", label: "Change request", module_key: "", module_name: "", own: null, chosen: false,
-    source: "default", required: false, exempt: false, separate: false, self_approval_org_admins_only: false, ...overrides,
+    source: "default", required: false, exempt: false, separate: false, self_approval_org_admins_only: false, specific: true, ...overrides,
   };
 }
 
@@ -25,7 +25,7 @@ export function buildProjectSeparations(types: ProjectSeparation[], overrides: P
 export function buildOrgSeparation(overrides: Partial<OrgSeparation> = {}): OrgSeparation {
   return {
     artefact_type: "change_request", label: "Change request", module_key: "", module_name: "", required: false,
-    exemptions: [], self_approval_org_admins_only: false, ...overrides,
+    own: true, exemptions: [], self_approval_org_admins_only: false, ...overrides,
   };
 }
 
@@ -51,8 +51,8 @@ export function buildApprovalSeparationApi(
         : t)),
     })),
     organization: fn(async () => organization),
-    setRequired: fn(async (_organizationId: string, artefactType: string, required: boolean) =>
-      organization.map((o) => (o.artefact_type === artefactType ? { ...o, required } : o))),
+    setRequired: fn(async (_organizationId: string, artefactType: string, required: boolean | null) =>
+      organization.map((o) => (o.artefact_type === artefactType ? { ...o, own: required, required: required ?? false } : o))),
     addExemption: fn(async (_organizationId: string, artefactType: string, projectId: string, includeChildren: boolean) =>
       organization.map((o) => (o.artefact_type === artefactType
         ? { ...o, exemptions: [...o.exemptions, { project_id: projectId, project_name: "Solo project", project_code: "SOLO", include_children: includeChildren }] }

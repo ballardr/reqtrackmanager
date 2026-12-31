@@ -21,7 +21,7 @@ from app.modules.compliance.schemas import (
     ComplianceMappingRelationshipTypeOut,
     ComplianceMappingRelationshipTypeUpdate,
 )
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.services.audit import log_event
 from app.services.definitions import delete_definition_with_reassignment
 from app.services.ordering import move_ordered
@@ -85,25 +85,27 @@ def list_mapping_relationship_types(
     return db.scalars(
         select(ComplianceMappingRelationshipTypeDefinition)
         .where(ComplianceMappingRelationshipTypeDefinition.organization_id == organization_id)
-        .order_by(ComplianceMappingRelationshipTypeDefinition.sort_order)
+        .order_by(ComplianceMappingRelationshipTypeDefinition.sort_order, ComplianceMappingRelationshipTypeDefinition.id)
     ).all()
 
 
 @router.post("/mapping-relationship-types/{relationship_type_id}/move", response_model=ComplianceMappingRelationshipTypeOut)
 def move_mapping_relationship_type(
-    organization_id: UUID, relationship_type_id: UUID, payload: MoveDirection,
+    organization_id: UUID, relationship_type_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
-    """Moves a relationship type up/down in display order."""
+    """Changes a relationship type's place in display order, by one place or to a position."""
     result = move_ordered(
         db, ComplianceMappingRelationshipTypeDefinition,
         [ComplianceMappingRelationshipTypeDefinition.organization_id == organization_id],
-        relationship_type_id, payload.direction,
+        relationship_type_id, payload,
     )
-    log_event(db, entity_type="compliance_mapping_relationship_type", entity_id=relationship_type_id, action="reordered",
-              actor_id=current_user.id, organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="compliance_mapping_relationship_type", entity_id=relationship_type_id, action="reordered",
+                  actor_id=current_user.id, organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.patch("/mapping-relationship-types/{relationship_type_id}", response_model=ComplianceMappingRelationshipTypeOut)

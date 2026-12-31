@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { addDefinition, chooseRecordAction, installCleanupHook, selectOptionContaining, selectProjectAdminGroup } from "../../e2e-workflows/helpers";
+import { addDefinition, chooseRecordAction, installCleanupHook, selectOptionContaining, selectProjectAdminGroup, withdrawRecord } from "../../e2e-workflows/helpers";
 import { chooseColumn } from "../../columnChooser";
 import { setUpOrg } from "../stakeholders/helpers";
 
@@ -47,7 +47,7 @@ test.describe("System Architecture: elements, connections and sharing", () => {
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.locator("tr", { hasText: orders }).getByText("Draft", { exact: true })).toBeVisible();
 
-      await page.getByRole("tab", { name: "Tree" }).click();
+      await page.getByRole("button", { name: "Tree view" }).click();
       const parentItem = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: new RegExp(gateway) }) }).first();
       await expect(parentItem.getByRole("link", { name: new RegExp(orders) })).toBeVisible();
     });
@@ -91,7 +91,7 @@ test.describe("System Architecture: elements, connections and sharing", () => {
 
     await test.step("hide an organisation default element type in the project, then add it back", async () => {
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Element Types", "System Architecture");
+      await selectProjectAdminGroup(page, "Element types", "System Architecture");
       await gridRow(page, "Subsystem").getByRole("button", { name: "Hide element type in this project" }).click();
       // Wait for the server to record the hide: navigating away first can abort the request and leave the default shown.
       const hidden = page.waitForResponse((r) => r.request().method() !== "GET" && r.url().includes("/modules/architecture/element-types") && r.ok());
@@ -107,12 +107,40 @@ test.describe("System Architecture: elements, connections and sharing", () => {
       await page.keyboard.press("Escape");
 
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Element Types", "System Architecture");
+      await selectProjectAdminGroup(page, "Element types", "System Architecture");
       await page.getByRole("button", { name: "List actions" }).click();
       await page.getByRole("menuitem", { name: "Add organisation defaults (1)" }).click();
       await page.getByRole("dialog", { name: "Add organisation defaults" }).getByRole("button", { name: "Add 1 default" }).click();
       await expect(page.locator('input[value="Subsystem"]')).toBeVisible();
     });
+  });
+
+  test("the tree is remembered, and an address opens a view without changing what is remembered", async ({ page }) => {
+    const { project } = await setUpOrg(page, "ArchitectureViews", false, "System Architecture");
+    const elements = `/projects/${project.id}/modules/architecture?tab=elements`;
+    const view = (name: string) => page.getByRole("button", { name, exact: true });
+    // The choice is stored by a request of its own, which a page load before it is answered would abort.
+    const choose = async (name: string) => {
+      const stored = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith("/me/preferences") && r.ok());
+      await view(name).click();
+      await stored;
+    };
+
+    await page.goto(elements);
+    await expect(view("List view")).toHaveAttribute("aria-pressed", "true");
+    await choose("Tree view");
+    await expect(view("Tree view")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("tab", { name: "Tree" })).toHaveCount(0);
+
+    await page.goto(elements);
+    await expect(view("Tree view")).toHaveAttribute("aria-pressed", "true");
+    await choose("List view");
+    await expect(view("List view")).toHaveAttribute("aria-pressed", "true");
+
+    await page.goto(`${elements}&view=tree`);
+    await expect(view("Tree view")).toHaveAttribute("aria-pressed", "true");
+    await page.goto(elements);
+    await expect(view("List view")).toHaveAttribute("aria-pressed", "true");
   });
 
   test("the lifecycle track offers the server's moves, and a parent retires only after its child", async ({ page }) => {
@@ -135,21 +163,24 @@ test.describe("System Architecture: elements, connections and sharing", () => {
         await expect(page.getByText(toast)).toBeVisible();
       };
       await page.getByRole("link", { name: /ELM-002/ }).click();
-      await moveTo("Promote to Proposed", "Element moved to Proposed.");
-      await expect(page.locator('[aria-current="step"]', { hasText: "Proposed" })).toBeVisible();
+      await moveTo("Promote to Under review", "Element moved to Under review.");
+      await expect(page.locator('[aria-current="step"]', { hasText: "Under review" })).toBeVisible();
       await moveTo("Promote to Active", "Element moved to Active.");
 
       await page.goBack();
       await page.getByRole("link", { name: /ELM-001/ }).click();
-      await chooseRecordAction(page, "Element", "Retire");
-      await expect(page.getByText(/still has 1 child element\(s\) in use/)).toBeVisible();
+      const refused = await withdrawRecord(page, "Element", "Retired");
+      await expect(refused.getByText(/still has 1 child element\(s\) in use/)).toBeVisible();
+      await refused.getByRole("button", { name: "Close" }).click();
 
       await page.goBack();
       await page.getByRole("link", { name: /ELM-002/ }).click();
-      await moveTo("Retire", "Element moved to Retired.");
+      await withdrawRecord(page, "Element", "Retired");
+      await expect(page.getByText("Withdrawn.")).toBeVisible();
       await page.goBack();
       await page.getByRole("link", { name: /ELM-001/ }).click();
-      await moveTo("Retire", "Element moved to Retired.");
+      await withdrawRecord(page, "Element", "Retired");
+      await expect(page.getByText("Withdrawn.")).toBeVisible();
     });
   });
 

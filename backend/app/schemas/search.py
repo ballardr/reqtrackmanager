@@ -28,7 +28,7 @@ class SearchRequestIn(BaseModel):
         statuses: Narrow to status values.
         fields: Field keys to match; omitted uses the user's default search fields.
         match: `contains` (every word, any order) or `phrase`.
-        include_archived: Include archived and retired records.
+        include_archived: Include ended records (withdrawn, abandoned, rejected and completed).
         updated_from / updated_to: Bounds on the last change (timezone-aware instants).
         sort: `relevance` or `updated`.
         include_organization_records: Whether a search of one project also covers its organisation's records
@@ -87,7 +87,7 @@ class SearchHitOut(BaseModel):
     title: str
     status: str | None
     status_label: str | None
-    is_archived: bool
+    is_ended: bool
     updated_at: datetime | None
     project_id: UUID | None
     project_name: str | None

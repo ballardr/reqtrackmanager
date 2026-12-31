@@ -23,7 +23,7 @@ import { api } from "../../api/client";
 import { rowProjectId } from "../../api/projectScope";
 import { projectScoringApi, type ScoringScheme } from "../../api/scoring";
 import type { OrgUser, Project } from "../../api/types";
-import { DirectoryTable } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
 import { FilterPanel } from "../../components/FilterPanel";
 import { ListPageLayout } from "../../components/ListPageLayout";
 import { ProjectScopeFilter } from "../../components/ProjectScopeFilter";
@@ -32,20 +32,21 @@ import { RecordCode } from "../../components/RecordCode";
 import { RecordGrid } from "../../components/RecordGrid";
 import { Spinner } from "../../components/Spinner";
 import { TagFilterField } from "../../components/TagFilterField";
-import { ViewToggle, useViewMode } from "../../components/ViewToggle";
+import { useViewMode } from "../../components/ViewToggle";
 import { SortField } from "../../components/SortField";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
 import { useContributedColumns } from "../../hooks/useContributedColumns";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { projectRequestApi } from "./api";
 import { RequestFormModal, type RequestFormValues } from "./RequestFormModal";
 import { RequestColumnChooser } from "./RequestColumnChooser";
-import { requestColumns } from "./requestColumns";
+import { requestColumns, requestMarks } from "./requestColumns";
 import { RequestFilterFields } from "./RequestFilterFields";
 import { sortRequests, useRequestListFilters } from "./requestListState";
 import { usePainPointsAvailable } from "./usePainPointsAvailable";
@@ -75,6 +76,7 @@ export function ProjectRequestsPage() {
 
   const painPointsAvailable = usePainPointsAvailable(projectId);
   const filters = useRequestListFilters(scheme, "project", true, painPointsAvailable);
+  const listEmpty = usePageListEmpty(requests);
   const contributed = useContributedColumns<EnhancementRequest>("product_feedback_requests", {
     projectId, artefactType: "enhancement_request", rows: requests, rowId: (r) => r.id,
   });
@@ -94,7 +96,7 @@ export function ProjectRequestsPage() {
     if (!projectId) return;
     try {
       setRequests(await projectRequestApi.list(projectId, {
-        include_archived: filters.includeArchived, scoring_model: filters.requestedModels,
+        include_archived: filters.listEnded, scoring_model: filters.requestedModels,
         ...tagFilter.listFilters, project_scope: projectScope.scope,
       }));
       setLoadError(null);
@@ -103,7 +105,7 @@ export function ProjectRequestsPage() {
     }
   }
 
-  useLoadOnChange(reload, [projectId, filters.includeArchived, filters.requestedModels.join(","), tagFilter.query, projectScope.scope]);
+  useLoadOnChange(reload, [projectId, filters.listEnded, filters.requestedModels.join(","), tagFilter.query, projectScope.scope]);
 
   async function create(values: RequestFormValues, quickLinks: Parameters<typeof commitQuickLinks>[1], tags: string[]) {
     if (!projectId) return;
@@ -128,14 +130,15 @@ export function ProjectRequestsPage() {
   const rows = sortRequests(filtered, filters);
   const emptyBecauseOfOpenOnly = filters.openOnly && filtered.length === 0 && requests.some((r) => filters.matches(r, "open"));
   const params = addSharedListFilters(filters.filterParams(), tagFilter, projectScope);
+  const scopeLabel = (r: EnhancementRequest) => <ProjectScopeLabel row={r} />;
   const columns = requestColumns({
     scheme, models: filters.models, shown: filters.columns.visible, showLinkWarnings: true,
-    titleExtra: (r) => <ProjectScopeLabel row={r} />,
+    titleExtra: scopeLabel,
     codeCell: (r) => <RecordCode code={r.unique_code} ownerProjectCode={r.from_project_code} />,
   });
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title="Enhancement requests"
         records={{ projectId, recordType: "enhancement_request", filters: params.toString(), onImported: reload }}
@@ -157,37 +160,38 @@ export function ProjectRequestsPage() {
           </FilterPanel>
         }
       >
-        <div className="row" style={{ justifyContent: "flex-end", alignItems: "center" }}>
-          <div ref={setToolbarHost} className="row" style={{ alignItems: "center" }} />
-          {!(access?.can_triage && viewMode === "grid") && <RequestColumnChooser filters={filters} scheme={scheme} contributed={contributed} />}
-          {access?.can_triage && <ViewToggle mode={viewMode} onChange={setViewMode} showTilesOption={false} showGridOption />}
-        </div>
-        {access?.can_triage && viewMode === "grid" ? (
-          <RecordGrid
-            projectId={projectId} toolbarHost={toolbarHost} recordType="enhancement_request" filters={params.toString()}
-            contextKeys={["title"]}
-            recordHref={(row) => `/projects/${row.project_id ?? projectId}/modules/product_feedback/requests/${row.id}`}
-            onSaved={() => void reload()}
-          />
-        ) : (
-          <DirectoryTable
-            ariaLabel="Enhancement requests"
-            columns={[...columns, ...contributed.columns]}
-            rows={rows}
-            sort={filters.listSort.sort}
-            onSort={filters.listSort.onHeaderSort}
-            rowKey={(r) => r.id}
-            placements={{ projectId, artefactType: "enhancement_request", rowId: (r) => r.id }}
-            rowHref={(r) => `/projects/${rowProjectId(r, projectId)}/modules/product_feedback/requests/${r.id}`}
-            emptyState={
-              <p className="text-muted">
-                {emptyBecauseOfOpenOnly
-                  ? "No open requests. Set Status to All statuses to include delivered, declined and duplicate ones."
-                  : requests.length > 0 ? "No requests match these filters." : "No enhancement requests in this project yet."}
-              </p>
-            }
-          />
-        )}
+        <RecordList
+          view={[viewMode, setViewMode]} tile={{ name: (r) => r.title, extra: (r) => requestMarks(r, { titleExtra: scopeLabel, showLinkWarnings: true }) }}
+          tools={(
+            <>
+              <div ref={setToolbarHost} className="row" style={{ alignItems: "center" }} />
+              {!(access?.can_triage && viewMode === "grid") && <RequestColumnChooser filters={filters} scheme={scheme} empty={listEmpty} contributed={contributed} />}
+            </>
+          )}
+          grid={access?.can_triage && (
+            <RecordGrid
+              projectId={projectId} toolbarHost={toolbarHost} recordType="enhancement_request" filters={params.toString()}
+              contextKeys={["title"]}
+              recordHref={(row) => `/projects/${row.project_id ?? projectId}/modules/product_feedback/requests/${row.id}`}
+              onSaved={() => void reload()}
+            />
+          )}
+          ariaLabel="Enhancement requests"
+          columns={[...columns, ...contributed.columns]}
+          rows={rows}
+          sort={filters.listSort.sort}
+          onSort={filters.listSort.onHeaderSort}
+          rowKey={(r) => r.id}
+          placements={{ projectId, artefactType: "enhancement_request", rowId: (r) => r.id }}
+          rowHref={(r) => `/projects/${rowProjectId(r, projectId)}/modules/product_feedback/requests/${r.id}`}
+          emptyState={
+            <p className="text-muted">
+              {emptyBecauseOfOpenOnly
+                ? "No open requests. Set Status to All statuses to include completed, rejected and withdrawn ones."
+                : requests.length > 0 ? "No requests match these filters." : "No enhancement requests in this project yet."}
+            </p>
+          }
+        />
       </ListPageLayout>
 
       {creating && (

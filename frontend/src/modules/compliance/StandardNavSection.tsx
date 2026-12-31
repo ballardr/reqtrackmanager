@@ -1,7 +1,7 @@
 /**
  * Module: modules/compliance/StandardNavSection
  *
- * The "Standard" left-nav section (Overview/Details, Versions, History), registered through `module.ts`'s `standaloneWorkspaces`
+ * The "Standard" left-nav section (Overview/Details, Versions, Members, Reviews, History), registered through `module.ts`'s `standaloneWorkspaces`
  * (`modules/types.ts`) and rendered by `Layout.tsx` as a sibling of its "Project" section when the path matches
  * `/standards/(?!settings/)([^/]+)` (this module's declared `matchPath`). `Layout.tsx` never imports it. It uses `NavRailLink`
  * (exported from `components/Layout.tsx`) so links match core rail entries. It is a foldable `NavGroup` (`containsActive`: it
@@ -21,7 +21,7 @@
  * - Only `entityId` (the standard id) and `railCollapsed` are passed by the render contract, so the component resolves its
  *   `organization_id` through the global `getStandardById`, as `StandardWorkspacePage.tsx` does.
  */
-import { ChevronDown, ChevronRight, History, LayoutDashboard, ListChecks, Users } from "lucide-react";
+import { CalendarCheck, ChevronDown, ChevronRight, History, LayoutDashboard, ListChecks, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
@@ -115,6 +115,7 @@ export function StandardNavSection({ entityId, railCollapsed }: { entityId: stri
         {/* This standard's own standards_manager/standards_contributor
             working group. */}
         <NavRailLink to={`/standards/${entityId}/members`} label="Members" icon={<Users size={16} />} railCollapsed={railCollapsed} />
+        <NavRailLink to={`/standards/${entityId}/reviews`} label="Reviews" icon={<CalendarCheck size={16} />} railCollapsed={railCollapsed} />
         <NavRailLink to={`/standards/${entityId}/history`} label="History" icon={<History size={16} />} railCollapsed={railCollapsed} />
       </NavGroup>
     </>

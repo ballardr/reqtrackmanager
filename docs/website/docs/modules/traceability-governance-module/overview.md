@@ -9,9 +9,9 @@ The Traceability & Governance module has two halves that share one set of settin
 - **Governance** sets policy for lifecycles, approvals, reviews and baselines, once for the organisation as **profiles**, and shows how a project stands against it in **Governance health**.
 - **Traceability** states which links records are expected to have, shows where they are missing, handles approved exceptions, and produces matrices and coverage.
 
-Each half works without the other. The one dependency is that a missing link refuses a baseline or an approval only through the [baseline policy](./baseline-policies.md).
+Each half works without the other. They meet in the [baseline policy](./baseline-policies.md), through which a missing link refuses a baseline or an approval.
 
-For example, an organisation requires that every project passes a requirement through *Reviewed*, that Stakeholders may also decide change requests, that requirements are reviewed at least every 90 days, and that a stage baseline is refused when a requirement has no description. It writes this once as an Enforced profile; every project follows it, and one named project is exempt.
+For example, an organisation requires that every project passes a requirement through *Under review*, that Stakeholders may also decide change requests, that requirements are reviewed at least every 90 days, and that a stage baseline is refused when a requirement has no description. It writes this once as an Enforced profile; every project follows it, and one named project is exempt.
 
 | Project admin: Baseline policy |
 | --- |
@@ -41,8 +41,8 @@ A record type is governed when it uses the shared engine. The built-in default o
 
 | Policy | Record types |
 | --- | --- |
-| Lifecycle | Requirement, Change request, Traceability exception, Decision, Strategy, Future State, Guiding Principle, Pain Point, Open Question, Risk, Enhancement request, Persona, Stakeholder, Stakeholder need, Element, Connection, Diagram, State machine diagram, Compliance requirement assessment, Project stage, Component stage |
-| Approval | Requirement, Change request, Traceability exception, Decision, Strategy, Future State, Guiding Principle, Pain Point, Risk, Compliance requirement assessment |
+| Lifecycle | Requirement, Change request, Traceability exception, Decision, Strategy, Guiding Principle, Pain Point, Open Question, Risk, Enhancement request, Persona, Stakeholder, Stakeholder need, Element, Connection, Diagram, State machine diagram, Compliance requirement assessment, Project stage, Component stage |
+| Approval | Requirement, Change request, Traceability exception, Decision, Strategy, Guiding Principle, Pain Point, Risk, Compliance requirement assessment |
 | Review | Requirement, Risk, Compliance review, Stage status, Stage review, Traceability exception |
 | Baseline | Every record type a baseline holds: Requirements and the records of each module that supports baselines |
 
@@ -51,7 +51,7 @@ A module that is not enabled for a project contributes no types to it. A module 
 ## What Traceability is, and is not
 
 - **It reads the links; it does not own them.** Linking records is a [core feature](../../core-features/links-and-traceability.md). Switching Traceability off removes no link and stops no link being made.
-- **It computes status and blocks nothing.** Only the baseline policy refuses a baseline or an approval.
+- **It reports first, and refuses only where a rule says so.** A Blocking rule can refuse a link past its maximum and a forward change of status; the baseline policy decides whether it also refuses a baseline or an approval. See [Status and enforcement](./status-and-enforcement.md).
 - **It stores no copy of the links.** Statuses, matrices and coverage are generated when they are asked for.
 
 ```mermaid
@@ -61,6 +61,7 @@ flowchart LR
     EXC["Approved exceptions"] --> STATUS
     LINKS --> MATRIX["Matrices, orphans,<br/>link columns"]
     STATUS --> BASE["Baseline policy<br/>(Governance)"]
+    RULES -->|"Blocking rule"| REF["Refused link or<br/>change of status"]
 ```
 
 ## Parts of the module
@@ -93,9 +94,9 @@ flowchart LR
     MOD["Traceability & Governance"] --> NAV["Project navigation"]
     MOD --> PADM["Project Administration<br/>Governance"]
     MOD --> OADM["Organisation Administration<br/>Governance"]
-    NAV --> TP["Traceability<br/>Coverage, Matrices, Hierarchy, Exceptions"]
+    NAV --> TP["Traceability<br/>Coverage, Matrices, Rules, Exceptions"]
     NAV --> GH["Project status<br/>Stages, Governance health"]
-    PADM --> PSET["Profiles, Approval policy, Review policy,<br/>Baseline policy, Traceability rules, Health"]
+    PADM --> PSET["Governance overview, Profiles, Own profiles, Approval policy,<br/>Review policy, Link review policy, Baseline policy,<br/>Configuration requirements, Traceability rules, Health"]
     OADM --> OSET["Profiles, Project policies, Required groups,<br/>Cross-project traceability, Health"]
 ```
 
@@ -120,10 +121,13 @@ Organisation administrators hold the organisation permissions, and project admin
 
 Governance:
 
+- [Governance overview](./governance-overview.md): every governance setting of a project in one table, with its source, lock and the people who can change it.
 - [Profiles](./profiles.md): Enforced, Default and Opt-in, targets and exemptions.
 - [Lifecycle and approval policies](./lifecycle-and-approval-policies.md): required states, skipping, stage workflows and approver roles.
 - [Review policies](./review-policies.md): interval, reminder lead and default owner.
+- [Link review policies](./link-review-policies.md): what a link to a record that left force causes.
 - [Baseline policies](./baseline-policies.md): the checks that run before a baseline.
+- [Configuration requirements](./configuration-requirements.md): the modules, configuration checks and settings a project must have, at three levels, and what a profile applies or locks.
 - [Governance health](./governance-health.md): progress per record type, reviews due and check results, in three modes.
 - [Setup files](./setup-files.md): the whole configuration as one file, imported with a preview as a merge or a replace.
 

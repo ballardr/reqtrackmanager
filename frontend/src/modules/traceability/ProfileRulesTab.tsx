@@ -16,6 +16,7 @@ import { LoadFailed } from "../../components/LoadFailed";
 import { Spinner } from "../../components/Spinner";
 import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useAddRequest } from "../../hooks/useAddRequest";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
 import { RuleFormModal } from "./RuleFormModal";
@@ -24,6 +25,8 @@ import { TemplateChooserModal } from "./TemplateChooserModal";
 import { ruleTemplates } from "./templates";
 import type { Rule, RuleOptions, RuleValues } from "./ruleTypes";
 import { profileRuleApi } from "./traceabilityApi";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 type Dialog =
   | { kind: "create"; draft?: RuleValues }
@@ -36,12 +39,14 @@ type Dialog =
  * @param profileId The profile.
  */
 export function ProfileRulesTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.rules], "rules");
   const run = useMutation();
   const { showToast } = useToast();
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [options, setOptions] = useState<RuleOptions | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const addRequest = useAddRequest();
+  const [dialog, setDialog] = useState<Dialog | null>(addRequest === "rule" ? { kind: "create" } : null);
 
   const load = useCallback(async () => {
     try {
@@ -74,15 +79,19 @@ export function ProfileRulesTab({ orgId, profileId }: { orgId: string; profileId
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        <SplitButtonTrigger
-          icon={<Plus size={16} aria-hidden="true" />} label="New rule" onDefaultAction={() => setDialog({ kind: "create" })}
-          menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
-          alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
-        />
-      </div>
       <RulesTable
+        actions={(
+          <>
+            <SplitButtonTrigger
+              icon={<Plus size={16} aria-hidden="true" />} label="New rule" onDefaultAction={() => setDialog({ kind: "create" })}
+              menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
+              alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
+            />
+            <ListMenuItems items={exportItems} />
+          </>
+        )}
         ariaLabel="Profile rules" rules={rules} options={options} emptyText="This profile holds no traceability rule."
+        onOpen={(rule) => setDialog({ kind: "edit", rule })}
         rowMenu={(rule) => [
           { label: "Edit rule", onSelect: () => setDialog({ kind: "edit", rule }) },
           { label: "Delete rule", danger: true, onSelect: () => setDialog({ kind: "delete", rule }) },

@@ -32,8 +32,6 @@ from app.modules.stakeholders._principals import (
 from app.modules.stakeholders.enums import PersonaScope, PersonaStatus, StakeholderScope
 from app.modules.stakeholders.models import (
     Persona,
-    PersonaComment,
-    PersonaCommentFile,
     PersonaFile,
     PersonaTypeDefinition,
     PersonaVersion,
@@ -57,6 +55,7 @@ from app.modules.stakeholders.service import (
     transition_persona,
 )
 from app.services import module_attachments as att
+from app.services import withdrawal
 from app.services.audit import log_event
 from app.services.current_versions import current_versions
 from app.services.permissions import encode_permission
@@ -106,8 +105,7 @@ def persona_to_out(
         effective_weight, weight_source, override = context["weights"][persona.id]
     return PersonaOut.model_validate(dict(
         id=persona.id, scope=persona.scope, organization_id=persona.organization_id, project_id=persona.project_id,
-        unique_code=persona.unique_code, creator_id=persona.creator_id, is_archived=persona.is_archived, archived_at=persona.archived_at,
-        archived_by=persona.archived_by, name=version.name, description=version.description,
+        unique_code=persona.unique_code, creator_id=persona.creator_id, name=version.name, description=version.description,
         persona_type_id=type_ref,
         persona_type_name=(
             type_names[(version.org_type_id, version.project_type_id)] if type_names is not None
@@ -223,8 +221,7 @@ def validate_people(db: Session, organization_id: uuid.UUID, *user_ids: uuid.UUI
 # --- Comments and files (shared kit, see `services.module_attachments`) ---------------------
 
 PERSONA_ATTACHMENTS = att.AttachmentKit(
-    artefact_type=PERSONA_ARTEFACT_TYPE, label="Persona", comment_model=PersonaComment,
-    comment_file_model=PersonaCommentFile, file_model=PersonaFile, fk="persona_id", comment_out=PersonaCommentOut,
+    artefact_type=PERSONA_ARTEFACT_TYPE, label="Persona", file_model=PersonaFile, fk="persona_id", comment_out=PersonaCommentOut,
 )
 
 
@@ -233,14 +230,19 @@ def add_comment(db: Session, persona: Persona, user: User, body: str, **scope_id
     return att.add_comment(db, PERSONA_ATTACHMENTS, persona, user, body, **scope_ids)
 
 
-def list_comments(db: Session, persona: Persona) -> list[PersonaCommentOut]:
+def list_comments(db: Session, persona: Persona, user: User) -> list[PersonaCommentOut]:
     """Comments on a persona, oldest first."""
-    return att.list_comments(db, PERSONA_ATTACHMENTS, persona)
+    return att.list_comments(db, PERSONA_ATTACHMENTS, persona, user)
 
 
 def edit_comment(db: Session, persona: Persona, comment_id: uuid.UUID, user: User, body: str, **scope_ids) -> PersonaCommentOut:
     """Author-only edit; audit-logged."""
     return att.edit_comment(db, PERSONA_ATTACHMENTS, persona, comment_id, user, body, **scope_ids)
+
+
+def delete_comment(db: Session, persona: Persona, comment_id: uuid.UUID, user: User, **scope_ids) -> None:
+    """Deletes a comment and its files (its author, or a person holding `manage` on the type); audit-logged."""
+    att.delete_comment(db, PERSONA_ATTACHMENTS, persona, comment_id, user, **scope_ids)
 
 
 async def attach_to_comment(
@@ -381,10 +383,18 @@ def transition_persona_endpoint(
     comment: str | None, project_id: uuid.UUID | None,
 ) -> PersonaOut:
     """Runs a lifecycle transition (409 if illegal), commits and returns the
-    API shape."""
+    API shape. Moving to Withdrawn is a withdrawal with the reason Retired and moving a withdrawn persona to Active is a
+    reinstatement (`services.withdrawal`), so a record never leaves or re-enters force without them."""
     lock_row_for_update(db, Persona, persona.id)
     current = get_current_persona_version(db, persona.id)
-    apply_value_error_as_conflict(transition_persona, db, persona, current, new_status, actor, action=action, comment=comment)
+    if new_status == PersonaStatus.WITHDRAWN:
+        withdrawal.withdraw(
+            db, actor, "persona", persona.id, withdrawal.EndRequest(reason_kind="retired", note=comment),
+        )
+    elif current.status == PersonaStatus.WITHDRAWN and new_status == PersonaStatus.ACTIVE:
+        withdrawal.reinstate(db, actor, "persona", persona.id, comment or "Reinstated.")
+    else:
+        apply_value_error_as_conflict(transition_persona, db, persona, current, new_status, actor, action=action, comment=comment)
     db.commit()
     return persona_to_out(db, persona, get_current_persona_version(db, persona.id), project_id=project_id)
 

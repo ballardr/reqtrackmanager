@@ -15,9 +15,18 @@ from pydantic import BaseModel
 from app.modules.architecture.mcp_tools import build_mcp_tools
 from app.modules.architecture.module import _PROJECT_ROUTER_PREFIX
 from app.modules.architecture.project_router import router as project_router
-from app.modules.architecture.tests._helpers import add_member, make_architect, make_diagram, make_element, place_all, setup
+from app.modules.architecture.tests._helpers import (
+    add_member,
+    make_architect,
+    make_diagram,
+    make_element,
+    place_all,
+    project_base,
+    setup,
+)
 from app.modules.registry import ResolvedMcpTool, build_mcp_tool_manifest
 from tests.conftest import auth_headers
+from tests.record_urls import end_record
 
 PREFIX = "architecture_"
 
@@ -76,7 +85,7 @@ def _call(client, token: str, tool: str, **arguments: Any):
 def test_every_declared_tool_resolves_against_the_real_routes():
     declared = {t.name for t in build_mcp_tools(_PROJECT_ROUTER_PREFIX)}
     assert declared == set(_manifest()) - {n for n in _manifest() if n.startswith("get_") and n.endswith("_report")}
-    assert len(declared) == 51
+    assert len(declared) == 45
 
 
 def test_reads_are_get_and_non_mutating_and_the_rest_mutate():
@@ -324,8 +333,8 @@ def test_a_delete_is_refused_while_the_element_is_in_use(client, admin_token):
     parent = make_element(client, token, pid, "Parent")
     make_element(client, token, pid, "Child", parent_id=parent["id"])
     assert _call(client, token, "delete_element", project_id=pid, element_id=parent["id"]).status_code == 409
-    archived = _call(client, token, "archive_element", project_id=pid, element_id=parent["id"])
-    assert archived.status_code == 409
+    ended = end_record(client, f"{project_base(pid)}/elements/{parent['id']}", auth_headers(token))
+    assert ended.status_code == 409
 
 
 def test_an_agent_changes_a_block_diagram_through_its_text(client, admin_token):

@@ -19,7 +19,7 @@ test.describe("notifications page and favourites page", () => {
       await page.getByRole("link", { name: "Must expose a health-check endpoint", exact: true }).click();
       await expect.poll(() => recordActionNames(page, "Requirement")).not.toEqual([]);
       if ((await recordActionNames(page, "Requirement")).includes("Subscribe")) await chooseRecordAction(page, "Requirement", "Subscribe");
-      await page.getByPlaceholder("Add comment").fill(`E2E: triggering a notification for the notifications-page spec (${Date.now()}).`);
+      await page.getByRole("textbox", { name: "Add a comment" }).fill(`E2E: triggering a notification for the notifications-page spec (${Date.now()}).`);
       await page.getByRole("button", { name: "Add comment", exact: true }).click();
     });
 

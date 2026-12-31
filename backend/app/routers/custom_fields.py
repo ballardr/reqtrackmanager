@@ -59,7 +59,7 @@ def list_custom_fields(
     query = select(CustomFieldDefinition).where(CustomFieldDefinition.project_id == project_id)
     if entity_kind is not None:
         query = query.where(CustomFieldDefinition.entity_kind == entity_kind)
-    return db.scalars(query.order_by(CustomFieldDefinition.sort_order)).all()
+    return db.scalars(query.order_by(CustomFieldDefinition.sort_order, CustomFieldDefinition.id)).all()
 
 
 @router.delete("/{field_id}", status_code=status.HTTP_204_NO_CONTENT)

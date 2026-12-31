@@ -5,8 +5,8 @@
  * beside the calculated percentage, so the percentage cannot mislead), archive and unarchive, and two `Tabs`: "Requirements"
  * (`ApplicabilityTree`, §8-§10, §12, §16) and "Reviews" (`ReviewsPanel`, §17). It replaces the assignment list in the full
  * content column (`ProjectCompliancePage`'s `selected` state) rather than opening a `SidePanel`, because a requirement tree
- * editor needs more than 420px. The version-migration action (§27, `POST .../migrate-version`) is not surfaced here (see
- * `api.ts`).
+ * editor needs more than 420px. "Migrate to a newer version" (§27, `MigrateVersionModal`) is a row of the header menu while the
+ * assignment is active; a migration opens the new assignment through `onMigrated`.
  */
 import { useEffect, useState } from "react";
 import { Spinner } from "../../components/Spinner";
@@ -19,6 +19,7 @@ import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { ApplicabilityTree } from "./ApplicabilityTree";
 import * as complianceApi from "./api";
+import { MigrateVersionModal } from "./MigrateVersionModal";
 import { ReviewsPanel } from "./ReviewsPanel";
 import {
   COMPLIANCE_APPROVAL_STATE_LABEL,
@@ -26,6 +27,7 @@ import {
   COMPLIANCE_STATUS_LABEL,
   type ComplianceStatus,
   type ProjectCompliance,
+  type ProjectComplianceMigrationResult,
   type ProjectComplianceStatus,
 } from "./types";
 import { Badge } from "../../components/Badge";
@@ -42,6 +44,7 @@ export function ProjectComplianceDetail({
   orgUsers,
   onBack,
   onArchiveToggled,
+  onMigrated,
 }: {
   orgId: string;
   projectId: string;
@@ -50,9 +53,12 @@ export function ProjectComplianceDetail({
   orgUsers: OrgUser[];
   onBack: () => void;
   onArchiveToggled: (updated: ProjectCompliance) => void;
+  /** Called with the result of a version migration, whose new assignment replaces this one. */
+  onMigrated: (result: ProjectComplianceMigrationResult) => void;
 }) {
   const { showToast } = useToast();
   const [tab, setTab] = useState<DetailTabKey>("requirements");
+  const [migrating, setMigrating] = useState(false);
   // `status` carries `standard_id` for an active assignment; an archived one (excluded from `GET .../status`) is resolved
   // client-side (`api.ts::resolveStandardIdForVersion`) because no endpoint gives it directly.
   const [fetchedStandardId, setFetchedStandardId] = useState<string | null>(null);
@@ -116,9 +122,21 @@ export function ProjectComplianceDetail({
         back={{ onClick: onBack, label: "Compliance assignments" }}
         title={liveStatus ? `${liveStatus.standard_reference} — ${liveStatus.standard_name}` : "Compliance assignment"}
         subtitle={liveStatus?.version_label}
-        actions={[archiveAction.item]}
+        actions={[
+          ...(assignment.is_archived || resolvedStandardId === null
+            ? []
+            : [{ label: "Migrate to a newer version", onSelect: () => setMigrating(true) }]),
+          archiveAction.item,
+        ]}
       />
       {archiveAction.dialog}
+      {migrating && resolvedStandardId !== null && (
+        <MigrateVersionModal
+          orgId={orgId} projectId={projectId} standardId={resolvedStandardId} assignment={assignment}
+          onClose={() => setMigrating(false)}
+          onMigrated={(result) => { setMigrating(false); onMigrated(result); }}
+        />
+      )}
 
       {assignment.is_archived && (
         <p className="text-muted">This assignment is archived. It is retained for history but no longer counted as active.</p>
@@ -196,7 +214,9 @@ export function ProjectComplianceDetail({
       )}
       {tab === "reviews" && (
         <div {...tabPanelProps("project-compliance-detail", "reviews")}>
-          <ReviewsPanel projectId={projectId} projectComplianceId={assignment.id} organizationId={orgId} orgUsers={orgUsers} />
+          <ReviewsPanel
+            scope={{ kind: "project", projectId, projectComplianceId: assignment.id }} organizationId={orgId} orgUsers={orgUsers}
+          />
         </div>
       )}
     </div>

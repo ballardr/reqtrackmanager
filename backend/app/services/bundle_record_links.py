@@ -43,10 +43,11 @@ from app.models.relationship import ArtefactLink
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules.registry import get_linkable_artefact_types, read_artefact_summaries_for_bundle
+from app.services import link_review
 from app.services.bundle_common import BundleImportWarnings, UserResolver
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.link_types import ensure_org_link_type
-from app.services.relationships import create_link
+from app.services.relationships import BUNDLE_LINK_COLUMNS, create_link
 
 #: The key of a record's entry that names it for the links.
 LINK_KEY = "link_key"
@@ -220,8 +221,8 @@ def export_record_links(db: Session, collected: Collected, *, project: Project |
     records = {kind: ids for kind, ids in collected.records.items() if kind in linkable and ids}
     if not records:
         return []
-    links = list(db.scalars(
-        select(ArtefactLink)
+    links = list(db.execute(
+        select(*BUNDLE_LINK_COLUMNS)
         .where(
             or_(*_touching(records, "source"), *_touching(records, "target")), ArtefactLink.source_project_id.is_(None),
         )
@@ -274,6 +275,7 @@ def export_record_links(db: Session, collected: Collected, *, project: Project |
             "forward_name": link_type.forward_name if link_type else None,
             "reverse_name": link_type.reverse_name if link_type else None,
             "created_by_email": emails.get(link.created_by), "note": link.note,
+            "review": link_review.mark_to_bundle(link),
         })
     return entries
 
@@ -414,4 +416,5 @@ def _import_links(
         )
         note = entry.get("note")
         link.note = note[:_NOTE_MAX] if isinstance(note, str) and note else None
+        link_review.restore_mark(db, link, entry.get("review"))
     db.flush()

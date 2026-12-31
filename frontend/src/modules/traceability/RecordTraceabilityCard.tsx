@@ -7,6 +7,8 @@
  * Responsibilities:
  * - Show nothing where no rule applies, or where rules are off or the type is not judged (the read answers 404).
  * - Keep an excepted rule visibly apart from one that is met.
+ * - Under a requirement that is not met, list the linked records in the way (the ones the person may open) with a link to
+ *   each, so the way from a problem to its cause is one click.
  * - Read again when the record's links or exceptions change.
  *
  * Dependencies: `statusApi`, `api/recordChanges`.
@@ -17,10 +19,12 @@ import { Link } from "react-router-dom";
 
 import { useRecordRelationsVersion } from "../../api/recordChanges";
 import { Badge } from "../../components/Badge";
+import { BlockingRecords } from "../../components/BlockingRecords";
 import { CellText } from "../../components/CellText";
 import { DetailCard } from "../../components/DetailCard";
 import { RecordCode } from "../../components/RecordCode";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { withCountingHelp } from "./countingHelp";
 import { CountingNotice } from "./CountingNotice";
 import { exceptionPath } from "./paths";
 import {
@@ -56,6 +60,7 @@ function Leaf({ leaf }: { leaf: LeafStatus }) {
           {` ${leaf.count} linked, ${wanted} required`}
           {leaf.count > leaf.confirmed ? `, ${leaf.count - leaf.confirmed} carried over` : ""}
         </span>
+        <BlockingRecords blockers={leaf.blocking} hidden={leaf.hidden_blocking} />
       </span>
     </li>
   );
@@ -90,7 +95,11 @@ function Rule({ rule, projectId }: { rule: RuleStatus; projectId: string }) {
         <p className="text-muted" style={{ margin: 0, fontSize: "0.8rem" }}>
           {rule.enforced_at.length > 0
             ? `Enforced at: ${rule.enforced_at.map((point) => ENFORCEMENT_POINT_LABEL[point].toLowerCase()).join(", ")}.`
-            : rule.not_enforced_reason ? `Not enforced: ${NOT_ENFORCED_LABEL[rule.not_enforced_reason].toLowerCase()}.` : ""}
+            : rule.not_enforced_reason ? `Not enforced at approvals or baselines: ${NOT_ENFORCED_LABEL[rule.not_enforced_reason].toLowerCase()}.` : ""}
+          {rule.refuses_links ? " A link that would break it is refused when it is made." : ""}
+          {rule.refuses_moves && rule.state === "unmet"
+            ? ` ${rule.refuse_move_states ? `A change to ${rule.refuse_move_states.join(" or ")}` : "Every forward change of status"} is refused until it is met.`
+            : ""}
         </p>
       )}
     </section>
@@ -120,10 +129,10 @@ export function RecordTraceabilityCard({ projectId, artefactType, artefactId }: 
 
   return (
     <DetailCard
-      heading="Traceability" help={RECORD_STATUS_HELP}
+      heading="Traceability" help={withCountingHelp(RECORD_STATUS_HELP, status.cross_project_counting)}
       action={<Badge tone={RECORD_STATUS_TONE[status.status]}>{RECORD_STATUS_LABEL[status.status]}</Badge>}
     >
-      <CountingNotice projectId={projectId} counting={status.cross_project_counting} />
+      <CountingNotice leftOut={status.links_left_out} />
       {status.rules.map((rule) => <Rule key={rule.rule_id} rule={rule} projectId={projectId} />)}
       {status.unevaluated_rules.length > 0 && (
         <p className="text-muted" style={{ margin: 0 }}>{`Not evaluated: ${status.unevaluated_rules.join(", ")}.`}</p>

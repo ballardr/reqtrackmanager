@@ -15,7 +15,7 @@
  * "Inherited from parent project" / ...) and a one-click "Use inherited value" (docs/ux-style-guide.md principle 2 and
  * "Pattern: scoring and inherited settings"); the organisation route shows only the persona's own weight.
  *
- * Personas have no approval gate, so lifecycle is Activate / Retire / Reactivate, each behind a tier-1 `ConfirmDialog`
+ * Personas have no approval gate, so lifecycle is Activate and the shared Withdraw / Reinstate moves, each behind a tier-1 `ConfirmDialog`
  * with an optional comment (`useLifecycleTransition`). Mutating controls always render whatever the role; the backend
  * enforces `persona_owner` / `org_persona_owner` and a 403 surfaces as a toast. Owner and champion use
  * `RecordPrincipalField` (a user or a group; a project group only on a project persona) and assigning sends a partial
@@ -46,7 +46,6 @@ import { RecordDiscussion } from "../../components/RecordDiscussion";
 import { RecordHeader } from "../../components/RecordHeader";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { useLifecycleTransition, type LifecycleAction } from "../../components/useLifecycleTransition";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { RecordVisibilityControl } from "./RecordVisibilityControl";
 import { RepresentationPanel } from "./RepresentationPanel";
 import type { Persona, PersonaFieldValues, PersonaVersion } from "./types";
@@ -59,7 +58,6 @@ import { ORG_PERSONAS_SECTION_KEY } from "./orgResourceKeys";
 
 const TRANSITION_DONE: Record<LifecycleAction, string> = {
   activate: "Persona activated.",
-  retire: "Persona retired.",
 };
 
 export function PersonaDetailPage() {
@@ -172,28 +170,13 @@ export function PersonaDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Persona",
-    isArchived: persona?.is_archived ?? false,
-    hidden: !persona || readOnlyInProject,
-    archiveBody: "This Persona will no longer appear in the active list or be offered when scoring. Nothing is deleted.",
-    onToggle: async () => {
-      if (!scopeId || !persona) return;
-      await run(
-        () => (persona.is_archived ? scopedApi.unarchive(scopeId, persona.id) : scopedApi.archive(scopeId, persona.id)),
-        persona.is_archived ? "Persona unarchived." : "Persona archived.",
-      );
-    },
-  });
-
-  const { lifecycle, menuRows, dialog: lifecycleDialog } = useLifecycleTransition({
+  const { lifecycle, dialog: lifecycleDialog } = useLifecycleTransition({
     noun: "Persona",
     status: persona?.status ?? "draft",
     labels: PERSONA_STATUS_LABEL,
     descriptions: PERSONA_STATUS_DESCRIPTION,
     hidden: !persona || readOnlyInProject,
     activateBody: "An Active persona is offered as a target when scoring. A comment is optional.",
-    retireBody: "A Retired persona is no longer offered when scoring, but keeps its history and can be reactivated. A comment is optional.",
     onTransition: async (action, comment) => {
       if (!scopeId || !persona) return;
       await run(() => scopedApi[action](scopeId, persona.id, comment), TRANSITION_DONE[action]);
@@ -213,6 +196,7 @@ export function PersonaDetailPage() {
   return (
     <DetailLayout
       record={projectId ? { projectId, artefactType: "persona", artefactId: persona.id } : undefined}
+      organizationRecord={!projectId && organizationId ? { organizationId, artefactType: "persona", artefactId: persona.id } : undefined}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="persona" artefactId={persona.id} refreshToken={recordActivityKey(persona)} /> : undefined}
       aside={
         <ArtefactLinksPanel
@@ -226,6 +210,7 @@ export function PersonaDetailPage() {
         recordLabel="Persona"
         title={persona.name}
         code={persona.unique_code}
+        copy={{ artefactType: "persona", code: persona.unique_code, projectId, organizationId }}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="persona" artefactId={persona.id} /> : undefined}
         codeOwner={codeOwner}
         back={{ to: backLink, label: backLabel }}
@@ -233,16 +218,18 @@ export function PersonaDetailPage() {
           <>
             <Badge>{PERSONA_SCOPE_LABEL[persona.scope]}</Badge>
             <Badge tone={PERSONA_STATUS_TONE[persona.status]}>{PERSONA_STATUS_LABEL[persona.status]}</Badge>
-            {persona.is_archived && <Badge tone="muted">Archived</Badge>}
           </>
         }
         version={persona.version_number}
         subtitle={[persona.persona_type_name, persona.role_title].filter(Boolean).join(" · ") || "No type or role set"}
         onEdit={readOnlyInProject ? undefined : () => setEditing(true)}
-        actions={[...menuRows, archive.item]}
-        lifecycle={lifecycle}
+        endState={readOnlyInProject ? undefined : {
+          artefactType: "persona", recordId: persona.id, projectId, organizationId,
+          onChanged: () => void scopedApi.get(scopeId, persona.id).then(setPersona),
+          stateLabels: PERSONA_STATUS_LABEL, refreshKey: persona.status,
+        }}
+                lifecycle={lifecycle}
       />
-      {archive.dialog}
       {lifecycleDialog}
 
         {readOnlyInProject && (

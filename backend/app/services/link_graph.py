@@ -29,6 +29,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -36,6 +37,7 @@ from sqlalchemy.orm import Session
 from app.models.enums import CORE_ARTEFACT_TYPES, ArtefactType, LinkFlow, ProjectRole
 from app.models.organization import Organization
 from app.models.project import Project
+from app.models.record_outcome import RecordOutcome
 from app.models.relationship import ArtefactLink
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_action import RequirementAction
@@ -48,6 +50,7 @@ from app.modules.registry import (
     get_linkable_artefact_types,
     module_state_memo,
     prefetch_project_module_state,
+    summary_is_dropped,
 )
 from app.schemas.link_graph import (
     LinkGraphDirection,
@@ -55,7 +58,9 @@ from app.schemas.link_graph import (
     LinkGraphFlow,
     LinkGraphNode,
     LinkGraphOut,
+    LinkReviewMark,
 )
+from app.services import link_review
 from app.services.change_request_summary import change_request_summaries
 from app.services.link_nesting import RelatedProject, is_link_live, nesting_violation, related_projects
 from app.services.permissions import encode_permission
@@ -87,6 +92,7 @@ class _Walk:
     edges: dict[uuid.UUID, LinkGraphEdge] = field(default_factory=dict)
     hidden: set[_Key] = field(default_factory=set)
     unavailable: set[_Key] = field(default_factory=set)
+    hidden_review: int = 0
     truncated: bool = False
 
 
@@ -116,13 +122,13 @@ def _read_core_summaries(
     """The read behind `core_summaries`."""
     if artefact_type == _CHANGE_REQUEST:
         return change_request_summaries(db, project_ids, ids)
-    # Columns only: a summary needs a code, a name, a status and the archived flag, and a project-wide read (coverage, a
+    # Columns only: a summary needs a code, a name, a status, and a project-wide read (coverage, a
     # matrix, a rule) would otherwise build every record with its long text.
     if artefact_type == _REQUIREMENT:
         rows = db.execute(
             select(
                 Requirement.id, Requirement.project_id, Requirement.unique_code, RequirementVersion.name,
-                RequirementVersion.status, Requirement.is_archived,
+                RequirementVersion.status,
             )
             .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
             .where(
@@ -130,18 +136,18 @@ def _read_core_summaries(
             )
         ).all()
         return {
-            i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {name}", status=status.value, is_archived=archived)
-            for i, project_id, code, name, status, archived in rows
+            i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {name}", status=status.value)
+            for i, project_id, code, name, status in rows
         }
     actions = db.execute(
         select(
             RequirementAction.id, RequirementAction.project_id, RequirementAction.unique_code, RequirementAction.title,
-            RequirementAction.outcome_status, RequirementAction.is_archived,
+            RequirementAction.status,
         ).where(RequirementAction.id.in_(ids), RequirementAction.project_id.in_(project_ids))
     ).all()
     return {
-        i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {title}", status=outcome.value, is_archived=archived)
-        for i, project_id, code, title, outcome, archived in actions
+        i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {title}", status=status)
+        for i, project_id, code, title, status in actions
     }
 
 
@@ -354,7 +360,7 @@ class ArtefactResolver:
 def _node(resolver: ArtefactResolver, summary: ArtefactSummary, artefact_type: str, depth: int) -> LinkGraphNode:
     return LinkGraphNode(
         type=artefact_type, id=summary.id, type_label=get_artefact_type_label(artefact_type), label=summary.label,
-        status=summary.status, is_archived=summary.is_archived, depth=depth, project_id=summary.project_id,
+        status=summary.status, is_ended=summary_is_dropped(artefact_type, summary), depth=depth, project_id=summary.project_id,
         project_name=resolver.project_name(summary.project_id),
         project_code=resolver.project_code(summary.project_id),
         organization_code=resolver.organization_code(summary),
@@ -371,12 +377,66 @@ def is_locked_requirement(db: Session, artefact_type: str, artefact_id: uuid.UUI
     return version is not None and is_locked(version)
 
 
-def _can_link_record(db: Session, resolver: ArtefactResolver, artefact_type: str, artefact_id: uuid.UUID) -> bool:
-    """Whether the user may add and remove links on this record now: `link`/`manage` always, a
-    default role only while the record is not an approved requirement."""
+def _link_access(
+    db: Session, resolver: ArtefactResolver, artefact_type: str, artefact_id: uuid.UUID,
+) -> tuple[bool, Literal["approved", "permission"] | None]:
+    """Whether the user may add and remove links on this record now, and when not, why: `link`/`manage` always, a
+    default role only while the record is not an approved requirement. The reason is `"approved"` for a default role
+    stopped by an approved requirement and `"permission"` for a person with no right to link the type."""
     if resolver.can_link(artefact_type):
-        return True
-    return resolver.has_default_link_role(artefact_type) and not is_locked_requirement(db, artefact_type, artefact_id)
+        return True, None
+    if not resolver.has_default_link_role(artefact_type):
+        return False, "permission"
+    if is_locked_requirement(db, artefact_type, artefact_id):
+        return False, "approved"
+    return True, None
+
+
+def _review_mark(link: ArtefactLink, from_key: _Key) -> LinkReviewMark | None:
+    """The link's review mark as the edge shows it, `None` for a link with none."""
+    if link.review_end is None or link.review_kind is None or link.review_marked_at is None:
+        return None
+    return LinkReviewMark(
+        kind=link.review_kind, state=link.review_state, marked_at=link.review_marked_at,
+        ended_side="from" if link_review.ended_of(link) == from_key else "to",
+    )
+
+
+def _add_review_successors(db: Session, resolver: ArtefactResolver, walk: _Walk) -> None:
+    """Names the successor of each record that left force beside its marked edge, when the viewer may open it."""
+    ended: dict[str, set[uuid.UUID]] = defaultdict(set)
+    for edge in walk.edges.values():
+        if edge.review is not None:
+            ended[edge.from_type if edge.review.ended_side == "from" else edge.to_type].add(
+                edge.from_id if edge.review.ended_side == "from" else edge.to_id
+            )
+    if not ended:
+        return
+    successors: dict[_Key, _Key] = {}
+    for artefact_type, ids in sorted(ended.items()):
+        for outcome in db.scalars(
+            select(RecordOutcome).where(
+                RecordOutcome.artefact_type == artefact_type, RecordOutcome.artefact_id.in_(ids),
+                RecordOutcome.successor_id.is_not(None),
+            ).order_by(RecordOutcome.id)
+        ):
+            if outcome.successor_type is not None and outcome.successor_id is not None:
+                successors[(artefact_type, outcome.artefact_id)] = (outcome.successor_type, outcome.successor_id)
+    if not successors:
+        return
+    wanted: dict[str, set[uuid.UUID]] = defaultdict(set)
+    for kind, record in successors.values():
+        wanted[kind].add(record)
+    resolver.resolve(wanted)
+    for edge in walk.edges.values():
+        mark = edge.review
+        if mark is None:
+            continue
+        ended_key = (edge.from_type, edge.from_id) if mark.ended_side == "from" else (edge.to_type, edge.to_id)
+        found = successors.get(ended_key)
+        summary = None if found is None else resolver.visible(found)
+        if found is not None and summary is not None:
+            mark.successor_type, mark.successor_id, mark.successor_label = found[0], found[1], summary.label
 
 
 def _add_link_details(db: Session, walk: _Walk) -> None:
@@ -440,6 +500,7 @@ def build_link_graph(
     # (hidden, locked out, reparented), and no unrelated project's type is loaded.
     link_types: dict[uuid.UUID, RequirementLinkTypeDefinition] = {}
     root = _node(resolver, root_summary, root_type, 0)
+    root_key: _Key = (root_type, root_id)
     walk = _Walk(nodes={(root_type, root_id): root})
     frontier: set[_Key] = {(root_type, root_id)}
     follow_out = direction in (LinkGraphDirection.OUTGOING, LinkGraphDirection.BOTH)
@@ -487,6 +548,8 @@ def build_link_graph(
             summary = resolver.visible(to_key)
             if summary is None:
                 (walk.unavailable if resolver.is_unavailable(to_key) else walk.hidden).add(to_key)
+                if from_key == root_key and link.review_end is not None and link_review.dependant_of(link) == from_key:
+                    walk.hidden_review += 1
                 continue
             if to_key not in walk.nodes:
                 if len(walk.nodes) >= MAX_NODES:
@@ -504,14 +567,22 @@ def build_link_graph(
                 cross_project=cross,
                 nesting_permitted=not cross or link_type is None or _nesting_permitted(link, link_type, chain_cache),
                 dedicated=link_type is None or link_type.dedicated_endpoint, note=link.note,
+                review=_review_mark(link, from_key),
             )
         frontier = next_frontier
 
     _add_link_details(db, walk)
+    _add_review_successors(db, resolver, walk)
+    root_review = sum(
+        1 for edge in walk.edges.values()
+        if edge.review is not None and (edge.from_type, edge.from_id) == root_key and edge.review.ended_side == "to"
+    )
+    can_link, blocked_by = _link_access(db, resolver, root_type, root_id)
     return LinkGraphOut(
         root=root, nodes=list(walk.nodes.values()), edges=list(walk.edges.values()),
         truncated=walk.truncated or resolver.related_truncated,
         hidden_count=len(walk.hidden), unavailable_count=len(walk.unavailable),
-        can_link=_can_link_record(db, resolver, root_type, root_id),
+        can_link=can_link, link_blocked_by=blocked_by,
         can_propose=resolver.can_propose_link(root_type),
+        review_count=root_review + walk.hidden_review, hidden_review_count=walk.hidden_review,
     )

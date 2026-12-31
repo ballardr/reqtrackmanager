@@ -309,7 +309,7 @@ export function WorkflowStructure({
     }] : []),
   ];
 
-  const lanesShown = useOptionalColumns("workflow_pools_and_lanes", allLaneColumns, undefined, "sm");
+  const lanesShown = useOptionalColumns("workflow_pools_and_lanes", allLaneColumns, { empty: content.lanes.length === 0, size: "sm" });
 
   const areaMenu = (area: Area): ActionMenuItem[] => [
     { label: "Delete area", danger: true, onSelect: () => edit((c) => removeArea(c, area.id)) },
@@ -391,6 +391,7 @@ export function WorkflowStructure({
             }}
           >
             {bounded(POOLS_TABLE_WIDTH, (
+              // filter-not-needed: the pools and lanes of one workflow
               <DirectoryTable
                 ariaLabel="Pools and lanes" columns={lanesShown.columns} rows={treeRows} rowKey={(row) => row.lane.id} emptyState={null} compactLines
               />
@@ -427,6 +428,7 @@ export function WorkflowStructure({
             onMove={(move) => moveInList(move, moveAreaTo, `area ${areas.find((a) => a.id === move.id)?.name ?? ""}`)}
           >
             {bounded(AREAS_TABLE_WIDTH, (
+              // filter-not-needed: the areas of one service blueprint
               <DirectoryTable
                 ariaLabel="Areas" columns={areaColumns} rows={areas} rowKey={(area) => area.id} emptyState={null} compactLines
               />
@@ -448,6 +450,7 @@ export function WorkflowStructure({
             onMove={(move) => moveInList(move, moveStageTo, `stage ${stages.find((x) => x.id === move.id)?.name ?? ""}`)}
           >
             {bounded(STAGES_TABLE_WIDTH, (
+              // filter-not-needed: the stages of one workflow
               <DirectoryTable ariaLabel="Stages" columns={stageColumns} rows={stages} rowKey={(stage) => stage.id} emptyState={null} />
             ))}
           </RowReorder>

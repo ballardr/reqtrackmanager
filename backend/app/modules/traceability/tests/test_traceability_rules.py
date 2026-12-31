@@ -492,6 +492,7 @@ def test_a_rule_counts_the_records_it_applies_to_and_those_that_meet_it(client, 
     counted = scenario.evaluation(any_link)
     assert [p["project_id"] for p in counted.pop("projects")] == [pid]
     assert counted.pop("cross_project_counting") == "viewer"
+    assert counted.pop("links_left_out") is False
     assert counted == {
         "source_total": 3, "in_scope": 3, "satisfied": 2, "inherited": 0, "excepted": 0, "unsatisfied": 1, "problems": [],
         "leaves": [{"path": "", "label": "Links to Requirement (Stakeholder Requirement)", "met": 2, "inherited": 0, "unmet": 1}],
@@ -586,7 +587,7 @@ def test_an_untyped_link_from_an_action_satisfies_an_incoming_untyped_leaf(clien
     assert scenario.evaluation(typed_only)["satisfied"] == 0
 
 
-def test_a_link_to_an_archived_or_missing_record_does_not_satisfy_a_rule(client, admin_token):
+def test_a_link_to_an_archived_record_still_counts_until_a_link_review_policy_sets_it_aside(client, admin_token):
     scenario = Scenario(client, admin_token, "Rules Archived Org")
     facts = _derivation(client, scenario)
     token, pid = scenario.world.token, scenario.project["id"]
@@ -594,7 +595,8 @@ def test_a_link_to_an_archived_or_missing_record_does_not_satisfy_a_rule(client,
     assert scenario.evaluation(rule)["satisfied"] == 2
     resp = client.delete(f"/api/v1/projects/{pid}/requirements/{facts['stakeholder']}", headers=auth_headers(token))
     assert resp.status_code in (200, 204), resp.text
-    assert scenario.evaluation(rule)["satisfied"] == 0
+    # An archived far record is out of force, so the link is marked for review; with no link review policy it still counts.
+    assert scenario.evaluation(rule)["satisfied"] == 2
 
 
 def test_an_evaluation_is_counts_only(client, admin_token):
@@ -603,7 +605,7 @@ def test_an_evaluation_is_counts_only(client, admin_token):
     token, pid = scenario.world.token, scenario.project["id"]
     rule = _add_rule(client, token, pid)
     result = scenario.evaluation(rule)
-    counts = {"source_total", "in_scope", "satisfied", "inherited", "excepted", "unsatisfied", "leaves", "problems"}
+    counts = {"source_total", "in_scope", "satisfied", "inherited", "excepted", "unsatisfied", "leaves", "problems", "links_left_out"}
     assert set(result) == counts | {"cross_project_counting", "projects"}
     labels = {"project_id", "from_project_id", "from_project_name", "from_project_code"}
     assert [set(p) for p in result["projects"]] == [counts | labels]
@@ -754,6 +756,30 @@ def test_the_editor_options_list_types_fields_link_types_and_levels(client, admi
     assert (options["max_depth"], options["max_nodes"]) == (rule_tree.MAX_DEPTH, rule_tree.MAX_NODES)
     org_options = client.get(ORG.format(org=world.org["id"]) + "/rules/options", headers=auth_headers(world.token)).json()
     assert "Project Requirement" in {s for t in org_options["types"] if t["artefact_type"] == REQ for s in t["subtypes"]}
+
+
+def test_the_status_condition_offers_each_types_states_with_their_labels(client, admin_token):
+    world = _world(client, admin_token, "Rules Status Options Org")
+    project = world.project()
+    headers = auth_headers(world.token)
+    org_url = ORG.format(org=world.org["id"]) + "/rules/options"
+
+    for url in (_project_url(project["id"], "/options"), org_url):
+        fields = {f["key"]: f for f in client.get(url, headers=headers).json()["fields"]}
+        status_field = fields["status"]
+        assert status_field["options"] is None
+        requirement = status_field["options_by_type"][REQ]
+        keys = [c["value"] for c in requirement]
+        assert "in_review" in keys or "under_review" in keys
+        for choice in requirement:
+            assert choice["label"] and choice["label"] != choice["value"], choice
+        assert len(keys) == len(set(keys))
+        # A type with no lifecycle has no entry, so the editor falls back to typed text.
+        assert set(status_field["options_by_type"]) <= set(registry.get_lifecycles())
+        # A property with one closed set for every type keeps a flat list of value and label.
+        if url != org_url:
+            component = fields["component"]["options"]
+            assert component is None or all(set(c) == {"value", "label"} for c in component)
 
 
 def test_the_options_say_which_record_types_are_available_to_their_owner(client, admin_token):

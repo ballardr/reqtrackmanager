@@ -6,11 +6,17 @@ sidebar_position: 3
 
 ## What a baseline is
 
-A **baseline** is a permanent snapshot of every requirement that was in draft or reviewed status at the moment a project stage was approved. It answers, reliably and forever, "what did we commit to for this stage" — even if every one of those requirements is later modified through change requests. A stage with an approved baseline can't be deleted, because deleting it would rewrite that commitment out of history.
+A **baseline** is a permanent snapshot of a project's records at one moment. It is written in one of two ways:
+
+- **By a stage.** When a stage enters a status of the kind *Locked*, its requirements are approved, locked and recorded. It answers "what did we commit to for this stage", even after every one of those requirements has been changed through change requests. A stage with a baseline cannot be deleted.
+- **Manually.** A project manager records a baseline at any time. It has no stage, and approves and locks nothing.
+
+A baseline also holds the records of the modules that take part, such as the architecture. See [Stages and baselining](../core-features/stages-and-baselining.md).
 
 ```mermaid
 flowchart LR
-    Stage[Project stage] -->|approved| Baseline[Baseline snapshot]
+    Stage[Project stage] -->|enters a Locked status| Baseline[Baseline snapshot]
+    Manual[Project manager] -->|records manually| Snapshot[Baseline snapshot, nothing locked]
     Baseline --> Lock[Requirements locked]
     Lock -->|further change| CR[Change request]
     CR -->|approved| NewVersion[New requirement version]

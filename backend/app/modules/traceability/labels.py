@@ -11,7 +11,7 @@ Dependencies: `enums`.
 
 from __future__ import annotations
 
-from app.modules.traceability.enums import ExceptionStatus, RecordTraceabilityStatus, RuleLevel
+from app.modules.traceability.enums import ExceptionNoCoverReason, ExceptionStatus, RecordTraceabilityStatus, RuleLevel
 
 RECORD_STATUS_LABEL: dict[str, str] = {
     RecordTraceabilityStatus.COMPLETE.value: "Complete",
@@ -22,23 +22,30 @@ RECORD_STATUS_LABEL: dict[str, str] = {
 }
 
 RULE_LEVEL_LABEL: dict[str, str] = {
-    RuleLevel.INFORMATIONAL.value: "Informational",
+    RuleLevel.INFORMATIONAL.value: "Note",
     RuleLevel.WARNING.value: "Warning",
-    RuleLevel.REQUIRED.value: "Required",
+    RuleLevel.REQUIRED.value: "Blocking",
 }
 
 EXCEPTION_STATUS_LABEL: dict[str, str] = {
-    ExceptionStatus.REQUESTED.value: "Requested",
+    ExceptionStatus.UNDER_REVIEW.value: "Under review",
     ExceptionStatus.APPROVED.value: "Approved",
     ExceptionStatus.REJECTED.value: "Rejected",
     ExceptionStatus.WITHDRAWN.value: "Withdrawn",
-    ExceptionStatus.REVOKED.value: "Revoked",
+    ExceptionStatus.ABANDONED.value: "Abandoned",
+}
+
+EXCEPTION_NO_COVER_REASON_LABEL: dict[str, str] = {
+    ExceptionNoCoverReason.NOT_APPROVED.value: "Not approved",
+    ExceptionNoCoverReason.EXPIRED.value: "Expired",
+    ExceptionNoCoverReason.RULE_REMOVED.value: "Rule removed",
+    ExceptionNoCoverReason.NEEDS_ORGANISATION_APPROVAL.value: "Needs organisation approval",
 }
 
 EXCEPTION_STATUS_TONE: dict[str, str] = {
-    ExceptionStatus.REQUESTED.value: "info",
+    ExceptionStatus.UNDER_REVIEW.value: "info",
     ExceptionStatus.APPROVED.value: "accent",
     ExceptionStatus.REJECTED.value: "danger",
-    ExceptionStatus.WITHDRAWN.value: "muted",
-    ExceptionStatus.REVOKED.value: "danger",
+    ExceptionStatus.WITHDRAWN.value: "danger",
+    ExceptionStatus.ABANDONED.value: "muted",
 }

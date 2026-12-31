@@ -11,13 +11,17 @@ scope (project, not organisation), per the user's explicit scope call
 
 from __future__ import annotations
 
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.models.action_type import ActionTypeDefinition
+from app.schemas.names import name_of
+
 
 class ActionTypeCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(ActionTypeDefinition.name)]
 
 
 class ActionTypeUpdate(BaseModel):
@@ -25,7 +29,7 @@ class ActionTypeUpdate(BaseModel):
     renaming never disturbs any action currently of this type, since every
     reference points at the row's id, never its name."""
 
-    name: str
+    name: Annotated[str, name_of(ActionTypeDefinition.name)]
 
 
 class ActionTypeOut(BaseModel):

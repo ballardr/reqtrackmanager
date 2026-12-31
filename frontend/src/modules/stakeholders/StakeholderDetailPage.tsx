@@ -43,7 +43,7 @@ import { RecordDiscussion } from "../../components/RecordDiscussion";
 import { RecordHeader } from "../../components/RecordHeader";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { useLifecycleTransition, type LifecycleAction } from "../../components/useLifecycleTransition";
-import { useArchiveAction, useConfirmedAction } from "../../components/useConfirmedAction";
+import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { RecordVisibilityControl } from "./RecordVisibilityControl";
 import { RepresentationPanel } from "./RepresentationPanel";
 import { StakeholderFormModal } from "./StakeholderFormModal";
@@ -62,7 +62,6 @@ import { markdownPlainText } from "../../utils/markdownPlain";
 
 const TRANSITION_DONE: Record<LifecycleAction, string> = {
   activate: "Stakeholder activated.",
-  retire: "Stakeholder retired.",
 };
 
 export function StakeholderDetailPage() {
@@ -210,19 +209,6 @@ export function StakeholderDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Stakeholder",
-    isArchived: stakeholder?.is_archived ?? false,
-    hidden: !stakeholder || readOnlyInProject,
-    archiveBody: "This Stakeholder will no longer appear in the active list. Nothing is deleted.",
-    onToggle: async () => {
-      if (!scopeId || !stakeholder) return;
-      await run(
-        () => (stakeholder.is_archived ? scopedApi.unarchive(scopeId, stakeholder.id) : scopedApi.archive(scopeId, stakeholder.id)),
-        stakeholder.is_archived ? "Stakeholder unarchived." : "Stakeholder archived.",
-      );
-    },
-  });
   const eraseAction = useConfirmedAction({
     label: "Delete permanently",
     danger: true,
@@ -236,14 +222,13 @@ export function StakeholderDetailPage() {
     onConfirm: erase,
   });
 
-  const { lifecycle, menuRows, dialog: lifecycleDialog } = useLifecycleTransition({
+  const { lifecycle, dialog: lifecycleDialog } = useLifecycleTransition({
     noun: "Stakeholder",
     status: stakeholder?.status ?? "draft",
     labels: STAKEHOLDER_STATUS_LABEL,
     descriptions: STAKEHOLDER_STATUS_DESCRIPTION,
     hidden: !stakeholder || readOnlyInProject,
     activateBody: "An Active stakeholder is part of the current stakeholder register. A comment is optional.",
-    retireBody: "A Retired stakeholder is no longer part of the current register, but keeps its history and can be reactivated. A comment is optional.",
     onTransition: async (action, comment) => {
       if (!scopeId || !stakeholder) return;
       await run(() => scopedApi[action](scopeId, stakeholder.id, comment), TRANSITION_DONE[action]);
@@ -260,6 +245,7 @@ export function StakeholderDetailPage() {
   return (
     <DetailLayout
       record={projectId ? { projectId, artefactType: "stakeholder", artefactId: stakeholder.id } : undefined}
+      organizationRecord={!projectId && organizationId ? { organizationId, artefactType: "stakeholder", artefactId: stakeholder.id } : undefined}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="stakeholder" artefactId={stakeholder.id} refreshToken={recordActivityKey(stakeholder)} /> : undefined}
       aside={
         <ArtefactLinksPanel
@@ -273,6 +259,7 @@ export function StakeholderDetailPage() {
         recordLabel="Stakeholder"
         title={stakeholder.name}
         code={stakeholder.unique_code}
+        copy={{ artefactType: "stakeholder", code: stakeholder.unique_code, projectId, organizationId }}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="stakeholder" artefactId={stakeholder.id} /> : undefined}
         codeOwner={codeOwner}
         back={{ to: listPath, label: backLabel }}
@@ -280,16 +267,19 @@ export function StakeholderDetailPage() {
           <>
             <Badge>{STAKEHOLDER_SCOPE_LABEL[stakeholder.scope]}</Badge>
             <Badge tone={STAKEHOLDER_STATUS_TONE[stakeholder.status]}>{STAKEHOLDER_STATUS_LABEL[stakeholder.status]}</Badge>
-            {stakeholder.is_archived && <Badge tone="muted">Archived</Badge>}
           </>
         }
         version={stakeholder.version_number}
         subtitle={[stakeholder.stakeholder_type_name, stakeholder.role, stakeholder.organisation_group].filter(Boolean).join(" · ") || "No type or role set"}
         onEdit={readOnlyInProject ? undefined : () => setEditing(true)}
-        actions={[...menuRows, archive.item, eraseAction.item]}
+        endState={readOnlyInProject ? undefined : {
+          artefactType: "stakeholder", recordId: stakeholder.id, projectId, organizationId,
+          onChanged: () => void scopedApi.get(scopeId, stakeholder.id).then(setStakeholder),
+          stateLabels: STAKEHOLDER_STATUS_LABEL, refreshKey: stakeholder.status,
+        }}
+        actions={[eraseAction.item]}
         lifecycle={lifecycle}
       />
-      {archive.dialog}
       {lifecycleDialog}
       {eraseAction.dialog}
 

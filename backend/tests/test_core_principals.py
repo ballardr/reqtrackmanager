@@ -959,12 +959,13 @@ def test_a_watching_group_notifies_its_members_who_can_view_the_project(client, 
     got = client.get(f"/api/v1/projects/{pid}/requirements/{requirement['id']}", headers=auth_headers(tokens["insider"])).json()
     assert got["is_subscribed"] is False, "is_subscribed means the caller subscribed themselves"
     listed = client.get(url, headers=auth_headers(tokens["insider"])).json()
-    assert [(w["type"], w["id"]) for w in listed] == [("org_group", team), ("user", ids["direct"])], (
-        "the list holds the group and the person who subscribed themselves"
+    admin_id = _me(client, admin_token)
+    assert [(w["type"], w["id"]) for w in listed] == [("org_group", team), ("user", ids["direct"]), ("user", admin_id)], (
+        "the list holds the group, the person who subscribed themselves and the commenter, whose first comment subscribed them"
     )
 
     removed = client.delete(f"{url}/org_group/{team}", headers=h)
-    assert removed.status_code == 200 and [w["id"] for w in removed.json()] == [ids["direct"]]
+    assert removed.status_code == 200 and [w["id"] for w in removed.json()] == [ids["direct"], admin_id]
     client.post(f"/api/v1/projects/{pid}/requirements/{requirement['id']}/comments", json={"body": "Second"}, headers=h)
     assert len(_comment_notifications(client, tokens["insider"], requirement["id"])) == 1
 
@@ -1028,7 +1029,7 @@ def test_a_user_can_be_set_as_a_watcher_and_is_listed_with_the_people_who_subscr
     assert len(_comment_notifications(client, tokens["self"], requirement["id"])) == 1
 
     removed = client.delete(f"{url}/user/{ids['added']}", headers=h)
-    assert removed.status_code == 200 and [w["id"] for w in removed.json()] == [ids["self"]]
+    assert removed.status_code == 200 and [w["id"] for w in removed.json()] == [ids["self"], _me(client, admin_token)]
     client.post(f"/api/v1/projects/{pid}/requirements/{requirement['id']}/comments", json={"body": "Again"}, headers=h)
     assert len(_comment_notifications(client, tokens["added"], requirement["id"])) == 1, "no longer watching"
     with SessionLocal() as db:

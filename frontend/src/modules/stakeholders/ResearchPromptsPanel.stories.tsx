@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { chooseMove } from "../../testing/rowDrag";
 import { withToast } from "../../testing/storybook-helpers";
 import { ResearchPromptsPanel } from "./ResearchPromptsPanel";
 import type { EngagementPrompt } from "./types";
@@ -36,9 +37,7 @@ export const ListsPromptsInOrderWithTheirNotes: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Walk me through a typical inspection")).toBeInTheDocument());
     await expect(canvas.getByText("Starts with the checklist.")).toBeInTheDocument();
-    // The first cannot move up and the last cannot move down.
-    await expect(canvas.getByRole("button", { name: "Move Walk me through a typical inspection up" })).toBeDisabled();
-    await expect(canvas.getByRole("button", { name: "Move What slows you down? down" })).toBeDisabled();
+    await expect(canvas.getAllByRole("button", { name: /^Move / })).toHaveLength(2);
   },
 };
 
@@ -73,10 +72,8 @@ export const MovesAPromptDown: Story = {
     spyOn(api, "post").mockResolvedValue(PROMPTS);
   },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Move Walk me through a typical inspection down" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Move Walk me through a typical inspection down" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/p1/move`, { direction: "down" }));
+    await chooseMove(canvasElement, "Walk me through a typical inspection", "Move down");
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/p1/move`, { position: 2 }));
   },
 };
 

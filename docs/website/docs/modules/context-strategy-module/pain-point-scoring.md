@@ -2,7 +2,7 @@
 sidebar_position: 17.5
 ---
 
-# Pain Point scoring
+# Pain point scoring
 
 A Low/Medium/High priority can't rank thirty "High" Pain Points, and a problem that is trivial for one persona can make the product unusable for another. Scoring ranks Pain Points on a set of criteria, scored for the whole Pain Point (**General**) and **per persona** where a persona differs, and keeps any problem that blocks a persona visible however the numbers are averaged.
 
@@ -77,7 +77,8 @@ flowchart LR
 
 Read left to right: each changed Pain Point is saved on its own, so one refusal never stops the others.
 
-- Changed cells are tinted and counted on the **Save N changes** button. The undo button discards the changes and puts the saved values back. The grid has no Reload button; refresh the page to read the list again.
+- Changed cells are tinted and counted on the **Save N changes** button, and Cmd+S (Mac) or Ctrl+S saves them. The undo button discards the changes and puts the saved values back. The grid has no Reload button; refresh the page to read the list again.
+- Changes that are not saved stay as a draft in this browser and come back when you open the grid again. A change is not restored when its Pain Point has changed since; a message says how many were left out. The grid never saves by itself, because each changed Pain Point is its own saved update.
 - Switching to the grid leaves the filter panel as it was. Collapse it to give the table the full width; the **Filters** button beside the list actions menu brings it back, and collapsing never clears a filter. Every list page's filter panel has a round collapse button in its header.
 - The **Editing** column says whether each row can be edited (**Editable**, **Partly editable** or **Read-only**) with the reason on hover, next to the Pain Point's **Status**. The **Columns** button (table icon), the undo button and **Save** sit on the same row as the List and Grid buttons, before them. The **Columns** button opens a menu that chooses which columns show, including read-only ones such as Source or Impact; your choice is remembered.
 - The grid edits the **General** scores of every criterion the project offers; persona overrides are set on the Pain Point and are left as they are when a General cell is saved. A Pain Point at a terminal outcome is read-only, with the reason on hover.
@@ -120,7 +121,7 @@ A **Blocker** badge shows whenever any counted persona rates Severity at the axi
 | The Pain Point list with the Score column |
 | --- |
 | Switching the model or roll-up re-ranks the list; the filters narrow it to open items, Blockers, scored or not scored, and in or out intentional limitations |
-| ![Pain Point list with a Score column showing bands such as Critical, Medium and Not scored, a Blocker badge, an Intentional badge, a scoring model and roll-up selector, and a Hide intentional limitations filter](../../../static/img/screenshots/pain-point-list.png) |
+| ![Pain Points list for the Falcon-3 project showing eight Pain Points with status, score and traceability columns, a Blocker badge, and an Intentional badge](../../../static/img/screenshots/pain-point-list.png) |
 
 - The filter panel can narrow the list to **Open only**, **Blockers only**, **Scoring** (scored or not scored), and **Hide** or **Only intentional limitations**. [Report figures](./reports.md#following-a-figure) open the list with these already applied.
 - **Not scored** means no persona has every input the chosen model needs. It is a gap, not a low priority: switch to a model whose inputs you have, or score it.
@@ -149,7 +150,7 @@ The page never fails on a missing persona.
 
 Levels belong to the organisation (a project can edit the levels of a criterion it defined itself); a project can also change the default model, the models offered, the rating bands and the cell ratings.
 
-| Setting | Organisation (**Org Management → Pain Points → Pain Point Scoring**) | Project (**Project Admin → Pain Points → Pain Point Scoring**) |
+| Setting | Organisation (**Org Management → Pain Points → Pain point scoring**) | Project (**Project Admin → Pain Points → Pain point scoring**) |
 | --- | --- | --- |
 | Levels per criterion (name, weight, guidance) | Edit, add, delete (at least two per criterion; deleting an in-use level asks where to move its scores) | Read-only, except a criterion the project defined |
 | Models offered | Choose which models appear when scoring and viewing (the default is always offered) | Override, or use the inherited value |
@@ -160,7 +161,7 @@ Levels belong to the organisation (a project can edit the levels of a criterion 
 
 | Organisation scoring settings | Project scoring settings |
 | --- | --- |
-| ![Organisation Pain Point Scoring settings showing the default model and the editable Severity levels, with Frequency, Confidence and rating bands below](../../../static/img/screenshots/pain-point-scoring-org.png) | ![Project Pain Point Scoring settings showing a custom default model of Severity × Frequency, the read-only levels summary, and the start of the rating bands](../../../static/img/screenshots/pain-point-scoring-project.png) |
+| ![Organisation Pain point scoring settings showing the default model, the models shown side by side and the start of the Criteria card](../../../static/img/screenshots/pain-point-scoring-org.png) | ![Project Pain point scoring settings showing a custom default model of Severity × Frequency, the models shown side by side and the start of the Criteria card](../../../static/img/screenshots/pain-point-scoring-project.png) |
 
 ### Your own criteria and models
 

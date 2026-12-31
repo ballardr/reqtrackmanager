@@ -342,7 +342,7 @@ def test_requirements_sql_filters_and_sort_match_what_python_would_return(client
     code = made["Zeta"]["unique_code"]
     assert listed(search=code.lower())[1] == ["Zeta"] and listed(search="no such text")[1] == []
     assert listed(has_comments="true")[1] == ["Zeta"]
-    assert listed(only_watched="true")[1] == ["beta y"]
+    assert sorted(listed(only_watched="true")[1]) == ["Zeta", "beta y"]  # a commenter watches the record
     resp, got = listed(keyword="EVEN", sort="name", limit=2, offset=1)
     even = sorted((n for i, n in enumerate(names) if i % 2 == 0), key=str.lower)
     assert got == even[1:3] and resp.headers["X-Total-Count"] == str(len(even))

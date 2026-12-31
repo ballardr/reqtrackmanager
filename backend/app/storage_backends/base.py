@@ -10,7 +10,11 @@ retrieve bytes for that key.
 
 from __future__ import annotations
 
-from typing import Protocol
+from collections.abc import Iterator
+from typing import IO, Protocol
+
+#: The size of one piece of a stored file read as a stream.
+STREAM_CHUNK_BYTES = 1024 * 1024
 
 
 class FileStorageBackend(Protocol):
@@ -20,6 +24,18 @@ class FileStorageBackend(Protocol):
 
     def save(self, key: str, data: bytes) -> None:
         """Stores `data` under `key`, creating/overwriting as needed."""
+        ...
+
+    def save_file(self, key: str, file: IO[bytes]) -> None:
+        """Stores a seekable open file from its start under `key` without holding it whole in memory; the caller closes it."""
+        ...
+
+    def stream(self, key: str) -> Iterator[bytes]:
+        """The data stored under `key`, in pieces. The key is resolved before the first piece is asked for.
+
+        Raises:
+            FileNotFoundError: If no data is stored under `key`.
+        """
         ...
 
     def read(self, key: str) -> bytes:

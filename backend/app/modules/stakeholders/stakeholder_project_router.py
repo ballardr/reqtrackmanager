@@ -52,7 +52,6 @@ from app.modules.stakeholders.schemas import (
 from app.modules.stakeholders.service import (
     STAKEHOLDER_ARTEFACT_TYPE,
     STAKEHOLDER_TYPES,
-    archive_record,
     clear_project_stakeholder_visibility,
     delete_represents_link,
     get_current_stakeholder_version,
@@ -64,9 +63,9 @@ from app.modules.stakeholders.service import (
     project_stakeholders,
     set_project_stakeholder_visibility,
     suggest_cadence,
-    unarchive_record,
 )
 from app.schemas.file import FileAssetOut
+from app.schemas.project import OrderMove
 from app.schemas.type_vocabulary import (
     EffectiveTypeOut,
     HiddenTypeOut,
@@ -77,11 +76,17 @@ from app.schemas.type_vocabulary import (
     RestoreTypesRequest,
 )
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
 from app.services.tags import TagFilter
-from app.services.type_vocabulary_routes import list_hidden_types, remove_project_type, restore_hidden_types
+from app.services.type_vocabulary_routes import (
+    list_hidden_types,
+    move_project_type,
+    remove_project_type,
+    restore_hidden_types,
+)
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/modules/stakeholders", tags=["stakeholders-project"])
 
@@ -170,6 +175,19 @@ def override_project_stakeholder_type(
     db.commit()
     db.refresh(row)
     return row
+
+
+@router.post("/stakeholder-types/{type_ref_id}/move", response_model=list[EffectiveTypeOut])
+def move_project_stakeholder_type(
+    project_id: UUID, type_ref_id: UUID, payload: OrderMove, current_user: User = Depends(_require_view),
+    db: Session = Depends(get_db),
+):
+    """Moves a type in this project's list, one place up or down or to a position, and returns the list. The
+    organisation's order is unchanged."""
+    project = _project(db, project_id)
+    _require_manage(db, current_user, project)
+    move_project_type(db, STAKEHOLDER_TYPES, project, type_ref_id, payload, current_user, "project_stakeholder_type")
+    return STAKEHOLDER_TYPES.resolve_effective(db, project_id, project.organization_id)
 
 
 @router.delete("/stakeholder-types/{type_ref_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -378,40 +396,12 @@ def erase_project_stakeholder(
     sh.erase_stakeholder_endpoint(db, stakeholder, current_user)
 
 
-@router.post("/stakeholders/{stakeholder_id}/archive", response_model=StakeholderOut)
-def archive_project_stakeholder(
-    project_id: UUID, stakeholder_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    project = _project(db, project_id)
-    stakeholder = _get(db, project_id, stakeholder_id)
-    _require_manage(db, current_user, project)
-    archive_record(db, stakeholder, current_user)
-    log_event(db, entity_type=STAKEHOLDER_ARTEFACT_TYPE, entity_id=stakeholder.id, action="archived",
-              actor_id=current_user.id, project_id=project_id)
-    db.commit()
-    return _out(db, stakeholder)
-
-
-@router.post("/stakeholders/{stakeholder_id}/unarchive", response_model=StakeholderOut)
-def unarchive_project_stakeholder(
-    project_id: UUID, stakeholder_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    project = _project(db, project_id)
-    stakeholder = _get(db, project_id, stakeholder_id)
-    _require_manage(db, current_user, project)
-    unarchive_record(db, stakeholder)
-    log_event(db, entity_type=STAKEHOLDER_ARTEFACT_TYPE, entity_id=stakeholder.id, action="unarchived",
-              actor_id=current_user.id, project_id=project_id)
-    db.commit()
-    return _out(db, stakeholder)
-
-
 @router.post("/stakeholders/{stakeholder_id}/activate", response_model=StakeholderOut)
 def activate_project_stakeholder(
     project_id: UUID, stakeholder_id: UUID, payload: StakeholderTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`RETIRED` -> `ACTIVE`."""
+    """`DRAFT` -> `ACTIVE`, or Reinstate for a withdrawn record."""
     project = _project(db, project_id)
     stakeholder = _get(db, project_id, stakeholder_id)
     _require_manage(db, current_user, project)
@@ -426,12 +416,12 @@ def retire_project_stakeholder(
     project_id: UUID, stakeholder_id: UUID, payload: StakeholderTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`ACTIVE` -> `RETIRED`."""
+    """`ACTIVE` -> `WITHDRAWN` with the reason Retired."""
     project = _project(db, project_id)
     stakeholder = _get(db, project_id, stakeholder_id)
     _require_manage(db, current_user, project)
     return sh.transition_stakeholder_endpoint(
-        db, stakeholder, StakeholderStatus.RETIRED, current_user, action="retired",
+        db, stakeholder, StakeholderStatus.WITHDRAWN, current_user, action="withdrawn",
         comment=payload.comment if payload else None,
     )
 
@@ -519,7 +509,7 @@ def add_project_stakeholder_comment(
 def list_project_stakeholder_comments(
     project_id: UUID, stakeholder_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    return sh.list_comments(db, get_visible_stakeholder(db, _project(db, project_id), stakeholder_id))
+    return sh.list_comments(db, get_visible_stakeholder(db, _project(db, project_id), stakeholder_id), current_user)
 
 
 @router.patch("/stakeholders/{stakeholder_id}/comments/{comment_id}", response_model=StakeholderCommentOut)
@@ -529,6 +519,22 @@ def edit_project_stakeholder_comment(
 ):
     stakeholder = get_visible_stakeholder(db, _project(db, project_id), stakeholder_id)
     return sh.edit_comment(db, stakeholder, comment_id, current_user, payload.body, project_id=project_id)
+
+
+@router.delete("/stakeholders/{stakeholder_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project_stakeholder_comment(
+    project_id: UUID, stakeholder_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    stakeholder = get_visible_stakeholder(db, _project(db, project_id), stakeholder_id)
+    sh.delete_comment(db, stakeholder, comment_id, current_user, project_id=project_id)
+
+
+add_reaction_routes(
+    router, sh.STAKEHOLDER_ATTACHMENTS, collection="/stakeholders", record_param="stakeholder_id", view=_require_view,
+    get_record=lambda db, ids, user: get_visible_stakeholder(db, _project(db, ids["project_id"]), ids["stakeholder_id"]),
+)
 
 
 @router.post("/stakeholders/{stakeholder_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

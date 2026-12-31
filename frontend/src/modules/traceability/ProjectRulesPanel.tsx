@@ -22,17 +22,21 @@ import { useCallback, useState } from "react";
 
 import type { ActionMenuItem } from "../../components/ActionMenu";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { ListMenuItems } from "../../components/ListActions";
 import { LoadFailed } from "../../components/LoadFailed";
+import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 import { ProjectDefinitionNotice } from "../../components/ProjectDefinitionNotice";
 import { RestoreOrgDefaultsButton } from "../../components/RestoreOrgDefaultsButton";
 import { Spinner } from "../../components/Spinner";
 import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useAddRequest } from "../../hooks/useAddRequest";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
 import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { RuleCountsDialog } from "./RuleCountsDialog";
 import { RuleFormModal } from "./RuleFormModal";
+import { RuleSummaryDialog } from "./RuleSummaryDialog";
 import { RulesTable } from "./RulesTable";
 import { TemplateChooserModal } from "./TemplateChooserModal";
 import { ruleTemplates } from "./templates";
@@ -45,17 +49,20 @@ type Dialog =
   | { kind: "edit"; rule: Rule }
   | { kind: "delete"; rule: Rule }
   | { kind: "hide"; rule: Rule }
-  | { kind: "results"; rule: Rule };
+  | { kind: "results"; rule: Rule }
+  | { kind: "summary"; rule: Rule };
 
 /** @param projectId The project whose rules are shown. */
 export function ProjectRulesPanel({ projectId }: { projectId: string }) {
+  const exportItems = usePolicyKindExport("project", projectId, [POLICY_KIND.rules], "rules");
   const run = useMutation();
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectRules | null>(null);
   const [options, setOptions] = useState<RuleOptions | null>(null);
   const [readerOptions, setReaderOptions] = useState<EditorOptions | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const addRequest = useAddRequest();
+  const [dialog, setDialog] = useState<Dialog | null>(addRequest === "rule" ? { kind: "create" } : null);
   const definition = useProjectDefinition(projectId, "traceability_rule");
 
   const load = useCallback(async () => {
@@ -110,34 +117,37 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
-      {data.can_manage && (
-        <div className="row" style={{ justifyContent: "flex-end" }}>
-          <RestoreOrgDefaultsButton
-            noun="rules"
-            hidden={data.rules.filter((rule) => rule.hidden).map((rule) => ({ id: rule.id, name: rule.name }))}
-            onRestore={async (ids) => {
-              await ruleApi.restore(projectId, ids);
-              showToast("Rules shown again.");
-              await load();
-            }}
-          />
-          {definition.allowed && (
-            <SplitButtonTrigger
-              icon={<Plus size={16} aria-hidden="true" />} label="New rule" disabled={!options}
-              onDefaultAction={() => setDialog({ kind: "create" })} menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
-              alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
-            />
-          )}
-        </div>
-      )}
       <RulesTable
+        actions={data.can_manage && (
+          <>
+            <RestoreOrgDefaultsButton
+              noun="rules"
+              hidden={data.rules.filter((rule) => rule.hidden).map((rule) => ({ id: rule.id, name: rule.name }))}
+              onRestore={async (ids) => {
+                await ruleApi.restore(projectId, ids);
+                showToast("Rules shown again.");
+                await load();
+              }}
+            />
+            {definition.allowed && (
+              <SplitButtonTrigger
+                icon={<Plus size={16} aria-hidden="true" />} label="New rule" disabled={!options}
+                onDefaultAction={() => setDialog({ kind: "create" })} menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
+                alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
+              />
+            )}
+            <ListMenuItems items={exportItems} />
+          </>
+        )}
         project ariaLabel="Traceability rules" rules={data.rules} options={options ?? readerOptions} rowMenu={rowMenu}
+        onOpen={(rule) => setDialog({ kind: options && (rule as EffectiveRule).can_edit ? "edit" : "summary", rule })}
         emptyText="No traceability rule applies to this project. With no rule, no record is required to link to anything."
       />
-      {options && (dialog?.kind === "create" || dialog?.kind === "edit") && (
+      {options && ((dialog?.kind === "create" && definition.allowed) || dialog?.kind === "edit") && (
         <RuleFormModal
           options={options} initial={dialog.kind === "edit" ? dialog.rule : undefined}
-          draft={dialog.kind === "create" ? dialog.draft : undefined} onSave={save} onClose={() => setDialog(null)}
+          draft={dialog.kind === "create" ? dialog.draft : undefined}
+          onPreview={(values) => ruleApi.preview(projectId, values)} onSave={save} onClose={() => setDialog(null)}
         />
       )}
       {options && dialog?.kind === "template" && (
@@ -160,8 +170,11 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
           confirmLabel="Hide" onConfirm={() => void remove(dialog.rule, true)} onCancel={() => setDialog(null)}
         />
       )}
+      {dialog?.kind === "summary" && (options ?? readerOptions) && (
+        <RuleSummaryDialog rule={dialog.rule as EffectiveRule} options={(options ?? readerOptions)!} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === "results" && (
-        <RuleCountsDialog projectId={projectId} ruleId={dialog.rule.id} ruleName={dialog.rule.name} onClose={() => setDialog(null)} />
+        <RuleCountsDialog projectId={projectId} ruleId={dialog.rule.id} ruleName={dialog.rule.name} sourceType={dialog.rule.source_type} onClose={() => setDialog(null)} />
       )}
     </div>
   );

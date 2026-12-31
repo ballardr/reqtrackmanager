@@ -128,3 +128,16 @@ export function groupSelectNodes(nodes: GroupNode[], tier: "organization" | "pro
 export function allGroupSelectNodes(nodes: GroupNode[]): TreeSelectNode[] {
   return nodes.map((n) => ({ id: n.id, label: n.name, children: allGroupSelectNodes(n.children) }));
 }
+
+/**
+ * The part of the group tree a search shows: the groups that match and the groups above them, every parent open.
+ *
+ * @param groups Every group.
+ * @param matching The groups that match the search.
+ * @returns The folder nodes to draw and the ids of the open ones.
+ */
+export function groupsWithParents(groups: StakeholderGroup[], matching: StakeholderGroup[]) {
+  const kept = new Set(matching.flatMap((group) => [group.id, ...ancestorsOf(groups, group.id).map((parent) => parent.id)]));
+  const tree = buildGroupTree(groups.filter((group) => kept.has(group.id)));
+  return { nodes: groupFolderNodes(tree), expanded: new Set(parentGroupIds(tree)) };
+}

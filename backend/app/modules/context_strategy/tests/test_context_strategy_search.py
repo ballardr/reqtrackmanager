@@ -20,7 +20,7 @@ from tests.conftest import auth_headers
 # (artefact type, creator, title field of the create payload, a declared field key and its payload name)
 CASES = [
     ("strategy", _create_strategy, "title", "objective", "objective"),
-    ("future_state", _create_future_state, "title", "desired_state", "desired_state"),
+    ("strategy", _create_future_state, "title", "desired_future_state", "desired_state"),
     ("guiding_principle", _create_guiding_principle, "name", "principle_statement", "principle_statement"),
     ("pain_point", _create_pain_point, "title", "impact", "impact"),
     ("open_question", _create_open_question, "question", "context", "context"),

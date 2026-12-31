@@ -12,6 +12,7 @@ const api = {
   list: riskApi.listTypes,
   createLocal: riskApi.createLocalType,
   override: riskApi.overrideType,
+  move: riskApi.moveType,
   delete: riskApi.deleteType,
   listHidden: riskApi.listHiddenTypes,
   restore: riskApi.restoreTypes,

@@ -7,8 +7,10 @@ import type { DirectoryColumn } from "./DirectoryTable";
 import { DirectoryTable } from "./DirectoryTable";
 import type { SortState } from "./sortState";
 import { orphanedControlViolations } from "../testing/orphanedControls";
+import { tableGroundViolations } from "../testing/tableGround";
 import { buildPlace, buildPlacementsApi, PLACEMENTS_PROJECT_ID } from "../testing/placementsFixtures";
 import { buildReference, buildReferencesApi } from "../testing/referencesFixtures";
+import { expectOneLine } from "../testing/listTable";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { Badge } from "./Badge";
@@ -398,15 +400,16 @@ export const LongCellsKeepPillsAndControlsTidy: Story = {
   },
 };
 
-/** The selection demo: the caller owns the chosen keys; one row cannot be selected and shows no box. */
-function SelectionDemo({ onChange }: { onChange: (next: Set<string>) => void }) {
+/** The selection demo: the caller owns the chosen keys; one row cannot be selected and shows no box, or a disabled one when the
+ * list gives a reason. */
+function SelectionDemo({ onChange, reason }: { onChange: (next: Set<string>) => void; reason?: string }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   return (
     <DirectoryTable
       ariaLabel="Demo directory" columns={COLUMNS} rows={ROWS} rowKey={(row) => row.id}
       emptyState={<p className="text-muted">No rows yet.</p>}
       selection={{
-        selected, label: (row) => `Select ${row.name}`, selectable: (row) => row.id !== "u-jordan",
+        selected, label: (row) => `Select ${row.name}`, selectable: (row) => row.id !== "u-jordan", notSelectableReason: reason,
         onChange: (next) => { setSelected(next); onChange(next); },
       }}
     />
@@ -430,6 +433,21 @@ export const SelectionColumnSelectsRowsAndTheHeaderSelectsAllThatCanBe: Story = 
 };
 
 const selectionChanged = fn();
+
+/** A row that cannot be selected says why: a disabled box with the reason as its tooltip, which the header box passes over. */
+export const ARowThatCannotBeSelectedSaysWhy: Story = {
+  render: () => <SelectionDemo onChange={selectionChanged} reason="This record belongs to another project." />,
+  play: async ({ canvasElement }) => {
+    selectionChanged.mockClear();
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("checkbox", { name: "Select Jordan Lee" });
+    await expect(box).toBeDisabled();
+    await userEvent.hover(box.parentElement!);
+    await expect(await within(document.body).findByText("This record belongs to another project.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select all rows" }));
+    await expect(selectionChanged).toHaveBeenLastCalledWith(new Set(["u-alex", "u-priya"]));
+  },
+};
 
 /**
  * Long text in several cells of several rows: a 200-character name, a 60-character word and a long email in a
@@ -602,3 +620,98 @@ const floorAndDrop = (width: number): Story => ({
 export const FloorWidthAndNarrowDrop: Story = floorAndDrop(500);
 /** With room to spare every column is drawn. */
 export const FloorWidthAndRoomyTable: Story = floorAndDrop(900);
+
+const GROUND_COLUMNS: DirectoryColumn<DemoRow>[] = [
+  { key: "name", label: "Name", minWidth: "12rem", render: (row) => row.name },
+  { key: "email", label: "Email", render: (row) => row.email },
+];
+
+/** The first, sticky column keeps an opaque fill that matches what is behind the table: the page, or the surface of a card. */
+export const FloorColumnTakesItsGround: Story = {
+  render: (args) => (
+    <div>
+      <div data-testid="on-page">
+        <DirectoryTable {...args} columns={GROUND_COLUMNS} />
+      </div>
+      <div className="card" data-testid="on-card">
+        <DirectoryTable {...args} columns={GROUND_COLUMNS} />
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const nameCell = (testId: string) => within(canvas.getByTestId(testId)).getAllByRole("cell")[0];
+    await expect(getComputedStyle(nameCell("on-page")).backgroundColor).toBe(getComputedStyle(document.body).backgroundColor);
+    await expect(getComputedStyle(nameCell("on-card")).backgroundColor).toBe(getComputedStyle(canvas.getByTestId("on-card")).backgroundColor);
+    await expect(tableGroundViolations(canvasElement)).toEqual([]);
+  },
+};
+
+/** The check reports a cell that paints the card surface on the page, and not the same cell inside a card. */
+export const WhiteCellOffACardIsReported: Story = {
+  parameters: { tableGroundMayDiffer: "shows the defect the check must report" },
+  render: () => (
+    <div>
+      <table data-testid="on-page">
+        <tbody>
+          <tr><td style={{ background: "var(--color-surface)" }}>White on the page</td></tr>
+        </tbody>
+      </table>
+      <div className="card">
+        <table data-testid="on-card">
+          <tbody>
+            <tr><td style={{ background: "var(--color-surface)" }}>White on a card</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const reported = tableGroundViolations(canvasElement);
+    await expect(reported).toHaveLength(1);
+    await expect(reported[0]).toContain("White on the page");
+  },
+};
+
+/** A record code stays on one line in a table too narrow for its columns, whatever key its list gives the column; the text beside it wraps. */
+export const ACodeStaysOnOneLine: Story = {
+  render: () => (
+    <div style={{ width: 320 }}>
+      {(["code", "unique_code"] as const).map((key) => (
+        <DirectoryTable<{ id: string; code: string; name: string }>
+          key={key} ariaLabel={key} rowKey={(row) => row.id} emptyState={null}
+          rows={[{ id: "1", code: "F3IDLONGCO-DGM-0001", name: "Site-wide control network for the northern pumping station" }]}
+          columns={[
+            { key: "name", label: "Name", render: (row) => row.name },
+            { key, label: "Code", render: (row) => row.code },
+          ]}
+        />
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const cell of within(canvasElement).getAllByRole("cell", { name: "F3IDLONGCO-DGM-0001" })) {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      await expect(range.getClientRects()).toHaveLength(1);
+    }
+  },
+};
+
+/** A calendar date stays on one line in a squeezed table, whether the cell is the bare date or an element around it. */
+export const ADateStaysOnOneLineInsideAnElement: Story = {
+  args: {
+    columns: [
+      { key: "email", label: "Email", render: (row: DemoRow) => <CellText lines={2}>{`${row.email} `.repeat(6)}</CellText> },
+      { key: "joined", label: "Joined", render: (row: DemoRow) => <span className="text-muted">{row.joined}</span> },
+      { key: "seen", label: "Last seen", render: (row: DemoRow) => row.joined },
+    ],
+  },
+  decorators: [(Story) => <div style={{ width: 230 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    for (const date of within(canvasElement).getAllByText("2026-01-14")) {
+      await expect(date.closest("td")).toHaveClass("directory-table-date");
+      await expectOneLine(date);
+    }
+  },
+};

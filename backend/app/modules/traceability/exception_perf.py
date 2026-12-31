@@ -1,7 +1,7 @@
 """
 Module: modules.traceability.exception_perf
 
-The dataset generator of `traceability_exception`: for each project one Required rule on requirements and exceptions to it
+The dataset generator of `traceability_exception`: for each project one Blocking rule on requirements and exceptions to it
 for a sample of the requirements, most approved, with comments, tags and audit events.
 
 Responsibilities:
@@ -23,21 +23,20 @@ from app.modules.traceability.enums import ExceptionStatus, RuleLevel
 from app.modules.traceability.models import (
     GovernanceTraceabilityRule,
     TraceabilityException,
-    TraceabilityExceptionComment,
 )
 from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import ANCHOR, PerfProjectContext, insert_rows
 from app.services.perf_dataset.records import (
     RecordBatch,
-    add_comments,
+    add_record_comments,
     add_tags,
     created_at,
     pick_weighted,
 )
 
 _STATUS_MIX = (
-    (ExceptionStatus.APPROVED, 0.7), (ExceptionStatus.REQUESTED, 0.2), (ExceptionStatus.REJECTED, 0.04),
-    (ExceptionStatus.WITHDRAWN, 0.03), (ExceptionStatus.REVOKED, 0.03),
+    (ExceptionStatus.APPROVED, 0.7), (ExceptionStatus.UNDER_REVIEW, 0.2), (ExceptionStatus.REJECTED, 0.04),
+    (ExceptionStatus.ABANDONED, 0.03), (ExceptionStatus.WITHDRAWN, 0.03),
 )
 _REQUIRES = {"op": "link", "targets": [{"artefact_type": "requirement"}]}
 
@@ -48,10 +47,14 @@ def _rule(ctx: PerfProjectContext, batch: RecordBatch) -> GovernanceTraceability
     rule = GovernanceTraceabilityRule(
         id=batch.new_id(), profile_id=None, project_id=ctx.project_uuid, name="Requirements trace to a requirement",
         description="", source_type="requirement", source_subtype=None, level=RuleLevel.REQUIRED.value, enabled=True,
-        sort_order=0, applies_when=None, requires=requires, schema_version=rule_tree.SCHEMA_VERSION, created_at=ANCHOR,
-        updated_at=ANCHOR,
+        sort_order=0, applies_when=None, requires=requires, schema_version=rule_tree.SCHEMA_VERSION, refuse_link=False,
+        created_at=ANCHOR, updated_at=ANCHOR,
     )
-    columns = {c.name: getattr(rule, c.name) for c in GovernanceTraceabilityRule.__table__.columns}
+    # A column with a default that is not set here is left out, so the insert takes the default.
+    columns = {
+        c.name: value for c in GovernanceTraceabilityRule.__table__.columns
+        if (value := getattr(rule, c.name)) is not None or c.nullable
+    }
     ctx.add_count(GovernanceTraceabilityRule.__tablename__, insert_rows(ctx.db, GovernanceTraceabilityRule, [columns]))
     return rule
 
@@ -78,11 +81,11 @@ def generate_exceptions(ctx: PerfProjectContext) -> dict[str, int]:
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         status = pick_weighted(rng, _STATUS_MIX)
         approved = status is ExceptionStatus.APPROVED
-        decided = status in (ExceptionStatus.APPROVED, ExceptionStatus.REJECTED, ExceptionStatus.REVOKED)
+        decided = status in (ExceptionStatus.APPROVED, ExceptionStatus.REJECTED, ExceptionStatus.WITHDRAWN)
         title = textgen.title(rng)
         batch.add(
             {
-                "id": batch.new_id(), "is_archived": False, "archived_at": None, "archived_by": None, "title": title,
+                "id": batch.new_id(), "title": title,
                 "artefact_type": "requirement", "artefact_id": requirement_id, "rule_id": rule.id, "rule_name": rule.name,
                 "reason": textgen.paragraphs(rng, empty_chance=0.0, short_max=2),
                 "requester_type": "user", "requester_id": creator, "approver_type": None, "approver_id": None,
@@ -99,6 +102,6 @@ def generate_exceptions(ctx: PerfProjectContext) -> dict[str, int]:
             creator=creator, at=created, title=title,
         )
     batch.write()
-    add_comments(ctx, batch, TraceabilityExceptionComment, "exception_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     return {table: ctx.counts.get(table, 0) - start.get(table, 0) for table in ctx.counts}

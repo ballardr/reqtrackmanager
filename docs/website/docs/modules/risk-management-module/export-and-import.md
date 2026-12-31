@@ -44,7 +44,7 @@ Nothing in a bundle is matched by database id. The import matches each reference
 
 A verdict travels with its link exactly as it was, including **Needs reassessment** and its reason, so a bundle never quietly turns an unresolved doubt into trust.
 
-**Why levels are matched by name:** a project exported from an organisation that renamed "Catastrophic" will warn on import into one that did not. Rename the level (or set the Risk's levels by hand) and the rating returns; nothing is silently re-rated in the meantime.
+**Why levels are matched by name:** a project exported from an organisation that renamed "Catastrophic" will warn on import into one that did not. Rename the level (or set the Risk's levels manually) and the rating returns; nothing is silently re-rated in the meantime.
 
 ## Where this fits
 

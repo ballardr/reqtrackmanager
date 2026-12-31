@@ -2,8 +2,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { expectSearchNarrows } from "../../testing/listSearch";
 import { expectHeaderOrdersText } from "../../testing/sortHelpers";
-import { withToast } from "../../testing/storybook-helpers";
+import { withRouter, withToast } from "../../testing/storybook-helpers";
 import { DecisionTemplatesPanel } from "./DecisionTemplatesPanel";
 import type { DecisionTemplate } from "./types";
 
@@ -42,7 +43,7 @@ const meta: Meta<typeof DecisionTemplatesPanel> = {
   title: "Modules/Decisions/DecisionTemplatesPanel",
   component: DecisionTemplatesPanel,
   args: { orgId: ORG_ID },
-  decorators: [withToast()],
+  decorators: [withToast(), withRouter("/")],
 };
 export default meta;
 
@@ -61,7 +62,7 @@ export const EmptyState: Story = {
   beforeEach: () => mockTemplateApis([]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("No Decision Templates yet.")).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByText("No Decision templates yet.")).toBeInTheDocument());
   },
 };
 
@@ -127,4 +128,12 @@ export const NameHeaderSortsTheTemplates: Story = {
     const table = await within(canvasElement).findByRole("table");
     await expectHeaderOrdersText(table, "Name");
   },
+};
+
+/** A long list is searched by name or description. */
+export const SearchNarrowsALongList: Story = {
+  beforeEach: () => mockTemplateApis(Array.from({ length: 14 }, (_, index) => template({
+    id: `template-${index + 1}`, name: `Template ${index + 1}`, description: index === 6 ? "For supplier selection" : null,
+  }))),
+  play: async ({ canvasElement }) => expectSearchNarrows(canvasElement, "Search by name or description", "Decision templates", "supplier", ["Template 7"]),
 };

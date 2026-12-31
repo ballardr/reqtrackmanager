@@ -45,6 +45,7 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
 )
 from app.modules.workflow_capture import records, shapes, workflow_types
 from app.modules.workflow_capture._shared import RecordOwner, may_author
@@ -71,6 +72,7 @@ from app.modules.workflow_capture.enums import (
     BoundaryPosition,
     BoundarySymbol,
     ConnectionRouting,
+    DrawnEvent,
     EventTrigger,
     FlowRole,
     LaneLabel,
@@ -96,11 +98,12 @@ from app.services.record_tables_core import (
     text_parser,
     uuid_filter,
 )
+from app.services.validation_messages import sentence
 
 WORKFLOW_FILTERS = frozenset({"include_archived", "status", "search", "type"})
 STEP_FILTERS = frozenset({"include_archived", "workflow_id", "step_type", "search"})
 
-_STATUS_TONES = {"Draft": "info", "In review": "info", "Approved": "accent", "Archived": "muted"}
+_STATUS_TONES = {"Draft": "info", "Under review": "info", "Approved": "accent", "Archived": "muted"}
 #: What a file shows for a call to another project's workflow: the file may be read by someone who cannot open it.
 _ELSEWHERE = "A workflow in another project"
 #: The answer for a workflow that does not exist and for one that may not be used, which must read the same.
@@ -128,8 +131,7 @@ def _payload(model: type[BaseModel], values: Mapping[str, Any]) -> Any:
     try:
         return model(**values)
     except ValidationError as exc:
-        first = exc.errors()[0]
-        raise RecordCellError(f"{'.'.join(str(p) for p in first['loc']) or 'value'}: {first['msg']}") from None
+        raise RecordCellError(sentence(dict(exc.errors()[0]))) from None
 
 
 def _rule(call: Callable[[], Any]) -> Any:
@@ -450,7 +452,7 @@ def _finder(model: type[Workflow] | type[WorkflowStep], *, organization: bool) -
 
 def _count_workflows(db: Session, user: User, project_id: uuid.UUID) -> int:
     return int(db.scalar(select(func.count()).select_from(Workflow).where(
-        Workflow.project_id == project_id, Workflow.status != WorkflowStatus.ARCHIVED.value,
+        Workflow.project_id == project_id, Workflow.in_use,
     )) or 0)
 
 
@@ -784,13 +786,65 @@ def _count_steps(db: Session, user: User, project_id: uuid.UUID) -> int:
         .join(Workflow, Workflow.id == WorkflowStep.workflow_id)
         .where(
             WorkflowStep.project_id == project_id, WorkflowStep.removed_at.is_(None),
-            Workflow.status != WorkflowStatus.ARCHIVED.value,
+            Workflow.in_use,
         )
     ) or 0)
 
 
+#: How the outline names an event's drawing (`outline.Resolved.event_looks`), where the table's Type says only "Event".
+_EVENT_LOOK_LABEL = {
+    DrawnEvent.START.value: "Start event", DrawnEvent.INTERMEDIATE.value: "Intermediate event", DrawnEvent.END.value: "End event",
+}
+
+
+def _step_place_values(key: str) -> Callable[[SortRequest], dict[uuid.UUID, str]]:
+    """The outline's Type, Pool, Lane or Stage sort: the type by how the step is drawn, a place by the one the step sits
+    in, its parent's when it has none of its own."""
+
+    def values(request: SortRequest) -> dict[uuid.UUID, str]:
+        db = request.db
+        workflow_ids = {step.workflow_id for step in request.records}
+        workflows = list(db.scalars(select(Workflow).where(Workflow.id.in_(workflow_ids)).order_by(Workflow.id))) if workflow_ids else []
+        # How an event is drawn depends on the connections; a place does not.
+        loaded = shapes.load_many(db, workflows, with_flows=key == "type")
+        names = {workflow_id: shapes.names_of(held) for workflow_id, held in loaded.items()}
+        found: dict[uuid.UUID, str] = {}
+        for step in request.records:
+            resolved, step_id = loaded[step.workflow_id].resolved, str(step.id)
+            if key == "type":
+                look = resolved.event_looks.get(step_id)
+                found[step.id] = _EVENT_LOOK_LABEL[look] if look else STEP_TYPE_LABEL[step.step_type]
+            elif step_id in resolved.effective:
+                found[step.id] = names[step.workflow_id].get(getattr(resolved.effective[step_id], f"{key}_id") or "", "")
+        return found
+
+    return values
+
+
+def _call_values(request: SortRequest) -> dict[uuid.UUID, str]:
+    """The outline's Calls sort: the title of the workflow a step calls; none for one of another project, whose title the
+    file does not disclose either."""
+    prepared: _StepPrepared = request.prepared
+    called = {s.id: s.called_workflow_id for s in request.records if s.called_workflow_id}
+    open_ids = {workflow_id for workflow_id in called.values() if prepared.calls.get(workflow_id) != _ELSEWHERE}
+    # query-order-ok: fills a dict keyed by workflow id
+    titles = dict(request.db.execute(select(Workflow.id, Workflow.title).where(Workflow.id.in_(open_ids))).tuples().all())
+    return {step_id: titles.get(workflow_id, "") for step_id, workflow_id in called.items()}
+
+
+def _trigger_text(_prepared: _StepPrepared, step: WorkflowStep) -> str | None:
+    """What an event waits for as the outline writes it (`Timer: 3 days`); `None` for a step with no trigger."""
+    if step.trigger == EventTrigger.NONE.value:
+        return None
+    label = EVENT_TRIGGER_LABEL[step.trigger]
+    return f"{label}: {step.trigger_detail}" if step.trigger_detail else label
+
+
 STEP_TABLE = RecordTableProvider(
     title_column="name",
+    sort_keys={"trigger": _trigger_text},
+    sort_aliases={"number": "step_number"},
+    sort_lookups={**{key: _step_place_values(key) for key in ("type", "pool", "lane", "stage")}, "calls": _call_values},
     label="Steps",
     columns=_step_columns,
     list_records=_list_steps,

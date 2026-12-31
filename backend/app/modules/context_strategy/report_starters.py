@@ -38,14 +38,14 @@ REPORT_STARTER_SECTIONS: tuple[ReportStarterSection, ...] = (
         "The objectives the work serves and how success is measured.",
         table("strategy", [("code", "Code"), ("title", "Strategy"), ("objective", "Objective"),
                            ("measures_of_success", "Measures of success"), ("status", "Status")],
-              empty="No Strategies recorded."),
+              empty="No Strategies recorded.", where=[{"field": "strategy_type", "op": "ne", "value": "Future state"}]),
     )),
     ReportStarterSection(BRD, 60, section(
         "Future State",
         "Where the organisation intends to be.",
-        table("future_state", [("code", "Code"), ("title", "Future State"), ("desired_state", "Desired state"),
-                               ("success_measures", "Success measures"), ("target_date", "Target date")],
-              empty="No Future States recorded."),
+        table("strategy", [("code", "Code"), ("title", "Future State"), ("desired_future_state", "Desired state"),
+                           ("measures_of_success", "Success measures"), ("target_date", "Target date")],
+              empty="No Future States recorded.", where=[{"field": "strategy_type", "op": "eq", "value": "Future state"}]),
     )),
     ReportStarterSection(BRD, 111, section(
         "Pain Point coverage",

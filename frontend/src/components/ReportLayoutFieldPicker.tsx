@@ -97,10 +97,9 @@ export function ReportLayoutFieldPicker({
 
   return (
     <div className="stack">
-      <p className="text-muted" style={{ margin: 0 }}>{text.fieldsHint}</p>
       <div className="row" style={{ alignItems: "flex-end" }}>
         <div style={{ flex: 1 }}>
-          <TextField helpNotNeeded label={text.fieldsFilter} value={filter} onChange={setFilter} />
+          <TextField help={text.fieldsHint} label={text.fieldsFilter} value={filter} onChange={setFilter} />
         </div>
         <LabeledSelect
           helpNotNeeded

@@ -459,12 +459,26 @@ Each backend container runs `BACKEND_WORKERS` uvicorn worker processes (default 
 - **Startup** (migrations, bootstrap, registry syncs) is serialised by an advisory lock; the first process does the work.
 - **Singleton background work** (scheduled jobs, the notification digest, the disk-usage monitor) runs only on one elected leader process (advisory lock, re-checked every 30s; leadership moves if the leader dies).
 - **WebSocket broadcasts** fan out to every process via `LISTEN`/`NOTIFY`, so a client receives events whichever process it's connected to.
-- **Metrics:** `/metrics` aggregates all workers of one container (Prometheus multi-process mode); scrape each replica separately.
+- **Metrics:** `/metrics` aggregates all workers of one container (Prometheus multi-process mode); scrape each replica separately. Each worker keeps its figures in memory-mapped files of about 1 MiB, in `/dev/shm` where the container has it and else in `/tmp` (`PROMETHEUS_MULTIPROC_DIR` overrides it). Do not place them on a disk that can fill: a write to a mapped file on a full disk ends the worker.
 - **Worker health:** the parent process replaces a worker that does not answer its health check within `BACKEND_WORKER_HEALTH_TIMEOUT` seconds (default 30), and the requests that worker holds fail. The log reads `Child process [pid] died`; a worker that crashed also writes `Fatal Python error` with the stack of each thread before it, so a log without that was a worker that stopped answering.
 
-Sizing: each worker holds up to `DB_POOL_SIZE + DB_MAX_OVERFLOW` database connections (default 5 + 10 = 15) plus two dedicated ones (the `LISTEN` listener and the leadership lock), so keep `BACKEND_WORKERS × replicas × (DB_POOL_SIZE + DB_MAX_OVERFLOW + 2)` (68 for the defaults) under Postgres's `max_connections` (default 100). Each worker also admits at most `MAX_CONCURRENT_REQUESTS` requests at a time (default: the pool's 15); the rest wait up to `REQUEST_QUEUE_TIMEOUT_SECONDS` and then get a `503` with `Retry-After`, so a burst queues instead of every thread and connection waiting on the other. `BACKEND_WORKERS=1` restores single-process behaviour (served by `app/serve.py` on a dual-stack socket). The API keeps an idle connection open for 75 seconds; a reverse proxy in front of it must close idle upstream connections sooner (nginx's default is 60 seconds), or it can send a request on a connection that is being closed. Memory per worker is in [Sizing and memory limits](#sizing-and-memory-limits).
+Sizing: each worker holds up to `DB_POOL_SIZE + DB_MAX_OVERFLOW` database connections (default 5 + 10 = 15) plus up to four dedicated ones (the `LISTEN` listener, the leadership lock and two for the limit on large operations), and each process preparing files in the background holds up to three, so keep `BACKEND_WORKERS × replicas × (DB_POOL_SIZE + DB_MAX_OVERFLOW + 4) + 3` (79 for the defaults) under Postgres's `max_connections` (default 100). Each worker also admits at most `MAX_CONCURRENT_REQUESTS` requests at a time (default: the pool's 15); the rest wait up to `REQUEST_QUEUE_TIMEOUT_SECONDS` and then get a `503` with `Retry-After`, so a burst queues instead of every thread and connection waiting on the other. `BACKEND_WORKERS=1` restores single-process behaviour (served by `app/serve.py` on a dual-stack socket). The API keeps an idle connection open for 75 seconds; a reverse proxy in front of it must close idle upstream connections sooner (nginx's default is 60 seconds), or it can send a request on a connection that is being closed. Memory per worker is in [Sizing and memory limits](#sizing-and-memory-limits).
 
 A request that changes data keeps its configuration, module and permission lookups for its own length, at most `LOOKUP_CACHE_MAX_ENTRIES` results (128) and `LOOKUP_CACHE_MAX_ROWS` rows (500): about 1.5 MiB per request at the limits, so under 25 MiB per worker with every request slot writing at once; a typical write holds under 0.2 MiB. `LOOKUP_CACHE_MAX_ENTRIES=0` switches it off. Immediate notification email is sent after the request on background threads, so an unreachable mail server delays no one; a failure is logged and the notification stays in the application, marked as not emailed.
+
+**Large exports in the background.** A project or organisation export with more than `EXPORT_BACKGROUND_ROWS` history rows (50,000, about ten seconds of work) or `EXPORT_BACKGROUND_FILE_BYTES` of attachments (100 MiB) is prepared by a separate process and the person is notified; a smaller one downloads at once and stores nothing. The leading worker starts the process when a job is waiting and it ends when the queue is empty. To give this work its own container, set `BACKGROUND_JOB_PROCESSES=0` on the backend and run the same image with `python -m app.job_worker`; every such process shares the queue through the database, so more than one may run.
+
+```mermaid
+flowchart LR
+    U["Person asks for an export"] --> W["Web worker"]
+    W -->|"small"| D["Downloads at once"]
+    W -->|"large: a row in the queue"| Q[("PostgreSQL")]
+    Q --> J["Job process<br/>lower CPU priority"]
+    J -->|"file, kept for a set time"| S[("File storage")]
+    J -->|"notification"| U
+```
+
+**A limit for each organisation.** One organisation's exports, imports, reports and governance checks can take every worker. The number it may run at once is limited: a server default (`DEFAULT_ORGANIZATION_WORK_LIMIT`, 2, sets it on a fresh install; an upgraded installation starts with no limit) and a value per organisation, both changed while the server runs under Server management. An operation over the limit waits `HEAVY_WORK_WAIT_SECONDS` (5) and is then refused with `429` and `Retry-After`; a background file waits for its turn instead. One operation uses about one CPU core, so a limit of 2 keeps an organisation to about two cores of this work. Watch `heavy_work_refused_total`.
 
 **More workers than PostgreSQL's connection limit allows: PgBouncer (not tested, not yet supported).** At six workers with a
 4 + 10 pool the stack held 91 of the 97 connections PostgreSQL allows, so a seventh worker would be refused connections before the
@@ -497,9 +511,9 @@ Every always-on service has a memory limit in `deployments/full/docker-compose.y
 
 A backend worker keeps the memory of the heaviest request it has served, so memory is a worker count and a project size, not a user count:
 
-> backend limit ≈ 0.1 GiB + `BACKEND_WORKERS` × the high-water of a worker (about 0.8 GiB for projects up to 1,000 requirements, 1.3 GiB around 5,000, 2.4-3.2 GiB and more at 20,000)
+> backend limit ≈ 0.1 GiB + the background process (0.6 GiB, or 1.4 GiB around 5,000 requirements) + `BACKEND_WORKERS` × the high-water of a worker (about 0.8 GiB for projects up to 1,000 requirements, 1.3 GiB around 5,000, 2.4-3.2 GiB and more at 20,000)
 
-Every worker eventually serves a heavy request (a project or organisation export, a bundle or CSV import, a report), so count all of them. The default covers up to six workers on projects up to about 1,000 requirements. A deployment with larger projects raises it (four workers on 5,000-requirement projects: `BACKEND_MEM_LIMIT=6g`; on 20,000-requirement projects use 12g or more, and expect heavy requests to need more than the 9.5 GiB the tests allowed), or runs fewer workers, which also cuts throughput: see the capacity table in [performance.md](performance.md). A rise in the limit has to fit the host's RAM together with the database and the operating system. The backend logs a `WARNING` at start if its limit is below the formula for its worker count at 1,000 requirements.
+Every worker eventually serves a heavy request (a small export, a bundle or CSV import, a report), so count all of them. A large project or organisation export runs in a process of its own (`BACKGROUND_JOB_PROCESSES`, default 1), which is started for the work, takes a lower CPU priority than the workers, is the first the kernel ends when memory runs out, and gives its memory back when the work is done. The default covers up to five workers on projects up to about 1,000 requirements. A deployment with larger projects raises it (four workers on 5,000-requirement projects: `BACKEND_MEM_LIMIT=6g`; on 20,000-requirement projects use 12g or more, and expect heavy requests to need more than the 9.5 GiB the tests allowed), or runs fewer workers, which also cuts throughput: see the capacity table in [performance.md](performance.md). A rise in the limit has to fit the host's RAM together with the database and the operating system. The backend logs a `WARNING` at start if its limit is below the formula for its worker count at 1,000 requirements.
 
 ```mermaid
 flowchart TD
@@ -508,7 +522,7 @@ flowchart TD
     B -->|"5,000 or more"| D["Add 0.5 GiB per concurrent heavy request<br/>to BACKEND_MEM_LIMIT; set shared_buffers<br/>to the database size (a quarter of RAM at most)"]
     C --> E["Host RAM ≥ backend + db + storage limits<br/>+ 1 GiB for the system"]
     D --> E
-    E --> F["Workers × (DB_POOL_SIZE + DB_MAX_OVERFLOW + 2) < max_connections"]
+    E --> F["Workers × (DB_POOL_SIZE + DB_MAX_OVERFLOW + 4) + 3 < max_connections"]
 ```
 
 Memory did not grow over a 30-minute soak (the growth happens at the first heavy request, then stops), so a limit is a ceiling for load, not a leak guard. The measurements were taken on amd64 Linux and a Windows (WSL2) workstation; a Raspberry Pi 5 with 8 GiB ran one worker with a 0.6 GiB backend up to 1,000 requirements and 1.4 GiB at 20,000, but serves only about 8 requests a second of the mixed load (40-80 active people). Four workers need about 4.9 GiB for the backend alone before the database, so run one or two on a 4 GiB board (unmeasured).

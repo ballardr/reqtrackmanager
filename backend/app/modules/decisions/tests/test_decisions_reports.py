@@ -26,6 +26,7 @@ from tests.conftest import (
     create_project,
     login,
 )
+from tests.record_urls import end_record
 
 MODULE_KEY = "decisions"
 SLUGS = ("decision-register", "approval-ageing", "decision-log", "rationale-coverage")
@@ -69,15 +70,27 @@ def _decision(client, token, project_id, title, type_name="Architecture", **extr
 
 
 def _post(client, token, project_id, decision_id, action, expect=200, **body) -> dict:
-    # Transitions with no payload (propose, submit-for-review) take no body; every other action requires one.
-    payload = None if action in ("propose", "submit-for-review") else body
+    # Transitions with no payload (submit-for-review) take no body; every other action requires one.
+    payload = None if action == "submit-for-review" else body
     resp = client.post(f"{_base(project_id)}/{decision_id}/{action}", json=payload, headers=auth_headers(token))
     assert resp.status_code == expect, resp.text
     return resp.json()
 
 
+def _link(client, token, project_id, decision_id, other_type, other_id, link_type_name) -> None:
+    """Links a decision to another record through the shared link route, with an organisation link type by its forward name."""
+    org_id = client.get(f"/api/v1/projects/{project_id}", headers=auth_headers(token)).json()["organization_id"]
+    link_types = client.get(f"/api/v1/orgs/{org_id}/link-types", headers=auth_headers(token)).json()
+    link_type_id = next(row["id"] for row in link_types if row["forward_name"] == link_type_name)
+    resp = client.post(
+        f"/api/v1/projects/{project_id}/artefacts/decision/{decision_id}/links",
+        json={"link_type_id": link_type_id, "direction": "outgoing", "other_type": other_type, "other_id": other_id},
+        headers=auth_headers(token),
+    )
+    assert resp.status_code == 201, resp.text
+
+
 def _to_review(client, token, project_id, decision_id) -> None:
-    _post(client, token, project_id, decision_id, "propose")
     _post(client, token, project_id, decision_id, "submit-for-review")
 
 
@@ -113,7 +126,7 @@ def _backdate_status_entry(decision_id: str, days: int) -> None:
         stamp = datetime.now(UTC) - timedelta(days=days)
         db.execute(update(AuditEvent).where(
             AuditEvent.entity_type == "decision", AuditEvent.entity_id == decision_id,
-            AuditEvent.action.in_(["proposed", "submitted_for_review"]),
+            AuditEvent.action == "submitted_for_review",
         ).values(created_at=stamp))
         db.commit()
     finally:
@@ -128,21 +141,21 @@ def test_d1_register_lists_decisions_with_labels_people_and_supersession(client,
     _to_review(client, token, project["id"], new["id"])
     _post(client, token, project["id"], new["id"], "approve")
 
-    report = _report(client, token, project["id"], "decision-register")
+    report = _report(client, token, project["id"], "decision-register", include_archived=True)
     rows = {r[0]: r for r in _section(report, "register")["rows"]}
     columns = _section(report, "register")["columns"]
     old_row, new_row = rows[old["unique_code"]], rows[new["unique_code"]]
 
-    assert old_row[columns.index("Status")] == "Superseded"  # the label, never `superseded`
+    assert old_row[columns.index("Status")] == "Withdrawn"  # the label, never `withdrawn`
     assert old_row[columns.index("Decision date")] == "2026-01-10"
     assert old_row[columns.index("Superseded by")] == new["unique_code"]
     assert new_row[columns.index("Supersedes")] == old["unique_code"]
     assert new_row[columns.index("Type")] == "Design"
     assert new_row[columns.index("Decision maker")] != ""
     assert new_row[columns.index("Owner")] != ""
-    assert dict(_section(report, "by_status")["rows"])["Superseded"] == "1"
+    assert dict(_section(report, "by_status")["rows"])["Withdrawn"] == "1"
     assert dict(_section(report, "by_type")["rows"]) == {"Architecture": "1", "Design": "1"}
-    assert _metric(report, "Decisions") == 2 and _metric(report, "Superseded") == 1
+    assert _metric(report, "Decisions") == 2 and _metric(report, "Withdrawn") == 1
     assert report["eligible_projects"] == 1
 
 
@@ -151,7 +164,7 @@ def test_d1_filters_by_status_type_dates_and_archive(client, admin_token):
     jan = _approved(client, token, project["id"], "January call", decision_date="2026-01-15")
     _decision(client, token, project["id"], "March call", type_name="Strategy", decision_date="2026-03-15")
     archived = _decision(client, token, project["id"], "Dropped idea")
-    assert client.post(f"{_base(project['id'])}/{archived['id']}/archive", headers=auth_headers(token)).status_code == 200
+    assert end_record(client, f"{_base(project['id'])}/{archived['id']}", auth_headers(token)).status_code == 200
 
     def titles(**params):
         return _col(_section(_report(client, token, project["id"], "decision-register", **params), "register"), "Title")
@@ -172,19 +185,17 @@ def test_d2_ageing_orders_by_wait_and_flags_overdue_and_missing_decision_maker(c
     me = _me(client, token)
     stale = _decision(client, token, project["id"], "Stale call", decision_maker={"type": "user", "id": me})
     fresh = _decision(client, token, project["id"], "Fresh call")
-    proposed = _decision(client, token, project["id"], "Just proposed", decision_maker={"type": "user", "id": me})
     _decision(client, token, project["id"], "Still a draft")
     _to_review(client, token, project["id"], stale["id"])
     _to_review(client, token, project["id"], fresh["id"])
-    _post(client, token, project["id"], proposed["id"], "propose")
     _backdate_status_entry(stale["id"], 30)
     _backdate_status_entry(fresh["id"], 3)
 
     report = _report(client, token, project["id"], "approval-ageing")
     awaiting = _section(report, "awaiting")
-    assert _col(awaiting, "Title") == ["Stale call", "Fresh call", "Just proposed"]  # longest wait first; draft excluded
-    assert _col(awaiting, "Days waiting") == ["30", "3", "0"]
-    assert _col(awaiting, "Status") == ["Under review", "Under review", "Proposed"]
+    assert _col(awaiting, "Title") == ["Stale call", "Fresh call"]  # longest wait first; draft excluded
+    assert _col(awaiting, "Days waiting") == ["30", "3"]
+    assert _col(awaiting, "Status") == ["Under review", "Under review"]
     assert _col(_section(report, "overdue"), "Title") == ["Stale call"]
     assert _col(_section(report, "unassigned"), "Title") == ["Fresh call"]
     assert _metric(report, "Longest wait (days)") == 30
@@ -200,7 +211,7 @@ def test_d2_leaves_out_decisions_that_have_a_verdict(client, admin_token):
     _, project, token = _setup(client, admin_token, "D2 Done Co")
     _approved(client, token, project["id"], "Settled")
     rejected = _decision(client, token, project["id"], "Declined")
-    _post(client, token, project["id"], rejected["id"], "propose")
+    _post(client, token, project["id"], rejected["id"], "submit-for-review")
     _post(client, token, project["id"], rejected["id"], "reject", comment="No")
 
     report = _report(client, token, project["id"], "approval-ageing")
@@ -218,7 +229,7 @@ def test_d3_log_covers_the_period_and_only_decisions_that_were_made(client, admi
     _approved(client, token, project["id"], "Old call", decision_date=(_today() - timedelta(days=400)).isoformat())
     _decision(client, token, project["id"], "Not yet made", decision_date=recent)
     declined = _decision(client, token, project["id"], "Declined call", decision_date=recent)
-    _post(client, token, project["id"], declined["id"], "propose")
+    _post(client, token, project["id"], declined["id"], "submit-for-review")
     _post(client, token, project["id"], declined["id"], "reject", comment="No")
 
     default = _report(client, token, project["id"], "decision-log")
@@ -273,8 +284,8 @@ def test_d4_lists_decisions_without_links_and_requirements_without_decisions(cli
     bare = _decision(client, token, project["id"], "Bare")
     chained = _decision(client, token, project["id"], "Only linked to a decision")
     covered, uncovered = requirement("Covered requirement"), requirement("Uncovered requirement")
-    _post(client, token, project["id"], justified["id"], "requirement-links", 201, requirement_id=covered["id"], kind="implements")
-    _post(client, token, project["id"], chained["id"], "decision-links", 201, target_decision_id=bare["id"], kind="depends_on")
+    _link(client, token, project["id"], justified["id"], "requirement", covered["id"], "Implements")
+    _link(client, token, project["id"], chained["id"], "decision", bare["id"], "Depends on")
     history = _approved(client, token, project["id"], "Old approach")
     replacement = _decision(client, token, project["id"], "New approach")
     _post(client, token, project["id"], replacement["id"], "supersessions", 201, old_decision_id=history["id"])

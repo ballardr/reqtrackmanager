@@ -1,36 +1,26 @@
 /**
  * Module: modules/context_strategy/CreateLinkedRecordDialogs
  *
- * The "Create new" dialogs the Links panel shows for a Strategy, Future State, Guiding Principle and Open Question
+ * The "Create new" dialogs the Links panel shows for a Strategy (of any type), Guiding Principle and Open Question
  * (registered as `TierAModuleDefinition.linkedRecordCreators`). Each is the type's own form modal, as on its list page,
  * with quick links and tags; `useLinkedRecordSave` creates the record and reports its id.
  */
 import { useLinkedRecordSave } from "../../hooks/useLinkedRecordSave";
 import type { LinkedRecordCreatorProps } from "../types";
-import { projectFutureStateApi, projectGuidingPrincipleApi, projectOpenQuestionApi, projectStrategyApi } from "./api";
-import { FutureStateFormModal } from "./FutureStateFormModal";
+import { projectGuidingPrincipleApi, projectOpenQuestionApi, projectStrategyApi } from "./api";
 import { GuidingPrincipleFormModal } from "./GuidingPrincipleFormModal";
 import { OpenQuestionFormModal } from "./OpenQuestionFormModal";
 import { StrategyFormModal } from "./StrategyFormModal";
+import { useStrategyTypeChoices } from "./strategyTypes";
 
 /** A new Strategy. */
 export function CreateStrategyDialog({ projectId, onCreated, onCancel }: LinkedRecordCreatorProps) {
   const { error, save } = useLinkedRecordSave(projectId, "strategy", "Strategy", onCreated);
+  const { choices } = useStrategyTypeChoices({ projectId });
   return (
     <StrategyFormModal
-      scopeLabel="project" projectId={projectId} error={error} onCancel={onCancel}
+      scopeLabel="project" projectId={projectId} types={choices} error={error} onCancel={onCancel}
       onSave={(values, quickLinks, tags) => save(() => projectStrategyApi.create(projectId, values), quickLinks, tags)}
-    />
-  );
-}
-
-/** A new Future State. */
-export function CreateFutureStateDialog({ projectId, onCreated, onCancel }: LinkedRecordCreatorProps) {
-  const { error, save } = useLinkedRecordSave(projectId, "future_state", "Future State", onCreated);
-  return (
-    <FutureStateFormModal
-      scopeLabel="project" projectId={projectId} error={error} onCancel={onCancel}
-      onSave={(values, quickLinks, tags) => save(() => projectFutureStateApi.create(projectId, values), quickLinks, tags)}
     />
   );
 }

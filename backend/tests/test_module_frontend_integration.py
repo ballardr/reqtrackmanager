@@ -722,7 +722,7 @@ def test_org_modules_endpoint_includes_frontend_manifest(client, admin_token, or
     assert manifest == {
         "tier": "installed", "nav_label": "Fake Frontend", "nav_path": "/fake-frontend", "frame_url": None,
         "remote_entry_url": None, "exposed_module": None, "additional_nav_entries": [], "nav_icon": "puzzle",
-        "nav_sub_component": None, "nav_sub_components_any": [],
+        "nav_sub_component": None, "nav_sub_components_any": [], "nav_group": None,
     }
 
 
@@ -839,6 +839,7 @@ def test_org_modules_endpoint_carries_additional_nav_entries_uninterpolated(
             "nav_icon": "puzzle",
             "sub_component": None,
             "sub_components_any": [],
+            "group": None,
         },
         {
             "nav_label": "Fake Tertiary",
@@ -846,6 +847,7 @@ def test_org_modules_endpoint_carries_additional_nav_entries_uninterpolated(
             "nav_icon": "puzzle",
             "sub_component": None,
             "sub_components_any": [],
+            "group": None,
         },
     ]
 
@@ -872,6 +874,7 @@ def test_project_enabled_modules_endpoint_interpolates_every_additional_nav_entr
             "nav_icon": "puzzle",
             "sub_component": None,
             "sub_components_any": [],
+            "group": None,
         },
         {
             "nav_label": "Fake Tertiary",
@@ -879,6 +882,7 @@ def test_project_enabled_modules_endpoint_interpolates_every_additional_nav_entr
             "nav_icon": "puzzle",
             "sub_component": None,
             "sub_components_any": [],
+            "group": None,
         },
     ]
 

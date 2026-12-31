@@ -48,7 +48,7 @@ Relationships are made, listed and removed with the same **Links** panel every r
 | **Mitigates** (shown on the Risk as *Is mitigated by*) | Requirement → Risk | Yes |
 | **Treated by** | Risk → Action | Yes |
 | **Verified by** | Risk → Action (a test or review) | No |
-| **Impacts** | Risk → Requirement | No |
+| **Impacts** | Risk → Requirement or architecture element | No |
 | **Related to** | Risk → Compliance requirement | No |
 | **Addresses** | Decision → Risk | No |
 
@@ -57,7 +57,8 @@ Notes:
 - Only *Mitigates* and *Treated by* assert that something reduces the Risk, so only they carry a verdict. *Verified by* and *Impacts* are traceability, not treatment.
 - *Mitigates*, *Verified by* and *Related to* are standard link types every organisation has. *Treated by* and *Impacts* are added by this module when it is enabled, and the module also lets Decision Management's *Addresses* point at a Risk.
 - A treatment that points at a record you aren't allowed to see is counted, but not named.
-- **Design** and **System Element** targets are reserved for the Engineering Design module and appear only once it is installed. See [Roadmap](../roadmap.md).
+- *Impacts* can point at an element where [System Architecture](../system-architecture-module/overview.md) is enabled. That module also has *Affected by*, from an element or connection to a Risk; use one of the two for the same relationship.
+- **Design** targets are reserved for the Engineering Design module and appear only once it is installed. See [Roadmap](../roadmap.md).
 - The Decision link is available when [Decision Management](../decision-management-module/overview.md) is enabled.
 
 ## Where this fits

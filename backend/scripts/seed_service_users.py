@@ -17,7 +17,11 @@ External dependencies: `httpx`, the running API.
 
 from __future__ import annotations
 
-from seed_http import web
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the application package, when run as `python scripts/<name>.py`
+from app.seeding.http import web  # noqa: E402
 
 
 def seed_service_users(base: str, org_admin_headers: dict, organization_id: str, responsible_user_id: str) -> list[str]:

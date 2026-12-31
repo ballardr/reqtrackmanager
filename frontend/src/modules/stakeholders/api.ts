@@ -2,7 +2,7 @@
  * Module: modules/stakeholders/api
  *
  * Thin wrappers over `api` (frontend/src/api/client.ts) for every endpoint of `backend/app/modules/stakeholders/`. The
- * three lifecycle artefacts (Persona, Stakeholder, Need) share a shape (CRUD, versions, archive, lifecycle, comments,
+ * three lifecycle artefacts (Persona, Stakeholder, Need) share a shape (CRUD, versions, lifecycle, comments,
  * files), so `buildRecordApi` builds it once from a base URL and a path segment; `buildTypeApi` / `buildProjectTypeCalls`
  * do the same for the two-tier type vocabulary. Each artefact then adds only its own calls (Persona's weight override;
  * Stakeholder's cadence hint, create-from-user, erasure and "represents" links). Engagements have a different shape (no
@@ -10,6 +10,7 @@
  * `projectResearchApi`. `id` parameters are a `project_id` or `organization_id` to match the scope.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import type { FileAsset, PrincipalRef } from "../../api/types";
@@ -105,15 +106,15 @@ export interface RecordApi<Rec, Version, Comment, Create, Update> {
   get(id: string, recordId: string): Promise<Rec>;
   update(id: string, recordId: string, values: Update): Promise<Rec>;
   listVersions(id: string, recordId: string): Promise<Version[]>;
-  archive(id: string, recordId: string): Promise<Rec>;
-  unarchive(id: string, recordId: string): Promise<Rec>;
   activate(id: string, recordId: string, comment?: string): Promise<Rec>;
-  retire(id: string, recordId: string, comment?: string): Promise<Rec>;
   listComments(id: string, recordId: string): Promise<Comment[]>;
   addComment(id: string, recordId: string, body: string): Promise<Comment>;
   editComment(id: string, recordId: string, commentId: string, body: string): Promise<Comment>;
   uploadCommentAttachment(id: string, recordId: string, commentId: string, file: File): Promise<FileAsset>;
   removeCommentAttachment(id: string, recordId: string, commentId: string, fileId: string): Promise<void>;
+  deleteComment(id: string, recordId: string, commentId: string): Promise<void>;
+  /** Adds (`reacted` false) or removes (`reacted` true) the viewer's heart on a comment. */
+  reactToComment(id: string, recordId: string, commentId: string, reacted: boolean): Promise<void>;
   listFiles(id: string, recordId: string): Promise<FileAsset[]>;
   uploadFile(id: string, recordId: string, file: File): Promise<FileAsset>;
   unlinkFile(id: string, recordId: string, fileId: string): Promise<void>;
@@ -139,10 +140,7 @@ function buildRecordApi<Rec, Version, Comment, Create, Update>(
     get: (id, recordId) => api.get<Rec>(url(id, recordId)),
     update: (id, recordId, values) => api.put<Rec>(url(id, recordId), values),
     listVersions: (id, recordId) => api.get<Version[]>(`${url(id, recordId)}/versions`),
-    archive: (id, recordId) => api.post<Rec>(`${url(id, recordId)}/archive`),
-    unarchive: (id, recordId) => api.post<Rec>(`${url(id, recordId)}/unarchive`),
     activate: (id, recordId, comment) => api.post<Rec>(`${url(id, recordId)}/activate`, { comment: comment || null }),
-    retire: (id, recordId, comment) => api.post<Rec>(`${url(id, recordId)}/retire`, { comment: comment || null }),
     listComments: (id, recordId) => api.get<Comment[]>(`${url(id, recordId)}/comments`),
     addComment: (id, recordId, body) => api.post<Comment>(`${url(id, recordId)}/comments`, { body }),
     editComment: (id, recordId, commentId, body) =>
@@ -151,6 +149,10 @@ function buildRecordApi<Rec, Version, Comment, Create, Update>(
       api.postFile<FileAsset>(`${url(id, recordId)}/comments/${commentId}/files`, file),
     removeCommentAttachment: (id, recordId, commentId, fileId) =>
       api.delete<void>(`${url(id, recordId)}/comments/${commentId}/files/${fileId}`),
+    deleteComment: (id, recordId, commentId) =>
+      api.delete<void>(`${url(id, recordId)}/comments/${commentId}`),
+    reactToComment: (id, recordId, commentId, reacted) =>
+      setCommentReaction(`${url(id, recordId)}/comments/${commentId}/reaction`, reacted),
     listFiles: (id, recordId) => api.get<FileAsset[]>(`${url(id, recordId)}/files`),
     uploadFile: (id, recordId, file) => api.postFile<FileAsset>(`${url(id, recordId)}/files`, file),
     unlinkFile: (id, recordId, fileId) => api.delete<void>(`${url(id, recordId)}/files/${fileId}`),
@@ -167,8 +169,8 @@ function buildOrgTypeApi(segment: string) {
   return {
     list: (organizationId: string) => api.get<OrgType[]>(url(organizationId)),
     create: (organizationId: string, name: string) => api.post<OrgType>(url(organizationId), { name }),
-    move: (organizationId: string, typeId: string, direction: "up" | "down") =>
-      api.post<OrgType>(`${url(organizationId, typeId)}/move`, { direction }),
+    move: (organizationId: string, typeId: string, position: number) =>
+      api.post<OrgType>(`${url(organizationId, typeId)}/move`, { position }),
     update: (organizationId: string, typeId: string, values: { name?: string; is_active?: boolean }) =>
       api.patch<OrgType>(url(organizationId, typeId), values),
     delete: (organizationId: string, typeId: string) => api.delete<void>(url(organizationId, typeId)),
@@ -186,6 +188,8 @@ function buildProjectTypeCalls(segment: string) {
       projectId: string, typeRefId: string,
       values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null },
     ) => api.put<unknown>(url(projectId, typeRefId), values),
+    moveType: (projectId: string, typeRefId: string, position: number) =>
+      api.post<unknown>(`${url(projectId, typeRefId)}/move`, { position }),
     deleteType: (projectId: string, typeRefId: string) => api.delete<void>(url(projectId, typeRefId)),
     listHiddenTypes: (projectId: string) => api.get<HiddenDefinition[]>(`${url(projectId)}/hidden`),
     restoreTypes: (projectId: string, orgTypeIds?: string[]) =>
@@ -273,8 +277,8 @@ function buildGroupApi(base: (id: string) => string) {
     create: (id: string, values: StakeholderGroupFieldValues) => api.post<StakeholderGroup>(url(id), values),
     update: (id: string, groupId: string, values: Partial<StakeholderGroupFieldValues>) =>
       api.patch<StakeholderGroup>(url(id, groupId), values),
-    move: (id: string, groupId: string, direction: "up" | "down") =>
-      api.post<StakeholderGroup>(`${url(id, groupId)}/move`, { direction }),
+    move: (id: string, groupId: string, position: number) =>
+      api.post<StakeholderGroup>(`${url(id, groupId)}/move`, { position }),
     /** Deletes the group: its memberships go (never the stakeholders) and its children move up. */
     delete: (id: string, groupId: string) => api.delete<void>(url(id, groupId)),
     listMembers: (id: string, groupId: string, directOnly = false) =>
@@ -452,6 +456,10 @@ export const projectEngagementApi = {
     api.postFile<FileAsset>(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}/files`, file),
   removeCommentAttachment: (projectId: string, engagementId: string, commentId: string, fileId: string) =>
     api.delete<void>(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}/files/${fileId}`),
+  deleteComment: (projectId: string, engagementId: string, commentId: string) =>
+    api.delete<void>(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}`),
+  reactToComment: (projectId: string, engagementId: string, commentId: string, reacted: boolean) =>
+    setCommentReaction(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}/reaction`, reacted),
   listFiles: (projectId: string, engagementId: string) =>
     api.get<FileAsset[]>(`${projectBase(projectId)}/engagements/${engagementId}/files`),
   uploadFile: (projectId: string, engagementId: string, file: File) =>
@@ -470,8 +478,8 @@ export const projectResearchApi = {
   updatePrompt: (projectId: string, engagementId: string, promptId: string, values: { prompt?: string; response_notes?: string }) =>
     api.patch<EngagementPrompt>(`${projectBase(projectId)}/engagements/${engagementId}/prompts/${promptId}`, values),
   /** Moves a prompt one place; resolves to the reordered list. */
-  movePrompt: (projectId: string, engagementId: string, promptId: string, direction: "up" | "down") =>
-    api.post<EngagementPrompt[]>(`${projectBase(projectId)}/engagements/${engagementId}/prompts/${promptId}/move`, { direction }),
+  movePrompt: (projectId: string, engagementId: string, promptId: string, position: number) =>
+    api.post<EngagementPrompt[]>(`${projectBase(projectId)}/engagements/${engagementId}/prompts/${promptId}/move`, { position }),
   deletePrompt: (projectId: string, engagementId: string, promptId: string) =>
     api.delete<void>(`${projectBase(projectId)}/engagements/${engagementId}/prompts/${promptId}`),
 

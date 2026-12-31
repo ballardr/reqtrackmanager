@@ -47,8 +47,11 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    RecordCopier,
+    SeedHook,
+    with_mcp_parts,
 )
-from app.modules.seams import RuleConditionField
+from app.modules.seams import ReviewDateSchedule, RuleConditionField
 from app.modules.workflow_capture import actors, workflow_types
 from app.modules.workflow_capture import export as workflow_export
 from app.modules.workflow_capture.attachments import (
@@ -58,6 +61,8 @@ from app.modules.workflow_capture.attachments import (
 )
 from app.modules.workflow_capture.comments import RECORD_COMMENTS
 from app.modules.workflow_capture.configuration import CONFIGURATION_SECTIONS
+from app.modules.workflow_capture.configuration_checks import CONFIGURATION_CHECKS
+from app.modules.workflow_capture.configuration_settings import CONFIGURATION_SETTINGS
 from app.modules.workflow_capture.constants import (
     ACTOR_LINK_NAME,
     ACTOR_TYPES,
@@ -79,9 +84,13 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_MANAGE_PERMISSION,
     WORKFLOW_SUBCOMPONENT_KEY,
 )
+from app.modules.workflow_capture.copying import copy_workflow_parts, create_workflow_copy
 from app.modules.workflow_capture.health import HEALTH_PROVIDERS
+from app.modules.workflow_capture.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.workflow_capture.lifecycles import LIFECYCLES
 from app.modules.workflow_capture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.workflow_capture.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_VOCABULARIES
+from app.modules.workflow_capture.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.workflow_capture.mcp_tools import build_mcp_tools
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.modules.workflow_capture.perf_dataset import generate_steps, generate_workflows
@@ -176,6 +185,8 @@ def _artefact_ids_in_organization(db: Session, organization_id: uuid.UUID) -> se
 
 MODULE_DEFINITION = ModuleDefinition(
     key=WORKFLOW_CAPTURE_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     name="Workflow Capture",
     description=(
         "Document how stakeholders use a system as one set of steps, shown as an outline, a BPMN 2.0 diagram or a "
@@ -197,6 +208,7 @@ MODULE_DEFINITION = ModuleDefinition(
         WORKFLOW_ARTEFACT_TYPE: WORKFLOW_SUMMARY_PROVIDER, STEP_ARTEFACT_TYPE: STEP_SUMMARY_PROVIDER,
     },
     search_providers=SEARCH_PROVIDERS,
+    review_dates={WORKFLOW_ARTEFACT_TYPE: ReviewDateSchedule()},
     markdown_fields=MARKDOWN_FIELDS,
     plain_text_fields=PLAIN_TEXT_FIELDS,
     report_fields=REPORT_FIELDS,
@@ -204,8 +216,16 @@ MODULE_DEFINITION = ModuleDefinition(
     no_record_attachments=NO_RECORD_ATTACHMENTS,
     record_tables=RECORD_TABLES,
     not_importable=NOT_IMPORTABLE,
+    record_copiers={WORKFLOW_ARTEFACT_TYPE: RecordCopier(create=create_workflow_copy, copy_parts=copy_workflow_parts)},
+    not_copyable={
+        STEP_ARTEFACT_TYPE: "A step is a part of its workflow; copying the workflow copies its steps.",
+    },
     record_comments=RECORD_COMMENTS,
     scaling_probes=SCALING_PROBES,
+    seed_hooks=(
+        SeedHook("demo", "late_records", "app.modules.workflow_capture.seed_demo:seed_late_records", 90),
+        SeedHook("demo", "summary", "app.modules.workflow_capture.seed_demo:seed_summary", 90),
+    ),
     perf_generators={
         WORKFLOW_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_workflows, order=200),
         STEP_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_steps, order=201),
@@ -214,6 +234,10 @@ MODULE_DEFINITION = ModuleDefinition(
     mcp_tools=build_mcp_tools(_PROJECT_ROUTER_PREFIX)
     + report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_kept_typed=MCP_KEPT_TYPED,
+    mcp_retire_report_tools=True,
     mcp_id_sources={
         "lane_id": "get_workflow", "area_id": "get_workflow", "stage_id": "get_workflow", "flow_id": "get_workflow",
         "workflow_type_id": "list_workflow_types",
@@ -228,8 +252,12 @@ MODULE_DEFINITION = ModuleDefinition(
         STEP_ARTEFACT_TYPE: "A step exists only inside a workflow, so it is created in it.",
     },
     lifecycles=LIFECYCLES,
+    approved_change={"workflow": "revision_draft"},
     no_lifecycle={STEP_ARTEFACT_TYPE: "A step has no status of its own; it follows its workflow."},
+    status_follows={STEP_ARTEFACT_TYPE: WORKFLOW_ARTEFACT_TYPE},
     health_providers=HEALTH_PROVIDERS,
+    configuration_checks=CONFIGURATION_CHECKS,
+    configuration_settings=CONFIGURATION_SETTINGS,
     configuration_sections=CONFIGURATION_SECTIONS,
     activity_action_kinds=_ACTIVITY_ACTION_KINDS,
     activity_metadata_types={

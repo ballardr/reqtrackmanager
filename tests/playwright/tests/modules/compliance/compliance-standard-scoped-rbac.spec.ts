@@ -126,8 +126,8 @@ test.describe("Compliance Module: standard-scoped RBAC — Members section", () 
     await loginAs(page, PERSONAS.memberAlphaBeta.email);
     await page.goto(`/standards/${standardId}`);
     await expect(page.getByRole("heading", { name: new RegExp(`${reference} — ${standardName}`) })).toBeVisible();
-    await chooseRecordAction(page, "Standard", "Archive");
-    await page.getByRole("dialog").getByRole("button", { name: "Archive" }).click();
-    await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+    await chooseRecordAction(page, "Standard", "Withdraw");
+    await page.getByRole("dialog").getByRole("button", { name: "Withdraw" }).click();
+    await expect(page.getByText("Withdrawn", { exact: true })).toBeVisible();
   });
 });

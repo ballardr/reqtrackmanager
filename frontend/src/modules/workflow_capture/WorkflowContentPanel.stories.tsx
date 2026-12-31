@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
+
+import { api } from "../../api/client";
 
 import { fieldWidthViolations } from "../../testing/fieldWidths";
 import { withToast } from "../../testing/storybook-helpers";
@@ -38,6 +40,21 @@ const meta: Meta<typeof ProjectWorkflowContentPanel> = {
 export default meta;
 
 type Story = StoryObj<typeof ProjectWorkflowContentPanel>;
+
+/** A governance profile that locks the rule shows the value as text with the profile as the reason. */
+export const LockedByAGovernanceProfile: Story = {
+  args: { client: fakeSettings({ project: fn(async () => project({ content_rule: "steps_required", source: "project" })) }) },
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue([{
+      key: "workflow_capture:content_rule", name: "Workflow flow check", sources: ["House rules"], required: "Steps required", value: "steps_required",
+    }]);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("note")).toHaveTextContent("Workflow flow check is locked by “House rules”, which requires Steps required.");
+    await expect(canvas.queryByRole("combobox", { name: "Content needed to approve" })).not.toBeInTheDocument();
+  },
+};
 
 export const ChoosingForAProjectSaves: Story = {
   args: { client: fakeSettings() },

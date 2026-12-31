@@ -6,7 +6,7 @@ Diffs one results bundle against the latest comparable bundle of the same host a
 
 Responsibilities:
 - Decide whether two bundles are comparable (same host label, workers, pool, PostgreSQL settings, caps, seed, dataset
-  profile version, density and breadth; commit aside) and say why not (`incomparable`); find the newest comparable
+  profile version, density, breadth and governance policy; commit aside) and say why not (`incomparable`); find the newest comparable
   earlier bundle (`find_baseline`).
 - Flag a latency regression only beyond the run's own noise band: three standard deviations across the newer run's
   repeats, a relative floor and an absolute floor (`latency_changes`).
@@ -42,7 +42,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analyse  # noqa: E402
 
 # A bundle is comparable only when these `run.json` inputs are equal (the commit is the thing being compared).
-COMPARABLE_INPUTS = ("host_label", "workers", "db_pool", "postgres", "backend_memory", "caps", "seed", "profiles_version", "density", "breadth")
+COMPARABLE_INPUTS = ("host_label", "workers", "db_pool", "postgres", "backend_memory", "caps", "seed", "profiles_version", "density", "breadth", "policy", "work_limit")
+#: What a bundle written without the input ran with.
+INPUT_DEFAULTS = {"policy": "none", "work_limit": 0}
 
 REQUIRED_FILES = ("run.json", "dataset.json", "latency.csv", "queries.csv", "samples.csv")
 
@@ -66,7 +68,8 @@ def incomparable(older: dict, newer: dict) -> list:
     Returns:
         One sentence per differing input in `COMPARABLE_INPUTS`.
     """
-    return [f"{key} differs ({older.get(key)!r} vs {newer.get(key)!r})" for key in COMPARABLE_INPUTS if older.get(key) != newer.get(key)]
+    inputs = [(key, *(run.get(key, INPUT_DEFAULTS.get(key)) for run in (older, newer))) for key in COMPARABLE_INPUTS]
+    return [f"{key} differs ({old!r} vs {new!r})" for key, old, new in inputs if old != new]
 
 
 def find_baseline(bundle: Path) -> Path | None:

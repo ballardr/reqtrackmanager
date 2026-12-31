@@ -61,6 +61,17 @@ export function readEditorDraft<T>(userId: string, key: string, isValue: (value:
   }
 }
 
+/**
+ * @param text Stored content as text.
+ * @returns A number standing for it, kept with a draft in the place of a version for content that has none, so a draft made
+ *   against content that has since changed is recognised.
+ */
+export function draftFingerprint(text: string): number {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i += 1) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
+  return hash;
+}
+
 export function writeEditorDraft<T>(userId: string, key: string, draft: EditorDraft<T>): void {
   const name = storageKey(userId, key);
   try {

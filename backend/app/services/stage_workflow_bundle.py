@@ -31,6 +31,7 @@ from app.models.project import Project, ProjectComponent, ProjectStage
 from app.models.stage_workflow import ComponentStageState, StagePhasePlan, StageWorkflow, StageWorkflowPhase
 from app.services import definition_suppression
 from app.services.bundle_common import BundleImportWarnings, UserResolver
+from app.services.import_names import with_bundle_names
 from app.services.principals import principal_columns, principal_from_bundle, principal_to_bundle
 from app.services.stage_workflows import (
     WORKFLOW_KIND,
@@ -55,7 +56,7 @@ def _tier(db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None)
     where = StageWorkflow.project_id.is_(None) if project_id is None else StageWorkflow.project_id == project_id
     return list(
         db.scalars(
-            select(StageWorkflow).where(StageWorkflow.organization_id == organization_id, where).order_by(StageWorkflow.sort_order)
+            select(StageWorkflow).where(StageWorkflow.organization_id == organization_id, where).order_by(StageWorkflow.sort_order, StageWorkflow.id)
         ).all()
     )
 
@@ -212,7 +213,7 @@ def import_component_phases(
     """
     mode = data.get(COMPONENT_MODE_KEY)
     project.component_phases_mode = mode if mode in ("on", "off") else None
-    available = {w.name.casefold(): w for w in effective_workflows(db, project)}
+    available = with_bundle_names({w.name.casefold(): w for w in effective_workflows(db, project)}, StageWorkflow, key=str.casefold)
     for entry in data.get(COMPONENT_STATES_KEY) or []:
         if not isinstance(entry, dict):
             continue

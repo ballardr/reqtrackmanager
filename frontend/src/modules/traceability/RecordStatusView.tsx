@@ -6,7 +6,7 @@
  *
  * Responsibilities:
  * - Narrow to one status, and widen to the records of parent and child projects, labelled with their project.
- * - Say when the figures count only the projects the viewer can open.
+ * - Say when a link was left out because the viewer may not open the record it leads to.
  *
  * Design decisions:
  * - The status, scope and sort choices live in the address, so the view comes back as it was left.
@@ -40,6 +40,7 @@ import { useRecordFilterChips } from "../../hooks/useRecordFilterChips";
 import { useUrlChoice, useUrlSort } from "../../hooks/useUrlFilter";
 import { labelOptions } from "../../utils/labelOptions";
 import { getArtefactPath } from "../artefactPaths";
+import { withCountingHelp } from "./countingHelp";
 import { CountingNotice } from "./CountingNotice";
 import {
   RECORD_STATUS_HELP,
@@ -89,7 +90,9 @@ export function RecordStatusView({ projectId, artefactType, label }: { projectId
         limit: limitFor(offset), offset,
       });
       if (request !== latestRequest.current) return;
-      setFound((current) => (offset > 0 && current ? { ...page, records: [...current.records, ...page.records] } : page));
+      setFound((current) => (offset > 0 && current
+        ? { ...page, records: [...current.records, ...page.records], links_left_out: current.links_left_out || page.links_left_out }
+        : page));
       setFailure(null);
     } catch (err) {
       if (request !== latestRequest.current) return;
@@ -110,7 +113,7 @@ export function RecordStatusView({ projectId, artefactType, label }: { projectId
       },
     },
     {
-      key: "record_state", label: "Status", sortable: true,
+      key: "record_state", label: "Status", sortable: true, help: withCountingHelp(RECORD_STATUS_HELP, found?.cross_project_counting),
       render: (row) => <Badge tone={RECORD_STATUS_TONE[row.status]}>{RECORD_STATUS_LABEL[row.status]}</Badge>,
     },
     {
@@ -121,7 +124,9 @@ export function RecordStatusView({ projectId, artefactType, label }: { projectId
     { key: "record_inherited", label: "Rules inherited", sortable: true, optional: true, defaultHidden: true, render: (row) => row.inherited },
     { key: "record_excepted", label: "Rules excepted", sortable: true, optional: true, render: (row) => row.excepted },
   ];
-  const shown = useOptionalColumns("traceability_record_status", columns);
+  const shown = useOptionalColumns("traceability_record_status", columns, {
+    empty: found?.total === 0 && !statusFilter && scope.scope === "this",
+  });
 
   const scopeChips = useRecordFilterChips(undefined, scope);
   const filterChips: ActiveFilter[] = [
@@ -152,7 +157,7 @@ export function RecordStatusView({ projectId, artefactType, label }: { projectId
       {reading && !failure && <Spinner label="Reading the record statuses…" />}
       {found && (
         <div className="stack" aria-busy={reading} style={reading ? { opacity: 0.55 } : undefined}>
-          <CountingNotice projectId={projectId} counting={found.cross_project_counting} />
+          <CountingNotice leftOut={found.links_left_out} />
           {found.unevaluated_rules.length > 0 && (
             <p role="alert" style={{ margin: 0 }}>{`Not evaluated: ${found.unevaluated_rules.join(", ")}.`}</p>
           )}

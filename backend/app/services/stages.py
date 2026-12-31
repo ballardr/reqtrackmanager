@@ -55,6 +55,7 @@ from app.services.component_stages import tracked_component_ids
 from app.services.lookups import project_or_404
 from app.services.notifications import notify
 from app.services.rbac import get_effective_project_managers, get_project_member_user_ids, get_project_users_by_role
+from app.services.requirement_state import live_requirement
 from app.services.stage_workflows import first_phase_of_kind, move_stage, phases_of
 
 logger = logging.getLogger(__name__)
@@ -263,7 +264,7 @@ def complete_stage(
             .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
             .where(
                 Requirement.project_id == project.id,
-                Requirement.is_archived.is_(False),
+                live_requirement(),
                 Requirement.is_completed.is_(False),
                 RequirementVersion.valid_to.is_(None),
                 RequirementVersion.target_stage_id == stage.id,

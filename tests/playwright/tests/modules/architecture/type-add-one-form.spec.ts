@@ -18,7 +18,7 @@ test.describe("System Architecture: a type is added with every attribute in one 
     const typeName = `Radio ${suffix}`;
 
     await page.goto(`/projects/${project.id}/admin`);
-    await selectProjectAdminGroup(page, "Connection Types", "System Architecture");
+    await selectProjectAdminGroup(page, "Connection types", "System Architecture");
 
     await test.step("there is one Add button, and no second create beside the list", async () => {
       await expect(page.getByRole("button", { name: "Add connection type", exact: true })).toHaveCount(1);
@@ -41,7 +41,7 @@ test.describe("System Architecture: a type is added with every attribute in one 
 
     await test.step("the list shows the style, direction and domain, and a reload keeps them", async () => {
       await page.reload();
-      await selectProjectAdminGroup(page, "Connection Types", "System Architecture");
+      await selectProjectAdminGroup(page, "Connection types", "System Architecture");
       const row = page.locator(`input[value="${typeName}"]`).first().locator("xpath=ancestor::div[contains(@class,'definition-grid__row')][1]");
       await expect(row).toContainText("Hardware · Dashed, two-way");
     });

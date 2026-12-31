@@ -4,31 +4,43 @@ sidebar_position: 12
 
 # AI assistant (MCP) integration
 
-The Decision Management module contributes thirteen tools to ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md) — the same mechanism an AI assistant like Claude Code or VS Code Copilot Chat uses to read requirements, change requests, and everything else in ReqTrackManager. This follows the same module-contributed-tools mechanism the [Compliance module](../compliance-module/mcp-integration.md) already uses, registering these tools automatically the moment Decision Management is enabled for an organisation, with no MCP-server-specific code shipped for it.
+An AI assistant reads, writes and, where allowed, decides Decisions through ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md). The module has no tools of its own. They are the [generic record tools](../../api-integrations/ai-assistants-mcp/overview.md#generic-record-tools) and [parts, settings, vocabularies and reports tools](../../api-integrations/ai-assistants-mcp/overview.md#parts-settings-vocabularies-and-reports) that every module shares, called with the names below. They work while the module is on for the project.
 
-Eleven tools are read-only. **Approving/rejecting a Decision is the one exception, and only a partial one**, as of 2026-09-22 (`docs/decisions.md`'s "Decision Management MCP approval gate" entry — the user's explicit follow-up to [Compliance's own equivalent change](../compliance-module/mcp-integration.md), "Yes, apply the same treatment"): `decisions_approve_decision`/`decisions_reject_decision` exist as tools, but calling either through MCP additionally requires the target project's and its organisation's `allow_ai_approvals` flag both be explicitly enabled — the same opt-in the MCP server's core `approve_requirement`/`decide_change_request` tools and Compliance's own `compliance_approve_requirement`/`compliance_reject_requirement` already require. Nothing that creates, proposes, submits for review, supersedes, comments on, or attaches a file to a Decision is exposed here — `propose`/`submit-for-review` need no opt-in (they only queue a decision for a human, or now an opted-in AI assistant, to make; neither decides anything itself), and the rest simply weren't in scope for this change.
+## What is available
+
+| Kind | Name | Notes |
+| --- | --- | --- |
+| Record type | `decision` | List, read, create and edit; comments. Moves: `propose`, `submit_for_review`, `approve`, `reject` |
+| Parts of a Decision | `relationship`, `file` | What the Decision supersedes or links to, and its attached files. Read only |
+| Vocabularies | `decisions.decision_types`, `decisions.decision_templates` | The types a project offers and the organisation's templates |
+| Reports | `decisions.decision-register`, `decisions.approval-ageing`, `decisions.decision-log`, `decisions.rationale-coverage` | Read only; see [Reports](./reports.md) |
+
+```mermaid
+flowchart LR
+    C["create_record<br/>(a Draft)"] --> U["update_record<br/>and links"] --> S["transition_record:<br/>submit_for_review"]
+    S --> G{"AI approval on for the<br/>organisation and the project?"}
+    G -->|no| P["A person decides"]
+    G -->|yes| D["transition_record:<br/>approve or reject"]
+```
 
 ## What you can ask for
 
-| You ask | Tool it maps to |
+| You ask | What the assistant calls |
 | --- | --- |
-| "What Decision Types does this project use?" | `decisions_list_decision_types` |
-| "What Decisions are recorded on this project?" | `decisions_list_decisions` |
-| "What did we decide about the authentication approach?" (once you have the Decision) | `decisions_get_decision` |
-| "What Requirements does this Decision implement or affect?" | `decisions_list_decision_relationships` |
-| "What's the discussion history on this Decision?" | `decisions_list_decision_comments` |
-| "What files are attached to this Decision?" | `decisions_list_decision_files` |
-| "What Decision Templates does this organisation have available?" | `decisions_list_decision_templates` |
-| "Show the decision register." / "What approvals have been waiting longest?" / "What did we decide last month?" / "Which decisions have no linked requirement?" | `decisions_get_decision_register_report` / `decisions_get_approval_ageing_report` / `decisions_get_decision_log_report` / `decisions_get_rationale_coverage_report` (see [Reports](./reports.md)) |
+| "What Decisions are recorded on this project?" | `list_records` for `decision` |
+| "What did we decide about the authentication approach?" | `search_records`, then `get_record` |
+| "Record a Decision to use connector X, addressing PP-004." | `create_record` for `decision`, with `links` |
+| "Submit it for review." | `transition_record` with `submit_for_review` |
+| "What does this Decision link to?" | `get_artefact_link_graph` |
+| "What approvals have been waiting longest?" | `run_report` for `decisions.approval-ageing` |
+| "Which Decisions have no linked Requirement?" | `run_report` for `decisions.rationale-coverage` |
 
-## What you can ask it to do (write mode)
+## Rules
 
-| You ask | Tool it maps to |
-| --- | --- |
-| "Approve/reject this Decision." (needs the org+project AI-approval opt-in above) | `decisions_approve_decision` / `decisions_reject_decision` |
-
-Because these are ordinary tool calls against the same authenticated MCP server every other ReqTrackManager tool uses, the usual scoping and authentication rules apply unchanged — see [Authenticating](../../api-integrations/authenticating.md) for how a session works, and [AI assistants → Default organisation/project scope](../../api-integrations/ai-assistants-mcp/overview.md#default-organisationproject-scope) for how a client without an explicit organisation/project in its request gets scoped.
+- **Approving and rejecting are approvals.** Each needs the Decision approval permission and [AI approval](../../api-integrations/ai-assistants-mcp/overview.md#write-mode) enabled on both the organisation and the project. Submitting for review decides nothing and needs no opt-in.
+- An approved or withdrawn Decision cannot be edited. A Decision is withdrawn with `withdraw_record`; naming its successor adds the Supersedes link.
+- No tool attaches a file.
 
 ## Where this fits
 
-See [Relationships and templates](./relationships-and-templates.md) for what a Decision's relationships actually mean, and [AI assistants (MCP) → Overview](../../api-integrations/ai-assistants-mcp/overview.md) for the MCP server as a whole, including write mode and how to connect a client to it.
+See [Relationships and templates](./relationships-and-templates.md) for what a Decision's relationships mean. [AI assistants (MCP) → Overview](../../api-integrations/ai-assistants-mcp/overview.md) describes connecting a client, write mode and default scope, and the [Agent skill](../../api-integrations/ai-assistants-mcp/agent-skill.mdx) carries the guidance an assistant follows.

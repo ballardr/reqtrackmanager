@@ -62,9 +62,10 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
     hrefOf: (w) => `/orgs/${orgId}/modules/workflow_capture/workflows/${w.id}`,
   });
   const columns = workflowColumns(versionRows.expansion, workflows ?? []);
-  const chosen = useOptionalColumns("workflows_org_list", columns);
+  const narrowed = Boolean(search) || includeArchived || typeFilter.length > 0;
+  const chosen = useOptionalColumns("workflows_org_list", columns, { empty: workflows?.length === 0 && !narrowed });
   const matching = workflows?.length ?? 0;
-  const total = useUnfilteredTotal(matching, Boolean(search) || includeArchived || typeFilter.length > 0);
+  const total = useUnfilteredTotal(matching, narrowed);
   if (loadError) return <p role="alert" style={{ color: "var(--color-danger)" }}>{loadError}</p>;
   if (workflows === null) return <Spinner />;
 
@@ -87,13 +88,13 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
         ...typeFilter.map((name) => ({
           key: `type:${name}`, label: `Type: ${name}`, onRemove: () => setTypeFilter(typeFilter.filter((n) => n !== name)),
         })),
-        ...(includeArchived ? [{ key: "archived", label: "Show archived", onRemove: () => setIncludeArchived(false) }] : []),
+        ...(includeArchived ? [{ key: "archived", label: "Show ended", onRemove: () => setIncludeArchived(false) }] : []),
       ]}
       filters={
         <>
           <WorkflowTypeFilter scope={importScope} chosen={typeFilter} onChange={setTypeFilter} />
           <SortField list={listSort} columns={columns} codeKey="unique_code" />
-          <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+          <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
         </>
       }
       toolbar={

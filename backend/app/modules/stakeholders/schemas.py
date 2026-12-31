@@ -28,7 +28,17 @@ from app.modules.stakeholders.enums import (
     StakeholderStatus,
     TargetCadence,
 )
+from app.modules.stakeholders.models import (
+    Engagement,
+    EngagementAnonymousParticipant,
+    PersonaVersion,
+    ResearchFinding,
+    StakeholderGroup,
+    StakeholderNeedVersion,
+    StakeholderVersion,
+)
 from app.schemas.file import FileAssetOut
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
@@ -37,7 +47,7 @@ Weight = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
 class PersonaCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=300)
+    name: Annotated[str, name_of(PersonaVersion.name)]
     description: str = ""
     persona_type_id: UUID | None = None
     role_title: str = Field(default="", max_length=300)
@@ -62,7 +72,7 @@ class PersonaUpdate(BaseModel):
     """Partial update; see module docstring. `status` is not editable here —
     use the lifecycle endpoints."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=300)
+    name: Annotated[str, name_of(PersonaVersion.name)] | None = None
     description: str | None = None
     persona_type_id: UUID | None = None
     role_title: str | None = Field(default=None, max_length=300)
@@ -94,9 +104,6 @@ class PersonaOut(ProjectScopedRow):
     project_id: UUID | None
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     name: str
     description: str
@@ -176,19 +183,22 @@ class PersonaCommentUpdate(BaseModel):
 class PersonaCommentOut(BaseModel):
     id: UUID
     persona_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 # --- Stakeholder --------------------------------------------------
 
 
 class StakeholderCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=300)
+    name: Annotated[str, name_of(StakeholderVersion.name)]
     description: str = ""
     stakeholder_type_id: UUID | None = None
     role: str = Field(default="", max_length=300)
@@ -232,7 +242,7 @@ class StakeholderFromUserCreate(BaseModel):
 class StakeholderUpdate(BaseModel):
     """Partial update; `status` is not editable here — use the lifecycle endpoints."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=300)
+    name: Annotated[str, name_of(StakeholderVersion.name)] | None = None
     description: str | None = None
     stakeholder_type_id: UUID | None = None
     role: str | None = Field(default=None, max_length=300)
@@ -277,9 +287,6 @@ class StakeholderOut(ProjectScopedRow):
     project_id: UUID | None
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     name: str
     description: str
@@ -349,12 +356,15 @@ class StakeholderVersionOut(BaseModel):
 class StakeholderCommentOut(BaseModel):
     id: UUID
     stakeholder_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 class CadenceHintOut(BaseModel):
@@ -394,7 +404,7 @@ StakeholderCommentUpdate = PersonaCommentUpdate
 
 
 class NeedCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=300)
+    name: Annotated[str, name_of(StakeholderNeedVersion.name)]
     description: str = ""
     rationale: str = ""
     owner: PrincipalRef | None = None
@@ -408,7 +418,7 @@ class NeedCreate(BaseModel):
 class NeedUpdate(BaseModel):
     """Partial update; `status` is not editable here — use the lifecycle endpoints."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=300)
+    name: Annotated[str, name_of(StakeholderNeedVersion.name)] | None = None
     description: str | None = None
     rationale: str | None = None
     owner: PrincipalRef | None = None
@@ -422,9 +432,6 @@ class NeedOut(ProjectScopedRow):
     project_id: UUID
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     name: str
     description: str
@@ -456,12 +463,15 @@ class NeedVersionOut(BaseModel):
 class NeedCommentOut(BaseModel):
     id: UUID
     need_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 class NeedHolderOut(BaseModel):
@@ -541,7 +551,7 @@ class RelationshipOut(BaseModel):
     target_id: UUID
     label: str
     status: str | None = None
-    is_archived: bool = False
+    is_ended: bool = False
 
 
 class RelationshipTargetOut(BaseModel):
@@ -564,11 +574,11 @@ class IncomingRelationshipOut(BaseModel):
     scope: str
 
 
-# --- Stakeholder Groups --------------------------------------------
+# --- Stakeholder groups --------------------------------------------
 
 
 class StakeholderGroupCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, name_of(StakeholderGroup.name)]
     description: str = ""
     parent_group_id: UUID | None = None
     exclusive_children: bool = False
@@ -577,7 +587,7 @@ class StakeholderGroupCreate(BaseModel):
 class StakeholderGroupUpdate(BaseModel):
     """Partial: an explicit `parent_group_id: null` moves the group to the top level."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Annotated[str, name_of(StakeholderGroup.name)] | None = None
     description: str | None = None
     parent_group_id: UUID | None = None
     exclusive_children: bool | None = None
@@ -641,7 +651,7 @@ class GroupFromTextOut(BaseModel):
 
 
 class AnonymousParticipantCreate(BaseModel):
-    label: str = Field(min_length=1, max_length=200)
+    label: Annotated[str, name_of(EngagementAnonymousParticipant.label)]
     persona_id: UUID | None = None
 
 
@@ -651,7 +661,7 @@ class EngagementCreate(BaseModel):
     members) in the same request, e.g. the "Log contact" quick-add. `anonymous_participants` adds
     participants with no Stakeholder record and needs the Research extras sub-component (409 while off)."""
 
-    title: str = Field(min_length=1, max_length=300)
+    title: Annotated[str, name_of(Engagement.title)]
     channel: EngagementChannel
     engagement_date: date
     facilitators: list[PrincipalRef] = Field(default_factory=list)
@@ -670,7 +680,7 @@ class EngagementUpdate(BaseModel):
     """Partial update: only fields present in the request body change, so `retain_until` can be cleared with an
     explicit `null`. `facilitators`, when sent, replaces the whole list (`[]` or `null` removes everyone)."""
 
-    title: str | None = Field(default=None, min_length=1, max_length=300)
+    title: Annotated[str, name_of(Engagement.title)] | None = None
     channel: EngagementChannel | None = None
     engagement_date: date | None = None
     facilitators: list[PrincipalRef] | None = None
@@ -810,12 +820,15 @@ class OutcomeCreate(BaseModel):
 class EngagementCommentOut(BaseModel):
     id: UUID
     engagement_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 EngagementCommentCreate = PersonaCommentCreate
@@ -832,10 +845,6 @@ class PromptUpdate(BaseModel):
     response_notes: str | None = None
 
 
-class PromptMove(BaseModel):
-    direction: Literal["up", "down"]
-
-
 class PromptOut(BaseModel):
     id: UUID
     engagement_id: UUID
@@ -845,7 +854,7 @@ class PromptOut(BaseModel):
 
 
 class AnonymousParticipantUpdate(BaseModel):
-    label: str | None = Field(default=None, min_length=1, max_length=200)
+    label: Annotated[str, name_of(EngagementAnonymousParticipant.label)] | None = None
     persona_id: UUID | None = None
 
 
@@ -858,12 +867,12 @@ class AnonymousParticipantOut(BaseModel):
 
 
 class FindingCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=300)
+    title: Annotated[str, name_of(ResearchFinding.title)]
     description: str = ""
 
 
 class FindingUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=300)
+    title: Annotated[str, name_of(ResearchFinding.title)] | None = None
     description: str | None = None
 
 

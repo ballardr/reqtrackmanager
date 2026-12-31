@@ -13,11 +13,12 @@
  * - Sub-components start collapsed because most administrators never change them; one that has no effect says why in a
  *   `hint` under its name.
  */
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { MODULE_AVAILABILITY_LABEL, type ModuleAvailability } from "../api/types";
 import { t } from "../i18n/strings";
 import { InlineSelect } from "./LabeledSelect";
+import { Tooltip } from "./Tooltip";
 
 const strings = t();
 
@@ -142,27 +143,36 @@ const AVAILABILITY_OPTIONS: ModuleAvailability[] = ["off", "opt_in", "default_on
  *   value: The current availability.
  *   onChange: Called with the newly chosen availability.
  *   label: Accessible name (e.g. "Compliance availability").
- *   disabled: Makes the control unavailable (e.g. not on the organisation's plan).
+ *   unavailableReason: Why the choice cannot be changed (not in the organisation's plan), or `null`. The select then
+ *     offers its current value alone, stays reachable by keyboard and shows the reason in a tooltip.
  */
 export function ModuleAvailabilitySelect({
   value,
   onChange,
   label,
-  disabled,
+  unavailableReason,
 }: {
   value: ModuleAvailability;
   onChange: (next: ModuleAvailability) => void;
   label: string;
-  disabled?: boolean;
+  unavailableReason?: string | null;
 }) {
-  return (
+  const reasonId = useId();
+  const offered = unavailableReason ? [value] : AVAILABILITY_OPTIONS;
+  const select = (
     <InlineSelect
       ariaLabel={label}
       value={value}
-      disabled={disabled}
       placeholder={null}
       onChange={onChange}
-      options={AVAILABILITY_OPTIONS.map((option) => ({ value: option, label: MODULE_AVAILABILITY_LABEL[option] }))}
+      options={offered.map((option) => ({ value: option, label: MODULE_AVAILABILITY_LABEL[option] }))}
+      inputProps={unavailableReason ? {
+        "aria-disabled": true, "aria-describedby": reasonId,
+        // The browser's list would open with the one value; the press focuses the select, which shows the reason.
+        onMouseDown: (e) => { e.preventDefault(); e.currentTarget.focus(); },
+      } : undefined}
     />
   );
+  if (!unavailableReason) return select;
+  return <Tooltip label={unavailableReason} wrap pinnable bubbleId={reasonId}>{select}</Tooltip>;
 }

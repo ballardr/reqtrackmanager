@@ -1,6 +1,6 @@
 """Tests for the Stakeholders & Personas module's §10.5 relationships, through the real HTTP endpoints.
 
-Covers: the declared kinds (including the reserved Design/System Element one), adding/listing/removing
+Covers: the declared kinds (including the reserved Design target), adding/listing/removing
 each kind from a Stakeholder and a Persona, holder/target-type rules, same-project and cross-tenant
 tenancy, the target picker, the reverse view, a disabled target module, the FGAC view filter, RBAC,
 audit logging, erasure of a stakeholder with relationships and the MCP tool manifest.
@@ -87,13 +87,13 @@ def test_kinds_are_declared_and_design_is_reserved(client, admin_token):
         "approves", "reviews", "uses_design_element",
     }
     assert kinds["provides_requirement"]["available_target_types"] == ["requirement"]
-    # Pain Points are available only while their module is installed (it always is) — and the design kind has no target yet.
-    assert kinds["uses_design_element"]["available_target_types"] == []
-    assert kinds["uses_design_element"]["target_types"] == ["design", "system_element"]
+    # An architecture element is a target; no installed module registers `design`.
+    assert kinds["uses_design_element"]["available_target_types"] == ["architecture_element"]
+    assert kinds["uses_design_element"]["target_types"] == ["design", "architecture_element"]
     assert kinds["consulted_on_decision"]["holder_types"] == ["stakeholder"]
 
 
-def test_reserved_kind_cannot_be_created(client, admin_token):
+def test_a_reserved_target_type_cannot_be_linked(client, admin_token):
     _, project, token = _setup(client, admin_token, "Rel Reserved Co")
     stakeholder = _create_project_stakeholder(client, token, project["id"])
     resp = _add(client, token, project["id"], "stakeholder", stakeholder["id"], "uses_design_element", "design", stakeholder["id"])
@@ -392,6 +392,7 @@ def test_summary_providers_are_registered_by_their_own_modules_and_gated_by_enab
     assert has_artefact_summary_provider("pain_point") and has_artefact_summary_provider("decision")
     assert has_artefact_summary_provider("stakeholder")  # every first-party type has one (link graph)
     assert not has_artefact_summary_provider("design") and not has_artefact_summary_provider("system_element")
+    assert has_artefact_summary_provider("architecture_element")
 
     org, project, token = _setup(client, admin_token, "Rel Hook Co")
     point = _create_pain_point(client, token, org["id"], project["id"], "Hooked")

@@ -18,7 +18,7 @@ import { addStructureCategory, addStructureComponent, clickAndAwaitSave, createD
  * locators match `input[value="..."]`. Components and categories are the rows of the Structure tree, edited in a
  * side panel (`addStructureComponent`, `structureRow` in ./helpers).
  *
- * Split into three independent tests, each with its own disposable project, so each stays within the default 30s
+ * Split into independent tests, each with its own disposable project, so each stays within the default 30s
  * budget under load.
  */
 
@@ -116,18 +116,20 @@ test.describe("project admin: structural rename/delete and archiving", () => {
       await expect(structureRow(page, "Firmware")).toHaveCount(0);
     });
 
-    await test.step("an empty category is deleted with no replacement to choose", async () => {
-      // Hardware's seeded Functional category holds nothing.
-      await page.getByRole("button", { name: "Expand Hardware", exact: true }).click();
-      await page.getByRole("button", { name: "Actions for Functional", exact: true }).click();
-      await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-      await confirmDelete(page);
-      await expect(structureRow(page, "Functional")).toHaveCount(0);
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-    });
   });
 
-  test("a prefix is suggested from the name, edited, reordered and a category moved to another component", async ({ page }) => {
+  test("an empty category is deleted with no replacement to choose", async ({ page }) => {
+    await openStructuralProject(page, "EmptyCategory");
+    // Hardware's seeded Functional category holds nothing.
+    await page.getByRole("button", { name: "Expand Hardware", exact: true }).click();
+    await page.getByRole("button", { name: "Actions for Functional", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+    await confirmDelete(page);
+    await expect(structureRow(page, "Functional")).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("a prefix is suggested from the name and edited", async ({ page }) => {
     await openStructuralProject(page, "Suggestions");
 
     await test.step("the suggestion fills the prefix and numbers a collision", async () => {
@@ -166,8 +168,27 @@ test.describe("project admin: structural rename/delete and archiving", () => {
       await expect(structureRow(page, "Thermal Loops")).toBeVisible();
     });
 
+  });
+
+  test("components are reordered and searched, and a category moves to another component", async ({ page }) => {
+    const { projectId, authHeaders } = await openStructuralProject(page, "Order");
+    const base = `http://localhost:8000/api/v1/projects/${projectId}`;
+    const add = async (path: string, data: object): Promise<{ id: string }> => {
+      const response = await page.request.post(`${base}/${path}`, { headers: authHeaders, data });
+      expect(response.ok(), await response.text()).toBeTruthy();
+      return response.json();
+    };
+    const supply = await add("components", { name: "Power Supply", prefix: "PS" });
+    await add("components", { name: "Pressure Sensors", prefix: "PS2" });
+    await add("components", { name: "Thermal Loops", prefix: "CLOOP" });
+    await add("categories", { name: "Fuse Block", prefix: "FB", component_id: supply.id });
+    await add("categories", { name: "Fan Bay", prefix: "FB2", component_id: supply.id });
+    await page.reload();
+    await selectProjectAdminGroup(page, "Structure");
+    await page.getByRole("button", { name: "Expand Power Supply", exact: true }).click();
+
     await test.step("a component moves down and keeps its place after a reload", async () => {
-      await page.getByRole("button", { name: "Actions for Power Supply", exact: true }).click();
+      await page.getByRole("button", { name: "Move Power Supply", exact: true }).click();
       await Promise.all([
         page.waitForResponse((r) => r.url().includes("/move") && r.request().method() === "POST"),
         page.getByRole("menuitem", { name: "Move down", exact: true }).click(),
@@ -225,27 +246,30 @@ test.describe("project admin: structural rename/delete and archiving", () => {
       await page.reload();
       await selectProjectAdminGroup(page, "Workflows and statuses");
 
-      await test.step("stages are reordered from the actions menu", async () => {
+      await test.step("stages are reordered from the drag handle", async () => {
         const orderOf = async () =>
           ((await (await page.request.get(`http://localhost:8000/api/v1/projects/${projectId}/stages`, { headers: authHeaders })).json()) as { name: string }[])
             .map((s) => s.name);
         expect(await orderOf()).toEqual(["Milestone 1", "Milestone 2"]);
-        await stagesSection.getByRole("button", { name: "Actions for Milestone 2" }).click();
+        await stagesSection.getByRole("button", { name: "Move Milestone 2" }).click();
         await page.getByRole("menuitem", { name: "Move up" }).click();
-        await expect(page.getByText("Stage moved.")).toBeVisible();
+        await expect(page.getByText("Moved Milestone 2 to position 1.")).toBeVisible();
         await expect.poll(orderOf).toEqual(["Milestone 2", "Milestone 1"]);
         // The first stage cannot move up.
-        await stagesSection.getByRole("button", { name: "Actions for Milestone 2" }).click();
-        await expect(page.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
+        await stagesSection.getByRole("button", { name: "Move Milestone 2" }).click();
+        await expect(page.getByRole("menuitem", { name: "Move down" })).toBeVisible();
+        await expect(page.getByRole("menuitem", { name: "Move up" })).toHaveCount(0);
         await page.keyboard.press("Escape");
       });
 
       // The deletes below name each stage, so the order moved above does not matter.
       await stagesSection.getByRole("button", { name: "Actions for Milestone 1" }).click();
       await page.getByRole("menuitem", { name: "Delete this stage" }).click();
-      await reassignTo(page, "Milestone 2");
-      // The refusal is shown inside the dialog, which stays open; cancel it, and the stage is still there.
-      await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+      // The dialog states the refusal before anything is chosen: the baseline is named and the delete stays unavailable.
+      const refused = page.getByRole("dialog");
+      await expect(refused.getByText(/baseline/i)).toBeVisible();
+      await refused.getByRole("combobox", { name: "Reassign existing items to" }).selectOption({ label: "Milestone 2" });
+      await expect(refused.getByRole("button", { name: "Confirm delete" })).toBeDisabled();
       await closeDialogWithoutSaving(page.getByRole("dialog"), { unsaved: false });
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.locator('input.input[value="Milestone 1"]:not([placeholder])')).toBeVisible();
@@ -255,6 +279,8 @@ test.describe("project admin: structural rename/delete and archiving", () => {
       // Milestone 1 is baselined and stays; Milestone 2 has no baseline.
       await stagesSection.getByRole("button", { name: "Actions for Milestone 2" }).click();
       await page.getByRole("menuitem", { name: "Delete this stage" }).click();
+      // The preview names what the delete does before a replacement is chosen.
+      await expect(page.getByRole("dialog").getByText(/Nothing targets this stage|move to the stage you choose|removed with it/).first()).toBeVisible();
       await reassignTo(page, "Milestone 1");
       await expect(page.locator('input.input[value="Milestone 2"]:not([placeholder])')).toHaveCount(0);
     });

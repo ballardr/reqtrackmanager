@@ -8,9 +8,9 @@
  * `/orgs/:organizationId/modules/product_feedback/requests/:requestId`, the latter an always-mounted global route).
  *
  * - **Lifecycle**: the next forward step is the track's Promote and every other move the server's
- *   `allowed_next_statuses` allows is a row of the actions menu; declining needs a reason (a required comment). Delivered is set manually: when every Requirement realising an accepted request is complete the page
+ *   `allowed_next_statuses` allows is a row of the actions menu; rejecting needs a reason (a required comment). Delivered is set manually: when every Requirement realising an accepted request is complete the page
  *   prompts "Ready to deliver?" and never moves the status itself.
- * - **Controls follow `GET .../access`**: someone who may not triage sees no edit, merge or archive
+ * - **Controls follow `GET .../access`**: someone who may not triage sees no edit or merge
  *   controls and cannot promote (the server refuses them regardless).
  * - **External references** and each requester's **channel** are edited here by a triager; neither is a version.
  * - **Problem and requesters** use the generic Links panel ("Addresses" a Pain Point, "Realised by" a Requirement,
@@ -25,6 +25,7 @@ import { api } from "../../api/client";
 import { orgScoringApi, projectScoringApi, type ScoringScheme } from "../../api/scoring";
 import type { FileAsset, OrgUser, Project } from "../../api/types";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
+import { toggledReaction } from "../../components/commentReactions";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { Badge } from "../../components/Badge";
 import { CommentConfirmDialog } from "../../components/CommentConfirmDialog";
@@ -45,7 +46,6 @@ import { RecordHeader } from "../../components/RecordHeader";
 import { RecordTags } from "../../components/RecordTags";
 import { SectionOrderEditor } from "../../components/SectionOrderEditor";
 import { Spinner } from "../../components/Spinner";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { useAuth } from "../../context/AuthContext";
 import { useStrings } from "../../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
@@ -85,11 +85,11 @@ const REQUESTER_PAGE = 25;
 
 /** What a lifecycle button is called, by where the request is and where it goes. */
 function transitionLabel(from: RequestStatus, to: RequestStatus): string {
-  if (to === "declined") return "Decline";
-  if (to === "delivered") return "Mark delivered";
+  if (to === "rejected") return "Reject";
+  if (to === "completed") return "Mark delivered";
   if (to === "under_review") return from === "new" ? "Mark under review" : "Return to review";
-  if (to === "accepted") return from === "delivered" ? "Reopen" : "Accept";
-  return from === "declined" ? "Reopen" : "Back to new";
+  if (to === "accepted") return from === "completed" ? "Reopen" : "Accept";
+  return "Back to new";
 }
 
 
@@ -325,19 +325,6 @@ export function RequestDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "request",
-    isArchived: request?.is_archived ?? false,
-    hidden: !request || !access?.can_triage,
-    archiveBody: "This request will no longer appear in the active list. Nothing is deleted, and it stays available for the record.",
-    onToggle: async () => {
-      if (!scopeId || !request) return;
-      await run(
-        () => (request.is_archived ? scopedApi.unarchive(scopeId, request.id) : scopedApi.archive(scopeId, request.id)),
-        request.is_archived ? "Request restored." : "Request archived.", "Could not update the request.",
-      );
-    },
-  });
 
   const codeOwner = useRecordOwnerCode(request ?? {});
   const skipSteps = useSkipSteps<EnhancementRequest>({
@@ -347,7 +334,7 @@ export function RequestDetailPage() {
       return withLifecycleSkip(reason, () => scopedApi.transition(scopeId, request.id, target as RequestStatus));
     },
     onMoved: (updated) => { setRequest(updated); void refresh(); },
-    hidden: (request?.is_archived ?? false) || access?.can_triage !== true,
+    hidden: (request?.is_ended ?? false) || access?.can_triage !== true,
   });
 
   if (!scopeId || !requestId) return null;
@@ -355,22 +342,22 @@ export function RequestDetailPage() {
   if (request === null) return <Spinner />;
 
   const canTriage = access?.can_triage === true;
-  const isDuplicate = request.status === "duplicate";
+  const isDuplicate = request.status === "rejected" && request.merged_into != null;
   const listPath = projectId
     ? `/projects/${projectId}/modules/product_feedback/requests`
     : organizationId ? orgResourcesPath(organizationId, ORG_REQUEST_INBOX_SECTION_KEY) : "/org-resources";
-  const moves = request.allowed_next_statuses.filter((to) => !request.is_archived && canTriage && to !== "duplicate");
+  const moves = request.allowed_next_statuses.filter((to) => !request.is_ended && canTriage && to !== "withdrawn" && to !== "abandoned" && request.status !== "rejected" && request.status !== "withdrawn" && request.status !== "abandoned");
   // The next forward step; a person who may not triage sees it padlocked. Every other move is a row of the actions menu.
   const position = REQUEST_MAIN_PATH.indexOf(request.status);
   const nextStep = position === -1 ? undefined : lifecycle.nextOnPath(REQUEST_MAIN_PATH, request.status) as RequestStatus | undefined;
-  const promote: LifecyclePromote | undefined = !nextStep || request.is_archived || !request.allowed_next_statuses.includes(nextStep) ? undefined
+  const promote: LifecyclePromote | undefined = !nextStep || request.is_ended || !request.allowed_next_statuses.includes(nextStep) ? undefined
     : canTriage ? { to: nextStep, onPromote: () => setPending({ to: nextStep }) }
     : { to: nextStep, blockedReason: strings.lifecycle.notPermitted(REQUEST_STATUS_LABEL[nextStep]) };
-  const offPathStep = request.status === "declined" || request.status === "duplicate" ? {
-    key: request.status, label: REQUEST_STATUS_LABEL[request.status], description: REQUEST_STATUS_DESCRIPTION[request.status], after: "new",
+  const offPathStep = request.status === "rejected" || request.status === "withdrawn" || request.status === "abandoned" ? {
+    key: request.status, label: REQUEST_STATUS_LABEL[request.status], description: REQUEST_STATUS_DESCRIPTION[request.status], after: request.status === "withdrawn" ? "accepted" : "new",
   } : undefined;
-  const delivering = pending?.to === "delivered";
-  const showLoop = Boolean(projectId) && loop !== null && (request.status === "delivered" || request.status === "declined");
+  const delivering = pending?.to === "completed";
+  const showLoop = Boolean(projectId) && loop !== null && (request.status === "completed" || request.status === "rejected");
   const readyToDeliver = Boolean(loop?.suggest_delivered) && request.status === "accepted" && canTriage;
   // The card is offered only where there is something to show: references already recorded, or an enabled external system to add one for.
   const referencesShown = referencesEnabled && (request.external_refs.length > 0 || (systemsLoaded && systems.length > 0));
@@ -381,7 +368,7 @@ export function RequestDetailPage() {
       <>
           <DetailCard>
             {request.description ? <RecordField markdown math label="Description" value={request.description} /> : <p className="text-muted">No description.</p>}
-            {request.status === "declined" && request.decline_reason && <RecordField markdown label="Decline reason" value={request.decline_reason} />}
+            {request.status === "rejected" && request.decline_reason && <RecordField markdown label="Rejection reason" value={request.decline_reason} />}
             <RecordPrincipalField
               label="Owner" ariaLabel="Request owner" principal={request.owner} orgUsers={orgUsers}
               organizationId={organization} projectId={projectId} readOnly={!canTriage} onChange={(o) => void setOwner(o)}
@@ -393,7 +380,7 @@ export function RequestDetailPage() {
       <>
           {referencesShown && (
             <RequestReferencesCard
-              references={request.external_refs} canEdit={canTriage && !request.is_archived}
+              references={request.external_refs} canEdit={canTriage && !request.is_ended}
               onAdd={() => { setReferenceError(null); setEditingReference("new"); }}
               onEdit={(ref) => { setReferenceError(null); setEditingReference(ref); }}
               onRemove={setRemovingReference}
@@ -411,9 +398,9 @@ export function RequestDetailPage() {
           {projectId && (
             <RequestDemandPanel
               projectId={projectId} demand={demand} merges={merges} channels={channels}
-              canSetChannel={canTriage && !request.is_archived} onSetChannel={setChannel}
-              onAddRequesters={canTriage && !request.is_archived ? () => setAddingRequesters(true) : undefined}
-            onRemoveRequester={canTriage && !request.is_archived ? (linkId, name, kind) => setRemovingRequester({ linkId, name, kind }) : undefined}
+              canSetChannel={canTriage && !request.is_ended} onSetChannel={setChannel}
+              onAddRequesters={canTriage && !request.is_ended ? () => setAddingRequesters(true) : undefined}
+            onRemoveRequester={canTriage && !request.is_ended ? (linkId, name, kind) => setRemovingRequester({ linkId, name, kind }) : undefined}
               onShowMore={() => void showMoreRequesters()} loadingMore={loadingMore}
             />
           )}
@@ -452,7 +439,7 @@ export function RequestDetailPage() {
           <DetailCard heading="Evidence">
             <FileAttachmentList
               files={files}
-              disabled={!canTriage || request.is_archived}
+              disabled={!canTriage || request.is_ended}
               emptyHint={canTriage ? undefined : "Only a triager can attach evidence to a request."}
               onUpload={async (file) => { await uploadAttachment(file); }}
               onRemove={async (fileId) => {
@@ -476,6 +463,14 @@ export function RequestDetailPage() {
             onEdit={async (commentId, body) => {
               const updated = await scopedApi.editComment(scopeId, request.id, commentId, body);
               setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? updated : c)));
+            }}
+            onDelete={async (commentId) => {
+              await scopedApi.deleteComment(scopeId, request.id, commentId);
+              setComments((prev) => (prev ?? []).filter((c) => c.id !== commentId));
+            }}
+            onToggleReaction={async (commentId, reacted) => {
+              await scopedApi.reactToComment(scopeId, request.id, commentId, reacted);
+              setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? toggledReaction(c, reacted) : c)));
             }}
             onUploadAttachment={async (commentId, file) => {
               const asset = await scopedApi.uploadCommentAttachment(scopeId, request.id, commentId, file);
@@ -502,7 +497,7 @@ export function RequestDetailPage() {
   return (
     <DetailLayout
       record={projectId ? { projectId, artefactType: "enhancement_request", artefactId: request.id } : undefined}
-      pictures={{ files, upload: !canTriage || request.is_archived ? undefined : uploadAttachment }}
+      pictures={{ files, upload: !canTriage || request.is_ended ? undefined : uploadAttachment }}
       // The sections are arranged by the person or the project (`requestSections`), so the page keeps that order instead of the default card order.
       orderCards={false}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="enhancement_request" artefactId={request.id} refreshToken={recordActivityKey(request)} /> : undefined}
@@ -517,14 +512,14 @@ export function RequestDetailPage() {
         recordLabel="Request"
         title={request.title}
         code={request.unique_code}
+        copy={{ artefactType: "enhancement_request", code: request.unique_code, projectId, organizationId }}
         codeOwner={codeOwner}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="enhancement_request" artefactId={request.id} references={false} /> : undefined}
         back={{ to: listPath, label: projectId ? "Enhancement requests" : "Request inbox" }}
         version={request.version_number}
         badges={
           <>
-            {request.is_archived && <Badge tone="muted">Archived</Badge>}
-            {painPointsAvailable && request.pain_point_count === 0 && !isDuplicate && request.status !== "declined" && (
+            {painPointsAvailable && request.pain_point_count === 0 && !isDuplicate && request.status !== "rejected" && (
               <Badge tone="warning" title="This is a solution with no stated problem. Link the Pain Point it addresses with “Addresses” in the Links panel.">
                 No Pain Point linked
               </Badge>
@@ -537,16 +532,19 @@ export function RequestDetailPage() {
           </Link></>
         ) : undefined}
         onEdit={canTriage ? () => setEditing(true) : undefined}
+        endState={canTriage && !isDuplicate ? {
+          artefactType: "enhancement_request", recordId: request.id, projectId, organizationId, onChanged: () => void refresh(),
+          stateLabels: REQUEST_STATUS_LABEL, refreshKey: request.status,
+        } : undefined}
         actions={[
           skipSteps.menuRow,
           { label: "Arrange sections…", onSelect: () => setArranging(true) },
           ...moves.filter((to) => to !== promote?.to).map((to) => ({
-            label: transitionLabel(request.status, to), danger: to === "declined", onSelect: () => setPending({ to }),
+            label: transitionLabel(request.status, to), danger: to === "rejected", onSelect: () => setPending({ to }),
           })),
           isDuplicate && canTriage && { label: "Undo merge", onSelect: () => setUnmerging(true) },
-          canTriage && !isDuplicate && !request.is_archived && { label: "Merge into another request…", onSelect: () => void openMerge() },
-          canTriage && !projectId && !request.is_archived && !isDuplicate && { label: "Move to a project…", onSelect: () => void openMove() },
-          archive.item,
+          canTriage && !isDuplicate && !request.is_ended && { label: "Merge into another request…", onSelect: () => void openMerge() },
+          canTriage && !projectId && !request.is_ended && !isDuplicate && { label: "Move to a project…", onSelect: () => void openMove() },
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(lifecycleSteps(REQUEST_MAIN_PATH, REQUEST_STATUS_LABEL, { descriptions: REQUEST_STATUS_DESCRIPTION }), request.status),
@@ -556,7 +554,6 @@ export function RequestDetailPage() {
           skip: skipSteps.track,
         }}
       />
-      {archive.dialog}
 
       <div className="stack">
         {readyToDeliver && (
@@ -564,7 +561,7 @@ export function RequestDetailPage() {
             <p style={{ margin: 0 }}>
               Every requirement that realises this request is complete. Mark the request delivered when it has shipped.
             </p>
-            <div><button className="btn btn-primary" onClick={() => setPending({ to: "delivered" })}>Mark delivered</button></div>
+            <div><button className="btn btn-primary" onClick={() => setPending({ to: "completed" })}>Mark delivered</button></div>
           </DetailCard>
         )}
 
@@ -638,14 +635,14 @@ export function RequestDetailPage() {
 
       {pending && (
         <CommentConfirmDialog
-          title={pending.to === "declined" ? "Decline this request?" : `${transitionLabel(request.status, pending.to)}?`}
+          title={pending.to === "rejected" ? "Reject this request?" : `${transitionLabel(request.status, pending.to)}?`}
           intro={
-            pending.to === "declined" ? "A reason is required. It is kept with the request and shown to anyone told the outcome."
+            pending.to === "rejected" ? "A reason is required. It is kept with the request and shown to anyone told the outcome."
               : delivering ? "This records that the request has shipped, so the requesters can be informed. A comment is optional."
               : "A comment is optional."
           }
-          commentLabel={pending.to === "declined" ? "Decline reason" : "Comment"}
-          commentRequired={pending.to === "declined"}
+          commentLabel={pending.to === "rejected" ? "Rejection reason" : "Comment"}
+          commentRequired={pending.to === "rejected"}
           confirmLabel={transitionLabel(request.status, pending.to)}
           onConfirm={async (comment) => {
             const { to } = pending;

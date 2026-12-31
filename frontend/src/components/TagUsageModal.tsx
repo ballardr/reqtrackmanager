@@ -81,6 +81,7 @@ export function TagUsageModal({
     <Modal title={text.usageTitle(tag.name)} onClose={onClose}>
       <div className="stack">
         <TagChip tag={tag} />
+        {/* filter-not-needed: one row for each record type that uses the tag */}
         <DirectoryTable
           ariaLabel={text.usageTitle(tag.name)}
           columns={columns}

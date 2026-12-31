@@ -23,7 +23,7 @@
  *   versions.
  * - A kept version, including the approved version served during a revision, is never edited: a banner says so and the
  *   controls apply to the current content only.
- * - A workflow in review can be changed and stays in review. Where the review is guarded, it is marked "Changed since
+ * - A workflow under review can be changed and stays under review. Where the review is guarded, it is marked "Changed since
  *   submission".
  * - Every control follows what the viewer may do; the server checks each change again.
  * - The Flow check button is shown only for content that can still change. An Approved workflow the flow check no longer
@@ -41,7 +41,7 @@ import { DetailLayout } from "../../components/DetailLayout";
 import { FilterBadge } from "../../components/FilterBadge";
 import { EditHistoryButtons } from "../../components/EditHistoryButtons";
 import { FileAttachmentList } from "../../components/FileAttachmentList";
-import { InlineMessage } from "../../components/InlineMessage";
+import { Notice } from "../../components/Notice";
 import { ListActions, ListActionsMenu } from "../../components/ListActions";
 import { MarkdownView } from "../../components/MarkdownView";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
@@ -57,6 +57,7 @@ import { Tooltip } from "../../components/Tooltip";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
+import { addSortParams } from "../../hooks/useListSort";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { orgResourcesPath } from "../orgResources";
 import { BlueprintView } from "./BlueprintView";
@@ -77,7 +78,7 @@ import { RelatedRecordsPanel } from "./RelatedRecordsPanel";
 import { ReplacesDialog } from "./ReplacesDialog";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import {
-  VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, revisionBadgeLabel, type Capabilities, type FlowProblem, type ViewKind,
+  VIEW_KIND_LABEL, VIEW_KINDS, WORKFLOW_STATUS_LABEL, codeRecord, revisionBadgeLabel, type Capabilities, type FlowProblem, type ViewKind,
   type WorkflowDetail, type WorkflowValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
@@ -226,7 +227,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     return asset;
   };
   const handler = content.steps.find((s) => s.id === workflow.default_failure_step_id);
-  const stepFilters = new URLSearchParams({ workflow_id: workflow.id }).toString();
   const from = params.get("from");
   const caller = content.used_by.callers.find((c) => c.workflow_id === from);
   const publishable = own && capabilities.publish_workflows && projectId !== undefined;
@@ -284,10 +284,10 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     run: (deleteLinks) => client.remove(scope, workflow.id, deleteLinks),
     after: () => navigate(back.to),
   });
-  const changeNotice = !editsContent || workflow.status !== "in_review" ? null
+  const changeNotice = !editsContent || workflow.status !== "under_review" ? null
     : workflow.review_guarded
-      ? "This workflow is in review. A change is part of the review and marks it as changed since submission; where a separate approver is required, whoever changes it cannot approve it."
-      : "This workflow is in review. A change is part of the review: it is approved as changed.";
+      ? "This workflow is under review. A change is part of the review and marks it as changed since submission; where a separate approver is required, whoever changes it cannot approve it."
+      : "This workflow is under review. A change is part of the review: it is approved as changed.";
   const exportView = (view: "bpmn" | "blueprint") => (format: ExportFormat) =>
     void download(view, code(workflow.unique_code), workflow.title, format);
   const editing = editsContent ? { editor, client, workflowId: workflow.id } : undefined;
@@ -319,6 +319,12 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         approval={approval.status}
         lifecycle={states.lifecycle}
         onEdit={editsStructure ? () => openForm("workflow") : undefined}
+        endState={own && canManage ? {
+          artefactType: "workflow", recordId: workflow.id,
+          projectId: scope.kind === "project" ? scope.projectId : undefined,
+          organizationId: scope.kind === "org" ? scope.organizationId : undefined,
+          onChanged: reload, stateLabels: WORKFLOW_STATUS_LABEL, refreshKey: workflow.status,
+        } : undefined}
         actions={[
           ...states.menuRows,
           workflow.shown_version && writable && {
@@ -386,7 +392,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
             setForm(null);
             const archived = updated.archive_outcomes.filter((outcome) => outcome.archived);
             showToast(archived.length > 0
-              ? `Recorded. ${archived.map((outcome) => code(outcome.workflow.unique_code ?? "")).join(", ")} archived.`
+              ? `Recorded. ${archived.map((outcome) => code(outcome.workflow.unique_code ?? "")).join(", ")} withdrawn.`
               : "Recorded.");
             reload();
           }}
@@ -403,7 +409,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         <ShownVersionNotice version={workflow.shown_version} revisionPending={workflow.revision !== null} onReturn={() => showVersion(null)} />
       )}
       {own && locked && !workflow.shown_version && <ApprovedNotice onStartRevision={canManage ? states.startRevision : undefined} />}
-      {changeNotice && <InlineMessage tone="warning">{changeNotice}</InlineMessage>}
+      {changeNotice && <Notice tone="warning">{changeNotice}</Notice>}
 
       <ContentSaveNotices saving={saving} codeOf={code} onReload={() => setSelection(null)} />
       <div className="row" role="toolbar" aria-label="Workflow content tools" style={{ gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
@@ -477,11 +483,11 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
           <WorkflowOutline
             content={content} scope={scope} projectId={projectId} editing={editing} context={`of ${code(workflow.unique_code)}`}
             highlightStepId={openStep ?? lastStep} openStepId={openStep} onOpenStep={showStep}
-            menu={(
+            menu={(sort) => (
               <ListActionsMenu>
                 <ListActions
                   {...(scope.kind === "project" ? { projectId: scope.projectId } : { organizationId: scope.organizationId })}
-                  recordType="workflow_step" filters={stepFilters} onImported={reload}
+                  recordType="workflow_step" filters={addSortParams(new URLSearchParams({ workflow_id: workflow.id }), sort).toString()} onImported={reload}
                 />
               </ListActionsMenu>
             )}

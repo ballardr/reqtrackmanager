@@ -58,7 +58,8 @@ from app.modules.architecture.service import (
     STATE_MACHINE_ARTEFACT_TYPE,
 )
 from app.modules.architecture.visibility import Viewer
-from app.modules.registry import BaselineSnapshotContext, BaselineSnapshotProvider, BaselineSnapshotRecord
+from app.modules.registry import BaselineSnapshotContext, BaselineSnapshotProvider, BaselineSnapshotRecord, dropped_states
+from app.services.ended_filter import live_flat
 
 #: Bundle section and record table of each type a baseline holds, in the order they are listed.
 _SECTIONS: dict[str, tuple[str, Any]] = {
@@ -68,7 +69,7 @@ _SECTIONS: dict[str, tuple[str, Any]] = {
     STATE_MACHINE_ARTEFACT_TYPE: (bundle.STATE_MACHINES_KEY, ArchitectureStateMachineDiagram),
 }
 #: Keys of a bundle entry a snapshot leaves out besides what `interchange.scrub` removes (instants of no meaning to a baseline).
-_DROPPED = frozenset({"created_at", "is_archived", "archived_at"})
+_DROPPED = frozenset({"created_at"})
 _CACHE_KEY = "architecture_baseline_snapshot"
 
 
@@ -86,7 +87,7 @@ class SnapshotEntry:
 
 
 def build(db: Session, project: Project) -> dict[str, list[SnapshotEntry]]:
-    """The project's non-archived records as a baseline would hold them.
+    """The project's records still in use (not withdrawn or abandoned) as a baseline would hold them.
 
     Args:
         db: Active session (read only).
@@ -104,26 +105,26 @@ def build(db: Session, project: Project) -> dict[str, list[SnapshotEntry]]:
         result[artefact_type] = [
             SnapshotEntry(item_id=ids[entry["unique_code"]], content={k: v for k, v in entry.items() if k not in _DROPPED})
             for entry in data.get(key, [])
-            if not entry.get("is_archived") and entry.get("unique_code") in ids
+            if entry.get("status") not in dropped_states(artefact_type) and entry.get("unique_code") in ids
         ]
     return result
 
 
-def _ids_of(model: Any):
+def _ids_of(artefact_type: str, model: Any):
     """The provider's `ids` for one type: the records `build` captures, read as ids only."""
 
     def ids(db: Session, project: Project, context: BaselineSnapshotContext) -> list[UUID]:
         if context.component_id is not None:
             return []
         # query-order-ok: the checks' failures are sorted by check, type and code
-        return list(db.scalars(select(model.id).where(model.project_id == project.id, model.is_archived.is_(False))))
+        return list(db.scalars(select(model.id).where(model.project_id == project.id, live_flat(artefact_type, model.status))))
 
     return ids
 
 
 def _provider(artefact_type: str, permission: str) -> BaselineSnapshotProvider:
     return BaselineSnapshotProvider(
-        snapshot=_snapshot_of(artefact_type), ids=_ids_of(_SECTIONS[artefact_type][1]), permission=permission,
+        snapshot=_snapshot_of(artefact_type), ids=_ids_of(artefact_type, _SECTIONS[artefact_type][1]), permission=permission,
     )
 
 

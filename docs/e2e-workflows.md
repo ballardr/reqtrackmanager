@@ -258,7 +258,7 @@ Every spec above passed individually against its own fresh reseed while being wr
 
 ## Files
 
-- `backend/scripts/seed_e2e_dataset.py` — the seed script.
+- `backend/scripts/seed_e2e_dataset.py` — the seed script; the records of a module (Compliance, Stakeholders, Context & Strategy, System Architecture) are created by that module's `seed_e2e.py` through `ModuleDefinition.seed_hooks`.
 - `tests/playwright/tests/e2e-workflows/helpers.ts` — persona/org/project constants and a shared `loginAs`/`logout`.
 - `tests/playwright/tests/e2e-workflows/*.spec.ts` — one spec per workflow above.
 - `tests/container/keycloak/realm-export.json` — the SSO workflow's own seed data (realm, client, and the two Keycloak-native test users), separate from `seed_e2e_dataset.py` since these users are provisioned by Keycloak itself, not this app's API.

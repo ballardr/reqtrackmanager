@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import {
-  approveRequirementFromDetail, deleteOrgOnCleanup, expectNoPromote, installCleanupHook, loginAs, PASSWORD,
+  approveRequirementFromDetail, deleteOrgOnCleanup, expectNoPromote, installCleanupHook, listRecordType, loginAs, PASSWORD,
   selectOrgAdminGroup, selectProjectAdminGroup,
 } from "./e2e-workflows/helpers";
 
@@ -78,7 +78,9 @@ test.describe("Approval separation", () => {
       await page.goto(`/projects/${project.id}/admin`);
       await selectProjectAdminGroup(page, "Lifecycles");
       const section = page.getByRole("region", { name: "Approval" });
+      await listRecordType(page, section.getByRole("button", { name: "Add record type" }), "Requirement");
       await section.getByRole("combobox", { name: "Requirement approval" }).selectOption({ label: "Separate approver required" });
+      await page.getByRole("button", { name: "Save approval rules" }).first().click();
       await expect(page.getByText("The approval settings were saved.")).toBeVisible();
 
       await page.goto(`/projects/${project.id}/requirements/${second.id}`);
@@ -97,7 +99,9 @@ test.describe("Approval separation", () => {
       await page.goto(`/orgs/${org.id}/admin`);
       await selectOrgAdminGroup(page, "Lifecycles");
       const orgSection = page.getByRole("region", { name: "Approval" });
+      await listRecordType(page, orgSection.getByRole("button", { name: "Add record type" }), "Requirement");
       await orgSection.getByRole("combobox", { name: "Requirement approval" }).selectOption({ label: "Required for every project" });
+      await page.getByRole("button", { name: "Save approval rules" }).first().click();
       await expect(page.getByText("The approval settings were saved.")).toBeVisible();
 
       await page.goto(`/projects/${project.id}/admin`);
@@ -110,8 +114,9 @@ test.describe("Approval separation", () => {
     await test.step("an exempt project may let its creator approve, with a comment, and the record is marked", async () => {
       await page.goto(`/orgs/${org.id}/admin`);
       await selectOrgAdminGroup(page, "Lifecycles");
-      const orgGroup = page.getByRole("group", { name: "Requirement approval" });
-      await orgGroup.getByRole("button", { name: "Exempt a project" }).click();
+      const orgGroup = page.getByRole("region", { name: "Approval" }).getByRole("row", { name: /Requirement/ });
+      await orgGroup.getByRole("button", { name: "Actions for Requirement" }).click();
+      await page.getByRole("menuitem", { name: "Exempt a project" }).click();
       const dialog = page.getByRole("dialog", { name: "Exempt a project from the Requirement approval requirement" });
       await dialog.getByRole("combobox", { name: /Project/ }).selectOption({ label: `${project.code} ${projectName}` });
       await dialog.getByRole("button", { name: "Exempt a project" }).click();
@@ -124,6 +129,7 @@ test.describe("Approval separation", () => {
       const choice = section.getByRole("combobox", { name: "Requirement approval" });
       await expect(choice).toBeEnabled();
       await choice.selectOption({ label: "Submitter may approve, with a comment" });
+      await page.getByRole("button", { name: "Save approval rules" }).first().click();
       await expect(page.getByText("The approval settings were saved.")).toBeVisible();
 
       const missing = await approve(third.id);

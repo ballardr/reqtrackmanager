@@ -6,13 +6,13 @@ sidebar_position: 3
 
 **Project Admin → Workflows and statuses** shows a project's stage sequence (e.g. Scoping → Development → Hardening). Each stage follows a **workflow**: an ordered list of named **statuses**. Entering a status of type **Locked** (the standard workflow's "Approved"):
 
-- **Baselines** every non-archived requirement still in draft or reviewed status, snapshotting its current version.
+- **Baselines** every open requirement still in Draft or Under review status, snapshotting its current version.
 - **Locks** those requirements — from this point, they can only change via a [change request](./change-requests.md).
 
 | Project stages |
 | --- |
-| A project's stage sequence, with review/approve actions per stage |
-| ![Workflows and statuses page of project administration, listing the organisation's workflows with their number of steps](../../static/img/screenshots/project-stages.png) |
+| The stage workflows a project can use, above its own stages and their current status |
+| ![Workflows and statuses page of project administration, listing the stage workflows with their number of steps above the project stages](../../static/img/screenshots/project-stages.png) |
 
 ## Workflows and statuses
 
@@ -142,11 +142,11 @@ The calendar draws the expected dates on month grids, so overlapping or missing 
 | **Drag to change dates** | A project manager can switch it on (it starts off every visit). |
 | **Previous**, **Today**, **Next** | Move by the span. |
 
-A click, or Enter on the keyboard, opens the expected dates of every status of a stage or track, as the calendar button in the table does. With **Drag to change dates** on, the few pixels inside each end of a bar are its edge: drag one to change the start or the end, or drag the rest of the bar to move it, then release to save. The held edge is enlarged and the days it covers are highlighted, so bars that meet can be told apart; Escape abandons a drag. A component's whole range is worked out from its stages, so only a stage or a stage's bar inside a component can be dragged. Rows with no expected dates are counted above the calendar and are not drawn.
+A click, or Enter on the keyboard, opens the expected dates of every status of a stage or track, as the calendar button in the table does. With **Drag to change dates** on, the few pixels inside each end of a bar are its edge: drag one to change the start or the end, or drag the rest of the bar to move it, then release to save. The held edge is enlarged and the days it covers are highlighted, so bars that meet can be told apart; Escape abandons a drag. A component's whole range is calculated from its stages, so only a stage or a stage's bar inside a component can be dragged. Rows with no expected dates are counted above the calendar and are not drawn.
 
 ## Renaming and deleting stages
 
-Anyone who can create a stage can also rename it inline or delete it. Deleting a stage requires picking another existing stage to reassign everything currently targeting it to — every requirement (and its full history, not just its current version) and every pending change request proposing that stage moves to the one picked. A stage with an approved baseline can't be deleted at all, since that would rewrite a permanent record of what was approved; if it's the project's only stage, there's nothing to reassign to either, so deletion is blocked either way.
+Anyone who can create a stage can also rename it inline or delete it. The delete dialog first lists what depends on the stage (requirements, change request proposals, tracks and expected dates) and states a refusal before anything is confirmed. Deleting a stage requires picking another existing stage to reassign everything currently targeting it to — every requirement (and its full history, not just its current version) and every pending change request proposing that stage moves to the one picked. A stage with an approved baseline can't be deleted at all, since that would rewrite a permanent record of what was approved; if it's the project's only stage, there's nothing to reassign to either, so deletion is blocked either way.
 
 ## Review deadlines and stage completion
 

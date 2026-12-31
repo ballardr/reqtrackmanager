@@ -8,10 +8,13 @@ default-model/band/cell-rating override payloads. See `services.scoring`.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+from app.models.scoring import ScoringBand, ScoringCustomAxis, ScoringCustomModel, ScoringLevel
+from app.schemas.names import name_of
 
 ResolutionSource = Literal["project", "ancestor", "org", "system", "none"]
 
@@ -52,7 +55,7 @@ class ScoringAxisOut(BaseModel):
 class ScoringBandIn(BaseModel):
     """One rating band in a band-set payload."""
 
-    label: str = Field(min_length=1, max_length=100)
+    label: Annotated[str, name_of(ScoringBand.label)]
     min_score: float = Field(ge=0, lt=1)
     tone: str
 
@@ -130,7 +133,7 @@ class ScoringSchemeOut(BaseModel):
 class ScoringLevelCreate(BaseModel):
     """Payload to add a level to an axis."""
 
-    name: str = Field(min_length=1, max_length=100)
+    name: Annotated[str, name_of(ScoringLevel.name)]
     weight: float = Field(gt=0, le=1_000_000)
     description: str | None = Field(default=None, max_length=2000)
     threshold: float | None = Field(default=None, ge=0, le=1_000_000_000)
@@ -140,7 +143,7 @@ class ScoringLevelUpdate(BaseModel):
     """Partial level update; omitted fields are unchanged. Send
     `description: null` explicitly to clear the description."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: Annotated[str, name_of(ScoringLevel.name)] | None = None
     weight: float | None = Field(default=None, gt=0, le=1_000_000)
     description: str | None = Field(default=None, max_length=2000)
     threshold: float | None = Field(default=None, ge=0, le=1_000_000_000)
@@ -183,7 +186,7 @@ class ScoringCellRatingsIn(BaseModel):
 class ScoringLevelSpecIn(BaseModel):
     """One level of a new axis."""
 
-    name: str = Field(min_length=1, max_length=100)
+    name: Annotated[str, name_of(ScoringLevel.name)]
     weight: float = Field(gt=0, le=1_000_000)
     description: str | None = Field(default=None, max_length=2000)
 
@@ -191,7 +194,7 @@ class ScoringLevelSpecIn(BaseModel):
 class ScoringAxisCreate(BaseModel):
     """Defines an axis (name, optional guidance and its first levels)."""
 
-    label: str = Field(min_length=1, max_length=100)
+    label: Annotated[str, name_of(ScoringCustomAxis.label)]
     description: str | None = Field(default=None, max_length=2000)
     per_target: bool = Field(
         default=False, description="Score the axis per target (a persona) rather than once for the whole record; "
@@ -203,7 +206,7 @@ class ScoringAxisCreate(BaseModel):
 class ScoringAxisUpdate(BaseModel):
     """Renames or re-describes an axis; send `description: null` to clear it."""
 
-    label: str | None = Field(default=None, min_length=1, max_length=100)
+    label: Annotated[str, name_of(ScoringCustomAxis.label)] | None = None
     description: str | None = Field(default=None, max_length=2000)
 
 
@@ -221,7 +224,7 @@ class ScoringModelAxisIn(BaseModel):
 class ScoringModelCreate(BaseModel):
     """Defines a model: a name, how it combines its axes and which axes it uses."""
 
-    label: str = Field(min_length=1, max_length=100)
+    label: Annotated[str, name_of(ScoringCustomModel.label)]
     combination: Literal["product", "weighted_sum"]
     axes: list[ScoringModelAxisIn] = Field(min_length=1, max_length=20)
 
@@ -229,7 +232,7 @@ class ScoringModelCreate(BaseModel):
 class ScoringModelUpdate(BaseModel):
     """Renames a model and/or replaces its axes (and, optionally, its combination)."""
 
-    label: str | None = Field(default=None, min_length=1, max_length=100)
+    label: Annotated[str, name_of(ScoringCustomModel.label)] | None = None
     combination: Literal["product", "weighted_sum"] | None = None
     axes: list[ScoringModelAxisIn] | None = Field(default=None, min_length=1, max_length=20)
 

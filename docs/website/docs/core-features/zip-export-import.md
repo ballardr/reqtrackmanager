@@ -8,31 +8,33 @@ A project — or an entire organisation — can be exported as a self-contained,
 
 ## What's included
 
-The bundle carries the full structure and history: components, categories, custom field definitions, requirements with their complete version history, change requests, [requirement actions](requirement-actions.md) (the project's action types, each action with its outcome, assignee, due date, comments, attachments, tags and components, and its links to requirements), baselines, review outcomes, and file attachments. **Restricted**-classified secrets — SMTP/OIDC credentials, password hashes — are deliberately never included, so they're re-entered by hand after a restore rather than travelling inside the export file.
+The bundle carries the full structure and history: components, categories, custom field definitions, requirements with their complete version history, change requests, [requirement actions](requirement-actions.md) (the project's action types, each action with its outcome, assignee, due date, comments, attachments, tags and components, and its links to requirements), baselines, review outcomes, and file attachments. **Restricted**-classified secrets — SMTP/OIDC credentials, password hashes — are deliberately never included, so they're re-entered manually after a restore rather than travelling inside the export file.
 
 ```mermaid
 flowchart LR
     Export["Export project or organisation bundle\n(Project Admin / Organisation admin)"] --> Zip[("Versioned .zip\n(structure + history, no secrets)")]
     Zip --> Import["Import into a new project or organisation"]
     Import --> New["Brand-new project/org\nsame structure & history"]
-    New -.->|"secrets, e.g. SMTP/OIDC"| Manual["Re-entered by hand"]
+    New -.->|"secrets, e.g. SMTP/OIDC"| Manual["Re-entered manually"]
 ```
 
 Owners, reviewers and task assignees are written as a user's email or a group's name and matched in the importing organisation; one that cannot be matched becomes an [imported person](#imported-people), with a warning.
 
 A project's own scoring configuration (default model, offered models, rating bands, thresholds and cell ratings) travels with the project; the organisation's scoring levels do not, and a level the target organisation lacks is skipped with a warning.
 
+A name that cannot be stored does not stop an import. A blank name or title becomes **Untitled**, one that is too long is shortened, and a number is added where two records may not share a name (**Untitled (2)**). The import warnings list each change.
+
 Every module's records travel with the project, and its organisation-level records and vocabularies travel with the organisation. A module must do this, or say why it has nothing to carry:
 
 | Module | In a project bundle | In an organisation bundle |
 | --- | --- | --- |
-| Context & Strategy | Strategies, Future States, Guiding Principles, Pain Points (with attachments and per-persona scores), Open Questions, Pain Point types (overrides, project-only types, hidden defaults, definitions) and the links between them and to requirements | Pain Point types, and organisation-level Strategies, Future States and Guiding Principles |
-| Decisions | Decision types, Decisions (with attachments and tags) and their links | Decision templates |
+| Context & Strategy | Strategies (with their types, including Future state), Guiding Principles, Pain Points (with attachments and per-persona scores), Open Questions, Pain point types (overrides, project-only types, hidden defaults, definitions) and the links between them and to requirements | Pain point types, and organisation-level Strategies, Future States and Guiding Principles |
+| Decisions | Decision types (overrides, project-only types, hidden defaults), Decisions (with attachments and tags) and their links | Decision types, Decision templates |
 | Compliance | Assignments, assessments, evidence, reviews, requirement links and the standards the project is excepted from | Standards, vocabularies, mappings and the default compliance managers group |
 | Risk Management | [Risks, reviews and treatment links](../modules/risk-management-module/export-and-import.md) and risk types | Risk types |
 | Stakeholders & Personas | Personas, stakeholders, needs, groups, relationships and engagements with their findings | Organisation-level personas, stakeholders, groups and type vocabularies |
 | Product Feedback | [Enhancement requests](../modules/product-feedback-module/enhancement-request.md) with their evidence, external references, requesters, Pain Point and Requirement links, who was told, active merges, the submission policy and section order, plus the project's scoring criteria, external systems and request channels (with defaults it hid) | The organisation's inbox requests and merges, scoring criteria, external systems and request channels |
-| Workflow Capture | Workflows with their diagrams, lanes, stages, steps and connections, calls between diagrams, versions, the project's Workflow Settings choices, attachments, comments and tags | The organisation's own workflows, with the same content, and its Workflow Settings defaults |
+| Workflow Capture | Workflows with their diagrams, lanes, stages, steps and connections, calls between diagrams, versions, the project's Workflow settings choices, attachments, comments and tags | The organisation's own workflows, with the same content, and its Workflow settings defaults |
 
 Requirement actions keep their codes (`ACT-003`) and every comment and attachment. A bundle exported before actions were carried imports with the default action types and no actions.
 
@@ -53,11 +55,11 @@ A call from a workflow step to a diagram travels where the called diagram is in 
 
 A module's record travels as it is now: its current content and status, not its version history or comments (System Architecture and Workflow Capture records keep their comments, and workflows their versions). A workflow is the exception on status: it always arrives as Draft. Records are numbered afresh in the new project (Risks keep their codes), and references are matched by name, title or code, with a warning where one cannot be matched (for example a score against a persona the new project does not have, or a user who is not in the target organisation). Files attached to organisation-level records travel in an organisation bundle, and every member of the new organisation can read them.
 
-[Tags](tags.md) travel too: the project's tag list, colours and setting, and the tags on its requirements, change requests, requirement actions, compliance evidence, personas, stakeholders, needs, engagements, research findings, risks, pain points, strategies, future states, guiding principles, open questions, decisions, enhancement requests, workflows and workflow steps. They are restored even if the new project only allows listed tags. An organisation bundle does not carry the tag list itself.
+[Tags](tags.md) travel too: the project's tag list, colours and setting, and the tags on its requirements, change requests, requirement actions, compliance evidence, personas, stakeholders, needs, engagements, research findings, risks, pain points, strategies, guiding principles, open questions, decisions, enhancement requests, workflows and workflow steps. They are restored even if the new project only allows listed tags. An organisation bundle does not carry the tag list itself.
 
 ## What's excluded, and why
 
-Project-level **group membership** is deliberately excluded — only group structure (the groups themselves) is recreated on import, not who's in them — to avoid a cross-tenant privilege-escalation path where an exported bundle could silently grant access on import to accounts that exist in the target deployment but shouldn't inherit membership from the source. Members are re-added by hand after an import, the same as secrets.
+Project-level **group membership** is deliberately excluded — only group structure (the groups themselves) is recreated on import, not who's in them — to avoid a cross-tenant privilege-escalation path where an exported bundle could silently grant access on import to accounts that exist in the target deployment but shouldn't inherit membership from the source. Members are re-added manually after an import, the same as secrets.
 
 ## Exporting and importing
 
@@ -67,6 +69,27 @@ Project-level **group membership** is deliberately excluded — only group struc
 | --- |
 | The export action lives alongside a project's other settings |
 | ![Project settings panel with the Export project bundle button](../../static/img/screenshots/project-admin-settings.png) |
+
+A small export downloads at once. A large one, which would take more than about ten seconds, is prepared in the background: you can leave the page, and a notification tells you when the file is ready.
+
+```mermaid
+flowchart LR
+    A[Export project or organisation bundle] --> B{Large?}
+    B -- No --> C[Downloads at once]
+    B -- Yes --> D[Prepared in the background]
+    D --> E[Notification]
+    E --> F[Download, until the date shown]
+```
+
+- **Recent exports**, below the button, lists your own large exports with their state, size and the date until which each can be downloaded. Only the person who requested an export can download it, and only while they may still export that project or organisation.
+
+  | Recent exports in Project Admin |
+  | --- |
+  | ![The Recent exports list of a project with one finished export, its state, its size, the date until which it is available and an Open button](../../static/img/screenshots/export-recent.png) |
+
+- The file is kept as long as the organisation keeps background reports (seven days unless changed), then deleted. It counts towards the organisation's storage. When the organisation is at its [storage limit](../workflows/server-administration.md#limits-for-each-organisation), a large export is refused; a finished file that does not fit is not kept, and you are notified. Delete files or earlier exports to free space, or ask the server administrator to raise the limit. A small export is not stored, so the limit does not affect it.
+- An export that is waiting for its turn can be cancelled. One that expired or failed can be generated again, with the data of that moment.
+- Asking again while the same export is being prepared shows that one instead of starting another.
 
 **Import**: from **Organisation admin → Import into this organisation**, choose a previously exported zip file to stand up a new project (or, for an organisation-level bundle, a new organisation) from it.
 
@@ -111,7 +134,7 @@ flowchart TD
     F -- Import without files --> H[Records created, files left out]
 ```
 
-The same two choices appear when the bundle's files are larger than the space left under the organisation's [storage limit](../workflows/server-administration.md#organisation-storage), or when uploads are disabled for that organisation; the message gives the size of the files and the space left.
+The same two choices appear when the bundle's files are larger than the space left under the organisation's [storage limit](../workflows/server-administration.md#limits-for-each-organisation), or when uploads are disabled for that organisation; the message gives the size of the files and the space left.
 
 A report file imported with its pictures lists, in its preview, each picture that cannot be stored.
 

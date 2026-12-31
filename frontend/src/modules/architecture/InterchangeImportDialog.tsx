@@ -18,7 +18,7 @@ import { useState } from "react";
 
 import { FormActions } from "../../components/FormActions";
 import { FileField } from "../../components/FormFields";
-import { InlineMessage } from "../../components/InlineMessage";
+import { Notice } from "../../components/Notice";
 import { Modal } from "../../components/Modal";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { projectInterchangeApi } from "./api";
@@ -97,9 +97,9 @@ export function InterchangeImportDialog({
               </table>
             )}
             {preview.warnings.length > 0 && (
-              <InlineMessage tone="warning">
+              <Notice tone="warning">
                 <ul>{preview.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
-              </InlineMessage>
+              </Notice>
             )}
           </div>
         )}

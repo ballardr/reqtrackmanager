@@ -1,3 +1,4 @@
+// module-ownership-ok: the dialog is a core component; a Context & Strategy report figure is the sample
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 

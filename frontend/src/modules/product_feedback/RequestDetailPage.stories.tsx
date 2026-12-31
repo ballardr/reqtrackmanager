@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { chooseMove } from "../../testing/rowDrag";
 import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import {
   buildDemand, buildExternalRef, buildLoop, buildRequest, buildRequestScheme, CHANNEL_CHOICES, ORG_ID, ORG_USERS, PROJECT_ID,
@@ -96,7 +97,7 @@ export const LifecycleFollowsTheAllowedMoves: Story = {
     await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("New");
     await expect(canvas.getByRole("button", { name: "Next step: Under review" })).toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Request")).toEqual([
-      "Promote to Under review", "Arrange sections…", "Decline", "Merge into another request…", "Archive",
+      "Promote to Under review", "Arrange sections…", "Reject", "Merge into another request…",
     ]);
   },
 };
@@ -105,7 +106,7 @@ export const LifecycleFollowsTheAllowedMoves: Story = {
 export const PromoteSendsTheMove: Story = {
   beforeEach: () => {
     mockApis();
-    spyOn(api, "post").mockResolvedValue(buildRequest({ status: "under_review", allowed_next_statuses: ["new", "accepted", "declined"] }));
+    spyOn(api, "post").mockResolvedValue(buildRequest({ status: "under_review", allowed_next_statuses: ["new", "accepted", "rejected"] }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -119,22 +120,22 @@ export const PromoteSendsTheMove: Story = {
   },
 };
 
-/** Declining needs a reason: the confirm button stays disabled until one is typed, and the reason is sent. */
+/** Rejecting needs a reason: the confirm button stays disabled until one is typed, and the reason is sent. */
 export const DecliningNeedsAReason: Story = {
   beforeEach: () => {
     mockApis();
-    spyOn(api, "post").mockResolvedValue(buildRequest({ status: "declined", decline_reason: "Out of scope" }));
+    spyOn(api, "post").mockResolvedValue(buildRequest({ status: "rejected", decline_reason: "Out of scope" }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("heading", { name: /Export the list to Excel/ });
-    await chooseRecordAction(canvas, "Request", "Decline");
+    await chooseRecordAction(canvas, "Request", "Reject");
     const dialog = within(within(document.body).getByRole("dialog"));
-    await expect(dialog.getByRole("button", { name: "Decline" })).toBeDisabled();
-    await userEvent.type(dialog.getByLabelText(/Decline reason/), "Out of scope");
-    await userEvent.click(dialog.getByRole("button", { name: "Decline" }));
+    await expect(dialog.getByRole("button", { name: "Reject" })).toBeDisabled();
+    await userEvent.type(dialog.getByLabelText(/Rejection reason/), "Out of scope");
+    await userEvent.click(dialog.getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      expect.stringContaining(`/requests/${REQUEST_ID}/transition`), { status: "declined", comment: "Out of scope" },
+      expect.stringContaining(`/requests/${REQUEST_ID}/transition`), { status: "rejected", comment: "Out of scope" },
     ));
   },
 };
@@ -156,7 +157,7 @@ export const ANonTriagerSeesNoEditOrTransitionControls: Story = {
 export const ReadyToDeliverPromptsWithoutMovingTheStatus: Story = {
   beforeEach: () => {
     mockApis({
-      request: buildRequest({ status: "accepted", allowed_next_statuses: ["under_review", "delivered", "declined"], pain_point_count: 1 }),
+      request: buildRequest({ status: "accepted", allowed_next_statuses: ["under_review", "completed", "rejected"], pain_point_count: 1 }),
       loop: buildLoop({ status: "accepted", can_record: false, suggest_delivered: true, all_requirements_complete: true }),
     });
     spyOn(api, "post");
@@ -172,7 +173,7 @@ export const ReadyToDeliverPromptsWithoutMovingTheStatus: Story = {
 /** A delivered request shows the closing-the-loop panel; an accepted one does not. */
 export const DeliveredShowsTheClosingTheLoopPanel: Story = {
   beforeEach: () => mockApis({
-    request: buildRequest({ status: "delivered", allowed_next_statuses: ["accepted"], pain_point_count: 1, loop_open_count: 1 }),
+    request: buildRequest({ status: "completed", allowed_next_statuses: ["accepted"], pain_point_count: 1, loop_open_count: 1 }),
   }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -185,7 +186,7 @@ export const DeliveredShowsTheClosingTheLoopPanel: Story = {
 export const ADuplicateOffersUndoMerge: Story = {
   beforeEach: () => mockApis({
     request: buildRequest({
-      status: "duplicate", allowed_next_statuses: [], pain_point_count: 1,
+      status: "rejected", allowed_next_statuses: [], pain_point_count: 1,
       merged_into: { id: "request-7", unique_code: "ENH-007", title: "Canonical" },
     }),
   }),
@@ -194,7 +195,7 @@ export const ADuplicateOffersUndoMerge: Story = {
     await expect(await canvas.findByRole("link", { name: "ENH-007 Canonical" })).toHaveAttribute(
       "href", `/projects/${PROJECT_ID}/modules/product_feedback/requests/request-7`,
     );
-    await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Duplicate");
+    await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Rejected");
     await expect(canvas.queryByRole("button", { name: /Next step/ })).not.toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Request")).toContain("Undo merge");
   },
@@ -313,8 +314,8 @@ export const ArrangingTheSectionsIsPersonalAndResettable: Story = {
     const reset = dialog.getByRole("button", { name: "Use the project's order" });
     await expect(reset).toBeDisabled();
     // Evidence sits below Version history, which is not a card shown here, so it takes two moves to pass Scoring.
-    await userEvent.click(dialog.getByRole("button", { name: "Move Evidence up" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Move Evidence up" }));
+    await chooseMove(document.body, "Evidence", "Move up");
+    await chooseMove(document.body, "Evidence", "Move up");
     await waitFor(() => expect(sectionHeadings(canvasElement)).toEqual(["Demand", "External references", "Evidence", "Scoring"]));
     await userEvent.click(reset);
     await waitFor(() => expect(sectionHeadings(canvasElement)).toEqual(["Demand", "External references", "Scoring", "Evidence"]));

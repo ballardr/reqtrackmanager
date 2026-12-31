@@ -7,8 +7,8 @@ table of `RelationshipKind`s over the platform's polymorphic `ArtefactLink`.
 Responsibilities:
 - Declare each kind: its org link-type names, the holder kinds that may use it and its target artefact types.
 - Resolve a target without importing the owning module: `requirement` is core, every other type goes
-  through `registry.get_artefact_summary`.
-- Create, list and delete links, enforcing that a target belongs to the request's project.
+  through `registry.get_artefact_summaries_in_project`.
+- Create, list and delete links, enforcing that the request's project may see the target.
 
 Design decisions:
 - A kind whose target types no installed module provides is declared but unavailable: listed with
@@ -24,6 +24,7 @@ Dependencies: `services.relationships`, `modules.registry`, core `Requirement`.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -31,13 +32,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
-from app.models.requirement import Requirement
+from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules.registry import (
     ArtefactSummary,
     LinkTypeSeed,
-    get_artefact_summary,
+    get_artefact_summaries_in_project,
     has_artefact_summary_provider,
     list_artefact_summaries,
     scoped_memo,
@@ -67,6 +68,7 @@ from app.modules.stakeholders.service import (
     STAKEHOLDER_ARTEFACT_TYPE,
     get_or_create_link_type,
 )
+from app.services.current_versions import prime_current_versions, prime_records
 from app.services.relationships import create_link, delete_link, get_all_links, get_link_between
 from app.services.requirements import get_current_version as get_current_requirement_version
 
@@ -74,7 +76,7 @@ REQUIREMENT_TARGET = "requirement"
 PAIN_POINT_TARGET = "pain_point"
 DECISION_TARGET = "decision"
 DESIGN_TARGET = "design"
-SYSTEM_ELEMENT_TARGET = "system_element"
+ELEMENT_TARGET = "architecture_element"
 
 _BOTH = (STAKEHOLDER_ARTEFACT_TYPE, PERSONA_ARTEFACT_TYPE)
 _STAKEHOLDER_ONLY = (STAKEHOLDER_ARTEFACT_TYPE,)
@@ -110,8 +112,8 @@ RELATIONSHIP_KINDS: tuple[RelationshipKind, ...] = (
     RelationshipKind("consulted_on_decision", "Consulted on", "Consulted", _STAKEHOLDER_ONLY, (DECISION_TARGET,)),
     RelationshipKind("approves", "Approves", "Is approved by", _STAKEHOLDER_ONLY, (REQUIREMENT_TARGET, DECISION_TARGET)),
     RelationshipKind("reviews", "Reviews", "Is reviewed by", _STAKEHOLDER_ONLY, (REQUIREMENT_TARGET, DECISION_TARGET)),
-    # Reserved: no installed module provides these targets yet.
-    RelationshipKind("uses_design_element", "Uses", "Is used by", _BOTH, (DESIGN_TARGET, SYSTEM_ELEMENT_TARGET)),
+    # `design` is a reserved name: no installed module registers it.
+    RelationshipKind("uses_design_element", "Uses", "Is used by", _BOTH, (DESIGN_TARGET, ELEMENT_TARGET)),
 )
 
 _KIND_BY_KEY = {kind.key: kind for kind in RELATIONSHIP_KINDS}
@@ -146,23 +148,22 @@ def _requirement_summary(db: Session, requirement: Requirement) -> ArtefactSumma
     return ArtefactSummary(
         id=requirement.id, project_id=requirement.project_id,
         label=f"{requirement.unique_code} {get_current_requirement_version(db, requirement.id).name}",
-        status=None, is_archived=False,
+        status=None,
     )
 
 
 def resolve_target(db: Session, project: Project, target_type: str, target_id: uuid.UUID) -> ArtefactSummary | None:
-    """The summary of the target, or `None` unless it exists, belongs to
-    `project` and (for a module's artefact) its module is enabled there — so a
-    caller can answer "another project's id" and "not found" identically."""
+    """The summary of the target, or `None` unless it exists, `project` may see it
+    (its own record, or one its owner shares with it) and, for a module's artefact, its
+    module is enabled there — so a caller can answer "another project's id" and "not
+    found" identically. The visibility rule is the owning module's, as in `list_targets`,
+    so every target a picker offers can be linked."""
     if target_type == REQUIREMENT_TARGET:
         requirement = db.get(Requirement, target_id)
         if requirement is None or requirement.project_id != project.id:
             return None
         return _requirement_summary(db, requirement)
-    summary = get_artefact_summary(db, target_type, target_id)
-    if summary is None or summary.project_id != project.id:
-        return None
-    return summary
+    return (get_artefact_summaries_in_project(db, project.id, target_type, [target_id]) or {}).get(target_id)
 
 
 def list_targets(db: Session, project: Project, target_type: str) -> list[ArtefactSummary]:
@@ -173,6 +174,28 @@ def list_targets(db: Session, project: Project, target_type: str) -> list[Artefa
         ).all()
         return [_requirement_summary(db, r) for r in rows]
     return list_artefact_summaries(db, project.id, target_type)
+
+
+def prime_targets(db: Session, project: Project, holder_type: str, holder_ids: Sequence[uuid.UUID]) -> None:
+    """Reads the records many holders link to, one statement or two per type, for `resolve_target` to answer from.
+
+    Args:
+        db: Active session (read only), inside `memoize_module_state()`; elsewhere this has no lasting effect.
+        project: The project being exported.
+        holder_type: The holders' artefact type; their links are read already (`prime_links`).
+        holder_ids: The holders.
+    """
+    targets: dict[str, set[uuid.UUID]] = {}
+    for holder_id in holder_ids:
+        for link in get_all_links(db, holder_type, holder_id):
+            if link.source_id == holder_id and link.source_type == holder_type:
+                targets.setdefault(link.target_type, set()).add(link.target_id)
+    for target_type, ids in sorted(targets.items()):
+        if target_type == REQUIREMENT_TARGET:
+            prime_records(db, Requirement, ids)
+            prime_current_versions(db, RequirementVersion, "requirement_id", sorted(ids))
+        else:
+            get_artefact_summaries_in_project(db, project.id, target_type, sorted(ids))
 
 
 @scoped_memo

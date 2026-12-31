@@ -63,9 +63,13 @@ from sqlalchemy.orm import Session
 
 from app.modules.compliance.approval import ASSESSMENT_APPROVAL_GATES
 from app.modules.compliance.configuration import CONFIGURATION_SECTIONS
-from app.modules.compliance.lifecycles import LIFECYCLES
+from app.modules.compliance.configuration_checks import CONFIGURATION_CHECKS
+from app.modules.compliance.interface_declarations import INTERFACE_GAPS, NO_SCREEN
+from app.modules.compliance.lifecycles import LIFECYCLES, NOT_ABANDONABLE
 from app.modules.compliance.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.compliance.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_SETTINGS, MCP_VOCABULARIES
 from app.modules.compliance.mcp_lookups import ID_SOURCES, LOOKUP_TOOLS
+from app.modules.compliance.mcp_record_types import MCP_RECORD_TYPES, NO_MCP_RECORD_TYPE
 from app.modules.compliance.models import (
     ARTEFACT_TYPE_EVIDENCE,
     EVIDENCE_CODE_PREFIX,
@@ -80,9 +84,16 @@ from app.modules.compliance.perf_dataset import (
     generate_required_action_assessments,
 )
 from app.modules.compliance.record_attachments import NO_RECORD_ATTACHMENTS, RECORD_ATTACHMENTS
-from app.modules.compliance.record_tables import NOT_CREATABLE_FROM_LINKS, NOT_IMPORTABLE, NOT_PLACEABLE, RECORD_TABLES
+from app.modules.compliance.record_tables import (
+    NOT_COPYABLE,
+    NOT_CREATABLE_FROM_LINKS,
+    NOT_IMPORTABLE,
+    NOT_PLACEABLE,
+    RECORD_TABLES,
+)
 from app.modules.compliance.report_fields import REPORT_FIELDS
 from app.modules.compliance.report_starters import REPORT_STARTER_SECTIONS
+from app.modules.compliance.reports_definitions import REPORT_DEFINITIONS
 from app.modules.compliance.review_adapter import COMPLIANCE_REVIEW_ADAPTER, REVIEW_ARTEFACT_TYPE
 from app.modules.compliance.scaling_probes import SCALING_PROBES
 from app.modules.compliance.search import SEARCH_PROVIDERS, SEARCH_SCOPES
@@ -102,6 +113,7 @@ from app.modules.compliance.service import (
 )
 from app.modules.compliance.summaries import ARTEFACT_SUMMARY_PROVIDERS, ARTEFACT_TYPE_LABELS
 from app.modules.registry import (
+    ArtefactChange,
     EntityScopeDefinition,
     McpToolDefinition,
     ModuleDefinition,
@@ -113,7 +125,11 @@ from app.modules.registry import (
     OverviewWidgetType,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
+    with_mcp_parts,
 )
+from app.modules.seams import PageRead
+from app.services.report_framework import report_mcp_tools
 
 if TYPE_CHECKING:
     from app.models.file import FileAsset
@@ -126,6 +142,14 @@ COMPLIANCE_MODULE_KEY = "compliance"
 
 _ROUTER_PREFIX = f"/api/v1/orgs/{{organization_id}}/modules/{COMPLIANCE_MODULE_KEY}"
 _PROJECT_ROUTER_PREFIX = f"/api/v1/projects/{{project_id}}/modules/{COMPLIANCE_MODULE_KEY}"
+
+# The body of every tool that changes an item's place among its siblings.
+_MOVE_PARAMS: tuple[dict, ...] = (
+    {"name": "position", "type": "integer", "required": False, "in": "body",
+     "description": "The 1-based place the item takes, 1 being the first; a repeated call leaves the same order. Send this or `direction`."},
+    {"name": "direction", "type": "string", "required": False, "in": "body",
+     "description": "`up` or `down`: one place earlier or later; each call moves again. Send this or `position`."},
+)
 
 # Mirrors `export.ORG_MERGE_RESOLUTION_CHOICES`; defined locally so `ModuleOrgBundleHooks` is built from a static literal
 # with no import-cycle risk.
@@ -212,6 +236,14 @@ def resolve_file_owner_project_id(db: Session, file_id: UUID) -> UUID | None:
     from app.modules.compliance.service import resolve_evidence_file_project_id
 
     return resolve_evidence_file_project_id(db, file_id)
+
+
+def _on_artefact_changed(db: Session, change: ArtefactChange) -> None:
+    """`ModuleDefinition.on_artefact_changed`: invalidates the approvals resting on a withdrawn piece of evidence; imported
+    lazily like `get_router`."""
+    from app.modules.compliance.evidence_changes import on_artefact_changed
+
+    on_artefact_changed(db, change)
 
 
 def _seed_org_defaults(db: Session, organization_id: UUID) -> None:
@@ -416,6 +448,9 @@ _NOTIFICATION_TARGETS: dict[str, tuple[str, ...]] = {
 
 MODULE_DEFINITION = ModuleDefinition(
     key=COMPLIANCE_MODULE_KEY,
+    shell_reads=(PageRead("/api/v1/compliance/nav-visibility"),),
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     activity_metadata_types=dict.fromkeys((
         "project_compliance", "compliance_review", "compliance_standard", "compliance_standard_version",
         "compliance_standard_default_exclusion", "compliance_requirement_mapping", "compliance_mapping_relationship_type",
@@ -433,15 +468,14 @@ MODULE_DEFINITION = ModuleDefinition(
     get_project_router=get_project_router,
     get_global_router=get_global_router,
     approval_gates=ASSESSMENT_APPROVAL_GATES,
+    configuration_checks=CONFIGURATION_CHECKS,
     lifecycles=LIFECYCLES,
+    not_abandonable=NOT_ABANDONABLE,
+    approved_change={"project_compliance_requirement": "reassessment", ARTEFACT_TYPE_EVIDENCE: "in_place"},
     no_lifecycle={
         "compliance_requirement": (
-            "A requirement of a standard version has no status of its own: its version is Draft, Published or Retired, "
+            "A requirement of a standard version has no status of its own: its version is Draft, Active or Withdrawn, "
             "an immutability switch of the organisation's standard."
-        ),
-        "compliance_evidence": (
-            "Evidence has a validity state derived from its expiry date and archive flag, not a path of steps a person "
-            "moves it along."
         ),
         "compliance_required_action_assessment": (
             "A required action's assessment is complete or not, with a due date; it has no path of steps."
@@ -476,6 +510,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     },
     resolve_file_owner_project_id=resolve_file_owner_project_id,
+    on_artefact_changed=_on_artefact_changed,
     on_org_created=_seed_org_defaults,
     project_nav_visible=_project_nav_visible,
     on_project_created=_reconcile_new_project,
@@ -484,6 +519,13 @@ MODULE_DEFINITION = ModuleDefinition(
     artefact_types=_ARTEFACT_TYPES,
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.compliance.seed_demo:seed_records", 10),
+        SeedHook("demo", "summary", "app.modules.compliance.seed_demo:seed_summary", 10),
+        SeedHook("e2e", "records", "app.modules.compliance.seed_e2e:seed_records", 10),
+        SeedHook("e2e", "summary", "app.modules.compliance.seed_e2e:seed_summary", 10),
+        SeedHook("repo_demo", "records", "app.modules.compliance.seed_demo:seed_repo_records", 20),
+    ),
     perf_generators={
         "compliance_requirement": PerfDatasetGenerator(generate=generate_compliance_requirements, order=200),
         "project_compliance_requirement": PerfDatasetGenerator(generate=generate_project_compliance, order=210),
@@ -491,6 +533,7 @@ MODULE_DEFINITION = ModuleDefinition(
         "compliance_evidence": PerfDatasetGenerator(generate=generate_evidence, order=230),
     },
     not_importable=NOT_IMPORTABLE,
+    not_copyable=NOT_COPYABLE,
     not_creatable_from_links=NOT_CREATABLE_FROM_LINKS,
     not_placeable=NOT_PLACEABLE,
     artefact_summary_providers=ARTEFACT_SUMMARY_PROVIDERS,
@@ -555,7 +598,7 @@ MODULE_DEFINITION = ModuleDefinition(
             name="Compliance Manager",
             description=(
                 "Creates and manages compliance standards, versions, requirements, and required "
-                "actions; assigns standards to projects; views compliance across projects (§3)."
+                "actions; assigns standards to projects; views compliance across projects."
             ),
             scope="org",
             # The broadest role of the module, so it holds every level on every registered artefact type (§3: full
@@ -578,7 +621,7 @@ MODULE_DEFINITION = ModuleDefinition(
             name="Compliance Officer",
             description=(
                 "Modifies compliance assessments, applicability, and evidence, and performs "
-                "authorised approval/sign-off for the projects they are assigned to (§11/§26)."
+                "authorised approval/sign-off for the projects they are assigned to."
             ),
             scope="project",
             # Mapped from the role's responsibilities: evidence create and edit, assessment and applicability
@@ -638,6 +681,12 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_settings=MCP_SETTINGS,
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_kept_typed=MCP_KEPT_TYPED,
+    mcp_retire_report_tools=True,
+    no_mcp_record_type=NO_MCP_RECORD_TYPE,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_tools=(
         McpToolDefinition(
@@ -681,7 +730,7 @@ MODULE_DEFINITION = ModuleDefinition(
         McpToolDefinition(
             name="get_project_status",
             description=(
-                "Gets a project's overall compliance status (§20) against each of its currently "
+                "Gets a project's overall compliance status against each of its currently "
                 "assigned, active compliance standards — total/applicable/non-applicable requirement "
                 "counts, a per-status breakdown, the calculated compliance percentage, and the "
                 "overall compliance/approval state."
@@ -709,7 +758,7 @@ MODULE_DEFINITION = ModuleDefinition(
         McpToolDefinition(
             name="list_expiring_evidence",
             description=(
-                "Lists a project's non-archived supporting evidence that is approaching or has "
+                "Lists a project's supporting evidence that has not ended that is approaching or has "
                 "already passed its expiry date."
             ),
             method="GET",
@@ -847,24 +896,24 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         McpToolDefinition(
             name="archive_standard",
-            description="Archives a compliance standard.",
+            description="Withdraws a compliance standard.",
             method="POST",
             path_template=f"{_ROUTER_PREFIX}/standards/{{standard_id}}/archive",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path",
                  "description": "The organisation that owns the standard."},
-                {"name": "standard_id", "type": "uuid", "required": True, "in": "path", "description": "The standard to archive."},
+                {"name": "standard_id", "type": "uuid", "required": True, "in": "path", "description": "The standard to withdraw."},
             ],
         ),
         McpToolDefinition(
             name="unarchive_standard",
-            description="Unarchives a previously archived compliance standard.",
+            description="Reinstates a previously withdrawn compliance standard.",
             method="POST",
             path_template=f"{_ROUTER_PREFIX}/standards/{{standard_id}}/unarchive",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path",
                  "description": "The organisation that owns the standard."},
-                {"name": "standard_id", "type": "uuid", "required": True, "in": "path", "description": "The standard to unarchive."},
+                {"name": "standard_id", "type": "uuid", "required": True, "in": "path", "description": "The standard to reinstate."},
             ],
         ),
         McpToolDefinition(
@@ -1045,7 +1094,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         McpToolDefinition(
             name="move_requirement",
-            description="Reorders a requirement up or down among its siblings in a draft standard version.",
+            description="Changes a requirement's place among its siblings in a draft standard version, by `position` or by `direction`.",
             method="POST",
             path_template=(
                 f"{_ROUTER_PREFIX}/standards/{{standard_id}}/versions/{{version_id}}/requirements/"
@@ -1057,7 +1106,7 @@ MODULE_DEFINITION = ModuleDefinition(
                 {"name": "standard_id", "type": "uuid", "required": True, "in": "path", "description": "The standard."},
                 {"name": "version_id", "type": "uuid", "required": True, "in": "path", "description": "The draft version."},
                 {"name": "requirement_id", "type": "uuid", "required": True, "in": "path", "description": "The requirement to move."},
-                {"name": "direction", "type": "string", "required": True, "in": "body", "description": "'up' or 'down'."},
+                *_MOVE_PARAMS,
             ],
         ),
         McpToolDefinition(
@@ -1125,7 +1174,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         McpToolDefinition(
             name="move_required_action",
-            description="Reorders a required action up or down among its siblings in a draft standard version.",
+            description="Changes a required action's place among its siblings in a draft standard version, by `position` or by `direction`.",
             method="POST",
             path_template=(
                 f"{_ROUTER_PREFIX}/standards/{{standard_id}}/versions/{{version_id}}/requirements/"
@@ -1138,7 +1187,7 @@ MODULE_DEFINITION = ModuleDefinition(
                 {"name": "version_id", "type": "uuid", "required": True, "in": "path", "description": "The draft version."},
                 {"name": "requirement_id", "type": "uuid", "required": True, "in": "path", "description": "The requirement."},
                 {"name": "action_id", "type": "uuid", "required": True, "in": "path", "description": "The required action to move."},
-                {"name": "direction", "type": "string", "required": True, "in": "body", "description": "'up' or 'down'."},
+                *_MOVE_PARAMS,
             ],
         ),
         McpToolDefinition(
@@ -1154,13 +1203,13 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         McpToolDefinition(
             name="move_action_type",
-            description="Reorders a compliance action type up or down in its organisation's list.",
+            description="Changes a compliance action type's place in its organisation's list, by `position` or by `direction`.",
             method="POST",
             path_template=f"{_ROUTER_PREFIX}/action-types/{{action_type_id}}/move",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path", "description": "The organisation."},
                 {"name": "action_type_id", "type": "uuid", "required": True, "in": "path", "description": "The action type to move."},
-                {"name": "direction", "type": "string", "required": True, "in": "body", "description": "'up' or 'down'."},
+                *_MOVE_PARAMS,
             ],
         ),
         McpToolDefinition(
@@ -1200,13 +1249,13 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         McpToolDefinition(
             name="move_mapping_relationship_type",
-            description="Reorders a mapping relationship type up or down in its organisation's list.",
+            description="Changes a mapping relationship type's place in its organisation's list, by `position` or by `direction`.",
             method="POST",
             path_template=f"{_ROUTER_PREFIX}/mapping-relationship-types/{{relationship_type_id}}/move",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path", "description": "The organisation."},
                 {"name": "relationship_type_id", "type": "uuid", "required": True, "in": "path", "description": "The relationship type to move."},
-                {"name": "direction", "type": "string", "required": True, "in": "body", "description": "'up' or 'down'."},
+                *_MOVE_PARAMS,
             ],
         ),
         McpToolDefinition(
@@ -1586,26 +1635,6 @@ MODULE_DEFINITION = ModuleDefinition(
             ],
         ),
         McpToolDefinition(
-            name="archive_evidence",
-            description="Archives a piece of evidence.",
-            method="POST",
-            path_template=f"{_PROJECT_ROUTER_PREFIX}/evidence/{{evidence_id}}/archive",
-            params=[
-                {"name": "project_id", "type": "uuid", "required": True, "in": "path", "description": "The project."},
-                {"name": "evidence_id", "type": "uuid", "required": True, "in": "path", "description": "The evidence to archive."},
-            ],
-        ),
-        McpToolDefinition(
-            name="unarchive_evidence",
-            description="Unarchives a previously archived piece of evidence.",
-            method="POST",
-            path_template=f"{_PROJECT_ROUTER_PREFIX}/evidence/{{evidence_id}}/unarchive",
-            params=[
-                {"name": "project_id", "type": "uuid", "required": True, "in": "path", "description": "The project."},
-                {"name": "evidence_id", "type": "uuid", "required": True, "in": "path", "description": "The evidence to unarchive."},
-            ],
-        ),
-        McpToolDefinition(
             name="revalidate_evidence",
             description="Records a new expiry date (or a periodic re-confirmation) for a piece of evidence, retaining the previous value as history.",
             method="POST",
@@ -1756,6 +1785,7 @@ MODULE_DEFINITION = ModuleDefinition(
                 {"name": "evidence_id", "type": "uuid", "required": True, "in": "path", "description": "The evidence to unlink."},
             ],
         ),
-    ) + LOOKUP_TOOLS,
+    ) + LOOKUP_TOOLS + report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX),
+    reports=REPORT_DEFINITIONS,
     mcp_id_sources=ID_SOURCES,
 )

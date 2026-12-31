@@ -22,7 +22,7 @@ import type { OrgUser, Project } from "../../api/types";
 import { principalRef, userPrincipal } from "../../api/types";
 import { FormActions } from "../../components/FormActions";
 import { FormGrid, FormGridFull } from "../../components/FormGrid";
-import { InlineMessage } from "../../components/InlineMessage";
+import { Notice } from "../../components/Notice";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { Modal } from "../../components/Modal";
 import { Spinner } from "../../components/Spinner";
@@ -174,7 +174,7 @@ export function ExceptionRequestModal({
             </FormGridFull>
             {applying && applying.length === 0 && (
               <FormGridFull>
-                <InlineMessage tone="warning">No rule applies to this record, so there is nothing to except it from.</InlineMessage>
+                <Notice tone="warning">No rule applies to this record, so there is nothing to except it from.</Notice>
               </FormGridFull>
             )}
             <ExceptionFields values={values} onChange={setValues} people={people} />
@@ -241,7 +241,7 @@ export function ExceptionEditModal({
           <FormGrid minColumn="18rem">
             {locked && (
               <FormGridFull>
-                <InlineMessage tone="warning">An approved exception is locked: only the nominated approver and the review date can change.</InlineMessage>
+                <Notice tone="warning">An approved exception is locked: only the nominated approver and the review date can change.</Notice>
               </FormGridFull>
             )}
             <ExceptionFields

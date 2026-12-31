@@ -72,10 +72,19 @@ def _reset_module_tool_state():
 
 
 def _patched_manifest_response(entries):
+    """Patches the HTTP client so the tool manifest returns `entries`, the record types none and the families none."""
+
+    async def get(url, **_kwargs):
+        if url.endswith(srv.MODULE_FAMILIES_MANIFEST_PATH):
+            return _FakeResponse(200, {})
+        if url.endswith(srv.MODULE_RECORD_TYPES_MANIFEST_PATH):
+            return _FakeResponse(200, [])
+        return _FakeResponse(200, entries)
+
     return patch.object(
         srv.httpx, "AsyncClient",
         return_value=AsyncMock(
-            __aenter__=AsyncMock(return_value=AsyncMock(get=AsyncMock(return_value=_FakeResponse(200, entries)))),
+            __aenter__=AsyncMock(return_value=AsyncMock(get=AsyncMock(side_effect=get))),
             __aexit__=AsyncMock(return_value=False),
         ),
     )
@@ -171,6 +180,48 @@ async def test_declarative_tool_url_encodes_path_params_and_maps_query_and_body(
     assert args[1] == "/api/v1/orgs/org%2F..%2Fevil/modules/fixture/things"
     assert kwargs["params"] == {"search": "q"}
     assert kwargs["json"] == {"name": "widget"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [".", "..", ""])
+async def test_a_path_value_that_is_a_dot_segment_is_refused_before_any_request(monkeypatch, value):
+    """The HTTP client resolves `..`, so a text path value must never be able to address a different route."""
+    monkeypatch.setattr(srv, "MCP_WRITES_ENABLED", True)
+    entry = _manifest_entry(
+        name="fixture_delete_policy", method="DELETE", mutates=True,
+        params=[
+            {"name": "organization_id", "type": "uuid", "required": True, "in": "path"},
+            {"name": "artefact_type", "type": "string", "required": True, "in": "path"},
+        ],
+        path_template="/api/v1/orgs/{organization_id}/modules/fixture/policies/{artefact_type}",
+    )
+    srv._apply_module_tool_manifest(srv._parse_module_tool_manifest([entry]))
+    tool = await srv.mcp.get_tool("fixture_delete_policy")
+    with patch.object(srv, "_call_backend", new=AsyncMock()) as mock_call:
+        with pytest.raises(ValueError, match="artefact_type"):
+            await tool.run({"organization_id": "11111111-1111-1111-1111-111111111111", "artefact_type": value})
+    mock_call.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_record_code_tools_refuse_a_dot_segment_and_encode_the_rest():
+    """A record code is text put in a path: `..` is refused, `?` and `#` stay inside the segment."""
+    organization_id = "11111111-1111-1111-1111-111111111111"
+    with patch.object(srv, "_call_backend", new=AsyncMock(return_value=_FakeResponse(200, {}))) as mock_call:
+        with pytest.raises(ValueError, match="qualified_code"):
+            await srv.get_record_by_code("..", organization_id)
+        mock_call.assert_not_called()
+        await srv.get_record_by_code("REQ-001?x=1#y", organization_id)
+    assert mock_call.call_args.args[1].endswith("/records/by-code/REQ-001%3Fx%3D1%23y")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slug", [".", ".."])
+async def test_login_information_of_a_dot_segment_slug_makes_no_request(slug):
+    """The slug comes from an unauthenticated page address."""
+    with patch.object(srv.httpx, "AsyncClient") as client:
+        assert await srv._get_org_login_info(slug) is None
+    client.assert_not_called()
 
 
 @pytest.mark.asyncio

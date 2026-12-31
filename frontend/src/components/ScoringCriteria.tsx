@@ -113,8 +113,8 @@ export function ScoringCriteria({
   return (
     <ScoringSection sectionKey={`${scheme.key}:${projectId ? "p" : "o"}:criteria`} title="Criteria">
       <p className="text-muted" style={{ margin: 0 }}>
-        Define your own axes and models beside the built-in ones. Ones you define can be edited or deleted; any other can
-        only be hidden{projectId ? " in this project" : ""}, and restored later. Scores already stored are kept.
+        Axes and models defined here can be edited or deleted; any other can be hidden{projectId ? " in this project" : ""} and
+        restored. Stored scores are kept.
       </p>
 
       <div className="row" style={{ alignItems: "center", gap: "var(--space-3)" }}>

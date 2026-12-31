@@ -31,7 +31,7 @@ async function setup(page: Page, request: APIRequestContext) {
   });
   const serverHeaders = { Authorization: `Bearer ${(await login.json()).access_token}` };
   const org = await (await request.post(`${API_BASE_URL}/api/v1/orgs`, {
-    headers: serverHeaders, data: { name: `E2E Pain Point Scoring ${suffix}` },
+    headers: serverHeaders, data: { name: `E2E Pain point scoring ${suffix}` },
   })).json();
   deleteOrgOnCleanup({ id: org.id });
   await request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/users`, {
@@ -61,14 +61,14 @@ async function setup(page: Page, request: APIRequestContext) {
  * model and rating bands; projects inherit them (nearest ancestor → org →
  * module default) and can override and reset the model and bands.
  */
-test.describe("Context & Strategy: Pain Point scoring configuration", () => {
+test.describe("Context & Strategy: Pain point scoring configuration", () => {
   installCleanupHook();
   test("org admin edits levels, default model and bands; projects inherit and override", async ({ page, request }) => {
     const { org, parent, child } = await setup(page, request);
 
     await test.step("org: seeded levels, add a level, set the default model and bands", async () => {
       await page.goto(`/orgs/${org.id}/admin`);
-      await selectOrgAdminGroup(page, "Pain Point Scoring", "Pain Points");
+      await selectOrgAdminGroup(page, "Pain point scoring", "Pain points");
       await expandScoringLevels(page);
       await expect(inputWithValue(page, "Blocker")).toBeVisible();
       await expect(inputWithValue(page, "Constant")).toBeVisible();
@@ -92,7 +92,7 @@ test.describe("Context & Strategy: Pain Point scoring configuration", () => {
 
     await test.step("child project inherits from the org, then from its parent's override", async () => {
       await page.goto(`/projects/${child.id}/admin`);
-      await selectProjectAdminGroup(page, "Pain Point Scoring", "Pain Points");
+      await selectProjectAdminGroup(page, "Pain point scoring", "Pain points");
       const defaultModel = section(page, "Default model");
       await expect(defaultModel.getByRole("combobox", { name: "Default model" })).toHaveValue("sxf");
       await expect(defaultModel.getByText("Inherited from organisation")).toBeVisible();
@@ -143,7 +143,7 @@ test.describe("Context & Strategy: Pain Point scoring configuration", () => {
 
     await test.step("org: pin Blocker x Rare to Critical, which its score alone would not earn", async () => {
       await page.goto(`/orgs/${org.id}/admin`);
-      await selectOrgAdminGroup(page, "Pain Point Scoring", "Pain Points");
+      await selectOrgAdminGroup(page, "Pain point scoring", "Pain points");
       const bands = section(page, "Rating bands");
       await bands.getByRole("combobox", { name: "Model" }).selectOption({ label: "Severity × Frequency" });
       // A cell's text includes its picker options, so check its accessible name (which names the band).
@@ -157,7 +157,7 @@ test.describe("Context & Strategy: Pain Point scoring configuration", () => {
 
     await test.step("project: inherits the org's set, overrides it, then returns to inheriting", async () => {
       await page.goto(`/projects/${child.id}/admin`);
-      await selectProjectAdminGroup(page, "Pain Point Scoring", "Pain Points");
+      await selectProjectAdminGroup(page, "Pain point scoring", "Pain points");
       const bands = section(page, "Rating bands");
       await bands.getByRole("combobox", { name: "Model" }).selectOption({ label: "Severity × Frequency" });
       await expect(bands.getByRole("cell", { name: /Severity Blocker, Frequency Rare: Critical/ })).toBeVisible();
@@ -175,7 +175,7 @@ test.describe("Context & Strategy: Pain Point scoring configuration", () => {
 
     await test.step("org: clearing the set returns the cell to its threshold band", async () => {
       await page.goto(`/orgs/${org.id}/admin`);
-      await selectOrgAdminGroup(page, "Pain Point Scoring", "Pain Points");
+      await selectOrgAdminGroup(page, "Pain point scoring", "Pain points");
       const bands = section(page, "Rating bands");
       await bands.getByRole("combobox", { name: "Model" }).selectOption({ label: "Severity × Frequency" });
       await bands.getByRole("button", { name: "Reset to module default" }).last().click();

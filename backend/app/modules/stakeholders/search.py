@@ -16,36 +16,29 @@ Dependencies: this module's models and enums; `services.search_core`.
 
 from __future__ import annotations
 
-from sqlalchemy import Boolean, String, cast, literal, null
+from sqlalchemy import String, cast, null
 
 from app.modules.registry import ArtefactSearchProvider, SearchColumns, SearchField
+from app.modules.stakeholders.engagements import ENGAGEMENT_ARTEFACT_TYPE
 from app.modules.stakeholders.enums import NeedStatus, PersonaStatus, StakeholderStatus
 from app.modules.stakeholders.models import (
     Engagement,
-    EngagementComment,
     Persona,
-    PersonaComment,
     PersonaVersion,
     ResearchFinding,
     Stakeholder,
-    StakeholderComment,
     StakeholderGroup,
     StakeholderNeed,
-    StakeholderNeedComment,
     StakeholderNeedVersion,
     StakeholderVersion,
 )
-from app.services.search_core import comments_of, humanise_labels, versioned_provider
+from app.modules.stakeholders.service import NEED_ARTEFACT_TYPE, PERSONA_ARTEFACT_TYPE, STAKEHOLDER_ARTEFACT_TYPE
+from app.services.search_core import humanise_labels, record_comments_of, versioned_provider
 
 
 def _no_status() -> object:
     """A NULL status: engagements, findings and groups have no lifecycle."""
     return cast(null(), String)
-
-
-def _never_archived() -> object:
-    """A constant false archive flag: these records are deleted, not archived."""
-    return literal(False, type_=Boolean)
 
 
 def _project_record(model, title, fields, **extra) -> ArtefactSearchProvider:
@@ -56,7 +49,7 @@ def _project_record(model, title, fields, **extra) -> ArtefactSearchProvider:
         from_clause=model.__table__,
         columns=SearchColumns(
             id=model.id, project_id=model.project_id, code=model.unique_code, title=title, status=_no_status(),
-            is_archived=_never_archived(), updated_at=model.updated_at, **extra,
+            updated_at=model.updated_at, **extra,
         ),
         fields=fields,
         open_owner_type=open_owner_type,
@@ -67,7 +60,7 @@ def _project_record(model, title, fields, **extra) -> ArtefactSearchProvider:
 SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
     "persona": versioned_provider(
         Persona, PersonaVersion, "persona_id", title=PersonaVersion.name, organization_owned=True,
-        comments=comments_of(PersonaComment, PersonaComment.persona_id),
+        comments=record_comments_of(PERSONA_ARTEFACT_TYPE),
         status_labels=humanise_labels(PersonaStatus),
         fields=(
             SearchField("description", "Description", PersonaVersion.description, markdown=True),
@@ -83,7 +76,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
     ),
     "stakeholder": versioned_provider(
         Stakeholder, StakeholderVersion, "stakeholder_id", title=StakeholderVersion.name, organization_owned=True,
-        comments=comments_of(StakeholderComment, StakeholderComment.stakeholder_id),
+        comments=record_comments_of(STAKEHOLDER_ARTEFACT_TYPE),
         status_labels=humanise_labels(StakeholderStatus),
         fields=(
             SearchField("description", "Description", StakeholderVersion.description, markdown=True),
@@ -99,7 +92,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
     ),
     "stakeholder_need": versioned_provider(
         StakeholderNeed, StakeholderNeedVersion, "need_id", title=StakeholderNeedVersion.name,
-        comments=comments_of(StakeholderNeedComment, StakeholderNeedComment.need_id),
+        comments=record_comments_of(NEED_ARTEFACT_TYPE),
         status_labels=humanise_labels(NeedStatus),
         fields=(
             SearchField("description", "Description", StakeholderNeedVersion.description, markdown=True),
@@ -110,8 +103,8 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
         from_clause=StakeholderGroup.__table__,
         columns=SearchColumns(
             id=StakeholderGroup.id, project_id=StakeholderGroup.project_id, code=StakeholderGroup.unique_code,
-            title=StakeholderGroup.name, status=_no_status(), is_archived=_never_archived(),
-            updated_at=StakeholderGroup.updated_at, organization_id=StakeholderGroup.organization_id,
+            title=StakeholderGroup.name, status=_no_status(), updated_at=StakeholderGroup.updated_at,
+            organization_id=StakeholderGroup.organization_id,
         ),
         fields=(SearchField("description", "Description", StakeholderGroup.description, markdown=True),),
         organization_owned=True,
@@ -123,7 +116,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
             SearchField("summary", "Summary", Engagement.summary, markdown=True),
             SearchField("notes", "Notes", Engagement.notes, markdown=True),
         ),
-        comments=comments_of(EngagementComment, EngagementComment.engagement_id),
+        comments=record_comments_of(ENGAGEMENT_ARTEFACT_TYPE),
     ),
     "research_finding": _project_record(
         ResearchFinding, ResearchFinding.title, (SearchField("description", "Description", ResearchFinding.description, markdown=True),),

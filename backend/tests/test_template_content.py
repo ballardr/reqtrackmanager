@@ -5,6 +5,8 @@ module classifies, and the clone itself (module switches, tag vocabulary, plain 
 and starter records returned to fresh drafts). History, comments and archived records never travel.
 """
 
+# module-ownership-ok: template copying is a core mechanism; Decisions is the sample module
+
 from __future__ import annotations
 
 import uuid
@@ -14,9 +16,11 @@ from sqlalchemy import select
 from app.database import SessionLocal
 from app.models.module import ProjectModuleEnablement
 from app.models.project import Project
-from app.modules.decisions.models import Decision, DecisionFile, DecisionTypeDefinition
+from app.modules.decisions.models import Decision, DecisionFile
+from app.modules.decisions.service import DECISION_TYPES
 from app.modules.registry import get_all_module_project_bundle_hooks
 from tests.conftest import auth_headers, create_org_admin_in, create_project
+from tests.record_urls import end_record
 
 DECISIONS = "decisions"
 
@@ -138,7 +142,7 @@ def test_clone_copies_switches_settings_vocabulary_and_fresh_decision_drafts(cli
     assert client.post(f"{base}/{kept_id}/files", files={"file": ("adr.txt", b"adr", "text/plain")}, headers=h).status_code == 201
     assert client.post(f"{base}/{kept_id}/propose", headers=h).status_code == 200
     dropped = client.post(base, json={"title": "Dropped", "decision_statement": "No.", "decision_type_id": types["Regulatory"]}, headers=h)
-    assert client.post(f"{base}/{dropped.json()['id']}/archive", headers=h).status_code == 200
+    assert end_record(client, f"{base}/{dropped.json()['id']}", h).status_code == 200
 
     child = _from_template(client, token, org["id"], template["id"])
 
@@ -150,15 +154,14 @@ def test_clone_copies_switches_settings_vocabulary_and_fresh_decision_drafts(cli
         enabled = {r.module_key: r.enabled for r in db.scalars(select(ProjectModuleEnablement).where(ProjectModuleEnablement.project_id == new_id))}
         assert enabled[DECISIONS] is True
         template_id = uuid.UUID(template["id"])
-        # query-order-ok: the names are compared sorted
-        template_types = [t.name for t in db.scalars(select(DecisionTypeDefinition).where(DecisionTypeDefinition.project_id == template_id))]
-        # query-order-ok: the names are compared sorted
-        new_types = [t.name for t in db.scalars(select(DecisionTypeDefinition).where(DecisionTypeDefinition.project_id == new_id))]
-        assert "Regulatory" in new_types and sorted(new_types) == sorted(template_types)
+        organization_id = uuid.UUID(org["id"])
+        template_types = [t.name for t in DECISION_TYPES.resolve_effective(db, template_id, organization_id)]
+        new_types = [t.name for t in DECISION_TYPES.resolve_effective(db, new_id, organization_id)]
+        assert "Regulatory" in new_types and new_types == template_types
         decisions = list(db.scalars(select(Decision).where(Decision.project_id == new_id).order_by(Decision.unique_code, Decision.id)))
         assert [d.title for d in decisions] == ["Use Postgres"]  # the archived one is not a starting point
         copied = decisions[0]
-        assert copied.status.value == "draft" and copied.decision_date is None and not copied.is_archived
+        assert copied.status.value == "draft" and copied.decision_date is None
         assert copied.unique_code != "" and copied.id != uuid.UUID(kept_id)
         assert db.scalar(select(DecisionFile).where(DecisionFile.decision_id == copied.id)) is not None
     finally:

@@ -51,10 +51,11 @@ from app.modules.compliance.service import (
 )
 from app.schemas.audit import AuditEventOut
 from app.schemas.principal import PrincipalRef
-from app.services import notifications
+from app.services import heavy_work, notifications
 from app.services.audit import log_event
 from app.services.bundle_common import BundleImportWarnings, UserResolver
 from app.services.downloads import filename_safe
+from app.services.import_names import fitting_names
 from app.services.lookups import get_or_404
 from app.services.principals import principal_columns, validate_principal
 
@@ -142,12 +143,12 @@ def list_standards(
     organization_id: UUID, include_archived: bool = Query(False),
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Lists this organisation's compliance standards (§2). Any org member
+    """Lists this organisation's compliance standards. Any org member
     with the module enabled may list — see this module's own docstring for
     why viewing isn't manage-gated."""
     query = select(ComplianceStandard).where(ComplianceStandard.organization_id == organization_id)
     if not include_archived:
-        query = query.where(ComplianceStandard.is_archived.is_(False))
+        query = query.where(ComplianceStandard.is_withdrawn.is_(False))
     return standards_to_out(db, db.scalars(query.order_by(ComplianceStandard.reference)).all())
 
 
@@ -186,10 +187,10 @@ def get_standard_project_summary(
     organization_id: UUID, standard_id: UUID, include_archived: bool = Query(False),
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """This standard's slice of §20's per-assignment status (the Overview "projects this standard applies to" and
+    """This standard's slice of the per-assignment status (the Overview "projects this standard applies to" and
     "compliant" tiles): `list_all_project_compliance`'s `build_status_out` computation narrowed to the assignments whose
     version belongs to this standard. View-gated like `get_standard`, not manage-gated, because these are the standard's
-    own Overview stats, not the cross-standard reporting §26 restricts."""
+    own Overview stats, not the cross-standard reporting, which is restricted."""
     _get_standard_or_404(db, organization_id, standard_id)
     query = (
         select(ProjectCompliance)
@@ -231,14 +232,12 @@ def archive_standard(
     organization_id: UUID, standard_id: UUID,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Soft-archives a standard (§2's "Status" attribute), mirroring
-    `Requirement`/`Project`'s own `is_archived`/`archived_at`/`archived_by`
-    convention exactly."""
+    """Withdraws a standard: it is no longer offered for assignment."""
     standard = _get_standard_or_404(db, organization_id, standard_id)
-    standard.is_archived = True
-    standard.archived_at = datetime.now(UTC)
-    standard.archived_by = current_user.id
-    log_event(db, entity_type="compliance_standard", entity_id=standard.id, action="archived",
+    standard.is_withdrawn = True
+    standard.withdrawn_at = datetime.now(UTC)
+    standard.withdrawn_by = current_user.id
+    log_event(db, entity_type="compliance_standard", entity_id=standard.id, action="withdrawn",
               actor_id=current_user.id, organization_id=organization_id)
     db.commit()
     db.refresh(standard)
@@ -250,14 +249,12 @@ def unarchive_standard(
     organization_id: UUID, standard_id: UUID,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Restores an archived standard. Idempotent, like `unarchive_project`/
-    `restore_requirement` — calling this on an already-active standard is a
-    harmless no-op."""
+    """Reinstates a withdrawn standard. Idempotent: calling this on a standard that is not withdrawn is a harmless no-op."""
     standard = _get_standard_or_404(db, organization_id, standard_id)
-    standard.is_archived = False
-    standard.archived_at = None
-    standard.archived_by = None
-    log_event(db, entity_type="compliance_standard", entity_id=standard.id, action="unarchived",
+    standard.is_withdrawn = False
+    standard.withdrawn_at = None
+    standard.withdrawn_by = None
+    log_event(db, entity_type="compliance_standard", entity_id=standard.id, action="reinstated",
               actor_id=current_user.id, organization_id=organization_id)
     db.commit()
     db.refresh(standard)
@@ -278,6 +275,7 @@ def export_standard(
     bundle (`GET /orgs/{id}/export`), this is a narrower, standard-scoped
     document — see `export.py::export_standard_data`'s own docstring."""
     standard = _get_standard_or_404(db, organization_id, standard_id)
+    heavy_work.begin(organization_id, "export")
     data = export_standard_data(db, standard)
     return Response(
         content=json.dumps(data, indent=2), media_type="application/json",
@@ -286,7 +284,7 @@ def export_standard(
 
 
 @router.post("/standards/import", response_model=StandardImportResult, status_code=status.HTTP_201_CREATED)
-async def import_standard(
+def import_standard(
     organization_id: UUID, file: UploadFile = File(...), resolution: str | None = Form(None),
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
@@ -301,7 +299,8 @@ async def import_standard(
     with a standard this organisation already has — omit it on the first
     attempt; a 409 response means the caller should ask the user to choose
     `"skip"` or `"import_as_copy"` and retry with that value."""
-    raw_bytes = await file.read()
+    heavy_work.begin(organization_id, "import")
+    raw_bytes = file.file.read()
     try:
         data = json.loads(raw_bytes)
     except json.JSONDecodeError:
@@ -310,7 +309,9 @@ async def import_standard(
     warnings = BundleImportWarnings()
     users = UserResolver(db, current_user, warnings, organization_id=organization_id)
     org = get_or_404(db, Organization, organization_id, "Organisation")
-    standard, skipped = import_standard_data(db, org, data, users, warnings, resolution=resolution)
+    with fitting_names(warnings):
+        standard, skipped = import_standard_data(db, org, data, users, warnings, resolution=resolution)
+        db.flush()
     if skipped or standard is None:
         return StandardImportResult(
             standard=None, skipped=True,
@@ -354,12 +355,12 @@ def update_standard_applicability_default(
     organization_id: UUID, standard_id: UUID, payload: ComplianceStandardApplicabilityDefaultUpdate,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Switches a standard's default project-assignment mode (§3): Compliance Manager only (or organisation or server
+    """Switches a standard's default project-assignment mode: Compliance Manager only (or organisation or server
     admin through `require_module_role`), never a Project Manager.
 
     Switching to `APPLIES_TO_ALL_PROJECTS` reconciles a real `ProjectCompliance` for every current, non-archived,
     non-excluded project of the organisation (`service.reconcile_standard_applicability`), because a real row carries
-    the assessment and audit trail (§8, §16). Switching to `OPT_IN` reconciles nothing and never archives rows an
+    the assessment and audit trail. Switching to `OPT_IN` reconciles nothing and never archives rows an
     earlier reconciliation created. Setting the same mode again is harmless; re-setting `APPLIES_TO_ALL_PROJECTS` re-runs
     reconciliation."""
     standard = _get_standard_or_404(db, organization_id, standard_id)

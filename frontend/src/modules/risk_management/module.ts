@@ -47,7 +47,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     risk: (projectId) => `/projects/${projectId}/modules/risk_management/risks`,
   },
   artefactStatusLabels: { risk: RISK_STATUS_LABEL },
-  artefactInactiveStatuses: { risk: ["closed", "rejected"] },
+  artefactInactiveStatuses: { risk: ["completed", "withdrawn", "abandoned", "rejected"] },
   routes: [
     { path: "/projects/:projectId/modules/risk_management/risks", element: createElement(ProjectRisksPage) },
     { path: "/projects/:projectId/modules/risk_management/risks/:riskId", element: createElement(RiskDetailPage) },
@@ -55,13 +55,13 @@ export const moduleDefinition: TierAModuleDefinition = {
   orgAdminSections: [
     {
       key: "risk-management-types",
-      label: "Risk Types",
+      label: "Risk types",
       group: RISK_ADMIN_GROUP,
       render: ({ orgId }) => createElement(OrgRiskTypesPanel, { orgId }),
     },
     {
       key: "risk-management-scoring",
-      label: "Risk Scoring",
+      label: "Risk scoring",
       group: RISK_ADMIN_GROUP,
       render: ({ orgId }) => createElement(ScoringSchemeEditor, { orgId, schemeKey: RISK_SCORING_SCHEME }),
     },
@@ -69,13 +69,13 @@ export const moduleDefinition: TierAModuleDefinition = {
   projectAdminSections: [
     {
       key: "risk-management-types",
-      label: "Risk Types",
+      label: "Risk types",
       group: RISK_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectRiskTypesPanel, { projectId }),
     },
     {
       key: "risk-management-scoring",
-      label: "Risk Scoring",
+      label: "Risk scoring",
       group: RISK_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectScoringSettings, { projectId, schemeKey: RISK_SCORING_SCHEME }),
     },

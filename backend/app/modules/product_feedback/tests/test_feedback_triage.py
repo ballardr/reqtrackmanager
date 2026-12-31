@@ -4,11 +4,14 @@ files become project files; and the gates in both tiers apply. Each test builds 
 
 from __future__ import annotations
 
+import uuid
+
 from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.models.file import FileAsset
+from app.models.record_comment import RecordComment
 from app.models.relationship import ArtefactLink
 from app.models.tag import ArtefactTag, Tag
 from app.models.user import User
@@ -24,6 +27,7 @@ from app.modules.product_feedback.tests._helpers import (
 )
 from app.services import tags as tag_service
 from tests.conftest import auth_headers, create_project
+from tests.record_urls import end_record
 
 TYPE = "enhancement_request"
 
@@ -77,6 +81,9 @@ def test_a_moved_request_keeps_its_id_status_and_history_and_takes_the_projects_
     path = f"{project_base(project['id'])}/requests/{inbox['id']}"
     assert client.get(path, headers=h).json()["unique_code"] == "ENH-002"
     assert [c["body"] for c in client.get(f"{path}/comments", headers=h).json()] == ["Seen twice"]
+    with SessionLocal() as db:
+        row = db.scalars(select(RecordComment).where(RecordComment.record_id == uuid.UUID(inbox["id"]))).one()
+        assert (row.project_id, row.organization_id) == (uuid.UUID(project["id"]), None)
     versions = client.get(f"{path}/versions", headers=h).json()
     assert versions[-1]["change_note"].startswith("Moved from the organisation inbox (ENH-001)")
     assert versions[-1]["status"] == "under_review" and len(versions) == 3
@@ -213,6 +220,6 @@ def test_a_project_request_cannot_be_moved_again(client, admin_token):
 def test_an_archived_request_keeps_its_archived_state_through_the_move(client, admin_token):
     org, project, token = setup(client, admin_token, "Triage Archived Co")
     inbox = create_inbox_request(client, token, org["id"])
-    client.post(f"{org_base(org['id'])}/requests/{inbox['id']}/archive", headers=auth_headers(token))
+    end_record(client, f"{org_base(org['id'])}/requests/{inbox['id']}", auth_headers(token))
     moved = move(client, token, org["id"], inbox["id"], project["id"]).json()
-    assert moved["is_archived"] is True and moved["scope"] == "project"
+    assert moved["is_ended"] is True and moved["scope"] == "project"

@@ -10,7 +10,6 @@ its activity timeline. Also holds `_to_out`/`_latest_version` (used by `workflow
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -24,11 +23,12 @@ from app.database import get_db
 from app.models.action_type import ActionTypeDefinition
 from app.models.change_request import ChangeRequest, ChangeRequestProposedLink, ChangeRequestVersion
 from app.models.custom_field import CustomFieldEntityKind
-from app.models.enums import ArtefactType, ChangeRequestKind, ChangeRequestStatus, ProjectRole, RequirementLevel, ReviewTargetType
+from app.models.enums import ArtefactType, ChangeRequestKind, ChangeRequestStatus, ProjectRole
 from app.models.file import FileAsset
-from app.models.project import Project, ProjectCategory, ProjectComponent, ProjectStage
+from app.models.project import Project, ProjectCategory, ProjectComponent
 from app.models.relationship import ArtefactLink
-from app.models.requirement import Requirement, RequirementVersion
+from app.models.requirement import Requirement
+from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.schemas.change_request import (
     CHANGEABLE_REQUIREMENT_FIELDS,
@@ -36,19 +36,20 @@ from app.schemas.change_request import (
     ChangeRequestCreate,
     ChangeRequestOut,
 )
-from app.schemas.changes import ChangeEntryOut
 from app.services import change_request_list as list_service
 from app.services import engagement
 from app.services.actions import get_requirement_action_in_project
 from app.services.audit import log_event
-from app.services.change_request_links import ProposedLinkProblem, check_proposed_link, describe_links
+from app.services.change_request_links import (
+    ProposedLinkProblem,
+    check_proposed_link,
+    describe_links,
+    removed_link_label,
+)
 from app.services.change_request_summary import CHANGE_REQUEST_ARTEFACT_TYPE, CHANGE_REQUEST_CODE_PREFIX
-from app.services.changes import get_project_changes
 from app.services.custom_fields import validate_custom_field_values
-from app.services.external_reference_surfaces import reference_texts
 from app.services.list_sort import canonical_key, instant, order_records
 from app.services.lookups import project_or_404
-from app.services.placements import placement_texts
 from app.services.principals import principal_columns, principal_out, validate_principal
 from app.services.project_scope import ProjectScope
 from app.services.rbac import get_effective_project_roles, require_project_view
@@ -74,7 +75,7 @@ def _require_can_create_change_request(db: Session, user: User, project: Project
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have permission to submit change requests on this project.")
 
 
-OPEN_CR_STATUSES = (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.IN_REVIEW)
+OPEN_CR_STATUSES = (ChangeRequestStatus.UNDER_REVIEW,)
 
 
 @dataclass
@@ -91,7 +92,7 @@ def _list_facts(db: Session, crs: list[ChangeRequest], current_user_id: UUID) ->
     ids = [cr.id for cr in crs]
     return _ListFacts(
         subscribed=engagement.subscribed_ids(db, current_user_id, "change_request", ids),
-        comment_counts=engagement.get_comment_counts(db, ReviewTargetType.CHANGE_REQUEST, ids),
+        comment_counts=engagement.get_comment_counts(db, ArtefactType.CHANGE_REQUEST.value, ids),
     )
 
 
@@ -130,7 +131,7 @@ def _to_out(
         ),
         comment_count=(
             facts.comment_counts.get(cr.id, 0) if facts
-            else engagement.get_comment_count(db, ReviewTargetType.CHANGE_REQUEST, cr.id)
+            else engagement.get_comment_count(db, ArtefactType.CHANGE_REQUEST.value, cr.id)
         ),
         requires_approval=cr.status in OPEN_CR_STATUSES,
         proposed_review_date=version.proposed_review_date,
@@ -147,6 +148,10 @@ def _to_out(
         proposed_links=describe_links(db, project, current_user_id, list(version.proposed_links)) if project else [],
         proposed_link_count=len(version.proposed_links),
         proposed_link_id=version.proposed_link_id,
+        proposed_link_label=(
+            removed_link_label(db, cr.project_id, current_user_id, version.proposed_link_id, cr.requirement_id)
+            if with_links and cr.kind == ChangeRequestKind.REMOVE_LINK else None
+        ),
     )
 
 
@@ -218,6 +223,32 @@ def create_change_request(
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
+    cr, version = draft_change_request(db, project, current_user, payload)
+    db.commit()
+    db.refresh(cr)
+    return _to_out(db, cr, version, current_user.id)
+
+
+def draft_change_request(
+    db: Session, project: Project, current_user: User, payload: ChangeRequestCreate,
+) -> tuple[ChangeRequest, ChangeRequestVersion]:
+    """Validates `payload` and adds a draft change request with its first version, flushed and not committed (the
+    create route and the Copy engine both end the transaction).
+
+    Args:
+        db: Active session.
+        project: The project the request is raised in.
+        current_user: Who raises it; needs the right to submit change requests here.
+        payload: The request's kind, target requirement and proposed content.
+
+    Returns:
+        The change request and its first version.
+
+    Raises:
+        HTTPException: 403 without the right to submit; 400 for content that cannot be proposed (an unknown or
+            unlocked requirement, a missing field, a link or attachment that cannot be used).
+    """
+    project_id = project.id
     _require_can_create_change_request(db, current_user, project)
     if payload.kind == ChangeRequestKind.MODIFY_REQUIREMENT:
         if payload.requirement_id is None:
@@ -341,12 +372,19 @@ def create_change_request(
             link = db.get(ArtefactLink, payload.proposed_link_id)
             if (
                 link is None
-                or link.source_type != ArtefactType.REQUIREMENT
-                or link.target_type != ArtefactType.REQUIREMENT
-                or requirement.id not in (link.source_id, link.target_id)
+                or (ArtefactType.REQUIREMENT.value, requirement.id) not in (
+                    (link.source_type, link.source_id), (link.target_type, link.target_id)
+                )
                 or link.source_project_id is not None  # change requests cover same-project links only
+                or link.link_type_id is None  # a structural link is managed from its own section
             ):
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid proposed_link_id.")
+            link_type = db.get(RequirementLinkTypeDefinition, link.link_type_id)
+            if link_type is not None and link_type.dedicated_endpoint:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    f'"{link_type.forward_name}" links belong to their own action and cannot be removed here.',
+                )
     else:
         # NEW_REQUIREMENT ignores changed_fields entirely (there's no
         # existing version to diff against) but still needs the fields a
@@ -442,9 +480,8 @@ def create_change_request(
     log_event(db, entity_type="change_request", entity_id=cr.id, action="created",
               actor_id=current_user.id, project_id=project_id,
               detail={"proposed_links": len(payload.proposed_links)} if payload.proposed_links else None)
-    db.commit()
-    db.refresh(cr)
-    return _to_out(db, cr, version, current_user.id)
+    db.flush()
+    return cr, version
 
 
 def _sort_value(item: ChangeRequestOut, sort: str) -> Any:
@@ -460,54 +497,6 @@ def _sort_value(item: ChangeRequestOut, sort: str) -> Any:
     if key == "modified":
         return instant(item.updated_at)
     return item.status.value
-
-
-#: Sorts whose value is read for the whole list at once: the target stage and level (the change request's own, else the
-#: requirement's current), where the request sits (`places`) and its external references.
-LOOKUP_SORTS = ("target", "level", "places", "references")
-_LEVEL_RANK = {RequirementLevel.REQUIREMENT: 0, RequirementLevel.RECOMMENDED: 1, RequirementLevel.OPTIONAL: 2}
-
-
-def _lookup_sort_values(db: Session, items: list[ChangeRequestOut], sort: str) -> Callable[[ChangeRequestOut], Any]:
-    """The value function for a `LOOKUP_SORTS` key, reading what it needs for every item in a fixed number of statements.
-
-    Args:
-        db: Active session (read only).
-        items: The change requests being ordered.
-        sort: One of `LOOKUP_SORTS`.
-
-    Returns:
-        `(item) -> number, text or None`: the target stage's position, the level's rank (mandatory, recommended,
-        optional), the places text or the references text; `None` when the request has none.
-    """
-    ids = [item.id for item in items]
-    if sort == "places":
-        places = placement_texts(db, CHANGE_REQUEST_ARTEFACT_TYPE, ids)
-        return lambda item: places.get(item.id)
-    if sort == "references":
-        references = reference_texts(db, CHANGE_REQUEST_ARTEFACT_TYPE, ids)
-        return lambda item: references.get(item.id)
-    requirement_ids = {item.requirement_id for item in items if item.requirement_id is not None}
-    current = {
-        row[0]: (row[1], row[2]) for row in db.execute(
-            select(RequirementVersion.requirement_id, RequirementVersion.target_stage_id, RequirementVersion.level).where(
-                RequirementVersion.requirement_id.in_(requirement_ids), RequirementVersion.valid_to.is_(None),
-            )
-        ).all()
-    } if requirement_ids else {}
-    stage_ids = {item.proposed_target_stage_id for item in items if item.proposed_target_stage_id} | {stage for stage, _ in current.values()}
-    positions = {
-        row[0]: row[1] for row in db.execute(select(ProjectStage.id, ProjectStage.sort_order).where(ProjectStage.id.in_(stage_ids))).all()
-    } if stage_ids else {}
-
-    def value(item: ChangeRequestOut) -> Any:
-        stage, level = current.get(item.requirement_id, (None, None)) if item.requirement_id is not None else (None, None)
-        if sort == "target":
-            return positions.get(item.proposed_target_stage_id or stage)
-        chosen = item.proposed_level or level
-        return _LEVEL_RANK[chosen] if chosen is not None else None
-
-    return value
 
 
 @router.get("", response_model=list[ChangeRequestOut])
@@ -531,7 +520,7 @@ def list_change_requests(
     """Lists change requests, with optional status/target-version filters. `tag`/`tag_mode` narrow to
     change requests carrying those tags. `limit`/`offset` (U-P-06) paginate, as `list_requirements`.
 
-    `active_only` filters to the non-terminal statuses (`draft`/`submitted`/`in_review`) server-side, so a
+    `active_only` filters to the non-terminal statuses (`draft`/`submitted`/`under_review`) server-side, so a
     paginated page is not filtered client-side. Ignored when `cr_status` is given (a single status is more
     specific).
 
@@ -568,8 +557,14 @@ def list_change_requests(
     response.headers["X-Total-Unfiltered-Count"] = str(unfiltered)
 
     if sort:
-        value_of = _lookup_sort_values(db, out, sort) if sort in LOOKUP_SORTS else (lambda item: _sort_value(item, sort))
-        out = order_records(out, value_of, descending=order == "desc")
+        if sort in list_service.LOOKUP_SORTS:
+            values = list_service.lookup_sort_values(db, [
+                list_service.SortedChangeRequest(item.id, item.requirement_id, item.proposed_target_stage_id, item.proposed_level)
+                for item in out
+            ], sort)
+            out = order_records(out, lambda item: values.get(item.id), descending=order == "desc")
+        else:
+            out = order_records(out, lambda item: _sort_value(item, sort), descending=order == "desc")
 
     response.headers["X-Total-Count"] = str(len(out))
     if limit is not None:
@@ -586,20 +581,3 @@ def get_change_request(
     if cr is None or cr.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Change request not found.")
     return _to_out(db, cr, _latest_version(db, cr), current_user.id)
-
-
-@router.get("/{cr_id}/activity", response_model=list[ChangeEntryOut])
-def change_request_activity(
-    project_id: UUID, cr_id: UUID,
-    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
-):
-    """Per-entity activity timeline for the change request detail view's side
-    panel (mock's "Subscribed" activity log). Excludes discussion comments,
-    shown separately."""
-    cr = db.get(ChangeRequest, cr_id)
-    if cr is None or cr.project_id != project_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Change request not found.")
-    return get_project_changes(
-        db, project_id, since=None, until=None, include_comments=False,
-        entity_type="change_request", entity_id=cr_id,
-    )

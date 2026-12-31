@@ -18,7 +18,9 @@ import { useTableSort } from "../hooks/useTableSort";
 import type { SortValue } from "../utils/sortRows";
 import { Badge } from "./Badge";
 import { CellText } from "./CellText";
+import { DEFAULT_LIST_CAP } from "./CappedList";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
+import { FilteredRows } from "./FilteredRows";
 import { FormActions } from "./FormActions";
 import { Modal } from "./Modal";
 import { Spinner } from "./Spinner";
@@ -48,6 +50,7 @@ export function HandleRegenerateModal({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState("");
   const table = useTableSort(rows ?? EMPTY_ROWS, REGENERATE_SORT_VALUES);
 
   useLoadOnChange(async () => {
@@ -103,13 +106,20 @@ export function HandleRegenerateModal({
         ) : (
           <>
             <p className="text-muted">{text.regenerateIntro}</p>
-            <DirectoryTable
-              ariaLabel={text.regenerateTable} columns={columns} rows={table.rows} sort={table.sort} onSort={table.onSort} rowKey={(r) => r.user_id ?? r.proposed}
-              emptyState={text.regenerateNothing}
-              selection={{
-                selected, onChange: setSelected, label: (r) => text.regenerateSelect(r.display_name), allLabel: text.regenerateSelectAll,
-              }}
-            />
+            <FilteredRows
+              sectionKey="handles.regenerate" rows={table.rows} noun="people" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+              searchPlaceholder={text.regenerateSearch} searchText={(r) => [r.display_name, r.current ?? "", r.proposed]}
+            >
+              {(matching) => (
+                <DirectoryTable
+                  ariaLabel={text.regenerateTable} columns={columns} rows={matching} sort={table.sort} onSort={table.onSort} rowKey={(r) => r.user_id ?? r.proposed}
+                  emptyState={text.regenerateNothing}
+                  selection={{
+                    selected, onChange: setSelected, label: (r) => text.regenerateSelect(r.display_name), allLabel: text.regenerateSelectAll,
+                  }}
+                />
+              )}
+            </FilteredRows>
           </>
         )}
       </form>

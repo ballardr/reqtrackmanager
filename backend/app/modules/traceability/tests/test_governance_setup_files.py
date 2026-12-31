@@ -228,6 +228,31 @@ def test_a_merge_keeps_what_the_file_lacks_and_a_replace_removes_it(source, targ
     assert "Only here" not in names and "In both" in names
 
 
+def test_a_setup_carries_the_general_rule_and_a_replace_changes_and_removes_kinds(source, target):
+    url = "/definition-control"
+
+    def save(org, body: dict) -> None:
+        resp = org.client.put(org.url(url), json=body, headers=org.headers)
+        assert resp.status_code == 200, resp.text
+
+    def applied(org) -> dict:
+        control = org.client.get(org.url(url), headers=org.headers).json()
+        return {"general": control["general"]["allowed"], **{s["kind"]: s["allowed"] for s in control["settings"] if s["own"]}}
+
+    save(source, {"general": {"allowed": False}, "settings": [{"kind": "approval", "allowed": True}]})
+    save(target, {"settings": [{"kind": "approval", "allowed": False}, {"kind": "review", "allowed": False}]})
+    file = source.setup_export(None, CONTROL)
+    plan = target.setup_preview(file, replace=True)
+    states = {key: row["state"] for key, row in _rows(plan, CONTROL).items()}
+    assert states == {"general": "create", "policy_kind:approval": "change", "policy_kind:review": "remove"}
+    target.setup_apply(file, plan["digest"], replace=True)
+    assert applied(target) == {"general": False, "approval": True}
+
+    save(source, {"settings": []})
+    target.setup_import(source.setup_export(None, CONTROL), replace=True)
+    assert applied(target) == {"general": True}
+
+
 def test_a_replace_removes_a_lifecycle_requirement_the_file_lacks(source, target):
     db = SessionLocal()
     try:

@@ -4,7 +4,7 @@
  * Edits the columns of a table or sheet block, and a sheet's joins.
  *
  * - Columns: an ordered `{field, label?, from?, width?}` list (`ItemRowList`), one row per column with its name,
- *   move, remove and a gear whose popover holds the rest (field, heading, width, link, images settings; a new
+ *   a drag handle, remove and a gear whose popover holds the rest (field, heading, width, link, images settings; a new
  *   column's opens at once). The field is chosen from the fields of the block's record type and, in a sheet with
  *   joins, a column also says which record it reads (`from`). An **images column** (`{images: {...}, label?, from?}`)
  *   shows the pictures attached to each row's record; its settings are the server's `image_column_fields`, drawn by
@@ -17,16 +17,19 @@
  * The editor lists only fields the catalogue offers for the type, so a column cannot name a Restricted or
  * consent-sensitive field; the server still validates every name.
  */
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import type { BlockCatalogue, BlockField, ReportFieldCatalogue } from "../api/reportLayouts";
 import { useStrings } from "../context/TerminologyContext";
+import { useRowKeys } from "../hooks/useRowKeys";
 import { nameOption, type NameInScope } from "../utils/reportLayoutTree";
 import { TextField } from "./FormFields";
 import { ItemRowList } from "./ItemRowList";
 import { LabeledSelect } from "./LabeledSelect";
+import { flatRows, moveItem } from "./reorderSlots";
 import { ReportLayoutSourceEditor } from "./ReportLayoutSourceEditor";
+import { ReorderGrip, RowReorder } from "./RowReorder";
 import { SettingsPopoverButton } from "./SettingsPopoverButton";
 
 interface Column {
@@ -66,6 +69,7 @@ export function ReportLayoutColumnsEditor({
   const several = names.length > 1;
   /** The index of the column just added, whose settings open at once so its field can be chosen. */
   const [fresh, setFresh] = useState<number | null>(null);
+  const rowKeys = useRowKeys(value.length);
 
   /** The sheets a column reading `recordType` can open: those that list it, and the one already chosen (so it still shows). */
   function linkTargets(recordType: string | null | undefined, chosen: string | undefined): string[] {
@@ -89,10 +93,9 @@ export function ReportLayoutColumnsEditor({
     onChange(value.map((c, j) => (j === i ? { ...c, images: rules } : c)));
   }
 
-  function move(i: number, delta: -1 | 1) {
-    const next = [...value];
-    [next[i], next[i + delta]] = [next[i + delta], next[i]];
-    onChange(next);
+  function move(from: number, position: number) {
+    rowKeys.moved(from, position);
+    onChange(moveItem(value, from, position));
   }
 
   /** The column's name in the list: its heading, else its field's label (an images column: "Images"). */
@@ -110,21 +113,12 @@ export function ReportLayoutColumnsEditor({
     const isImages = column.images !== undefined;
     const marked = Boolean(column.width || column.link || (column.from && column.from !== names[0].name) || (isImages && Object.keys(column.images ?? {}).length > 0));
     return {
-      id: String(i),
+      id: rowKeys.keys[i],
+      grip: disabled ? undefined : <ReorderGrip id={rowKeys.keys[i]} />,
       name,
       detail: isImages ? text.imagesColumnKind : column.label && column.field ? column.field : undefined,
       actions: (
         <>
-          {!disabled && (
-            <>
-              <button type="button" className="btn btn-sm btn-icon" disabled={i === 0} aria-label={text.moveColumnUp(shown)} onClick={() => move(i, -1)}>
-                <ChevronUp size={14} aria-hidden="true" />
-              </button>
-              <button type="button" className="btn btn-sm btn-icon" disabled={i === value.length - 1} aria-label={text.moveColumnDown(shown)} onClick={() => move(i, 1)}>
-                <ChevronDown size={14} aria-hidden="true" />
-              </button>
-            </>
-          )}
           <SettingsPopoverButton
             label={text.columnSettings(shown)} title={text.columnSettings(shown)} marked={marked} defaultOpen={fresh === i}
           >
@@ -162,7 +156,7 @@ export function ReportLayoutColumnsEditor({
             </div>
           </SettingsPopoverButton>
           {!disabled && (
-            <button type="button" className="btn btn-sm btn-icon" aria-label={text.removeColumn(shown)} title={text.removeColumn(shown)} onClick={() => onChange(value.filter((_, j) => j !== i))}>
+            <button type="button" className="btn btn-sm btn-icon" aria-label={text.removeColumn(shown)} title={text.removeColumn(shown)} onClick={() => { rowKeys.removed(i); onChange(value.filter((_, j) => j !== i)); }}>
               <X size={14} aria-hidden="true" />
             </button>
           )}
@@ -178,7 +172,15 @@ export function ReportLayoutColumnsEditor({
 
   return (
     <div className="stack" style={{ gap: "var(--space-2)" }}>
-      {rows.length > 0 && <ItemRowList items={rows} label={text.columnsList} emptyName={text.columnNeedsField} />}
+      {rows.length > 0 && (
+        <RowReorder
+          rows={flatRows(rowKeys.keys)} nest={false} enabled noun="column"
+          labelOf={(id) => rows.find((r) => r.id === id)?.name || text.columnNeedsField}
+          onMove={(m) => move(rowKeys.keys.indexOf(m.id), m.position)}
+        >
+          <ItemRowList items={rows} label={text.columnsList} emptyName={text.columnNeedsField} />
+        </RowReorder>
+      )}
       {!disabled && (
         <div className="row" style={{ gap: "var(--space-2)" }}>
           <button type="button" className="btn btn-sm" onClick={() => add({ field: "" })}>{text.addColumn}</button>

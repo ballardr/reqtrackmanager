@@ -24,7 +24,7 @@ import { QuickLinkField } from "../../components/QuickLinkField";
 import { TagField } from "../../components/TagField";
 import { PrincipalFormField } from "../../components/PrincipalFormField";
 import { useStrings } from "../../context/TerminologyContext";
-import type { Decision, DecisionFieldValues, DecisionTemplate, DecisionTypeDefinition } from "./types";
+import type { Decision, DecisionFieldValues, DecisionTemplate, DecisionTypeEntry } from "./types";
 import { DECISIONS_HELP } from "./help";
 
 type PromptKey =
@@ -54,7 +54,7 @@ export function DecisionFormModal({
   onSave,
 }: {
   initial?: Decision;
-  decisionTypes: DecisionTypeDefinition[];
+  decisionTypes: DecisionTypeEntry[];
   /** Only offered in create mode — omitted (or empty) hides the picker. */
   templates?: DecisionTemplate[];
   /** Organisation members, for the owner and decision maker pickers. */
@@ -74,10 +74,16 @@ export function DecisionFormModal({
   const [tags, setTags] = useState<string[]>([]);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [statement, setStatement] = useState(initial?.decision_statement ?? "");
-  const [decisionTypeId, setDecisionTypeId] = useState(initial?.decision_type_id ?? decisionTypes[0]?.id ?? "");
+  // A new or changed Decision is offered the enabled types; one already holding a disabled or hidden type keeps it.
+  const offered = decisionTypes.filter((t) => t.is_enabled);
+  const [decisionTypeId, setDecisionTypeId] = useState(initial?.decision_type_id ?? offered[0]?.id ?? "");
   // The types may arrive after the form opens (the page loads them in parallel): adopt the first one then, or Save
   // stays disabled. This is React's adjust-state-during-render pattern and converges in one extra render.
-  if (decisionTypeId === "" && decisionTypes[0]) setDecisionTypeId(decisionTypes[0].id);
+  if (decisionTypeId === "" && offered[0]) setDecisionTypeId(offered[0].id);
+  const typeOptions = offered.map((t) => ({ value: t.id, label: t.name }));
+  if (initial && !typeOptions.some((o) => o.value === initial.decision_type_id)) {
+    typeOptions.push({ value: initial.decision_type_id, label: initial.decision_type_name ?? "Unavailable type" });
+  }
   const [decisionDate, setDecisionDate] = useState(initial?.decision_date ?? "");
   const [decisionMaker, setDecisionMaker] = useState<PrincipalRef | null>(principalRef(initial?.decision_maker));
   const [owner, setOwner] = useState<PrincipalRef | null>(initial ? principalRef(initial.owner) : userPrincipal(currentUserId));
@@ -133,7 +139,7 @@ export function DecisionFormModal({
             label="Decision type"
             value={decisionTypeId}
             onChange={setDecisionTypeId}
-            options={decisionTypes.map((t) => ({ value: t.id, label: t.name }))}
+            options={typeOptions}
           />
           <DateField help={DECISIONS_HELP.decisionDate} label="Decision date" value={decisionDate} onChange={setDecisionDate} />
           <PrincipalFormField help={DECISIONS_HELP.decisionMaker}

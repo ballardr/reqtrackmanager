@@ -70,7 +70,7 @@ def _relative_levels(names: tuple[str, ...]) -> tuple[ScoringLevelDefault, ...]:
 
 PAIN_POINT_SCORING_SCHEME = ScoringSchemeDefinition(
     key=PAIN_POINT_SCORING_SCHEME_KEY,
-    label="Pain Point scoring",
+    label="Pain point scoring",
     axes=(
         ScoringAxisDefinition(
             key="severity", per_target=True, label="Severity",

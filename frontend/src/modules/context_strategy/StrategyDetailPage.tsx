@@ -23,8 +23,10 @@ import type { FileAsset } from "../../api/types";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { RecordActivity } from "../../components/RecordActivity";
 import { recordActivityKey } from "../../components/recordActivityKey";
+import { RecordReviewControl } from "../../components/RecordReviewChip";
 import { RecordTags } from "../../components/RecordTags";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
+import { toggledReaction } from "../../components/commentReactions";
 import { CommentConfirmDialog } from "../../components/CommentConfirmDialog";
 import { DetailLayout } from "../../components/DetailLayout";
 import { FileAttachmentList } from "../../components/FileAttachmentList";
@@ -44,43 +46,28 @@ import { useSkipSteps } from "../../components/useSkipSteps";
 import { withLifecycleSkip } from "../../api/client";
 import type { LifecyclePromote } from "../../components/LifecycleTrack";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { Badge } from "../../components/Badge";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { DetailCard } from "../../components/DetailCard";
 import { RecordField } from "../../components/RecordDetailParts";
 import { orgResourcesPath } from "../orgResources";
 import { ORG_STRATEGIES_SECTION_KEY } from "./orgResourceKeys";
+import { useStrategyTypeChoices } from "./strategyTypes";
 
 /** Every lifecycle action this page can offer, keyed by the action itself —
  * used to build the confirm-dialog copy generically instead of repeating it
  * per call site. */
-type TransitionAction = "approve" | "activate" | "supersede" | "retire";
+type TransitionAction = "approve";
 
 const TRANSITION_COPY: Record<TransitionAction, { title: string; body: string; confirmLabel: string }> = {
   approve: {
     title: "Approve this Strategy?",
-    body: "This records a formal approval in the audit trail. A comment is optional.",
+    body: "This records a formal approval in the audit trail and puts the Strategy in force. A comment is optional.",
     confirmLabel: "Approve",
-  },
-  activate: {
-    title: "Activate this Strategy?",
-    body: "This marks the Strategy as currently in force. A comment is optional.",
-    confirmLabel: "Activate",
-  },
-  supersede: {
-    title: "Supersede this Strategy?",
-    body: "This Strategy will be marked Superseded. A comment is optional. To record which Strategy replaces it, use the Relationships section's \"Supersedes another Strategy\" option instead.",
-    confirmLabel: "Supersede",
-  },
-  retire: {
-    title: "Retire this Strategy?",
-    body: "This marks the Strategy's lifecycle as ended. A comment is optional.",
-    confirmLabel: "Retire",
   },
 };
 
-const MAIN_PATH = ["draft", "proposed", "under_review", "approved", "active"] as const;
+const MAIN_PATH = ["draft", "under_review", "active"] as const;
 
 export function StrategyDetailPage() {
   const { projectId, organizationId, strategyId } = useParams<{
@@ -97,6 +84,7 @@ export function StrategyDetailPage() {
     : organizationId ? orgResourcesPath(organizationId, ORG_STRATEGIES_SECTION_KEY) : "/org-resources";
 
   const [strategy, setStrategy] = useState<Strategy | null>(null);
+  const typeChoices = useStrategyTypeChoices({ projectId, organizationId });
   const lifecycle = useProjectLifecycle(projectId, "strategy");
   const approval = useApprovalStatus(
     projectId ? { projectId } : organizationId ? { organizationId } : null, "strategy", strategy?.id, strategy?.status,
@@ -119,6 +107,17 @@ export function StrategyDetailPage() {
     scopedApi.listVersions(scopeId, strategyId).then(setVersions).catch(() => setVersions([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeId, strategyId]);
+
+  /** Reads the record and its versions again after a move made outside this page's own actions. */
+  async function reloadRecord() {
+    if (!scopeId || !strategyId) return;
+    try {
+      setStrategy(await scopedApi.get(scopeId, strategyId));
+      setVersions(await scopedApi.listVersions(scopeId, strategyId));
+    } catch (err) {
+      showToast(toErrorMessage(err, "Could not reload this Strategy."), "error");
+    }
+  }
 
   async function reloadCommentsAndFiles() {
     if (!scopeId || !strategyId) return;
@@ -159,27 +158,13 @@ export function StrategyDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Strategy",
-    isArchived: strategy?.is_archived ?? false,
-    hidden: !strategy,
-    archiveBody: "This Strategy will no longer appear in the active list. Nothing is deleted, and it remains available for historical purposes.",
-    onToggle: async () => {
-      if (!scopeId || !strategy) return;
-      await runTransition(
-        () => (strategy.is_archived ? scopedApi.unarchive(scopeId, strategy.id) : scopedApi.archive(scopeId, strategy.id)),
-        strategy.is_archived ? "Strategy unarchived." : "Strategy archived.",
-      );
-    },
-  });
-
   const codeOwner = useRecordOwnerCode(strategy ?? {});
   const skipSteps = useSkipSteps<Strategy>({
     lifecycle, current: strategy?.status ?? "", labels: STRATEGY_STATUS_LABEL, noun: "Strategy",
     move: (target, reason) => {
       if (!scopeId || !strategy) return Promise.reject(new Error("This move is not available."));
       if (target === "under_review") return withLifecycleSkip(reason, () => scopedApi.submitForReview(scopeId, strategy.id));
-      if (target === "approved") return withLifecycleSkip(reason, () => scopedApi.approve(scopeId, strategy.id));
+      if (target === "active") return withLifecycleSkip(reason, () => scopedApi.approve(scopeId, strategy.id));
       return Promise.reject(new Error("This move is not available."));
     },
     onMoved: setStrategy,
@@ -197,34 +182,31 @@ export function StrategyDetailPage() {
   };
 
   // The next forward move: a plain call, or the comment dialog of the approval and activation steps.
-  // It goes to the next step the project uses (a project may turn Proposed and Under review off).
+  // It goes to the next step the project uses (a project may turn Under review off).
   const next = lifecycle.nextOnPath(MAIN_PATH, strategy.status);
   let promote: LifecyclePromote | undefined;
-  if (next === "proposed") {
-    promote = { to: "proposed", onPromote: () => runTransition(() => scopedApi.propose(scopeId, strategy.id), "Strategy proposed.") };
-  } else if (next === "under_review") {
+  if (next === "under_review") {
     promote = { to: "under_review", onPromote: () => runTransition(() => scopedApi.submitForReview(scopeId, strategy.id), "Strategy submitted for review.") };
-  } else if (next === "approved") {
-    promote = approval.approve("approved", () => setTransitionAction("approve"));
   } else if (next === "active") {
-    promote = { to: "active", onPromote: () => setTransitionAction("activate") };
+    promote = approval.approve("active", () => setTransitionAction("approve"));
   }
 
-  // An ended Strategy sits after the last main step it reached: any retired one was approved, and was active if a version says so.
-  const offPath = strategy.status === "superseded" || strategy.status === "retired"
+  // A withdrawn Strategy was in force, so it sits after Active; an abandoned one was dropped before approval, after Draft.
+  const offPath = strategy.status === "withdrawn" || strategy.status === "abandoned"
     ? {
         key: strategy.status,
         label: STRATEGY_STATUS_LABEL[strategy.status],
         description: STRATEGY_STATUS_DESCRIPTION[strategy.status],
         locked: true,
         lockedReason: REVIEWED_LOCKED_REASON,
-        after: strategy.status === "superseded" || versions?.some((v) => v.status === "active") ? "active" : "approved",
+        after: strategy.status === "withdrawn" ? "active" : "draft",
       }
     : undefined;
 
   return (
     <DetailLayout
       record={projectId ? { projectId, artefactType: "strategy", artefactId: strategy.id } : undefined}
+      organizationRecord={!projectId && organizationId ? { organizationId, artefactType: "strategy", artefactId: strategy.id } : undefined}
       pictures={{ files, upload: strategy.is_locked ? undefined : uploadAttachment }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="strategy" artefactId={strategy.id} refreshToken={recordActivityKey(strategy)} /> : undefined}
       aside={
@@ -253,8 +235,9 @@ export function StrategyDetailPage() {
         recordLabel="Strategy"
         title={strategy.title}
         code={strategy.unique_code}
+        copy={{ artefactType: "strategy", code: strategy.unique_code, projectId, organizationId }}
         approval={approval.status}
-        tags={projectId ? <RecordTags projectId={projectId} artefactType="strategy" artefactId={strategy.id} /> : undefined}
+        tags={projectId ? <RecordTags projectId={projectId} artefactType="strategy" artefactId={strategy.id} /> : organizationId ? <RecordReviewControl scope={{ organizationId }} artefactType="strategy" artefactId={strategy.id} /> : undefined}
         codeOwner={codeOwner}
         back={{ to: backLink, label: "Strategies" }}
         badges={
@@ -262,21 +245,27 @@ export function StrategyDetailPage() {
           <Badge tone={STRATEGY_STATUS_TONE[strategy.status]}>
             {STRATEGY_STATUS_LABEL[strategy.status]}
           </Badge>
+          {strategy.strategy_type_name && <Badge>{strategy.strategy_type_name}</Badge>}
           </>
         }
         version={strategy.version_number}
-        subtitle={`${STRATEGY_PRIORITY_LABEL[strategy.priority]} priority · ${STRATEGY_TIME_HORIZON_LABEL[strategy.time_horizon]}`}
+        subtitle={[
+          `${STRATEGY_PRIORITY_LABEL[strategy.priority]} priority`,
+          STRATEGY_TIME_HORIZON_LABEL[strategy.time_horizon],
+          ...(strategy.target_date ? [`Target date ${strategy.target_date}`] : []),
+        ].join(" · ")}
         onEdit={strategy.is_locked ? undefined : () => setEditing(true)}
+        endState={{
+          artefactType: "strategy", recordId: strategy.id, projectId, organizationId, onChanged: () => void reloadRecord(),
+          stateLabels: STRATEGY_STATUS_LABEL, refreshKey: strategy.status,
+        }}
         actions={[
           skipSteps.menuRow,
-          lifecycle.canMove(strategy.status, "draft", strategy.status === "proposed" || strategy.status === "under_review") && { label: "Send back", onSelect: () => setSendingBack(true) },
-          strategy.status === "active" && { label: "Supersede", onSelect: () => setTransitionAction("supersede") },
-          strategy.status === "active" && { label: "Retire", danger: true, onSelect: () => setTransitionAction("retire") },
-          archive.item,
+          lifecycle.canMove(strategy.status, "draft", strategy.status === "under_review") && { label: "Send back", onSelect: () => setSendingBack(true) },
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
-            lifecycleSteps(MAIN_PATH, STRATEGY_STATUS_LABEL, { descriptions: STRATEGY_STATUS_DESCRIPTION, locked: { approved: REVIEWED_LOCKED_REASON, active: REVIEWED_LOCKED_REASON } }),
+            lifecycleSteps(MAIN_PATH, STRATEGY_STATUS_LABEL, { descriptions: STRATEGY_STATUS_DESCRIPTION, locked: { active: REVIEWED_LOCKED_REASON } }),
             strategy.status,
           ),
           current: strategy.status,
@@ -285,17 +274,17 @@ export function StrategyDetailPage() {
           skip: skipSteps.track,
         }}
       />
-      {archive.dialog}
 
 
         <DetailCard>
-          <RecordField markdown label="Objective / strategic theme" value={strategy.objective} />
+          {strategy.objective && <RecordField markdown label="Objective / strategic theme" value={strategy.objective} />}
           {strategy.current_state && <RecordField markdown label="Current state" value={strategy.current_state} />}
           {strategy.desired_future_state && <RecordField markdown label="Desired future state" value={strategy.desired_future_state} />}
           {strategy.rationale && <RecordField markdown label="Rationale" value={strategy.rationale} />}
           {strategy.expected_outcomes && <RecordField markdown label="Expected outcomes" value={strategy.expected_outcomes} />}
           {strategy.constraints && <RecordField markdown label="Constraints" value={strategy.constraints} />}
           {strategy.measures_of_success && <RecordField markdown label="Measures of success" value={strategy.measures_of_success} />}
+          {strategy.assumptions && <RecordField markdown label="Assumptions" value={strategy.assumptions} />}
         </DetailCard>
 
 
@@ -303,12 +292,13 @@ export function StrategyDetailPage() {
           <DetailCard heading="Versions" rank="supporting">
             <table className="table">
               <thead>
-                <tr><th>Version</th><th>Status</th><th>Changed</th><th>Change note</th></tr>
+                <tr><th>Version</th><th>Type</th><th>Status</th><th>Changed</th><th>Change note</th></tr>
               </thead>
               <tbody>
                 {[...versions].reverse().map((v) => (
                   <tr key={v.id}>
                     <td>{v.version_number}</td>
+                    <td>{v.strategy_type_name ?? "—"}</td>
                     <td>{STRATEGY_STATUS_LABEL[v.status]}</td>
                     <td>{new Date(v.valid_from).toLocaleString()}</td>
                     <td>{v.change_note || "—"}</td>
@@ -344,6 +334,14 @@ export function StrategyDetailPage() {
             const updated = await scopedApi.editComment(scopeId, strategy.id, commentId, body);
             setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? updated : c)));
           }}
+          onDelete={async (commentId) => {
+            await scopedApi.deleteComment(scopeId, strategy.id, commentId);
+            setComments((prev) => (prev ?? []).filter((c) => c.id !== commentId));
+          }}
+          onToggleReaction={async (commentId, reacted) => {
+            await scopedApi.reactToComment(scopeId, strategy.id, commentId, reacted);
+            setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? toggledReaction(c, reacted) : c)));
+          }}
           onUploadAttachment={async (commentId, file) => {
             const asset = await scopedApi.uploadCommentAttachment(scopeId, strategy.id, commentId, file);
             setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? { ...c, attachments: [...c.attachments, asset] } : c)));
@@ -357,6 +355,7 @@ export function StrategyDetailPage() {
       {editing && (
         <StrategyFormModal
           initial={strategy}
+          types={typeChoices.choices}
           scopeLabel={projectId ? "project" : "organisation"}
           error={formError}
           onCancel={() => { setEditing(false); setFormError(null); }}

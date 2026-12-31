@@ -2,7 +2,8 @@
  * Module: modules/architecture/ArchitectureTypesPanel
  *
  * The settings list of one vocabulary (element types, connection types or domains) for a project or an organisation,
- * on the shared `DefinitionList`: inline rename, reorder, add and delete. The one Add button above the list opens
+ * on the shared `DefinitionList` in a headed card: inline rename, reorder, add and delete. The one Add button, in the
+ * card's heading row, opens
  * `TypeFormModal` empty, the same form the Edit dialog uses (a domain is only a name, so its Add dialog is the name
  * alone and it has no Edit dialog). In a project, an organisation default is read-only: deleting it hides it in this
  * project (after a confirmation) and the actions menu offers "Add organisation defaults" (only while one is hidden)
@@ -14,12 +15,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { ActionMenuItem } from "../../components/ActionMenu";
 import { CellText } from "../../components/CellText";
+import { CollapsibleSection } from "../../components/CollapsibleSection";
 import { DefinitionList } from "../../components/DefinitionList";
 import { RestoreOrgDefaultsDialog, type HiddenDefinition } from "../../components/RestoreOrgDefaultsButton";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { blockedError } from "../../utils/blockedError";
 import { connectionTypeApi, domainApi, elementTypeApi, orgSymbolUrl, projectSymbolUrl, symbolApi } from "./api";
+import { ARCHITECTURE_HELP } from "./help";
 import { TypeFormModal } from "./TypeFormModal";
 import {
   ELEMENT_SHAPE_LABEL, LINE_STYLE_LABEL,
@@ -58,11 +61,32 @@ function summaryOf(row: TypeRow, rows: TypeRow[], domains: ArchitectureDomain[])
   return `${domainNames.length > 0 ? domainNames.join(", ") : "Any domain"} · ${detail}${parents.length > 0 ? ` · Under ${parents.join(", ")}` : ""}`;
 }
 
+/** The heading and the `(?)` of each vocabulary's card. */
+const CARD: Record<TypesKind, { title: string; help: string }> = {
+  element: { title: "Element types", help: ARCHITECTURE_HELP.elementType },
+  connection: { title: "Connection types", help: ARCHITECTURE_HELP.connectionType },
+  domain: { title: "Domains", help: ARCHITECTURE_HELP.domainList },
+};
+
 /**
  * @param scope The project or organisation whose vocabulary is managed.
  * @param kind Which vocabulary: element types, connection types or domains.
  */
 export function ArchitectureTypesPanel({ scope, kind }: { scope: TypesScope; kind: TypesKind }) {
+  return (
+    <CollapsibleSection sectionKey={`architecture.types.${kind}`} {...CARD[kind]} collapsible={false} headingActions>
+      <TypesList scope={scope} kind={kind} />
+    </CollapsibleSection>
+  );
+}
+
+/**
+ * The list inside the card.
+ *
+ * @param scope The project or organisation whose vocabulary is managed.
+ * @param kind Which vocabulary: element types, connection types or domains.
+ */
+function TypesList({ scope, kind }: { scope: TypesScope; kind: TypesKind }) {
   const { showToast } = useToast();
   const noun = kind === "element" ? "element type" : kind === "connection" ? "connection type" : "domain";
   const [rows, setRows] = useState<TypeRow[] | null>(null);
@@ -146,6 +170,7 @@ export function ArchitectureTypesPanel({ scope, kind }: { scope: TypesScope; kin
     <div className="stack">
       <DefinitionList<TypeRow>
         layout="grid"
+        addInHeading
         items={rows}
         fields={[{
           key: "name", getValue: (item) => item.name, label: "Name", placeholder: `${noun[0].toUpperCase()}${noun.slice(1)} name`,
@@ -154,17 +179,10 @@ export function ArchitectureTypesPanel({ scope, kind }: { scope: TypesScope; kin
         getReassignLabel={(item) => item.name}
         isReadOnly={isOrgDefault}
         minItems={0}
-        onMove={async (id, direction) => {
-          if (isOrgDefault(find(id) as TypeRow)) {
-            showToast("Organisation defaults keep the organisation's order. Reorder the project's own types instead.", "error");
-            return;
-          }
-          try {
-            await (scope.kind === "project" ? calls.projectMove(scopeId, id, direction) : calls.orgMove(scopeId, id, direction));
-            reload();
-          } catch (err) {
-            showToast(toErrorMessage(err, `Could not reorder the ${noun}s.`), "error");
-          }
+        orderGroup={(item) => (isOrgDefault(item) ? null : "own")}
+        onMove={async (id, position) => {
+          await (scope.kind === "project" ? calls.projectMove(scopeId, id, position) : calls.orgMove(scopeId, id, position));
+          reload();
         }}
         onRename={async (id, values) => {
           await (scope.kind === "project"

@@ -793,13 +793,22 @@ test.describe("System Architecture: state machine diagrams", () => {
       expect(types.map((t) => t.trim())).toEqual([...types.map((t) => t.trim())].sort());
     });
 
-    await test.step("the State list lists every state and opens its diagram with the state selected", async () => {
-      await page.getByRole("tab", { name: "State list" }).click();
+    await test.step("the States tab lists every state and opens its diagram with the state selected", async () => {
+      await page.getByRole("tab", { name: "States" }).click();
+      await expect(page).toHaveURL(/tab=states/);
       const states = page.getByRole("table", { name: "States" });
+      await expect(states.getByRole("columnheader")).toHaveText([/^Code/, /^State machine diagram/, /^Element/, /^Name/, /^Kind/]);
       await expect(states.getByText("Routing", { exact: true })).toBeVisible();
       await states.getByRole("link", { name: /STE-\d+$/ }).last().click();
       await expect(page).toHaveURL(new RegExp(`/state-machine-diagrams/${diagram.id}\\?state=`));
       await expect(selectionCard(page).locator(".detail-card__title")).toBeVisible();
+    });
+
+    await test.step("the published State list address opens the States tab with its filters", async () => {
+      await page.goto(`/projects/${project.id}/modules/architecture?tab=diagrams&view=states&q=Routing`);
+      await expect(page.getByRole("tab", { name: "States", selected: true })).toBeVisible();
+      await expect(page).toHaveURL(/tab=states/);
+      await expect(page.getByRole("textbox", { name: "Search states" })).toHaveValue("Routing");
     });
 
     await test.step("the element's Diagrams card lists its state machine diagrams", async () => {

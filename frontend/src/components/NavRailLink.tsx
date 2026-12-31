@@ -17,7 +17,7 @@ import { Tooltip } from "./Tooltip";
  * through `Layout`.
  */
 export function NavRailLink({
-  to, label, icon, exact = false, alsoActiveOn, railCollapsed, onNavigate, help,
+  to, label, icon, exact = false, alsoActiveOn, alsoActiveOnPaths, railCollapsed, onNavigate, help,
 }: {
   to: string;
   label: string;
@@ -25,6 +25,8 @@ export function NavRailLink({
   exact?: boolean;
   /** Another route family that also marks this entry active (an entry that redirects to a per-record page). */
   alsoActiveOn?: RegExp;
+  /** Routes that also mark this entry active: the pages of the other members of a page group. */
+  alsoActiveOnPaths?: string[];
   railCollapsed: boolean;
   /** Called when the link is clicked — lets a popover hosting the link close itself. */
   onNavigate?: () => void;
@@ -33,7 +35,7 @@ export function NavRailLink({
 }) {
   const location = useLocation();
   const bubbleId = useId();
-  const active = isNavPathActive(location.pathname, to, exact) || (alsoActiveOn?.test(location.pathname) ?? false);
+  const active = isNavPathActive(location.pathname, to, exact, alsoActiveOnPaths) || (alsoActiveOn?.test(location.pathname) ?? false);
   useNavGroupActive(active);
   const link = (
     <Link

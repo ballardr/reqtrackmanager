@@ -35,7 +35,7 @@ one) and responses return a resolved `PrincipalOut` (`service.standards_to_out`,
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -51,6 +51,15 @@ from app.modules.compliance.enums import (
     ComplianceStandardVersionStatus,
     ComplianceStatus,
 )
+from app.modules.compliance.models import (
+    ComplianceActionTypeDefinition,
+    ComplianceEvidence,
+    ComplianceMappingRelationshipTypeDefinition,
+    ComplianceRequiredAction,
+    ComplianceRequirement,
+    ComplianceStandard,
+)
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
@@ -66,7 +75,7 @@ class ComplianceStandardCreate(BaseModel):
     `clone_from_version_id`), so a standard never has zero versions."""
 
     reference: str
-    name: str
+    name: Annotated[str, name_of(ComplianceStandard.name)]
     description: str = ""
     issuing_organisation: str | None = None
     owner: PrincipalRef | None = None
@@ -79,7 +88,7 @@ class ComplianceStandardUpdate(BaseModel):
     """Update payload — deliberately excludes `reference` (immutable after
     creation, see this module's docstring)."""
 
-    name: str
+    name: Annotated[str, name_of(ComplianceStandard.name)]
     description: str = ""
     issuing_organisation: str | None = None
     owner: PrincipalRef
@@ -96,9 +105,9 @@ class ComplianceStandardOut(BaseModel):
     issuing_organisation: str | None
     owner: PrincipalOut
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
+    is_withdrawn: bool
+    withdrawn_at: datetime | None
+    withdrawn_by: UUID | None
     applicability_default: ComplianceStandardApplicabilityDefault
     created_at: datetime
     updated_at: datetime
@@ -221,7 +230,7 @@ class ComplianceRequirementClarifyRequest(BaseModel):
     silent."""
 
     reference: str | None = None
-    name: str
+    name: Annotated[str, name_of(ComplianceRequirement.name)]
     description: str = ""
     reasoning: str = ""
     clarification_note: str
@@ -236,7 +245,7 @@ class ComplianceRequirementCreate(BaseModel):
 
     parent_requirement_id: UUID | None = None
     reference: str | None = None
-    name: str
+    name: Annotated[str, name_of(ComplianceRequirement.name)]
     description: str = ""
     reasoning: str = ""
 
@@ -247,7 +256,7 @@ class ComplianceRequirementUpdate(BaseModel):
     reordering is a separate `move` endpoint)."""
 
     reference: str | None = None
-    name: str
+    name: Annotated[str, name_of(ComplianceRequirement.name)]
     description: str = ""
     reasoning: str = ""
 
@@ -280,14 +289,14 @@ class ComplianceRequiredActionCreate(BaseModel):
     `sort_order` (always appended) — see this module's docstring."""
 
     action_type_id: UUID
-    name: str
+    name: Annotated[str, name_of(ComplianceRequiredAction.name)]
     description: str = ""
     is_mandatory: bool = True
 
 
 class ComplianceRequiredActionUpdate(BaseModel):
     action_type_id: UUID
-    name: str
+    name: Annotated[str, name_of(ComplianceRequiredAction.name)]
     description: str = ""
     is_mandatory: bool = True
 
@@ -311,7 +320,7 @@ class ComplianceRequiredActionOut(BaseModel):
 
 
 class ComplianceActionTypeCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(ComplianceActionTypeDefinition.name)]
 
 
 class ComplianceActionTypeUpdate(BaseModel):
@@ -320,7 +329,7 @@ class ComplianceActionTypeUpdate(BaseModel):
     this row's id, never its name, so renaming never disturbs any
     required action currently of this type."""
 
-    name: str
+    name: Annotated[str, name_of(ComplianceActionTypeDefinition.name)]
 
 
 class ComplianceActionTypeOut(BaseModel):
@@ -371,6 +380,16 @@ class ProjectComplianceOut(BaseModel):
     archived_by: UUID | None
     created_at: datetime
     updated_at: datetime
+
+
+class ProjectComplianceListOut(ProjectComplianceOut):
+    """An assignment in the project's list, with the standard and version it names. An archived assignment has no entry in
+    the project's status, so its row is identified by these fields alone."""
+
+    standard_id: UUID
+    standard_reference: str
+    standard_name: str
+    version_label: str
 
 
 class ProjectComplianceApplicabilityUpdate(BaseModel):
@@ -521,7 +540,7 @@ class ComplianceEvidenceCreate(BaseModel):
     multi-linkage) — each is validated to belong to this project; further
     links can be added afterward via the dedicated link endpoints."""
 
-    title: str
+    title: Annotated[str, name_of(ComplianceEvidence.title)]
     description: str = ""
     issuing_organisation: str | None = None
     issued_date: date | None = None
@@ -538,7 +557,7 @@ class ComplianceEvidenceUpdate(BaseModel):
     `ComplianceEvidenceRevalidation`, never silently overwritten by a plain
     field edit."""
 
-    title: str
+    title: Annotated[str, name_of(ComplianceEvidence.title)]
     description: str = ""
     issuing_organisation: str | None = None
     issued_date: date | None = None
@@ -596,9 +615,8 @@ class ComplianceEvidenceOut(ProjectScopedRow):
     provided_at: datetime
     notes: str
     validity_state: ComplianceEvidenceValidityState
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
+    status: str
+    is_ended: bool
     created_at: datetime
     updated_at: datetime
     linked_requirement_ids: list[UUID]
@@ -766,7 +784,7 @@ class ComplianceReviewOut(BaseModel):
 
 
 class ComplianceMappingRelationshipTypeCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(ComplianceMappingRelationshipTypeDefinition.name)]
     implies_equivalence: bool = False
 
 
@@ -780,7 +798,7 @@ class ComplianceMappingRelationshipTypeUpdate(BaseModel):
     existing mapping row — it only changes whether *future* migrations may
     offer carry-forward for a `replaced` pair linked by this type."""
 
-    name: str
+    name: Annotated[str, name_of(ComplianceMappingRelationshipTypeDefinition.name)]
     implies_equivalence: bool = False
 
 
@@ -819,9 +837,9 @@ class ComplianceRequirementMappingOut(BaseModel):
     relationship_type_id: UUID
     notes: str
     created_by: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
+    is_withdrawn: bool
+    withdrawn_at: datetime | None
+    withdrawn_by: UUID | None
     created_at: datetime
     updated_at: datetime
 

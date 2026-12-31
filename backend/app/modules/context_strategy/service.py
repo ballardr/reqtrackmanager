@@ -1,8 +1,8 @@
 """
 Module: modules.context_strategy.service
 
-Business logic for the five artefact types.
-- Strategy, Future State, Guiding Principle: identity row plus temporal
+Business logic for the four artefact types (a Future State is a Strategy of the type "Future state").
+- Strategy, Guiding Principle: identity row plus temporal
   versions; each transition makes a version and an audit event.
 - Pain Point, Open Question: no version table; branching state machines.
 - Links use `services.relationships` (same-organisation boundary); Decision
@@ -24,9 +24,8 @@ from app.models.project import Project
 from app.models.relationship import ArtefactLink
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
+from app.modules.context_strategy import strategy_types
 from app.modules.context_strategy.enums import (
-    FutureStateScope,
-    FutureStateStatus,
     GuidingPrinciplePriority,
     GuidingPrincipleScope,
     GuidingPrincipleStatus,
@@ -40,45 +39,35 @@ from app.modules.context_strategy.enums import (
     StrategyTimeHorizon,
 )
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateComment,
-    FutureStateCommentFile,
-    FutureStateFile,
-    FutureStateVersion,
     GuidingPrinciple,
-    GuidingPrincipleComment,
-    GuidingPrincipleCommentFile,
     GuidingPrincipleFile,
     GuidingPrincipleVersion,
     OpenQuestion,
-    OpenQuestionComment,
-    OpenQuestionCommentFile,
     OpenQuestionFile,
     PainPoint,
-    PainPointComment,
-    PainPointCommentFile,
     PainPointFile,
     PainPointTypeDefinition,
     ProjectPainPointType,
     Strategy,
-    StrategyComment,
-    StrategyCommentFile,
     StrategyFile,
     StrategyVersion,
 )
 from app.modules.registry import LinkTypeSeed
 from app.schemas.principal import PrincipalRef
+from app.schemas.project import OrderMove
 from app.services import approval_separation, definition_suppression
 from app.services.audit import log_event
 from app.services.lifecycles import check_move
 from app.services.link_types import ensure_org_link_type
+from app.services.ordering import OrderedMove, move_effective
 from app.services.rbac import lock_row_for_update
-from app.services.relationships import create_link, get_link_between
+from app.services.record_notices import queue_creation_notice
+from app.services.relationships import create_link, get_link_between, get_links_from
 from app.services.sequences import code_owner, generate_unique_code
 
 # This module's artefact-type string, registered on
 # `ModuleDefinition.artefact_types` (module.py).
-STRATEGY_ARTEFACT_TYPE = "strategy"
+STRATEGY_ARTEFACT_TYPE = strategy_types.STRATEGY_ARTEFACT_TYPE
 STRATEGY_CODE_PREFIX = "STR"
 
 
@@ -120,7 +109,7 @@ def create_strategy(
     project_id: uuid.UUID | None,
     creator: User,
     title: str,
-    objective: str,
+    objective: str = "",
     current_state: str = "",
     desired_future_state: str = "",
     rationale: str = "",
@@ -129,6 +118,9 @@ def create_strategy(
     measures_of_success: str = "",
     priority: StrategyPriority = StrategyPriority.MEDIUM,
     time_horizon: StrategyTimeHorizon = StrategyTimeHorizon.MEDIUM_TERM,
+    target_date: date | None = None,
+    assumptions: str = "",
+    type_columns: dict[str, uuid.UUID | None] | None = None,
 ) -> Strategy:
     """Creates a Strategy and its initial (version 1) content snapshot in
     `DRAFT` status (identity row plus version row; the caller commits).
@@ -137,15 +129,29 @@ def create_strategy(
         organization_id: Always required; selects the identity column when
             `scope` is `ORGANIZATION`.
         project_id: Required when `scope` is `PROJECT`, ignored otherwise.
+        type_columns: The version's Strategy type columns (`strategy_types.columns_for`); the owner's default type when
+            `None`. The type's code prefix, if it has one, numbers the record.
+
+    Raises:
+        ValueError: The owner's list offers no enabled type.
     """
     code_scope = code_owner(
         db, is_org_scope=scope == StrategyScope.ORGANIZATION, organization_id=organization_id, project_id=project_id
     )
+    if type_columns is None:
+        type_columns = strategy_types.default_columns(
+            db, organization_id, project_id if scope == StrategyScope.PROJECT else None
+        )
     strategy = Strategy(
         scope=scope,
         organization_id=organization_id if scope == StrategyScope.ORGANIZATION else None,
         project_id=project_id if scope == StrategyScope.PROJECT else None,
-        unique_code=generate_unique_code(db, code_scope, STRATEGY_ARTEFACT_TYPE, STRATEGY_CODE_PREFIX),
+        unique_code=generate_unique_code(
+            db, code_scope, STRATEGY_ARTEFACT_TYPE, STRATEGY_CODE_PREFIX,
+            subtype_prefix=strategy_types.prefix_of(
+                db, type_columns["org_strategy_type_id"], type_columns["project_strategy_type_id"]
+            ),
+        ),
         creator_id=creator.id,
     )
     db.add(strategy)
@@ -157,6 +163,7 @@ def create_strategy(
         title=title, objective=objective, current_state=current_state, desired_future_state=desired_future_state,
         rationale=rationale, expected_outcomes=expected_outcomes, constraints=constraints,
         measures_of_success=measures_of_success, priority=priority, time_horizon=time_horizon,
+        target_date=target_date, assumptions=assumptions, **type_columns,
         status=StrategyStatus.DRAFT, change_note="Initial creation.", created_by=creator.id, created_at=now,
     )
     db.add(version)
@@ -180,6 +187,10 @@ def apply_new_version(
     measures_of_success: str | None = None,
     priority: StrategyPriority | None = None,
     time_horizon: StrategyTimeHorizon | None = None,
+    target_date: date | None = None,
+    target_date_explicitly_set: bool = False,
+    assumptions: str | None = None,
+    type_columns: dict[str, uuid.UUID | None] | None = None,
     status_value: StrategyStatus | None = None,
     change_note: str = "",
 ) -> StrategyVersion:
@@ -187,7 +198,10 @@ def apply_new_version(
     field left as `None` unchanged — exact mirror of `services.
     requirements.apply_new_version` (see this module's own docstring for
     why a lifecycle-status change also goes through this same function
-    rather than a separate identity-row column)."""
+    rather than a separate identity-row column).
+
+    `target_date` is nullable, so `target_date_explicitly_set` tells "clear it" (`None` with the flag set) from "leave it
+    unchanged". `type_columns` replaces the Strategy type (`strategy_types.columns_for`); `None` keeps the current one."""
     now = datetime.now(UTC)
     current_version.valid_to = now
     strategy.updated_at = now  # a new version is a change to the record: its Modified time moves
@@ -211,6 +225,14 @@ def apply_new_version(
         ),
         priority=priority if priority is not None else current_version.priority,
         time_horizon=time_horizon if time_horizon is not None else current_version.time_horizon,
+        target_date=target_date if target_date_explicitly_set else current_version.target_date,
+        assumptions=assumptions if assumptions is not None else current_version.assumptions,
+        org_strategy_type_id=(
+            type_columns["org_strategy_type_id"] if type_columns is not None else current_version.org_strategy_type_id
+        ),
+        project_strategy_type_id=(
+            type_columns["project_strategy_type_id"] if type_columns is not None else current_version.project_strategy_type_id
+        ),
         status=status_value if status_value is not None else current_version.status,
         change_note=change_note,
         created_by=actor.id,
@@ -221,42 +243,22 @@ def apply_new_version(
     return new_version
 
 
-def archive_strategy(db: Session, strategy: Strategy, actor: User) -> None:
-    """Soft-archives a Strategy, preserving its full version history —
-    mirrors `services.requirements.archive_requirement`."""
-    strategy.is_archived = True
-    strategy.archived_at = datetime.now(UTC)
-    strategy.archived_by = actor.id
-
-
-def unarchive_strategy(db: Session, strategy: Strategy) -> None:
-    """Reverses `archive_strategy` — mirrors `services.requirements.
-    unarchive_requirement`'s unconditional, idempotent shape."""
-    strategy.is_archived = False
-    strategy.archived_at = None
-    strategy.archived_by = None
-
-
 # --- Lifecycle transitions --------------------------------------------------
 
-# Legal `StrategyStatus` transitions: forward through the in-flight and active
-# states; `PROPOSED`/`UNDER_REVIEW` can return to `DRAFT`, and
-# `APPROVED`/`ACTIVE` can reach `RETIRED` directly.
+# Legal `StrategyStatus` transitions: `Draft -> Under review -> Active`; `UNDER_REVIEW` can return to `DRAFT`, `ACTIVE` can
+# be `WITHDRAWN` (Withdraw, with a reason), which is reinstated or restarted as a draft, and a record not yet in force can be
+# `ABANDONED` (Abandon, with a reason), which returns to `DRAFT`.
 _ALLOWED_TRANSITIONS: dict[StrategyStatus, frozenset[StrategyStatus]] = {
-    StrategyStatus.DRAFT: frozenset({StrategyStatus.PROPOSED}),
-    StrategyStatus.PROPOSED: frozenset({StrategyStatus.UNDER_REVIEW, StrategyStatus.DRAFT}),
-    StrategyStatus.UNDER_REVIEW: frozenset({StrategyStatus.APPROVED, StrategyStatus.DRAFT}),
-    StrategyStatus.APPROVED: frozenset({StrategyStatus.ACTIVE, StrategyStatus.RETIRED}),
-    StrategyStatus.ACTIVE: frozenset({StrategyStatus.SUPERSEDED, StrategyStatus.RETIRED}),
-    StrategyStatus.SUPERSEDED: frozenset(),
-    StrategyStatus.RETIRED: frozenset(),
+    StrategyStatus.DRAFT: frozenset({StrategyStatus.UNDER_REVIEW, StrategyStatus.ABANDONED}),
+    StrategyStatus.UNDER_REVIEW: frozenset({StrategyStatus.ACTIVE, StrategyStatus.DRAFT, StrategyStatus.ABANDONED}),
+    StrategyStatus.ACTIVE: frozenset({StrategyStatus.WITHDRAWN}),
+    StrategyStatus.WITHDRAWN: frozenset({StrategyStatus.ACTIVE, StrategyStatus.DRAFT}),
+    StrategyStatus.ABANDONED: frozenset({StrategyStatus.DRAFT}),
 }
 
 # Content is locked once past `UNDER_REVIEW`: only a lifecycle transition may
 # create a new version afterwards.
-LOCKED_STATUSES = frozenset(
-    {StrategyStatus.APPROVED, StrategyStatus.ACTIVE, StrategyStatus.SUPERSEDED, StrategyStatus.RETIRED}
-)
+LOCKED_STATUSES = frozenset({StrategyStatus.ACTIVE, StrategyStatus.WITHDRAWN, StrategyStatus.ABANDONED})
 
 
 def is_locked(version: StrategyVersion) -> bool:
@@ -265,7 +267,7 @@ def is_locked(version: StrategyVersion) -> bool:
 
 def _transition(
     db: Session, strategy: Strategy, current_version: StrategyVersion, new_status: StrategyStatus, actor: User, *,
-    action: str, comment: str | None = None,
+    action: str, comment: str | None = None, audit: bool = True,
 ) -> StrategyVersion:
     """Validates `new_status` against `_ALLOWED_TRANSITIONS`, applies it via
     `apply_new_version`, and records it via `services.audit.log_event` —
@@ -286,70 +288,74 @@ def _transition(
         db, strategy, current_version, actor, status_value=new_status, change_note=comment or "",
     )
     project_id = strategy.project_id
-    log_event(
-        db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action=action, actor_id=actor.id,
-        organization_id=strategy.organization_id, project_id=project_id,
-        detail={"comment": comment} if comment else None,
-    )
+    if audit:
+        log_event(
+            db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action=action, actor_id=actor.id,
+            organization_id=strategy.organization_id, project_id=project_id,
+            detail={"comment": comment} if comment else None,
+        )
     return new_version
-
-
-def propose_strategy(db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User) -> StrategyVersion:
-    """`DRAFT` -> `PROPOSED`: ready for others to review."""
-    return _transition(db, strategy, current_version, StrategyStatus.PROPOSED, actor, action="proposed")
 
 
 def submit_strategy_for_review(
     db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User
 ) -> StrategyVersion:
-    """`PROPOSED` -> `UNDER_REVIEW`: formal review has started."""
+    """`DRAFT` -> `UNDER_REVIEW`: ready for others to review."""
     return _transition(db, strategy, current_version, StrategyStatus.UNDER_REVIEW, actor, action="submitted_for_review")
+
+
+# The released `propose` call is the same move as submitting for review.
+propose_strategy = submit_strategy_for_review
 
 
 def send_strategy_back_to_draft(
     db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User, *, comment: str
 ) -> StrategyVersion:
-    """`PROPOSED`/`UNDER_REVIEW` -> `DRAFT`: this module's "reject"-
-    equivalent (see `enums.StrategyStatus`'s own docstring for why there is
-    no separate rejected state). A comment is required — the router
-    enforces this before calling in, mirroring every other mandatory-
-    comment-on-rejection rule in this codebase."""
+    """`UNDER_REVIEW` -> `DRAFT`: this module's "reject"-equivalent (see `enums.StrategyStatus`'s own docstring for why there
+    is no separate rejected state). A comment is required — the router enforces this before calling in, mirroring every other
+    mandatory-comment-on-rejection rule in this codebase."""
     return _transition(db, strategy, current_version, StrategyStatus.DRAFT, actor, action="sent_back", comment=comment)
 
 
 def approve_strategy(
     db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User, *, comment: str | None = None
 ) -> StrategyVersion:
-    """`UNDER_REVIEW` -> `APPROVED`; applies the approval separation rule first (`services.approval_separation`)."""
+    """`UNDER_REVIEW` -> `ACTIVE`: approval puts the Strategy in effect. Applies the approval separation rule first
+    (`services.approval_separation`)."""
     approval_separation.enforce_record_approval(
         db, user=actor, artefact_type=STRATEGY_ARTEFACT_TYPE, record=strategy, comment=comment,
     )
-    return _transition(db, strategy, current_version, StrategyStatus.APPROVED, actor, action="approved", comment=comment)
-
-
-def activate_strategy(
-    db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User, *, comment: str | None = None
-) -> StrategyVersion:
-    """`APPROVED` -> `ACTIVE`: the Strategy is now formally in effect."""
-    return _transition(db, strategy, current_version, StrategyStatus.ACTIVE, actor, action="activated", comment=comment)
+    return _transition(db, strategy, current_version, StrategyStatus.ACTIVE, actor, action="approved", comment=comment)
 
 
 def supersede_strategy(
-    db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User, *, comment: str | None = None
+    db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User, *, comment: str | None = None,
+    successor_id: uuid.UUID | None = None,
 ) -> StrategyVersion:
-    """`ACTIVE` -> `SUPERSEDED`. Deliberately a plain status transition,
-    unlike Decision Management's `create_supersession` — this function does
-    not create a typed `ArtefactLink` recording *which* Strategy supersedes
-    this one; `create_strategy_supersession` layers that on top of this same
-    status transition without changing this function's own contract."""
-    return _transition(db, strategy, current_version, StrategyStatus.SUPERSEDED, actor, action="superseded", comment=comment)
+    """Withdraws the record with the reason Superseded (`services.withdrawal.withdraw`), naming `successor_id` as its
+    successor when given. The typed `Supersedes` link is `create_strategy_supersession`'s job."""
+    from app.services import withdrawal
+
+    withdrawal.withdraw(
+        db, actor, STRATEGY_ARTEFACT_TYPE, strategy.id,
+        withdrawal.EndRequest(
+            reason_kind="superseded", note=comment,
+            successor_type=STRATEGY_ARTEFACT_TYPE if successor_id else None, successor_id=successor_id,
+        ),
+    )
+    return get_current_version_for_update(db, strategy.id)
 
 
 def retire_strategy(
-    db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User, *, comment: str | None = None
+    db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User, *, comment: str | None = None,
 ) -> StrategyVersion:
-    """`APPROVED`/`ACTIVE` -> `RETIRED`."""
-    return _transition(db, strategy, current_version, StrategyStatus.RETIRED, actor, action="retired", comment=comment)
+    """Withdraws the record with the reason Retired (`services.withdrawal.withdraw`)."""
+    from app.services import withdrawal
+
+    withdrawal.withdraw(
+        db, actor, STRATEGY_ARTEFACT_TYPE, strategy.id, withdrawal.EndRequest(reason_kind="retired", note=comment),
+    )
+    return get_current_version_for_update(db, strategy.id)
 
 
 # --- File-ownership resolution hook ----------------------------------------
@@ -357,9 +363,8 @@ def retire_strategy(
 
 def resolve_strategy_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
     """Resolves a `FileAsset` id to the project of the **project-scoped**
-    Strategy it is attached to, directly (`StrategyFile`) or through a
-    `StrategyComment` (`StrategyCommentFile`): this module's
-    `ModuleDefinition.resolve_file_owner_project_id` hook. Organisation-scoped
+    Strategy it is attached to directly (`StrategyFile`): this module's
+    `ModuleDefinition.resolve_file_owner_project_id` hook (a comment's files are resolved by the download endpoint). Organisation-scoped
     files are `is_org_resource` uploads authorised by membership, never
     resolved here.
 
@@ -370,321 +375,6 @@ def resolve_strategy_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UU
     if direct_link is not None:
         strategy = db.get(Strategy, direct_link.strategy_id)
         return strategy.project_id if strategy is not None else None
-
-    comment_link = db.scalar(select(StrategyCommentFile).where(StrategyCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(StrategyComment, comment_link.comment_id)
-        if comment is not None:
-            strategy = db.get(Strategy, comment.strategy_id)
-            return strategy.project_id if strategy is not None else None
-
-    return None
-
-
-# --- Future State -------------------------------------------------
-
-# The second artefact-type string, registered on `ModuleDefinition.artefact_types`.
-FUTURE_STATE_ARTEFACT_TYPE = "future_state"
-FUTURE_STATE_CODE_PREFIX = "FUT"
-
-
-def get_current_future_state_version(db: Session, future_state_id: uuid.UUID) -> FutureStateVersion:
-    """Returns the current (`valid_to IS NULL`) version row for a Future
-    State — exact mirror of `get_current_version`.
-
-    Raises:
-        ValueError: if no current version exists (data-integrity bug).
-    """
-    version = db.scalar(
-        select(FutureStateVersion).where(
-            FutureStateVersion.future_state_id == future_state_id, FutureStateVersion.valid_to.is_(None)
-        )
-    )
-    if version is None:
-        raise ValueError(f"Future State {future_state_id} has no current version.")
-    return version
-
-
-def get_current_future_state_version_for_update(db: Session, future_state_id: uuid.UUID) -> FutureStateVersion:
-    """Locking variant of `get_current_future_state_version`; see
-    `get_current_version_for_update`.
-
-    Raises:
-        ValueError: as `get_current_future_state_version`.
-    """
-    lock_row_for_update(db, FutureState, future_state_id)
-    return get_current_future_state_version(db, future_state_id)
-
-
-def create_future_state(
-    db: Session,
-    *,
-    scope: FutureStateScope,
-    organization_id: uuid.UUID,
-    project_id: uuid.UUID | None,
-    creator: User,
-    title: str,
-    current_state: str = "",
-    desired_state: str = "",
-    target_date: date | None = None,
-    outcomes: str = "",
-    success_measures: str = "",
-    constraints: str = "",
-    assumptions: str = "",
-) -> FutureState:
-    """Creates a Future State and its initial (version 1) content snapshot,
-    in `DRAFT` status — exact mirror of `create_strategy`'s shape, for the
-    Future State field set (§7: no `objective`/`rationale`/
-    `priority`/`time_horizon`, adds `target_date`/`outcomes`/
-    `success_measures`/`assumptions`).
-
-    Args:
-        organization_id: Always required, same convention as
-            `create_strategy` — only used to decide which identity column
-            to populate when `scope` is `ORGANIZATION`.
-        project_id: Required when `scope` is `PROJECT`, ignored otherwise.
-    """
-    code_scope = code_owner(
-        db, is_org_scope=scope == FutureStateScope.ORGANIZATION, organization_id=organization_id, project_id=project_id
-    )
-    future_state = FutureState(
-        scope=scope,
-        organization_id=organization_id if scope == FutureStateScope.ORGANIZATION else None,
-        project_id=project_id if scope == FutureStateScope.PROJECT else None,
-        unique_code=generate_unique_code(db, code_scope, FUTURE_STATE_ARTEFACT_TYPE, FUTURE_STATE_CODE_PREFIX),
-        creator_id=creator.id,
-    )
-    db.add(future_state)
-    db.flush()
-
-    now = datetime.now(UTC)
-    version = FutureStateVersion(
-        future_state_id=future_state.id, version_number=1, valid_from=now, valid_to=None,
-        title=title, current_state=current_state, desired_state=desired_state, target_date=target_date,
-        outcomes=outcomes, success_measures=success_measures, constraints=constraints, assumptions=assumptions,
-        status=FutureStateStatus.DRAFT, change_note="Initial creation.", created_by=creator.id, created_at=now,
-    )
-    db.add(version)
-    db.flush()
-    return future_state
-
-
-def apply_future_state_new_version(
-    db: Session,
-    future_state: FutureState,
-    current_version: FutureStateVersion,
-    actor: User,
-    *,
-    title: str | None = None,
-    current_state: str | None = None,
-    desired_state: str | None = None,
-    target_date: date | None = None,
-    target_date_explicitly_set: bool = False,
-    outcomes: str | None = None,
-    success_measures: str | None = None,
-    constraints: str | None = None,
-    assumptions: str | None = None,
-    status_value: FutureStateStatus | None = None,
-    change_note: str = "",
-) -> FutureStateVersion:
-    """Closes `current_version` and inserts a new one, carrying forward any
-    field left unspecified — exact mirror of `apply_new_version`.
-
-    `target_date` is nullable in the schema, so (mirroring `services.
-    requirements.apply_new_version`'s identical `review_date`/
-    `review_date_explicitly_set` pair) it gets its own `target_date_
-    explicitly_set` flag to disambiguate "clear this field"
-    (`target_date=None`, flag `True`) from "leave it unchanged" (flag
-    stays `False`) — every other field here is non-nullable, so a plain
-    `None`-means-"carry forward" check is unambiguous for them.
-    """
-    now = datetime.now(UTC)
-    current_version.valid_to = now
-    future_state.updated_at = now  # a new version is a change to the record: its Modified time moves
-
-    new_version = FutureStateVersion(
-        future_state_id=future_state.id,
-        version_number=current_version.version_number + 1,
-        valid_from=now,
-        valid_to=None,
-        title=title if title is not None else current_version.title,
-        current_state=current_state if current_state is not None else current_version.current_state,
-        desired_state=desired_state if desired_state is not None else current_version.desired_state,
-        target_date=target_date if target_date_explicitly_set else current_version.target_date,
-        outcomes=outcomes if outcomes is not None else current_version.outcomes,
-        success_measures=success_measures if success_measures is not None else current_version.success_measures,
-        constraints=constraints if constraints is not None else current_version.constraints,
-        assumptions=assumptions if assumptions is not None else current_version.assumptions,
-        status=status_value if status_value is not None else current_version.status,
-        change_note=change_note,
-        created_by=actor.id,
-        created_at=now,
-    )
-    db.add(new_version)
-    db.flush()
-    return new_version
-
-
-def archive_future_state(db: Session, future_state: FutureState, actor: User) -> None:
-    """Soft-archives a Future State — exact mirror of `archive_strategy`."""
-    future_state.is_archived = True
-    future_state.archived_at = datetime.now(UTC)
-    future_state.archived_by = actor.id
-
-
-def unarchive_future_state(db: Session, future_state: FutureState) -> None:
-    """Reverses `archive_future_state` — exact mirror of `unarchive_strategy`."""
-    future_state.is_archived = False
-    future_state.archived_at = None
-    future_state.archived_by = None
-
-
-# Legal `FutureStateStatus` transitions — exact mirror of `_ALLOWED_TRANSITIONS`.
-_FS_ALLOWED_TRANSITIONS: dict[FutureStateStatus, frozenset[FutureStateStatus]] = {
-    FutureStateStatus.DRAFT: frozenset({FutureStateStatus.PROPOSED}),
-    FutureStateStatus.PROPOSED: frozenset({FutureStateStatus.UNDER_REVIEW, FutureStateStatus.DRAFT}),
-    FutureStateStatus.UNDER_REVIEW: frozenset({FutureStateStatus.APPROVED, FutureStateStatus.DRAFT}),
-    FutureStateStatus.APPROVED: frozenset({FutureStateStatus.ACTIVE, FutureStateStatus.RETIRED}),
-    FutureStateStatus.ACTIVE: frozenset({FutureStateStatus.SUPERSEDED, FutureStateStatus.RETIRED}),
-    FutureStateStatus.SUPERSEDED: frozenset(),
-    FutureStateStatus.RETIRED: frozenset(),
-}
-
-# Content lock past `UNDER_REVIEW` — exact mirror of Strategy's `LOCKED_STATUSES`.
-FUTURE_STATE_LOCKED_STATUSES = frozenset(
-    {FutureStateStatus.APPROVED, FutureStateStatus.ACTIVE, FutureStateStatus.SUPERSEDED, FutureStateStatus.RETIRED}
-)
-
-
-def is_future_state_locked(version: FutureStateVersion) -> bool:
-    return version.status in FUTURE_STATE_LOCKED_STATUSES
-
-
-def _future_state_transition(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, new_status: FutureStateStatus,
-    actor: User, *, action: str, comment: str | None = None,
-) -> FutureStateVersion:
-    """Validates `new_status` against `_FS_ALLOWED_TRANSITIONS`, applies it
-    via `apply_future_state_new_version`, and records it via `services.
-    audit.log_event` — exact mirror of `_transition`.
-
-    Raises:
-        ValueError: if `new_status` isn't reachable from `current_version.
-            status` per `_FS_ALLOWED_TRANSITIONS`.
-    """
-    check_move(
-        db, future_state.project_id, FUTURE_STATE_ARTEFACT_TYPE, current_version.status.value, new_status.value,
-        record_id=future_state.id,
-    )
-    new_version = apply_future_state_new_version(
-        db, future_state, current_version, actor, status_value=new_status, change_note=comment or "",
-    )
-    log_event(
-        db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action=action, actor_id=actor.id,
-        organization_id=future_state.organization_id, project_id=future_state.project_id,
-        detail={"comment": comment} if comment else None,
-    )
-    return new_version
-
-
-def propose_future_state(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User
-) -> FutureStateVersion:
-    """`DRAFT` -> `PROPOSED`."""
-    return _future_state_transition(db, future_state, current_version, FutureStateStatus.PROPOSED, actor, action="proposed")
-
-
-def submit_future_state_for_review(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User
-) -> FutureStateVersion:
-    """`PROPOSED` -> `UNDER_REVIEW`."""
-    return _future_state_transition(
-        db, future_state, current_version, FutureStateStatus.UNDER_REVIEW, actor, action="submitted_for_review",
-    )
-
-
-def send_future_state_back_to_draft(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User, *, comment: str
-) -> FutureStateVersion:
-    """`PROPOSED`/`UNDER_REVIEW` -> `DRAFT`. A comment is required — the
-    router enforces this before calling in, mirroring `send_strategy_back_
-    to_draft`."""
-    return _future_state_transition(
-        db, future_state, current_version, FutureStateStatus.DRAFT, actor, action="sent_back", comment=comment,
-    )
-
-
-def approve_future_state(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User,
-    *, comment: str | None = None,
-) -> FutureStateVersion:
-    """`UNDER_REVIEW` -> `APPROVED`; applies the approval separation rule first (`services.approval_separation`)."""
-    approval_separation.enforce_record_approval(
-        db, user=actor, artefact_type=FUTURE_STATE_ARTEFACT_TYPE, record=future_state, comment=comment,
-    )
-    return _future_state_transition(
-        db, future_state, current_version, FutureStateStatus.APPROVED, actor, action="approved", comment=comment,
-    )
-
-
-def activate_future_state(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User,
-    *, comment: str | None = None,
-) -> FutureStateVersion:
-    """`APPROVED` -> `ACTIVE`."""
-    return _future_state_transition(
-        db, future_state, current_version, FutureStateStatus.ACTIVE, actor, action="activated", comment=comment,
-    )
-
-
-def supersede_future_state(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User,
-    *, comment: str | None = None,
-) -> FutureStateVersion:
-    """`ACTIVE` -> `SUPERSEDED`. Deliberately a plain status transition, for
-    the same reason `supersede_strategy` is — see that function's own
-    docstring."""
-    return _future_state_transition(
-        db, future_state, current_version, FutureStateStatus.SUPERSEDED, actor, action="superseded", comment=comment,
-    )
-
-
-def retire_future_state(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User,
-    *, comment: str | None = None,
-) -> FutureStateVersion:
-    """`APPROVED`/`ACTIVE` -> `RETIRED`."""
-    return _future_state_transition(
-        db, future_state, current_version, FutureStateStatus.RETIRED, actor, action="retired", comment=comment,
-    )
-
-
-# --- File-ownership resolution hook (Future State) --------------------------
-
-
-def resolve_future_state_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
-    """Resolves a `FileAsset` id to the project it belongs to, if it is
-    attached to a **project-scoped** Future State directly
-    (`FutureStateFile`) or via a `FutureStateComment`
-    (`FutureStateCommentFile`) — exact mirror of `resolve_strategy_file_
-    project_id`. An org-scoped Future State's files are never resolved
-    here — see that function's own docstring for why.
-
-    Returns:
-        The owning project's id, or `None` if `file_id` isn't attached to
-        a project-scoped Future State or its comment.
-    """
-    direct_link = db.scalar(select(FutureStateFile).where(FutureStateFile.file_id == file_id))
-    if direct_link is not None:
-        future_state = db.get(FutureState, direct_link.future_state_id)
-        return future_state.project_id if future_state is not None else None
-
-    comment_link = db.scalar(select(FutureStateCommentFile).where(FutureStateCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(FutureStateComment, comment_link.comment_id)
-        if comment is not None:
-            future_state = db.get(FutureState, comment.future_state_id)
-            return future_state.project_id if future_state is not None else None
 
     return None
 
@@ -784,15 +474,15 @@ class EffectivePainPointType:
     `resolve_effective_pain_point_types` (never stored).
 
     Attributes:
-        id: A `PainPointTypeDefinition.id` (`source == "org"`) or a
-            `ProjectPainPointType.id` (`"project_override"`/`"project_local"`);
+        id: The `ProjectPainPointType.id`, or the `PainPointTypeDefinition.id` while the project has no row for the type;
             passed back as `pain_point_type_id` and resolved by
             `get_or_create_project_pain_point_type`.
         name: Effective display name.
         display_order: Effective picker order.
         is_enabled: Effective state; a disabled type is listed but rejected
             when selected.
-        source: `"org"`, `"project_override"` or `"project_local"`.
+        source: `"org"` (shown as the organisation set it, wherever the project placed it), `"project_override"` (the
+            project changed its name, definition or enabled state) or `"project_local"`.
         definition: The project's own text, else the organisation's, else `None`.
     """
 
@@ -823,7 +513,7 @@ def resolve_effective_pain_point_types(db: Session, project_id: uuid.UUID, organ
     org_types = db.scalars(
         select(PainPointTypeDefinition)
         .where(PainPointTypeDefinition.organization_id == organization_id, PainPointTypeDefinition.is_active.is_(True))
-        .order_by(PainPointTypeDefinition.sort_order, PainPointTypeDefinition.name, PainPointTypeDefinition.id)
+        .order_by(PainPointTypeDefinition.sort_order, PainPointTypeDefinition.id)
     ).all()
     overrides = {
         row.org_type_id: row
@@ -857,7 +547,11 @@ def resolve_effective_pain_point_types(db: Session, project_id: uuid.UUID, organ
                         else org_type.sort_order
                     ),
                     is_enabled=override.is_enabled,
-                    source="project_override",
+                    source=(
+                        "project_override"
+                        if override.name_override is not None or override.definition_override is not None or not override.is_enabled
+                        else "org"
+                    ),
                     definition=(
                         override.definition_override if override.definition_override is not None else org_type.definition
                     ),
@@ -964,21 +658,21 @@ def remove_pain_point_type(
 def list_hidden_pain_point_types(
     db: Session, project_id: uuid.UUID, organization_id: uuid.UUID
 ) -> list[PainPointTypeDefinition]:
-    """The organisation Pain Point types hidden in the project, in the organisation's order."""
+    """The organisation Pain point types hidden in the project, in the organisation's order."""
     hidden = definition_suppression.get_suppressed_ids(db, project_id, PAIN_POINT_TYPE_KIND)
     if not hidden:
         return []
     return list(db.scalars(
         select(PainPointTypeDefinition)
         .where(PainPointTypeDefinition.organization_id == organization_id, PainPointTypeDefinition.id.in_(hidden))
-        .order_by(PainPointTypeDefinition.sort_order)
+        .order_by(PainPointTypeDefinition.sort_order, PainPointTypeDefinition.id)
     ).all())
 
 
 def restore_hidden_pain_point_types(
     db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, org_type_ids: set[uuid.UUID] | None = None,
 ) -> list[PainPointTypeDefinition]:
-    """Shows hidden organisation Pain Point types in the project again: all of
+    """Shows hidden organisation Pain point types in the project again: all of
     them, or only `org_type_ids`. Returns the restored org types."""
     hidden = list_hidden_pain_point_types(db, project_id, organization_id)
     wanted = {t.id for t in hidden}
@@ -989,13 +683,22 @@ def restore_hidden_pain_point_types(
 
 
 class _PainPointTypeHiding:
-    """Adapts the Pain Point type functions to `services.type_vocabulary_routes.HideableVocabulary`."""
+    """Adapts the Pain Point type functions to the protocols of `services.type_vocabulary_routes`."""
 
     label = "Pain Point type"
 
     @staticmethod
     def remove_type(db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, type_ref_id: uuid.UUID):
         return remove_pain_point_type(db, project_id, organization_id, type_ref_id)
+
+    @staticmethod
+    def move_type(
+        db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, type_ref_id: uuid.UUID, move: OrderMove,
+    ) -> OrderedMove:
+        return move_effective(
+            db, entries=resolve_effective_pain_point_types(db, project_id, organization_id),
+            project_model=ProjectPainPointType, project_id=project_id, type_ref_id=type_ref_id, move=move,
+        )
 
     @staticmethod
     def list_hidden(db: Session, project_id: uuid.UUID, organization_id: uuid.UUID):
@@ -1105,7 +808,7 @@ def create_pain_point(
     date_identified: date | None = None,
     is_intentional: bool = False,
 ) -> PainPoint:
-    """Creates a Pain Point in `SUBMITTED` status (any project member may
+    """Creates a Pain Point in `UNDER_REVIEW` status (any project member may
     create) with the project's next `PP-nnn` code.
 
     Args:
@@ -1118,11 +821,12 @@ def create_pain_point(
         project_id=project.id, pain_point_type_id=pain_point_type.id, creator_id=creator.id,
         unique_code=generate_unique_code(db, project, PAIN_POINT_ARTEFACT_TYPE, PAIN_POINT_CODE_PREFIX),
         title=title, description=description, source=source, impact=impact, evidence=evidence,
-        priority=priority, status=PainPointStatus.SUBMITTED, is_intentional=is_intentional,
+        priority=priority, status=PainPointStatus.UNDER_REVIEW, is_intentional=is_intentional,
         date_identified=date_identified if date_identified is not None else date.today(),
     )
     db.add(pain_point)
     db.flush()
+    queue_creation_notice(db, project_id=project.id, artefact_type=PAIN_POINT_ARTEFACT_TYPE, record_id=pain_point.id)
     return pain_point
 
 
@@ -1152,8 +856,8 @@ def update_pain_point(
     flagged otherwise) is left unchanged.
 
     `owner` (a principal — the caller has validated it) follows the
-    `target_date_explicitly_set` convention `apply_future_state_new_version`
-    already uses for a nullable field — assigning `NULL` (unassigning an
+    `target_date_explicitly_set` convention `apply_new_version`
+    uses for a nullable field — assigning `NULL` (unassigning an
     owner) must be distinguishable from "not mentioned in this call."
     """
     if pain_point_type is not None:
@@ -1180,40 +884,25 @@ def update_pain_point(
     return pain_point
 
 
-def archive_pain_point(db: Session, pain_point: PainPoint, actor: User) -> None:
-    """Soft-archives a Pain Point — mirrors `archive_strategy`."""
-    pain_point.is_archived = True
-    pain_point.archived_at = datetime.now(UTC)
-    pain_point.archived_by = actor.id
-
-
-def unarchive_pain_point(db: Session, pain_point: PainPoint) -> None:
-    """Reverses `archive_pain_point` — mirrors `unarchive_strategy`."""
-    pain_point.is_archived = False
-    pain_point.archived_at = None
-    pain_point.archived_by = None
-
-
 # --- Pain Point lifecycle (branching) ----------------------------------------
 
-# Legal `PainPointStatus` transitions: `Submitted -> Triaged -> {Rejected |
-# Duplicate | Accepted -> Addressed -> Closed}`; only `TRIAGED` branches.
+# Legal `PainPointStatus` transitions: `Under review -> {Rejected | Accepted -> Completed}`; only `UNDER_REVIEW` branches. An
+# Accepted Pain Point can be Withdrawn and one under review can be Abandoned; a Rejected, Withdrawn or Abandoned one is
+# restarted at Under review, a Completed one reopens as Accepted.
 _PP_ALLOWED_TRANSITIONS: dict[PainPointStatus, frozenset[PainPointStatus]] = {
-    PainPointStatus.SUBMITTED: frozenset({PainPointStatus.TRIAGED}),
-    PainPointStatus.TRIAGED: frozenset(
-        {PainPointStatus.REJECTED, PainPointStatus.DUPLICATE, PainPointStatus.ACCEPTED}
-    ),
-    PainPointStatus.REJECTED: frozenset(),
-    PainPointStatus.DUPLICATE: frozenset(),
-    PainPointStatus.ACCEPTED: frozenset({PainPointStatus.ADDRESSED}),
-    PainPointStatus.ADDRESSED: frozenset({PainPointStatus.CLOSED}),
-    PainPointStatus.CLOSED: frozenset(),
+    PainPointStatus.UNDER_REVIEW: frozenset({PainPointStatus.REJECTED, PainPointStatus.ACCEPTED, PainPointStatus.ABANDONED}),
+    PainPointStatus.REJECTED: frozenset({PainPointStatus.UNDER_REVIEW}),
+    PainPointStatus.ACCEPTED: frozenset({PainPointStatus.COMPLETED, PainPointStatus.WITHDRAWN}),
+    PainPointStatus.COMPLETED: frozenset({PainPointStatus.ACCEPTED}),
+    PainPointStatus.WITHDRAWN: frozenset({PainPointStatus.ACCEPTED, PainPointStatus.UNDER_REVIEW}),
+    PainPointStatus.ABANDONED: frozenset({PainPointStatus.UNDER_REVIEW}),
 }
 
-# Content is locked at a terminal outcome (`REJECTED`/`DUPLICATE`/`CLOSED`);
-# `ACCEPTED`/`ADDRESSED` stay editable so a manager can reassign the owner or
-# adjust priority while work is in progress.
-PAIN_POINT_LOCKED_STATUSES = frozenset({PainPointStatus.REJECTED, PainPointStatus.DUPLICATE, PainPointStatus.CLOSED})
+# Content is locked at an end (`REJECTED`/`COMPLETED`/`WITHDRAWN`/`ABANDONED`); `ACCEPTED` stays editable so a manager can
+# reassign the owner or adjust priority while work is in progress.
+PAIN_POINT_LOCKED_STATUSES = frozenset({
+    PainPointStatus.REJECTED, PainPointStatus.COMPLETED, PainPointStatus.WITHDRAWN, PainPointStatus.ABANDONED,
+})
 
 
 def is_pain_point_locked(pain_point: PainPoint) -> bool:
@@ -1222,7 +911,7 @@ def is_pain_point_locked(pain_point: PainPoint) -> bool:
 
 def _pp_transition(
     db: Session, pain_point: PainPoint, new_status: PainPointStatus, actor: User, *,
-    action: str, comment: str | None = None,
+    action: str, comment: str | None = None, audit: bool = True,
 ) -> PainPoint:
     """Validates `new_status` against `_PP_ALLOWED_TRANSITIONS`, mutates
     `pain_point.status` directly (no version snapshot — see module
@@ -1238,44 +927,58 @@ def _pp_transition(
     )
     pain_point.status = new_status
     db.flush()
-    log_event(
-        db, entity_type=PAIN_POINT_ARTEFACT_TYPE, entity_id=pain_point.id, action=action, actor_id=actor.id,
-        project_id=pain_point.project_id, detail={"comment": comment} if comment else None,
-    )
+    if audit:
+        log_event(
+            db, entity_type=PAIN_POINT_ARTEFACT_TYPE, entity_id=pain_point.id, action=action, actor_id=actor.id,
+            project_id=pain_point.project_id, detail={"comment": comment} if comment else None,
+        )
     return pain_point
 
 
-def triage_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment: str | None = None) -> PainPoint:
-    """`SUBMITTED` -> `TRIAGED`."""
-    return _pp_transition(db, pain_point, PainPointStatus.TRIAGED, actor, action="triaged", comment=comment)
-
-
 def reject_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment: str) -> PainPoint:
-    """`TRIAGED` -> `REJECTED`. A comment is required, mirroring every
+    """`UNDER_REVIEW` -> `REJECTED`. A comment is required, mirroring every
     other mandatory-comment-on-rejection rule in this codebase."""
     return _pp_transition(db, pain_point, PainPointStatus.REJECTED, actor, action="rejected", comment=comment)
 
 
+def _is_duplicate_of_link(db: Session, link: ArtefactLink) -> bool:
+    """Whether `link` is a Pain Point `Duplicate of` link."""
+    if link.link_type_id is None:
+        return False
+    link_type = db.get(RequirementLinkTypeDefinition, link.link_type_id)
+    return link_type is not None and link_type.forward_name == "Duplicate of"
+
+
 def mark_pain_point_duplicate(db: Session, pain_point: PainPoint, actor: User, *, comment: str) -> PainPoint:
-    """`TRIAGED` -> `DUPLICATE`. A comment is required — this function is deliberately just the status
-    transition (§6.5's "Merge duplicates"); the mandatory comment is
-    where the canonical Pain Point is noted."""
-    return _pp_transition(db, pain_point, PainPointStatus.DUPLICATE, actor, action="marked_duplicate", comment=comment)
+    """`UNDER_REVIEW` -> `REJECTED`, as a duplicate. A comment is required — the status move (§6.5's "Merge duplicates"); the
+    canonical Pain Point is the successor the overlay names when the Pain Point has a `duplicate_of` link to one."""
+    from app.services import withdrawal
+
+    moved = _pp_transition(db, pain_point, PainPointStatus.REJECTED, actor, action="marked_duplicate", comment=comment)
+    original = next(
+        (
+            link.target_id for link in get_links_from(db, PAIN_POINT_ARTEFACT_TYPE, pain_point.id)
+            if link.target_type == PAIN_POINT_ARTEFACT_TYPE and link.target_id != pain_point.id
+            and _is_duplicate_of_link(db, link)
+        ),
+        None,
+    )
+    if original is not None:
+        withdrawal.record_rejection_successor(
+            db, actor, PAIN_POINT_ARTEFACT_TYPE, pain_point.id, previous_state=PainPointStatus.UNDER_REVIEW.value,
+            successor_type=PAIN_POINT_ARTEFACT_TYPE, successor_id=original,
+        )
+    return moved
 
 
 def accept_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment: str | None = None) -> PainPoint:
-    """`TRIAGED` -> `ACCEPTED`."""
+    """`UNDER_REVIEW` -> `ACCEPTED`."""
     return _pp_transition(db, pain_point, PainPointStatus.ACCEPTED, actor, action="accepted", comment=comment)
 
 
-def address_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment: str | None = None) -> PainPoint:
-    """`ACCEPTED` -> `ADDRESSED`."""
-    return _pp_transition(db, pain_point, PainPointStatus.ADDRESSED, actor, action="addressed", comment=comment)
-
-
 def close_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment: str | None = None) -> PainPoint:
-    """`ADDRESSED` -> `CLOSED`."""
-    return _pp_transition(db, pain_point, PainPointStatus.CLOSED, actor, action="closed", comment=comment)
+    """`ACCEPTED` -> `COMPLETED`."""
+    return _pp_transition(db, pain_point, PainPointStatus.COMPLETED, actor, action="completed", comment=comment)
 
 
 # --- File-ownership resolution hook (Pain Point) -----------------------------
@@ -1283,27 +986,19 @@ def close_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment
 
 def resolve_pain_point_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
     """Resolves a `FileAsset` id to the project it belongs to, if it is
-    attached to a Pain Point directly (`PainPointFile`) or via a
-    `PainPointComment` (`PainPointCommentFile`) — exact mirror of
+    attached to a Pain Point directly (`PainPointFile`) — exact mirror of
     `resolve_strategy_file_project_id`, simpler than that function since
     Pain Point is project-scoped only (no org-resource branch to not
     resolve here).
 
     Returns:
         The owning project's id, or `None` if `file_id` isn't attached to
-        a Pain Point or its comment.
+        a Pain Point.
     """
     direct_link = db.scalar(select(PainPointFile).where(PainPointFile.file_id == file_id))
     if direct_link is not None:
         pain_point = db.get(PainPoint, direct_link.pain_point_id)
         return pain_point.project_id if pain_point is not None else None
-
-    comment_link = db.scalar(select(PainPointCommentFile).where(PainPointCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(PainPointComment, comment_link.comment_id)
-        if comment is not None:
-            pain_point = db.get(PainPoint, comment.pain_point_id)
-            return pain_point.project_id if pain_point is not None else None
 
     return None
 
@@ -1412,12 +1107,11 @@ def apply_guiding_principle_new_version(
     change_note: str = "",
 ) -> GuidingPrincipleVersion:
     """Closes `current_version` and inserts a new one, carrying forward any
-    field left unspecified — exact mirror of `apply_new_version`/`apply_
-    future_state_new_version`.
+    field left unspecified — exact mirror of `apply_new_version`.
 
     `owner` (a principal — the caller has validated it) is nullable (a
     Guiding Principle may have no assigned owner), so — mirroring
-    `apply_future_state_new_version`'s `target_date`/`target_date_explicitly_set`
+    `apply_new_version`'s `target_date`/`target_date_explicitly_set`
     pair — it gets its own `owner_explicitly_set` flag to disambiguate
     "unassign the owner" (`owner=None`, flag `True`) from "leave it
     unchanged" (flag stays `False`).
@@ -1452,39 +1146,21 @@ def apply_guiding_principle_new_version(
     return new_version
 
 
-def archive_guiding_principle(db: Session, guiding_principle: GuidingPrinciple, actor: User) -> None:
-    """Soft-archives a Guiding Principle — exact mirror of `archive_strategy`."""
-    guiding_principle.is_archived = True
-    guiding_principle.archived_at = datetime.now(UTC)
-    guiding_principle.archived_by = actor.id
-
-
-def unarchive_guiding_principle(db: Session, guiding_principle: GuidingPrinciple) -> None:
-    """Reverses `archive_guiding_principle` — exact mirror of `unarchive_strategy`."""
-    guiding_principle.is_archived = False
-    guiding_principle.archived_at = None
-    guiding_principle.archived_by = None
-
-
-# Legal `GuidingPrincipleStatus` transitions: a linear chain with no
-# `UNDER_REVIEW` step; `PROPOSED` goes to `APPROVED` or back to `DRAFT`,
-# `APPROVED`/`ACTIVE` can reach `RETIRED`, `ACTIVE` can reach `SUPERSEDED`.
+# Legal `GuidingPrincipleStatus` transitions: `Draft -> Under review -> Active`; `UNDER_REVIEW` returns to `DRAFT`, `ACTIVE`
+# can be `WITHDRAWN` and a Principle not yet in force can be `ABANDONED`.
 _GP_ALLOWED_TRANSITIONS: dict[GuidingPrincipleStatus, frozenset[GuidingPrincipleStatus]] = {
-    GuidingPrincipleStatus.DRAFT: frozenset({GuidingPrincipleStatus.PROPOSED}),
-    GuidingPrincipleStatus.PROPOSED: frozenset({GuidingPrincipleStatus.APPROVED, GuidingPrincipleStatus.DRAFT}),
-    GuidingPrincipleStatus.APPROVED: frozenset({GuidingPrincipleStatus.ACTIVE, GuidingPrincipleStatus.RETIRED}),
-    GuidingPrincipleStatus.ACTIVE: frozenset({GuidingPrincipleStatus.SUPERSEDED, GuidingPrincipleStatus.RETIRED}),
-    GuidingPrincipleStatus.SUPERSEDED: frozenset(),
-    GuidingPrincipleStatus.RETIRED: frozenset(),
+    GuidingPrincipleStatus.DRAFT: frozenset({GuidingPrincipleStatus.UNDER_REVIEW, GuidingPrincipleStatus.ABANDONED}),
+    GuidingPrincipleStatus.UNDER_REVIEW: frozenset(
+        {GuidingPrincipleStatus.ACTIVE, GuidingPrincipleStatus.DRAFT, GuidingPrincipleStatus.ABANDONED}
+    ),
+    GuidingPrincipleStatus.ACTIVE: frozenset({GuidingPrincipleStatus.WITHDRAWN}),
+    GuidingPrincipleStatus.WITHDRAWN: frozenset({GuidingPrincipleStatus.ACTIVE, GuidingPrincipleStatus.DRAFT}),
+    GuidingPrincipleStatus.ABANDONED: frozenset({GuidingPrincipleStatus.DRAFT}),
 }
 
-# Content is locked once past `PROPOSED` (`APPROVED` and beyond); the lifecycle
-# has no `UNDER_REVIEW` state.
+# Content is locked once past `UNDER_REVIEW`.
 GUIDING_PRINCIPLE_LOCKED_STATUSES = frozenset(
-    {
-        GuidingPrincipleStatus.APPROVED, GuidingPrincipleStatus.ACTIVE,
-        GuidingPrincipleStatus.SUPERSEDED, GuidingPrincipleStatus.RETIRED,
-    }
+    {GuidingPrincipleStatus.ACTIVE, GuidingPrincipleStatus.WITHDRAWN, GuidingPrincipleStatus.ABANDONED}
 )
 
 
@@ -1494,11 +1170,11 @@ def is_guiding_principle_locked(version: GuidingPrincipleVersion) -> bool:
 
 def _guiding_principle_transition(
     db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion,
-    new_status: GuidingPrincipleStatus, actor: User, *, action: str, comment: str | None = None,
+    new_status: GuidingPrincipleStatus, actor: User, *, action: str, comment: str | None = None, audit: bool = True,
 ) -> GuidingPrincipleVersion:
     """Validates `new_status` against `_GP_ALLOWED_TRANSITIONS`, applies it
     via `apply_guiding_principle_new_version`, and records it via `services.
-    audit.log_event` — exact mirror of `_transition`/`_future_state_transition`.
+    audit.log_event` — exact mirror of `_transition`.
 
     Raises:
         ValueError: if `new_status` isn't reachable from `current_version.
@@ -1511,20 +1187,21 @@ def _guiding_principle_transition(
     new_version = apply_guiding_principle_new_version(
         db, guiding_principle, current_version, actor, status_value=new_status, change_note=comment or "",
     )
-    log_event(
-        db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action=action,
-        actor_id=actor.id, organization_id=guiding_principle.organization_id, project_id=guiding_principle.project_id,
-        detail={"comment": comment} if comment else None,
-    )
+    if audit:
+        log_event(
+            db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action=action,
+            actor_id=actor.id, organization_id=guiding_principle.organization_id, project_id=guiding_principle.project_id,
+            detail={"comment": comment} if comment else None,
+        )
     return new_version
 
 
-def propose_guiding_principle(
+def submit_guiding_principle_for_review(
     db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User
 ) -> GuidingPrincipleVersion:
-    """`DRAFT` -> `PROPOSED`: ready for others to review."""
+    """`DRAFT` -> `UNDER_REVIEW`: ready for others to review."""
     return _guiding_principle_transition(
-        db, guiding_principle, current_version, GuidingPrincipleStatus.PROPOSED, actor, action="proposed",
+        db, guiding_principle, current_version, GuidingPrincipleStatus.UNDER_REVIEW, actor, action="submitted_for_review",
     )
 
 
@@ -1532,10 +1209,9 @@ def send_guiding_principle_back_to_draft(
     db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User,
     *, comment: str,
 ) -> GuidingPrincipleVersion:
-    """`PROPOSED` -> `DRAFT`: this module's "reject"-equivalent (see
-    `enums.GuidingPrincipleStatus`'s own docstring). A comment is required
-    — the router enforces this before calling in, mirroring every other
-    mandatory-comment-on-rejection rule in this codebase."""
+    """`UNDER_REVIEW` -> `DRAFT`: this module's "reject"-equivalent (see `enums.GuidingPrincipleStatus`'s own docstring). A
+    comment is required — the router enforces this before calling in, mirroring every other mandatory-comment-on-rejection
+    rule in this codebase."""
     return _guiding_principle_transition(
         db, guiding_principle, current_version, GuidingPrincipleStatus.DRAFT, actor, action="sent_back",
         comment=comment,
@@ -1546,51 +1222,45 @@ def approve_guiding_principle(
     db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User,
     *, comment: str | None = None,
 ) -> GuidingPrincipleVersion:
-    """`PROPOSED` -> `APPROVED`; applies the approval separation rule first (`services.approval_separation`)."""
+    """`UNDER_REVIEW` -> `ACTIVE`: approval puts the Principle in effect. Applies the approval separation rule first
+    (`services.approval_separation`)."""
     approval_separation.enforce_record_approval(
         db, user=actor, artefact_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, record=guiding_principle, comment=comment,
     )
     return _guiding_principle_transition(
-        db, guiding_principle, current_version, GuidingPrincipleStatus.APPROVED, actor, action="approved",
-        comment=comment,
-    )
-
-
-def activate_guiding_principle(
-    db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User,
-    *, comment: str | None = None,
-) -> GuidingPrincipleVersion:
-    """`APPROVED` -> `ACTIVE`: the Guiding Principle is now formally in effect."""
-    return _guiding_principle_transition(
-        db, guiding_principle, current_version, GuidingPrincipleStatus.ACTIVE, actor, action="activated",
+        db, guiding_principle, current_version, GuidingPrincipleStatus.ACTIVE, actor, action="approved",
         comment=comment,
     )
 
 
 def supersede_guiding_principle(
-    db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User,
-    *, comment: str | None = None,
+    db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User, *, comment: str | None = None,
+    successor_id: uuid.UUID | None = None,
 ) -> GuidingPrincipleVersion:
-    """`ACTIVE` -> `SUPERSEDED`. Deliberately a plain status transition, for
-    the same reason `supersede_strategy`/`supersede_future_state` are — see
-    those functions' own docstrings. Recording *which* Guiding Principle
-    supersedes this one (a typed `ArtefactLink`) is
-    `create_guiding_principle_supersession`'s job."""
-    return _guiding_principle_transition(
-        db, guiding_principle, current_version, GuidingPrincipleStatus.SUPERSEDED, actor, action="superseded",
-        comment=comment,
+    """Withdraws the record with the reason Superseded (`services.withdrawal.withdraw`), naming `successor_id` as its
+    successor when given. The typed `Supersedes` link is `create_guiding_principle_supersession`'s job."""
+    from app.services import withdrawal
+
+    withdrawal.withdraw(
+        db, actor, GUIDING_PRINCIPLE_ARTEFACT_TYPE, guiding_principle.id,
+        withdrawal.EndRequest(
+            reason_kind="superseded", note=comment,
+            successor_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE if successor_id else None, successor_id=successor_id,
+        ),
     )
+    return get_current_guiding_principle_version_for_update(db, guiding_principle.id)
 
 
 def retire_guiding_principle(
-    db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User,
-    *, comment: str | None = None,
+    db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User, *, comment: str | None = None,
 ) -> GuidingPrincipleVersion:
-    """`APPROVED`/`ACTIVE` -> `RETIRED`."""
-    return _guiding_principle_transition(
-        db, guiding_principle, current_version, GuidingPrincipleStatus.RETIRED, actor, action="retired",
-        comment=comment,
+    """Withdraws the record with the reason Retired (`services.withdrawal.withdraw`)."""
+    from app.services import withdrawal
+
+    withdrawal.withdraw(
+        db, actor, GUIDING_PRINCIPLE_ARTEFACT_TYPE, guiding_principle.id, withdrawal.EndRequest(reason_kind="retired", note=comment),
     )
+    return get_current_guiding_principle_version_for_update(db, guiding_principle.id)
 
 
 # --- File-ownership resolution hook (Guiding Principle) ----------------------
@@ -1599,27 +1269,19 @@ def retire_guiding_principle(
 def resolve_guiding_principle_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
     """Resolves a `FileAsset` id to the project it belongs to, if it is
     attached to a **project-scoped** Guiding Principle directly
-    (`GuidingPrincipleFile`) or via a `GuidingPrincipleComment`
-    (`GuidingPrincipleCommentFile`) — exact mirror of `resolve_strategy_
-    file_project_id`/`resolve_future_state_file_project_id`. An org-scoped
+    (`GuidingPrincipleFile`) — exact mirror of `resolve_strategy_
+    file_project_id`. An org-scoped
     Guiding Principle's files are never resolved here — see those
     functions' own docstrings for why.
 
     Returns:
         The owning project's id, or `None` if `file_id` isn't attached to
-        a project-scoped Guiding Principle or its comment.
+        a project-scoped Guiding Principle.
     """
     direct_link = db.scalar(select(GuidingPrincipleFile).where(GuidingPrincipleFile.file_id == file_id))
     if direct_link is not None:
         guiding_principle = db.get(GuidingPrinciple, direct_link.guiding_principle_id)
         return guiding_principle.project_id if guiding_principle is not None else None
-
-    comment_link = db.scalar(select(GuidingPrincipleCommentFile).where(GuidingPrincipleCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(GuidingPrincipleComment, comment_link.comment_id)
-        if comment is not None:
-            guiding_principle = db.get(GuidingPrinciple, comment.guiding_principle_id)
-            return guiding_principle.project_id if guiding_principle is not None else None
 
     return None
 
@@ -1695,40 +1357,20 @@ def update_open_question(
     return open_question
 
 
-def archive_open_question(db: Session, open_question: OpenQuestion, actor: User) -> None:
-    """Soft-archives an Open Question — mirrors `archive_pain_point`."""
-    open_question.is_archived = True
-    open_question.archived_at = datetime.now(UTC)
-    open_question.archived_by = actor.id
-
-
-def unarchive_open_question(db: Session, open_question: OpenQuestion) -> None:
-    """Reverses `archive_open_question` — mirrors `unarchive_pain_point`."""
-    open_question.is_archived = False
-    open_question.archived_at = None
-    open_question.archived_by = None
-
-
 # --- Open Question lifecycle (branching) --------------------------------------
 
-# Legal `OpenQuestionStatus` transitions: `Open -> Investigating ->
-# {Withdrawn | Ready for Decision -> {Resolved | Withdrawn}}`.
+# Legal `OpenQuestionStatus` transitions: `Open -> Investigating -> Completed`, with `Abandoned` from either working state;
+# an Abandoned question is restarted at Open and a Completed one reopens as Investigating.
 _OQ_ALLOWED_TRANSITIONS: dict[OpenQuestionStatus, frozenset[OpenQuestionStatus]] = {
-    OpenQuestionStatus.OPEN: frozenset({OpenQuestionStatus.INVESTIGATING}),
-    OpenQuestionStatus.INVESTIGATING: frozenset(
-        {OpenQuestionStatus.READY_FOR_DECISION, OpenQuestionStatus.WITHDRAWN}
-    ),
-    OpenQuestionStatus.READY_FOR_DECISION: frozenset(
-        {OpenQuestionStatus.RESOLVED, OpenQuestionStatus.WITHDRAWN}
-    ),
-    OpenQuestionStatus.RESOLVED: frozenset(),
-    OpenQuestionStatus.WITHDRAWN: frozenset(),
+    OpenQuestionStatus.OPEN: frozenset({OpenQuestionStatus.INVESTIGATING, OpenQuestionStatus.ABANDONED}),
+    OpenQuestionStatus.INVESTIGATING: frozenset({OpenQuestionStatus.COMPLETED, OpenQuestionStatus.ABANDONED}),
+    OpenQuestionStatus.COMPLETED: frozenset({OpenQuestionStatus.INVESTIGATING}),
+    OpenQuestionStatus.ABANDONED: frozenset({OpenQuestionStatus.OPEN}),
 }
 
-# Content is locked at a terminal outcome (`RESOLVED`/`WITHDRAWN`);
-# `INVESTIGATING`/`READY_FOR_DECISION` stay editable so an owner can reassign
-# or adjust priority and due date while work continues.
-OPEN_QUESTION_LOCKED_STATUSES = frozenset({OpenQuestionStatus.RESOLVED, OpenQuestionStatus.WITHDRAWN})
+# Content is locked at an end (`COMPLETED`/`ABANDONED`); `INVESTIGATING` stays editable so an owner can reassign or adjust
+# priority and due date while work continues.
+OPEN_QUESTION_LOCKED_STATUSES = frozenset({OpenQuestionStatus.COMPLETED, OpenQuestionStatus.ABANDONED})
 
 
 def is_open_question_locked(open_question: OpenQuestion) -> bool:
@@ -1737,7 +1379,7 @@ def is_open_question_locked(open_question: OpenQuestion) -> bool:
 
 def _oq_transition(
     db: Session, open_question: OpenQuestion, new_status: OpenQuestionStatus, actor: User, *,
-    action: str, comment: str | None = None,
+    action: str, comment: str | None = None, audit: bool = True,
 ) -> OpenQuestion:
     """Validates `new_status` against `_OQ_ALLOWED_TRANSITIONS`, mutates
     `open_question.status` directly (no version snapshot — see module
@@ -1754,10 +1396,11 @@ def _oq_transition(
     )
     open_question.status = new_status
     db.flush()
-    log_event(
-        db, entity_type=OPEN_QUESTION_ARTEFACT_TYPE, entity_id=open_question.id, action=action, actor_id=actor.id,
-        project_id=open_question.project_id, detail={"comment": comment} if comment else None,
-    )
+    if audit:
+        log_event(
+            db, entity_type=OPEN_QUESTION_ARTEFACT_TYPE, entity_id=open_question.id, action=action, actor_id=actor.id,
+            project_id=open_question.project_id, detail={"comment": comment} if comment else None,
+        )
     return open_question
 
 
@@ -1766,30 +1409,11 @@ def investigate_open_question(db: Session, open_question: OpenQuestion, actor: U
     return _oq_transition(db, open_question, OpenQuestionStatus.INVESTIGATING, actor, action="investigating", comment=comment)
 
 
-def mark_open_question_ready_for_decision(
-    db: Session, open_question: OpenQuestion, actor: User, *, comment: str | None = None
-) -> OpenQuestion:
-    """`INVESTIGATING` -> `READY_FOR_DECISION`."""
-    return _oq_transition(
-        db, open_question, OpenQuestionStatus.READY_FOR_DECISION, actor, action="ready_for_decision", comment=comment,
-    )
-
-
-def withdraw_open_question(db: Session, open_question: OpenQuestion, actor: User, *, comment: str) -> OpenQuestion:
-    """`INVESTIGATING`/`READY_FOR_DECISION` -> `WITHDRAWN`. A comment is
-    required, mirroring every other mandatory-comment-on-a-negative-outcome
-    rule in this codebase (`reject_pain_point`/`mark_pain_point_duplicate`).
-    §9.4's "Close" capability — closing an Open Question without a Decision,
-    as distinct from `resolve_open_question`'s "Resolve through a
-    Decision"."""
-    return _oq_transition(db, open_question, OpenQuestionStatus.WITHDRAWN, actor, action="withdrawn", comment=comment)
-
-
 def resolve_open_question(db: Session, open_question: OpenQuestion, actor: User, *, comment: str | None = None) -> OpenQuestion:
-    """`READY_FOR_DECISION` -> `RESOLVED`. Deliberately a plain status
+    """`INVESTIGATING` -> `COMPLETED`. Deliberately a plain status
     transition here, not the actual "Create Decision from Open Question"
     workflow (§9.5) or its `ArtefactLink` — see module docstring."""
-    return _oq_transition(db, open_question, OpenQuestionStatus.RESOLVED, actor, action="resolved", comment=comment)
+    return _oq_transition(db, open_question, OpenQuestionStatus.COMPLETED, actor, action="completed", comment=comment)
 
 
 # --- File-ownership resolution hook (Open Question) --------------------------
@@ -1797,26 +1421,18 @@ def resolve_open_question(db: Session, open_question: OpenQuestion, actor: User,
 
 def resolve_open_question_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
     """Resolves a `FileAsset` id to the project it belongs to, if it is
-    attached to an Open Question directly (`OpenQuestionFile`) or via an
-    `OpenQuestionComment` (`OpenQuestionCommentFile`) — exact mirror of
+    attached to an Open Question directly (`OpenQuestionFile`) — exact mirror of
     `resolve_pain_point_file_project_id` (Open Question is project-scoped
     only, like Pain Point — no org-resource branch to not resolve here).
 
     Returns:
         The owning project's id, or `None` if `file_id` isn't attached to
-        an Open Question or its comment.
+        an Open Question.
     """
     direct_link = db.scalar(select(OpenQuestionFile).where(OpenQuestionFile.file_id == file_id))
     if direct_link is not None:
         open_question = db.get(OpenQuestion, direct_link.open_question_id)
         return open_question.project_id if open_question is not None else None
-
-    comment_link = db.scalar(select(OpenQuestionCommentFile).where(OpenQuestionCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(OpenQuestionComment, comment_link.comment_id)
-        if comment is not None:
-            open_question = db.get(OpenQuestion, comment.open_question_id)
-            return open_question.project_id if open_question is not None else None
 
     return None
 
@@ -1877,13 +1493,6 @@ def resolve_link_target_organization_id(db: Session, target_type: str, target_id
         if strategy is None:
             raise ValueError("Strategy not found.")
         return _resolve_scope_organization_id(db, organization_id=strategy.organization_id, project_id=strategy.project_id)
-    if target_type == FUTURE_STATE_ARTEFACT_TYPE:
-        future_state = db.get(FutureState, target_id)
-        if future_state is None:
-            raise ValueError("Future State not found.")
-        return _resolve_scope_organization_id(
-            db, organization_id=future_state.organization_id, project_id=future_state.project_id
-        )
     if target_type == PAIN_POINT_ARTEFACT_TYPE:
         pain_point = db.get(PainPoint, target_id)
         if pain_point is None:
@@ -1981,15 +1590,21 @@ class StrategyLinkKind(str, enum.Enum):
     DEFINES_FUTURE_STATE = "defines_future_state"
     REQUIRES_RESOLUTION_OF_OPEN_QUESTION = "requires_resolution_of_open_question"
     CONTRIBUTES_TO_STRATEGY = "contributes_to_strategy"
+    RELATED_TO_PAIN_POINT = "related_to_pain_point"
+    RELATED_TO_REQUIREMENT = "related_to_requirement"
+    RELATED_TO_GUIDING_PRINCIPLE = "related_to_guiding_principle"
 
 
 _STRATEGY_LINK_SPECS: dict[StrategyLinkKind, tuple[str, str | None, str | None]] = {
     StrategyLinkKind.DRIVES_REQUIREMENT: (ArtefactType.REQUIREMENT.value, "Drives", "Is driven by"),
-    StrategyLinkKind.DEFINES_FUTURE_STATE: (FUTURE_STATE_ARTEFACT_TYPE, "Defines", "Is defined by"),
+    StrategyLinkKind.DEFINES_FUTURE_STATE: (STRATEGY_ARTEFACT_TYPE, "Defines", "Is defined by"),
     StrategyLinkKind.REQUIRES_RESOLUTION_OF_OPEN_QUESTION: (
         OPEN_QUESTION_ARTEFACT_TYPE, "Requires resolution of", "Resolution is required by",
     ),
     StrategyLinkKind.CONTRIBUTES_TO_STRATEGY: (STRATEGY_ARTEFACT_TYPE, "Contributes to", "Is contributed to by"),
+    StrategyLinkKind.RELATED_TO_PAIN_POINT: (PAIN_POINT_ARTEFACT_TYPE, None, None),
+    StrategyLinkKind.RELATED_TO_REQUIREMENT: (ArtefactType.REQUIREMENT.value, None, None),
+    StrategyLinkKind.RELATED_TO_GUIDING_PRINCIPLE: (GUIDING_PRINCIPLE_ARTEFACT_TYPE, None, None),
 }
 
 
@@ -2048,7 +1663,9 @@ def create_strategy_supersession(
         link_type_id=link_type.id, created_by=actor.id, enforce_rules=False,  # fixed-semantic lifecycle step
     )
     old_current_version = get_current_version_for_update(db, old_strategy.id)
-    new_version = supersede_strategy(db, old_strategy, old_current_version, actor, comment=comment)
+    new_version = supersede_strategy(
+        db, old_strategy, old_current_version, actor, comment=comment, successor_id=new_strategy.id,
+    )
     return link, new_version
 
 
@@ -2079,7 +1696,7 @@ _PAIN_POINT_LINK_SPECS: dict[PainPointLinkKind, tuple[str, str | None, str | Non
     PainPointLinkKind.RAISES_OPEN_QUESTION: (OPEN_QUESTION_ARTEFACT_TYPE, "Raises", "Is raised by"),
     # `related to`: untyped — §6.6's own instruction to keep generic
     # association distinct from a causal/rationale-bearing typed link.
-    PainPointLinkKind.RELATED_TO_FUTURE_STATE: (FUTURE_STATE_ARTEFACT_TYPE, None, None),
+    PainPointLinkKind.RELATED_TO_FUTURE_STATE: (STRATEGY_ARTEFACT_TYPE, None, None),
     PainPointLinkKind.DUPLICATE_OF: (PAIN_POINT_ARTEFACT_TYPE, "Duplicate of", "Is duplicated by"),
 }
 
@@ -2172,85 +1789,9 @@ def create_guiding_principle_supersession(
         link_type_id=link_type.id, created_by=actor.id, enforce_rules=False,  # fixed-semantic lifecycle step
     )
     old_current_version = get_current_guiding_principle_version_for_update(db, old_guiding_principle.id)
-    new_version = supersede_guiding_principle(db, old_guiding_principle, old_current_version, actor, comment=comment)
-    return link, new_version
-
-
-# --- Future State relationships (§7) -------------------------
-
-
-class FutureStateLinkKind(str, enum.Enum):
-    """Which of §7's Future-State-sourced relationships `create_future_
-    state_link` should create — all untyped "linkable to" associations
-    (§7's own wording is generic, unlike Strategy/Pain Point/Guiding
-    Principle's specific causal verbs), per the typed/untyped split this
-    module's docstring explains. `RELATED_TO_DECISION` (§7's "linkable to
-    ... Decisions") is the reserved Decision-target relationship (module
-    docstring) and is not present here. `RELATED_TO_STRATEGY` isn't present
-    either — that relationship is `StrategyLinkKind.DEFINES_FUTURE_STATE`,
-    built once from Strategy's own side (§5.6's "Defines ->
-    Future State"), not duplicated from both ends."""
-
-    RELATED_TO_PAIN_POINT = "related_to_pain_point"
-    RELATED_TO_REQUIREMENT = "related_to_requirement"
-    RELATED_TO_GUIDING_PRINCIPLE = "related_to_guiding_principle"
-
-
-_FUTURE_STATE_LINK_SPECS: dict[FutureStateLinkKind, tuple[str, str | None, str | None]] = {
-    FutureStateLinkKind.RELATED_TO_PAIN_POINT: (PAIN_POINT_ARTEFACT_TYPE, None, None),
-    FutureStateLinkKind.RELATED_TO_REQUIREMENT: (ArtefactType.REQUIREMENT.value, None, None),
-    FutureStateLinkKind.RELATED_TO_GUIDING_PRINCIPLE: (GUIDING_PRINCIPLE_ARTEFACT_TYPE, None, None),
-}
-
-
-def create_future_state_link(
-    db: Session, *, future_state: FutureState, kind: FutureStateLinkKind, target_id: uuid.UUID, actor_id: uuid.UUID,
-) -> ArtefactLink:
-    """Creates one of §7's Future-State-sourced relationships."""
-    target_type, forward_name, reverse_name = _FUTURE_STATE_LINK_SPECS[kind]
-    source_organization_id = _resolve_scope_organization_id(
-        db, organization_id=future_state.organization_id, project_id=future_state.project_id
+    new_version = supersede_guiding_principle(
+        db, old_guiding_principle, old_current_version, actor, comment=comment, successor_id=new_guiding_principle.id,
     )
-    return create_context_strategy_link(
-        db, source_type=FUTURE_STATE_ARTEFACT_TYPE, source_id=future_state.id,
-        source_organization_id=source_organization_id, target_type=target_type, target_id=target_id,
-        forward_name=forward_name, reverse_name=reverse_name, actor_id=actor_id,
-        project_id=future_state.project_id,
-    )
-
-
-def create_future_state_supersession(
-    db: Session, *, new_future_state: FutureState, old_future_state: FutureState, actor: User,
-    comment: str | None = None,
-) -> tuple[ArtefactLink, FutureStateVersion]:
-    """Future State's own version of `create_strategy_supersession` — see
-    that function's own docstring for the shared shape/reasoning."""
-    if new_future_state.id == old_future_state.id:
-        raise ValueError("A Future State cannot supersede itself.")
-    new_org = _resolve_scope_organization_id(
-        db, organization_id=new_future_state.organization_id, project_id=new_future_state.project_id
-    )
-    old_org = _resolve_scope_organization_id(
-        db, organization_id=old_future_state.organization_id, project_id=old_future_state.project_id
-    )
-    if new_org != old_org:
-        raise ValueError("A Future State can only supersede another Future State in the same organisation.")
-    link_type = _get_or_create_cs_link_type(db, new_org, forward_name="Supersedes", reverse_name="Is superseded by")
-    if (
-        get_link_between(
-            db, source_type=FUTURE_STATE_ARTEFACT_TYPE, source_id=new_future_state.id,
-            target_type=FUTURE_STATE_ARTEFACT_TYPE, target_id=old_future_state.id, link_type_id=link_type.id,
-        )
-        is not None
-    ):
-        raise ValueError("This Future State already supersedes that one.")
-    link = create_link(
-        db, source_type=FUTURE_STATE_ARTEFACT_TYPE, source_id=new_future_state.id,
-        target_type=FUTURE_STATE_ARTEFACT_TYPE, target_id=old_future_state.id,
-        link_type_id=link_type.id, created_by=actor.id, enforce_rules=False,  # fixed-semantic lifecycle step
-    )
-    old_current_version = get_current_future_state_version_for_update(db, old_future_state.id)
-    new_version = supersede_future_state(db, old_future_state, old_current_version, actor, comment=comment)
     return link, new_version
 
 
@@ -2310,7 +1851,6 @@ def _build_link_type_seeds() -> tuple[LinkTypeSeed, ...]:
         (STRATEGY_ARTEFACT_TYPE, _STRATEGY_LINK_SPECS),
         (PAIN_POINT_ARTEFACT_TYPE, _PAIN_POINT_LINK_SPECS),
         (GUIDING_PRINCIPLE_ARTEFACT_TYPE, _GUIDING_PRINCIPLE_LINK_SPECS),
-        (FUTURE_STATE_ARTEFACT_TYPE, _FUTURE_STATE_LINK_SPECS),
         (OPEN_QUESTION_ARTEFACT_TYPE, _OPEN_QUESTION_LINK_SPECS),
     )
     for source_type, specs in by_source:
@@ -2323,7 +1863,7 @@ def _build_link_type_seeds() -> tuple[LinkTypeSeed, ...]:
                     allowed_source_types=(source_type,), allowed_target_types=(target_type,),
                 )
             )
-    for artefact_type in (STRATEGY_ARTEFACT_TYPE, FUTURE_STATE_ARTEFACT_TYPE, GUIDING_PRINCIPLE_ARTEFACT_TYPE):
+    for artefact_type in (STRATEGY_ARTEFACT_TYPE, GUIDING_PRINCIPLE_ARTEFACT_TYPE):
         seeds.append(
             LinkTypeSeed(
                 forward_name="Supersedes", reverse_name="Is superseded by",

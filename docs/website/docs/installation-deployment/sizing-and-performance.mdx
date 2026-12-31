@@ -71,7 +71,7 @@ flowchart TD
     C --> E["Active people at once →<br/>workers from the capacity table"]
     D --> E
     E --> F["Host RAM = backend + database + storage limits<br/>+ 1 GiB for the system"]
-    F --> G["Workers × (DB_POOL_SIZE + DB_MAX_OVERFLOW + 2)<br/>must stay under max_connections"]
+    F --> G["Workers × (DB_POOL_SIZE + DB_MAX_OVERFLOW + 4) + 3<br/>must stay under max_connections"]
 ```
 
 Throughput is **CPU-bound**: a worker is about one core of Python. On a 16-core Linux server giving the stack six cores for the API and three for the database, with projects of up to 1,000 requirements:
@@ -175,16 +175,53 @@ Measured on Docker on a developer Mac (four workers, 6 GiB), so read these as re
 | Median, 1-2 users | 100 requirements | 1,000 | 5,000 | 20,000 |
 |-------------------|------------------|-------|-------|--------|
 | A record's status; a list page's statuses and link columns | under 0.3 s | under 0.3 s | under 0.3 s | about 0.3 s |
-| Orphans only filter | 0.1 s | 0.6 s | 3 s | 18 s |
+| Orphans only filter | 0.1 s | 0.2 s | 0.8 s | under 18 s |
 | A matrix page, three levels | 0.2 s | 1.2 s | 5 s | 21 s |
 | Coverage | 0.7 s | 4 s | 22 s | 1.5 minutes (two parts, 53 and 35 s) |
 | Baseline check preview | 0.2 s | 1.6 s | 5 s | 22 s |
-| Governance health on demand with every check | 0.4 s | 1.7 s | 9 s | 41 s |
+| Governance health on demand with every check | 0.4 s | 1.0 s | 6.1 s | under 41 s |
+
+The orphan filter and Governance health were made faster and measured again at 1,000 and 5,000 requirements only; "under" marks the earlier figure.
 
 - Matrices, coverage and baseline checks read every link of the project each time; nothing is stored, so they grow with the project and show a progress indicator while they run.
 - Above about **4,000 records** of all types, choose a Governance health snapshot mode if baseline checks are enabled; a snapshot reads in under 0.1 s at any size.
 - **Nested projects** cost in proportion to every requirement below the parent. Over 31 child projects of 100 requirements each, every traceability view stays within about 5 s. Over 31 projects of 1,000 (31,000 requirements): a matrix page takes about 50 s, the first page of record statuses 2 s, a status filter 18 s and coverage 11 s.
 - Behind a reverse proxy, allow at least 180 s for a response ([TLS and reverse proxy](./tls-and-reverse-proxy.md)): nginx's 60 s default can cut off a large project's coverage or report.
+
+### With a governance policy in force
+
+A policy of 11 traceability rules, and the same policy grown to 100 rules, over the same records (Linux server, four workers, 6 cores, 7.6 GiB, 2026-12-28, commit `2ed9af31`).
+
+| Median, 1-2 users | No policy | 11 rules | 100 rules |
+|---|---|---|---|
+| Link a decision to a requirement, 5,000 requirements | 38 ms | 38 ms | 39 ms |
+| Approve a decision whose rules are met, 1,000 | 51 ms | 79 ms | 83 ms |
+| Statuses of a 50-record page, 1,000 | 39 ms | 54 ms | 58 ms |
+| Governance health with every check, 1,000 / 5,000 | 0.42 / 3.3 s | 0.53 / 3.7 s | 0.53 / 3.7 s |
+
+- **The number of rules has almost no effect**: having a policy adds about 30 ms to an approval, and 100 rules cost no more than 11.
+- The same requests took two to three times longer on a developer Mac.
+
+## Exports, and several organisations on one server
+
+A project or organisation export reads everything it contains, so it is the heaviest single request.
+
+| Export (Linux server, as above) | 1,000 requirements | 5,000 |
+|---|---|---|
+| Project | 7.4 s | 34 s |
+| Organisation | 7.7 s | 34 s |
+
+A large export is prepared in the background and the person is notified when the file is ready ([Exporting and importing](../core-features/zip-export-import.md)). A worker that has produced one at 5,000 requirements keeps about 1.4 GiB, so four workers need the 5 GiB backend limit.
+
+Two organisations on one server have the same capacity as one organisation of the same total size, and neither can read the other's data. They do share the processors. The mean response of one organisation's people, at four requests a second:
+
+| The other organisation | Linux server | Developer Mac |
+|---|---|---|
+| Idle | 37 ms | 121 ms |
+| Equally busy | 74 ms | 189 ms |
+| Four people exporting without pause | 304 ms | 778 ms |
+
+A [limit for each organisation](../workflows/server-administration.md#limits-for-each-organisation) restricts how many large operations (exports, imports, reports) it runs at once. These figures were measured without a limit; its effect has not been measured.
 
 ## What the database spends time on
 
@@ -199,8 +236,7 @@ Measured on Docker on a developer Mac (four workers, 6 GiB), so read these as re
 - **Synthetic, deterministic data.** Real projects differ; use the tiers to bound a deployment, not predict it.
 - **One server was shared with production** (its latency is pessimistic) and the Pi and Dell were dedicated; the Dell was run at a later commit that differs in documentation only.
 - **20,000 requirements is a floor for memory**: both worker counts reached the 9.5 GiB cap used in the test.
-- **Not measured:** a Raspberry Pi with four workers, boards under 8 GiB, the frontend and MCP server containers under load (they use about 11 and 57 MiB idle), and organisation-owned records and attachments in the generated data.
-- **A reports rebuild is in progress**, so report generation memory is not covered here.
+- **Not measured:** a Raspberry Pi with four workers, boards under 8 GiB, the frontend and MCP server containers under load (they use about 11 and 57 MiB idle), the memory a report takes to produce, and organisation-owned records and attachments in the generated data.
 
 ## Re-measure when
 

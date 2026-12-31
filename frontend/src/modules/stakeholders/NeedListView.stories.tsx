@@ -13,7 +13,7 @@ const meta: Meta<typeof NeedListView> = {
   decorators: [withStatefulAuth(buildUser()), (Story) => <MemoryRouter><Story /></MemoryRouter>],
   args: {
     needs: [buildNeed(), buildNeed({ id: "need-2", name: "Audit without a meeting", status: "draft", unique_code: "NEED-002" })],
-    ariaLabel: "Stakeholder Needs",
+    ariaLabel: "Stakeholder needs",
     sectionKey: "stakeholders.needs.list",
     emptyText: "No Stakeholder Needs recorded for this project yet.",
     includeArchived: false,
@@ -28,7 +28,7 @@ type Story = StoryObj<typeof NeedListView>;
 /** Status goes through its label map; a need has no Type or Scope column, and no New button when created elsewhere. */
 export const ListsNeedsWithLabelledStatus: Story = {
   play: async ({ canvasElement }) => {
-    const table = within(within(canvasElement).getByRole("table", { name: "Stakeholder Needs" }));
+    const table = within(within(canvasElement).getByRole("table", { name: "Stakeholder needs" }));
     await expect(table.getByText("Draft")).toBeInTheDocument();
     await expect(table.getByText("Active")).toBeInTheDocument();
     await expect(table.queryByText("draft")).not.toBeInTheDocument();

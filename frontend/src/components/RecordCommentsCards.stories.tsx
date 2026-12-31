@@ -44,3 +44,26 @@ export const PinnedThreadsOfOtherRecordsAreNotListedAsOwnComments: Story = {
     await expect(canvas.queryByText("Pinned elsewhere.")).toBeNull();
   },
 };
+
+export const AuthorAttachesAFileAndDeletesTheComment: Story = {
+  args: {
+    projectId: "project-1", artefactType: "architecture_element", recordId: "el-1", currentUserId: "user-1",
+    client: fakeRecordComments({ can_pin: false, comments: [buildComment({ id: "c-1", body: "Own note." })] }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const fake = args.client as ReturnType<typeof fakeRecordComments>;
+    await expect(await canvas.findByText("Own note.")).toBeInTheDocument();
+    const input = canvasElement.querySelector<HTMLInputElement>('input[type="file"]');
+    await userEvent.upload(input!, new File(["data"], "trace.txt", { type: "text/plain" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Add a comment" }), "With a file");
+    await userEvent.click(canvas.getByRole("button", { name: "Add comment" }));
+    await waitFor(() => expect(fake.state().comments.find((c) => c.body === "With a file")?.attachments).toHaveLength(1));
+    await expect(await canvas.findByText("trace.txt")).toBeInTheDocument();
+
+    await userEvent.click(canvas.getAllByRole("button", { name: "Delete comment" })[0]);
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Delete comment" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Delete comment" }));
+    await waitFor(() => expect(fake.state().comments).toHaveLength(1));
+  },
+};

@@ -19,19 +19,20 @@ from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, String, and_, case, cast, exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.change_request import ChangeRequest, ReviewComment
+from app.models.change_request import ChangeRequest
 from app.models.custom_field import CustomFieldEntityKind
 from app.models.engagement import Subscription
 from app.models.enums import (
+    ArtefactType,
     ChangeRequestStatus,
     PrincipalType,
     ProjectRole,
     RequirementLevel,
     RequirementStatus,
-    ReviewTargetType,
 )
 from app.models.organization import Organization
 from app.models.project import Project, ProjectCategory, ProjectComponent, ProjectStage
+from app.models.record_comment import RecordComment
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_type import ProjectRequirementType, RequirementTypeDefinition
@@ -41,12 +42,14 @@ from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.services import component_stages, engagement, record_extensions
 from app.services import tags as tag_service
 from app.services.artefact_changes import notify_artefact_changed, requirement_content_changed
+from app.services.current_versions import primed_current_version
 from app.services.custom_fields import validate_custom_field_values
 from app.services.external_reference_surfaces import reference_clause
 from app.services.list_sort import apply_direction, code_order_columns, instant, text_order_column
 from app.services.lookups import present, project_or_404
 from app.services.principals import principal_columns, principal_labels, principal_ref, validate_principal
 from app.services.rbac import lock_project_for_update, lock_row_for_update
+from app.services.requirement_state import live_requirement
 from app.services.requirement_types import matching_type_row_ids, resolve_requirement_type
 from app.services.requirement_types import type_names as requirement_type_names
 
@@ -56,13 +59,16 @@ if TYPE_CHECKING:
 # The project roles that may edit a requirement (a status change to Approved additionally needs the manager role).
 CAN_EDIT_ROLES = (ProjectRole.PROJECT_MANAGER, ProjectRole.PROJECT_ADMINISTRATOR, ProjectRole.STAKEHOLDER)
 
-# C-G-11: completion is an overlay marker on APPROVED (`Requirement.is_completed`), not a separate status,
-# so a completed requirement is still APPROVED and this set has one member.
-LOCKED_STATUSES = {RequirementStatus.APPROVED}
+# C-G-11: completion is an overlay marker on APPROVED (`Requirement.is_completed`), not a separate status.
+# An ended requirement (Withdrawn or Abandoned) is frozen as well; Reinstate or Restart is its way back.
+LOCKED_STATUSES = {RequirementStatus.APPROVED, RequirementStatus.WITHDRAWN, RequirementStatus.ABANDONED}
 
 
 def get_current_version(db: Session, requirement_id: UUID) -> RequirementVersion:
     """Returns the current (valid_to IS NULL) version row for a requirement."""
+    primed = primed_current_version(RequirementVersion, requirement_id)
+    if primed is not None:
+        return primed
     version = db.scalar(
         select(RequirementVersion).where(
             RequirementVersion.requirement_id == requirement_id, RequirementVersion.valid_to.is_(None)
@@ -390,42 +396,21 @@ def apply_new_version(
     )
     db.add(new_version)
     changed_fields = requirement_content_changed(current_version, new_version)
-    if new_version.status == RequirementStatus.ARCHIVED and current_version.status != RequirementStatus.ARCHIVED:
-        _announce_change(db, requirement, actor, "archived", "archived")
+    if new_version.status == RequirementStatus.WITHDRAWN and current_version.status != RequirementStatus.WITHDRAWN:
+        _announce_change(db, requirement, actor, "withdrawn", "withdrawn")
     elif changed_fields:
         _announce_change(db, requirement, actor, "content_changed", f"changed {', '.join(changed_fields)}")
     return new_version
 
 
 def _announce_change(
-    db: Session, requirement: Requirement, actor: User, kind: Literal["content_changed", "archived"], what: str,
+    db: Session, requirement: Requirement, actor: User, kind: Literal["content_changed", "archived", "withdrawn", "reinstated"], what: str,
 ) -> None:
     """Tells the modules a requirement changed (see `notify_artefact_changed`)."""
     notify_artefact_changed(db, ArtefactChange(
         artefact_type="requirement", artefact_id=requirement.id, project_id=requirement.project_id,
         kind=kind, summary=f"{requirement.unique_code} {what}", actor_id=actor.id,
     ))
-
-
-def archive_requirement(db: Session, requirement: Requirement, actor: User) -> None:
-    """Soft-archives a requirement, preserving its full version history (C-A-06),
-    and tells the modules (a dependent may now rest on an archived requirement)."""
-    requirement.is_archived = True
-    requirement.archived_at = datetime.now(UTC)
-    requirement.archived_by = actor.id
-    _announce_change(db, requirement, actor, "archived", "archived")
-
-
-def unarchive_requirement(db: Session, requirement: Requirement, actor: User) -> None:
-    """Restores an archived requirement to the active list, undoing
-    `archive_requirement`. Mirrors `routers.projects::unarchive_project`'s
-    shape: unconditional (no already-active guard), so calling this on a
-    requirement that isn't archived is a harmless no-op rather than an
-    error — same idempotency contract the project endpoint already has.
-    """
-    requirement.is_archived = False
-    requirement.archived_at = None
-    requirement.archived_by = None
 
 
 def set_keywords(db: Session, requirement: Requirement, keywords: list[str], actor_id: UUID | None = None) -> None:
@@ -444,7 +429,7 @@ def get_keywords(db: Session, requirement_id: UUID) -> list[str]:
 
 # --- list filtering (shared by the list endpoint and the record table export) ----------------------
 
-OPEN_CR_STATUSES = (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.IN_REVIEW)
+OPEN_CR_STATUSES = (ChangeRequestStatus.UNDER_REVIEW,)
 """Change request statuses that count as "open" for a requirement's list badge."""
 
 
@@ -504,7 +489,7 @@ def prefetch_for_list(db: Session, requirement_ids: list[UUID], current_user_id:
         Subscription.entity_type == "requirement",
         Subscription.entity_id.in_(requirement_ids),
     )).all())
-    prefetch.comment_counts = engagement.get_comment_counts(db, ReviewTargetType.REQUIREMENT, requirement_ids)
+    prefetch.comment_counts = engagement.get_comment_counts(db, ArtefactType.REQUIREMENT.value, requirement_ids)
     prefetch.open_change_request = set(present(db.scalars(select(ChangeRequest.requirement_id).where(  # query-order-ok: collected into a set
         ChangeRequest.requirement_id.in_(requirement_ids), ChangeRequest.status.in_(OPEN_CR_STATUSES),
     )).all()))
@@ -522,7 +507,7 @@ class RequirementFilters:
     when component phases are on, else the stage's) has this name.
     """
 
-    include_archived: bool = False
+    open_only: bool = False
     is_completed: bool | None = None
     component_ids: tuple[UUID, ...] = ()
     category_ids: tuple[UUID, ...] = ()
@@ -581,7 +566,7 @@ class FilteredRows:
     Attributes:
         rows: The matching rows (the requested page when `limit` was given), in the requested order.
         total: How many rows match the filters, before paging.
-        unfiltered: How many requirements the project has before any filter beyond archived visibility.
+        unfiltered: How many requirements the project has before any filter beyond whether ended ones are listed.
     """
 
     rows: list[ListRow]
@@ -597,7 +582,7 @@ class FilteredRequirements:
         requirements: The matching requirements, in component/category order when asked.
         prefetch: The lookups for exactly those rows (versions, people, counts); empty when the caller asked
             for none (`prefetch=False`).
-        unfiltered: How many requirements the project has before any filter beyond archived visibility.
+        unfiltered: How many requirements the project has before any filter beyond whether ended ones are listed.
     """
 
     requirements: list[Requirement]
@@ -684,6 +669,30 @@ def list_sort_column(sort: str | None) -> str | None:
     return column if column in LIST_SORT_COLUMNS else None
 
 
+def requirement_sort_values(db: Session, requirement_ids: Sequence[UUID], sort: str) -> dict[UUID, Any]:
+    """The value each requirement is ordered by for a sort whose value is in no column of its table, in one statement.
+
+    Args:
+        db: Active session (read only).
+        requirement_ids: The requirements being ordered.
+        sort: One of `ROW_ORDER_COLUMNS`, or `component` for the project's component, category and manual order.
+
+    Returns:
+        `{requirement id: comparable}`; one with no value (no target stage) is absent.
+    """
+    if not requirement_ids:
+        return {}
+    expression = _row_order_expression(sort)
+    order = [expression] if expression is not None else [
+        ProjectComponent.sort_order, ProjectCategory.sort_order, RequirementVersion.sort_order,
+    ]
+    rows = db.execute(  # query-order-ok: fills a dict keyed by id
+        _with_order_tables(select(Requirement.id, *order), sort).where(Requirement.id.in_(requirement_ids))
+    ).all()
+    # A text value is compared by its characters as the database compares it, so a tuple keeps it out of the natural order.
+    return {row[0]: tuple(row[1:]) for row in rows if row[1] is not None}
+
+
 def list_row_sort_value(row: ListRow, column: str) -> Any:
     """The value a `ListRow` is ordered by for `column` (one of `LIST_SORT_COLUMNS` or `ROW_ORDER_COLUMNS`): the order a
     widened scope applies in Python after joining several projects' rows, the same as the database's order for one project."""
@@ -718,6 +727,24 @@ def _sql_order(sort: str | None, descending: bool) -> list:
         }[column_key]
         keys = apply_direction(columns, descending)
     return [*keys, Requirement.created_at, Requirement.id]
+
+
+def _with_order_tables(query: Any, sort: str | None) -> Any:
+    """`query` over `Requirement` joined to its current version and to the tables the order for `sort` reads."""
+    query = query.outerjoin(RequirementVersion, and_(
+        RequirementVersion.requirement_id == Requirement.id, RequirementVersion.valid_to.is_(None),
+    ))
+    if list_sort_column(sort) is None:
+        query = query.join(ProjectComponent, ProjectComponent.id == Requirement.component_id).join(
+            ProjectCategory, ProjectCategory.id == Requirement.category_id,
+        )
+    if sort == "target":
+        query = query.outerjoin(ProjectStage, ProjectStage.id == RequirementVersion.target_stage_id)
+    if sort == "type":
+        query = query.outerjoin(
+            ProjectRequirementType, ProjectRequirementType.id == RequirementVersion.project_type_id,
+        ).outerjoin(RequirementTypeDefinition, RequirementTypeDefinition.id == ProjectRequirementType.org_type_id)
+    return query
 
 
 def _alias_clause(*where: ColumnElement[bool]) -> ColumnElement[bool]:
@@ -755,8 +782,8 @@ def filter_requirement_rows(
         HTTPException: 500 if a requirement has no current version (broken data).
     """
     conditions = [Requirement.project_id == project_id]
-    if not filters.include_archived:
-        conditions.append(Requirement.is_archived.is_(False))
+    if filters.open_only:
+        conditions.append(live_requirement())
     unfiltered = db.scalar(select(func.count()).select_from(Requirement).where(*conditions)) or 0
 
     if filters.is_completed is not None:
@@ -816,29 +843,13 @@ def filter_requirement_rows(
         ))
     if filters.has_comments:
         conditions.append(exists().where(
-            ReviewComment.target_type == ReviewTargetType.REQUIREMENT, ReviewComment.target_id == Requirement.id,
+            RecordComment.artefact_type == ArtefactType.REQUIREMENT.value, RecordComment.record_id == Requirement.id,
         ))
     if filters.only_watched:
         conditions.append(exists().where(
             Subscription.subscriber_type == PrincipalType.USER.value, Subscription.subscriber_id == current_user_id,
             Subscription.entity_type == "requirement", Subscription.entity_id == Requirement.id,
         ))
-
-    def joined(query):
-        query = query.outerjoin(RequirementVersion, and_(
-            RequirementVersion.requirement_id == Requirement.id, RequirementVersion.valid_to.is_(None),
-        ))
-        if list_sort_column(sort) is None:
-            query = query.join(ProjectComponent, ProjectComponent.id == Requirement.component_id).join(
-                ProjectCategory, ProjectCategory.id == Requirement.category_id,
-            )
-        if sort == "target":
-            query = query.outerjoin(ProjectStage, ProjectStage.id == RequirementVersion.target_stage_id)
-        if sort == "type":
-            query = query.outerjoin(
-                ProjectRequirementType, ProjectRequirementType.id == RequirementVersion.project_type_id,
-            ).outerjoin(RequirementTypeDefinition, RequirementTypeDefinition.id == ProjectRequirementType.org_type_id)
-        return query.where(*conditions)
 
     def matching_count() -> int:
         """How many requirements match, counted from the requirement table alone unless a filter reads the version
@@ -860,7 +871,8 @@ def filter_requirement_rows(
         Requirement.id, Requirement.unique_code, Requirement.created_at, Requirement.updated_at,
         RequirementVersion.name, RequirementVersion.status, RequirementVersion.sort_order,
     ]
-    query = joined(select(*columns, *([row_order] if row_order is not None else []))).order_by(*_sql_order(sort, descending))
+    query = _with_order_tables(select(*columns, *([row_order] if row_order is not None else [])), sort)
+    query = query.where(*conditions).order_by(*_sql_order(sort, descending))
     if paged_in_sql and limit is not None:
         query = query.limit(limit).offset(offset)
     rows = [

@@ -10,6 +10,7 @@ import { buildPersona, buildStakeholder, buildStakeholderGroup, buildStakeholder
 import { PeoplePage } from "./PeoplePage";
 import type { EffectivePersonaType, Persona, Stakeholder, StakeholderGroup } from "./types";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
+import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
 
 const PROJECT_ID = "project-1";
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/stakeholders`;
@@ -468,5 +469,14 @@ export const AGroupExportIsNotOfferedWhileAStatusFilterExcludesEveryGroup: Story
     const menu = await openListMenu(canvas);
     await waitFor(() => expect(menu.queryByText("Groups")).not.toBeInTheDocument());
     await expect(menu.getByText("Personas")).toBeInTheDocument();
+  },
+};
+
+/** On a desktop window the Name column keeps its floor width, so a long name is read over a few lines. */
+export const LongNameStaysReadable: Story = {
+  decorators: [(Story) => <div style={{ width: DESKTOP_CONTENT_WIDTH }}><Story /></div>],
+  beforeEach: () => mockApis(),
+  play: async ({ canvasElement }) => {
+    await expectNameReadable(await within(canvasElement).findByRole("table"), "Name");
   },
 };

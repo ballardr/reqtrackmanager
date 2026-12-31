@@ -1,4 +1,4 @@
-"""Tests for Stakeholder Groups.
+"""Tests for Stakeholder groups.
 
 Covers: the tree (create/rename/move, sibling names, cycle and depth guards),
 scope rules (org vs project groups and members, cross-org isolation), transitive

@@ -28,6 +28,7 @@ import { useOrgLabelCapitalized } from "../context/BrandingContext";
 import { ProjectContext } from "../context/ProjectContextValue";
 import { useStrings } from "../context/TerminologyContext";
 import { useActivityColumnChoice } from "../hooks/useActivityColumns";
+import { usePageListEmpty } from "../hooks/usePageListEmpty";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useRestoredRowCount } from "../hooks/useListPosition";
 import { useUrlChoice, useUrlFlag, useUrlList, useUrlSort, useUrlText } from "../hooks/useUrlFilter";
@@ -212,7 +213,7 @@ export function ProjectHistoryPage() {
   }
 
   const rows = useMemo(() => toActivityRows(entries ?? []), [entries]);
-  const shown = useActivityColumnChoice("project_history", projectId);
+  const shown = useActivityColumnChoice("project_history", projectId, usePageListEmpty(entries));
 
   const emptyState = (
     <div className="stack" style={{ alignItems: "flex-start" }}>

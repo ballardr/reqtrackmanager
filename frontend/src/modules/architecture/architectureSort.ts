@@ -79,7 +79,7 @@ export const DIAGRAM_ROW_SORT_VALUES: Values<DiagramListRow> = {
   code: (r) => common(r).unique_code,
   name: (r) => common(r).name,
   type: (r) => DIAGRAM_KIND_LABEL[r.kind satisfies DiagramKind],
-  folder: (r) => (r.kind === "block" ? r.source.folder_path : null),
+  folder: (r) => r.source.folder_path,
   scope: rowElementText,
   boxes: rowContents,
   toggles: (r) => (r.kind === "block" ? r.source.toggle_count : null),

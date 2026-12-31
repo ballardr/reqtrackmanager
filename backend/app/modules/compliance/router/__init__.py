@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.modules.compliance.reports_definitions import REPORT_ROUTERS
 from app.modules.compliance.router import (
     action_types,
     mapping_relationship_types,
@@ -45,3 +46,4 @@ router.include_router(mapping_relationship_types.router, prefix=_PREFIX)
 router.include_router(requirement_mappings.router, prefix=_PREFIX)
 router.include_router(org_dashboard.router, prefix=_PREFIX)
 router.include_router(standard_reviews.router, prefix=_PREFIX)
+router.include_router(REPORT_ROUTERS.org, prefix=_PREFIX)

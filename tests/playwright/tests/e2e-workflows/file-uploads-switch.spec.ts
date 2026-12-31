@@ -38,7 +38,7 @@ test("a server administrator disables uploads and the avatar control becomes una
 
   await test.step("disable uploads in server administration", async () => {
     await page.goto("/server/management");
-    await selectServerManagementGroup(page, "File uploads");
+    await selectServerManagementGroup(page, "File uploads and limits");
     const toggle = page.getByRole("switch", { name: "Allow file uploads" });
     await expect(toggle).toBeChecked();
     await toggle.click();
@@ -56,7 +56,7 @@ test("a server administrator disables uploads and the avatar control becomes una
 
   await test.step("enabling uploads restores the control", async () => {
     await page.goto("/server/management");
-    await selectServerManagementGroup(page, "File uploads");
+    await selectServerManagementGroup(page, "File uploads and limits");
     await page.getByRole("switch", { name: "Allow file uploads" }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("The file upload setting was saved.")).toBeVisible();

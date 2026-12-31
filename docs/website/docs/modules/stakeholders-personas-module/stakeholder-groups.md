@@ -30,7 +30,7 @@ flowchart TD
 
 | | Organisation group | Project group |
 | --- | --- | --- |
-| Managed in | Organisation resources → **Stakeholder Groups** | The project's **Groups** page |
+| Managed in | Organisation resources → **Stakeholder groups** | The project's **Groups** page |
 | Parent can be | An organisation group | An organisation group, or a group of the same project |
 | Members can be | Organisation Stakeholders only | Organisation Stakeholders and the project's own |
 | Seen by | Every project in the organisation | That project only |
@@ -41,7 +41,7 @@ A project sees the organisation's groups read-only and can nest its own groups u
 
 The groups are drawn as a grid with the columns **Name**, **Code**, **Members** (a count), **Scope** (in a project) and **Rule** (the "one branch" setting). A group with child groups is a folder row: its name opens and closes it, and the folders you close stay closed on your next visit. A group without child groups is a plain row; its name selects it.
 
-Create a group from **New group**, or from **Add group under** in a row's **⋮** menu. **Edit** renames it, changes its description and the "one branch" setting, and moves it by choosing a new parent (a group can't be moved under itself or its own descendants, and trees are limited to 10 levels). **Move up** and **Move down** reorder siblings. Select a group, by its name or its **Members** count, to see its members under the grid, including those in groups beneath it, and to add or remove Stakeholders directly; a member who is only in a child group is listed as "Via a child group" and is removed from that group instead.
+Create a group from **New group**, or from **Add group under** in a row's **⋮** menu. **Edit** renames it, changes its description and the "one branch" setting, and moves it by choosing a new parent (a group can't be moved under itself or its own descendants, and trees are limited to 10 levels). The [drag handle](../../core-features/search-filtering-and-view-mode.md#changing-the-order-of-a-list) of a row changes its order among its siblings. Select a group, by its name or its **Members** count, to see its members under the grid, including those in groups beneath it, and to add or remove Stakeholders directly; a member who is only in a child group is listed as "Via a child group" and is removed from that group instead.
 
 **Delete** removes the group's memberships and moves its child groups up one level. No Stakeholder is deleted. The confirmation states how many memberships and child groups are affected. Deletion is refused if moving a child up would give it the same name as one of its new siblings — rename one first.
 
@@ -61,7 +61,7 @@ The Stakeholders list (on the [People page](./people-page.md), with only Stakeho
 - a **Group** filter, which includes Stakeholders in that group's descendants unless **Directly in the group only** is ticked;
 - **Group by**, listing the top-level groups. Choosing one adds a column named for it showing each Stakeholder's branch and orders the list by branch, with Stakeholders outside it last.
 
-The same filters are available to an AI assistant through the `group_id` and `direct_only` options on `list_stakeholders`.
+The same filters are available to an AI assistant through the `group_id` and `direct_only` filters of `list_records` for the record type `stakeholder`.
 
 ## Creating groups from the free-text field
 
@@ -69,7 +69,7 @@ Stakeholders already have a free-text **Organisation / group**. **Create from Or
 
 ## Permissions and audit
 
-Viewing needs only the Stakeholders sub-component to be on. Creating, changing, deleting and assigning needs the same rights as managing Stakeholders: **Stakeholder Owner** in a project, **Organisation Stakeholder Owner** for organisation groups (or the equivalent admin roles, or a fine-grained grant on Stakeholder Groups). Each change is audit-logged with ids only, never names. Permanently deleting a Stakeholder removes it from every group.
+Viewing needs only the Stakeholders sub-component to be on. Creating, changing, deleting and assigning needs the same rights as managing Stakeholders: **Stakeholder Owner** in a project, **Organisation Stakeholder Owner** for organisation groups (or the equivalent admin roles, or a fine-grained grant on Stakeholder groups). Each change is audit-logged with ids only, never names. Permanently deleting a Stakeholder removes it from every group.
 
 Stakeholder groups can be the target of a relationship from other records. On a project's **Groups** page the selected group has a **Links** panel that shows them, including the Workflow Capture workflows whose lanes name the group. Groups are included in organisation and project exports and imports; an import skips, with a warning, a group whose organisation parent or a member it can't find.
 

@@ -24,7 +24,7 @@ TEMPLATE_NAMES = {spec.name for spec in seed_template_projects.SPECS}
 @pytest.fixture
 def routed(client, monkeypatch):
     """Routes the seed scripts' `httpx` calls to the test client."""
-    route_seed_httpx(client, monkeypatch, seed_demo_data, seed_template_projects)
+    route_seed_httpx(client, monkeypatch)
     return client
 
 

@@ -8,6 +8,8 @@
 
 /** Help text for the System Architecture module's form fields, passed as `help` to the shared field components. */
 export const ARCHITECTURE_HELP = {
+  autosave:
+    "On: changes to the drawing are saved a few seconds after you stop editing.\nOff: changes are kept as a draft in this browser until you press Save.\nThe setting is yours and applies to every diagram, workflow and overview.",
   interchangeFile: "A System Architecture JSON file exported from a project. Its elements, connections, diagrams and state machine diagrams are added to this project with new codes; nothing already here is changed. Comments, authors, requirement links and sharing are not in the file.",
   allocationSuggested: "Suggested allocations come from placement: an element placed in a requirement's component is suggested for each requirement of that component that is not yet allocated to it. A suggestion becomes a link only when accepted.\nAccept: creates an \"Allocated to\" link.\nDismiss: hides the suggestion. It returns if the element leaves the component and is placed there again.",
   diagramTextBlock: "The diagram as one line per record, for typing and pasting in bulk. Preview lists every change before anything is stored.\nELM-001 \"Name\" [Type]: an element; indent two spaces to put it inside the element above.\nCON-004: ELM-001 -> ELM-002 [Type]: a connection.\nA line starting with + creates a record; other lines can name it as +name.\nA line states the whole record, so an attribute left out is emptied; the layout attributes via, bends and shape are kept.\nRemoving an element line takes it off this diagram and keeps the element. Removing a connection line changes nothing, because a connection is drawn whenever both ends are on the diagram.",
@@ -88,6 +90,7 @@ export const ARCHITECTURE_HELP = {
   diagramScope: "The element whose inside the diagram shows: its child elements are the ones offered and placed. Leave it empty for the system context, which shows the top-level elements.",
   diagramConnectionDetail: "Off draws plain lines; several connections between the same two boxes collapse into one. On draws each connection with its type, protocol and colour.",
   diagramPopulate: "Places the scope element's child elements (or the top-level elements for the system context) on the diagram in a grid. You can move, add and remove boxes afterwards.",
+  elementDiagram: "The block diagram that will show this element. A diagram that already shows it, and one that is withdrawn or abandoned, is not listed. The element is placed in the first free position, and you can move it in the diagram's editor.",
   diagramActivate: "Creates the diagram as Active instead of Draft. A diagram has no approval step, so this needs no more than permission to create.",
   diagramConnectTo: "Starts a new connection from the selected element to the one you choose, the same as drawing a line between the two boxes. Use it when you cannot drag with a pointer.",
   lineVertices: "The points a line passes through between its two ends, so it can go round another box or cross another line cleanly. Drag the small dot in the middle of a segment of the selected line to add one, drag a vertex to move it, and double-click a vertex or press Delete on it to remove it. X and Y are positions on the drawing: use them when you cannot drag with a pointer. With no vertices the line follows its shape.",
@@ -105,10 +108,11 @@ export const ARCHITECTURE_HELP = {
   toggleMembers: "Elements and connections chosen manually. They belong to the switch together with those its rule matches.",
   connectionPrompt: "Connections are real records: this one is created in the model and drawn here, and it appears on both elements and in the Connections list.",
   folderField: "Where the record is listed. Folders only organise the list; they never change the model, a diagram or a report. Leave it empty for the top level.",
-  folderFilter: "Shows the records in the chosen folder. With Include sub-folders ticked it also shows everything in the folders below it. Folders are made from the actions menu above the list (New folder); once a folder is chosen the menu also offers Edit folder and Delete folder. Each list has its own folders.",
+  folderFilter: "Shows the records in the chosen folder. With Include sub-folders ticked it also shows everything in the folders below it. Folders are made from the actions menu above the list (New folder); once a folder is chosen the menu also offers Edit folder and Delete folder. Each list has its own folders; block diagrams and state machine diagrams share the folders of the Diagrams list.",
   folderPicker: "Narrows the list to the elements of the chosen owners and folders. Each owner (this project, the organisation, another project) lists only the folders that lead to an element you may read. Choosing a folder includes the folders below it.",
   folderIncludeSub: "Ticked: the list also shows the records in the folders below the chosen one. Unticked: only the chosen folder's own records.",
   folderParent: "The folder this one sits in. Leave it empty for the top level. A folder can be moved into another folder, but not into itself or one of its own sub-folders.",
+  notFiledHere: "This record belongs to another project or to the organisation, so it is filed in folders there.",
   folderDelete: "The folder's records and sub-folders move up to its parent; nothing else is deleted.",
   noteTone: "The colour of the note, to tell kinds of note apart.\nNone: the text alone, with no box or fill, for a plain label on the drawing.\nNeutral: a plain remark.\nInformation: background a reader needs.\nPositive: something settled or working.\nCaution: something to watch or check.\nCritical: a problem or a hard constraint.",
   noteTitle: "A short heading drawn in bold above the note's text, up to 120 characters. Leave it empty for a note with no heading.",
@@ -143,7 +147,7 @@ export type ArchitectureTerm = { label: string; help: string };
 /**
  * Every notation or domain term the module shows as a label that is not a form field. A term's text is the
  * help a heading, column header or Selection card label carries (`DetailCard help`, `HelpHeader`,
- * `FieldCaption`). `scripts/check_architecture_term_help.py` fails when one of these labels is drawn as a
+ * `FieldCaption`). `backend/app/modules/architecture/check_term_help.py` fails when one of these labels is drawn as a
  * heading, header or card label with no help, and when a term here is used nowhere; a new term joins this
  * list with its help in the same change, or is stated not to need one.
  */

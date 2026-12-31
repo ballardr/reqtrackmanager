@@ -65,6 +65,12 @@ test.describe("requirement review scheduling", () => {
     await test.step("the assigned reviewer sees the requirement on their personal due list", async () => {
       await page.goto("/my-reviews");
       await expect(page.getByRole("link", { name: reqName })).toBeVisible();
+      // The list stands on the page and a heading orders it; the review of 2024 is then on the first page either way.
+      await expect(page.locator(".card table")).toHaveCount(0);
+      await page.getByRole("button", { name: "Review date" }).click();
+      await expect(page).toHaveURL(/sort=review_date/);
+      await expect(page.getByRole("columnheader", { name: "Review date" })).toHaveAttribute("aria-sort", "ascending");
+      await expect(page.getByRole("link", { name: reqName })).toBeVisible();
     });
 
     await test.step("the PM sees it on the project's due list, filterable by component and reviewer", async () => {
@@ -73,6 +79,7 @@ test.describe("requirement review scheduling", () => {
       await openProject(page, PROJECT_NAMES.alpha1);
       await page.getByRole("link", { name: "Requirements due for review", exact: true }).click();
       await expect(page.getByRole("link", { name: reqName })).toBeVisible();
+      await expect(page.locator(".card table")).toHaveCount(0);
       await page.getByRole("main").getByRole("combobox").nth(1).selectOption({ label: PERSONAS.stakeholderAlpha.name });
       await expect(page.getByRole("link", { name: reqName })).toBeVisible();
     });

@@ -5,6 +5,7 @@ import type { ArtefactLinkRule, LinkTypeDefinition, ProjectArtefactLinkRule } fr
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { HeadedSection } from "./HeadedSection";
 import type { LinkTypesScope } from "./LinkTypesPanel";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { OverridePill } from "./OverridePill";
@@ -71,10 +72,10 @@ export function ArtefactLinkRulesView({
   }
 
   return (
-    <div className="stack">
-      <p className="text-muted" style={{ margin: 0 }}>
-        {scope.kind === "project" ? strings.orgAdmin.artefactRuleProjectHint : strings.orgAdmin.artefactRulesHint}
-      </p>
+    <HeadedSection
+      title={strings.orgAdmin.artefactRulesHeading}
+      help={scope.kind === "project" ? strings.orgAdmin.artefactRuleProjectHint : strings.orgAdmin.artefactRulesHint}
+    >
       {readOnly && (
         <Badge role="status">
           {strings.orgAdmin.projectLinkTypesRulesLocked}
@@ -144,6 +145,6 @@ export function ArtefactLinkRulesView({
           onCancel={() => setRemoving(null)}
         />
       )}
-    </div>
+    </HeadedSection>
   );
 }

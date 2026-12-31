@@ -25,13 +25,13 @@ def _bundle_with(document: dict):
     return bundle
 
 
-def test_a_json_entry_round_trips_and_stays_pretty_printed():
+def test_a_json_entry_round_trips_and_writes_one_record_to_a_line():
     document = {"name": "Projet été", "items": [{"id": 1, "tags": ["a", "b"]}], "none": None}
     bundle = _bundle_with(document)
     with zipfile.ZipFile(bundle) as zf:
         raw = zf.read("doc.json").decode("utf-8")
     assert json.loads(raw) == document
-    assert raw.startswith("{\n  ")  # indent=2, as the bundle format has always been written
+    assert '"items": [\n{"id": 1, "tags": ["a", "b"]}\n]' in raw  # a line for each record, so two bundles can be compared
 
 
 def test_the_streamed_chunks_equal_the_file_and_the_file_is_closed_at_the_end():

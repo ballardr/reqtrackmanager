@@ -12,7 +12,9 @@ Organisation admins manage link types under **Admin → Workflow → Link types*
 
 ### Restrict what a link type can join
 
-Out of the box a link type can join any two kinds of record. Under each link type, **Can link from** and **Can link to** limit the kinds of record it may start from and point at, read with the forward name: "Addresses" from *Decision* to *Pain point*. Leave both on **Any artefact** for no restriction.
+By default a link type can join any two kinds of record. Each row states its restriction in brief; open it for its settings, where **Can link from** and **Can link to** limit the kinds of record it may start from and point at, read with the forward name: "Addresses" from *Decision* to *Pain point*. Leave both on **Any artefact** for no restriction.
+
+**Search** finds a link type by either of its names, and the filters narrow the list by **Direction** and by **Restricted** (types limited to certain kinds of record, or not). The order of the list can be changed only while no search or filter is in use.
 
 ### Restrict which link types a kind of record can use
 
@@ -29,14 +31,14 @@ flowchart LR
     E -->|"yes"| OK["Link created"]
 ```
 
-Either side can say no, and the message names which rule refused. Restrictions and rules apply **when a link is made**: changing one never deletes or changes a link that already exists. Links that supersede (a decision superseding another) have a fixed meaning and their own action, so they are never offered as a general link and are not affected by rules.
+Either side can say no, and the notice names which rule refused and lists the records in the way, each with a link (a record you may not open is counted, not named). Restrictions and rules apply **when a link is made**: changing one never deletes or changes a link that already exists. Links that supersede (a decision superseding another) have a fixed meaning and their own action, so they are never offered as a general link and are not affected by rules.
 
 ## Link types for one project
 
-A project admin can give their project link types of its own and hide the organisation's ones it never uses, under **Project admin → Fields & actions → Link types**. The organisation's link types and any a parent project defined are listed first, each saying where it comes from; the project's own are below them and are edited exactly like the organisation's (names, direction, **Can link from** and **Can link to**).
+A project admin can give their project link types of its own and turn off the organisation's ones it never uses, under **Project admin → Fields & actions → Link types**. **Available to this project** is a table of the organisation's link types and any a parent project defined, with the **Source** and **Direction** of each and an **Enabled** switch. The restrictions of each type are further columns, under **Choose columns**. The project's own types are listed separately and are edited exactly like the organisation's (names, direction, **Can link from** and **Can link to**). One search and one set of filters (**Source**, **Direction**, **Enabled**) cover both lists.
 
 - **Own link types** are available in the project and in every project nested under it, in addition to the organisation's. A name that the organisation or a parent project already provides can't be reused; if a parent later adds a name a nested project already uses, the parent's wins and the nested project's is marked *Not offered* (its existing links keep reading as before).
-- **Hide** takes a link type out of this project's link pickers, and out of those of the projects nested under it, unless one of them shows it again. It never removes anything: links that already use a hidden type keep showing.
+- **Enabled**, turned off, takes a link type out of this project's link pickers, and out of those of the projects nested under it, unless one of them turns it on again. It never removes anything: links that already use the type keep showing.
 - **By artefact type** works the same way per project. A rule set on a project replaces the organisation's rule for that kind of record entirely (so it can allow more as well as less), and a nested project uses its nearest parent's rule until it sets its own. The pill names where each rule comes from and **Use inherited rule** drops the project's own.
 
 ```mermaid
@@ -44,7 +46,7 @@ flowchart TD
     ORG["Organisation link types"] --> P["Link types a project is offered"]
     PAR["Parent projects' own link types"] --> P
     OWN["This project's own link types"] --> P
-    HIDE["Hidden here or by a parent"] -.->|"removed from"| P
+    HIDE["Turned off here or by a parent"] -.->|"removed from"| P
     LOCK{"Organisation: projects may<br/>customise link types?"}
     LOCK -->|"no"| ORG2["Organisation link types only"]
     LOCK -->|"yes"| P
@@ -97,7 +99,7 @@ flowchart TD
 
 ## The Links panel
 
-Every record's page shows a **Links** panel beside its content: requirements, actions, pain points, strategies, future states, guiding principles, open questions, decisions, personas, stakeholders and stakeholder needs, and the compliance records inside the Compliance workspace. It lists the record's links grouped by the kind of record at the other end, with the linked record's status and, for a record in another project, the project's name. A record's code (such as DEC-001) is a small suffix after its title. Each kind of record is a heading with a count when it has several links, and can be collapsed; pages that expect a long group of little interest, such as an engagement's findings, start it collapsed. When the panel is taller than the window, a **Search links** box appears above the groups and narrows the links by the linked record's title, kind or relationship.
+Every record's page shows a **Links** panel beside its content: requirements, actions, pain points, strategies (every type, Future state included), guiding principles, open questions, decisions, personas, stakeholders and stakeholder needs, and the compliance records inside the Compliance workspace. It lists the record's links grouped by the kind of record at the other end, with the linked record's status and, for a record in another project, the project's name. A record's code (such as DEC-001) is a small suffix after its title. Each kind of record is a heading with a count when it has several links, and can be collapsed; pages that expect a long group of little interest, such as an engagement's findings, start it collapsed. When the panel is taller than the window, a **Search links** box appears above the groups and narrows the links by the linked record's title, kind or relationship.
 
 How each record is linked ("Is implemented by" on the requirement, "Implements" on the decision) is not repeated on every row, since the trace shows it, and hovering a row names it. The **View options** button beside the title turns **Show relationships** on, which lists each relationship once above its records (with a count when it has several, such as "Has participant · 3"), and switches **Compact view** on or off. The relationship choice is remembered for you.
 
@@ -112,8 +114,8 @@ flowchart LR
 
 | A requirement's Links panel |
 | --- |
-| AV-PERF-001's links grouped by kind of record, each read from its own end, with the linked record's status; the Compliance section sits beneath |
-| ![A requirement page with the Links panel on the right listing a Decision it is implemented by and three requirements it is a dependency of, with status badges and remove buttons, above the Compliance requirement links section](../../static/img/screenshots/links-panel-requirement.png) |
+| FW-SAF-002's links grouped by kind of record, each read from its own end, with the linked record's status |
+| ![A requirement page with the Links panel on the right listing a Decision, two requirements and a Risk, each with its status and a remove button](../../static/img/screenshots/links-panel-requirement.png) |
 
 The same link reads correctly from all three pages, and any of them can add or remove it. On a narrow screen the panel moves below the page; on a wide one it sits to the right and can be collapsed (the choice is remembered for you).
 
@@ -141,11 +143,29 @@ You need to view the record you link to, and one of these on the record you link
 - the **Link** or **Manage** permission on that kind of record, which works in any state, approved included. **Link** is a narrow grant that allows nothing but adding and removing links (see [Role Management](role-management.md#the-link-editor-role));
 - or, for a requirement or action, the **stakeholder**, **project administrator** or **project manager** role, which works only while no requirement involved is approved. For an approved requirement they [propose the link in a change request](change-requests.md#proposing-links) instead.
 
-The panel shows its add and remove controls only to people who may use them on that record. Other kinds of record (a decision, a pain point, …) need the Link or Manage permission. API clients and AI assistants use the same rules through one general endpoint that works from either end for any pair of records (the MCP tools `list_artefact_link_types`, `search_artefact_link_candidates`, `list_artefact_link_browse`, `create_artefact_link` and `delete_artefact_link`, in [write mode](../api-integrations/ai-assistants-mcp/overview.md)). A link between a record and an approved requirement follows the project's [change request rule for links](requirements-management.md#traceability-links) if one is set. A pair already linked the same way is refused, and so is the mirror image of a two-way link type such as "Related to".
+The panel shows its add and remove controls only to people who may use them on that record. Other kinds of record (a decision, a pain point, …) need the Link or Manage permission, which the role that manages that kind of record (such as Decision Owner or Pain Point Manager) includes. API clients and AI assistants use the same rules through one general endpoint that works from either end for any pair of records (the MCP tools `list_artefact_link_types`, `search_artefact_link_candidates`, `list_artefact_link_browse`, `create_artefact_link` and `delete_artefact_link`, in [write mode](../api-integrations/ai-assistants-mcp/overview.md)). A link between a record and an approved requirement follows the project's [change request rule for links](requirements-management.md#traceability-links) if one is set. A pair already linked the same way is refused, and so is the mirror image of a two-way link type such as "Related to".
+
+## Asking for a link to be removed or confirmed
+
+A person who may not change a link directly cannot remove or confirm it. This applies to a stakeholder, project administrator or project manager on an approved requirement, and to anyone without the **Link** or **Manage** permission on the kind of record. The row menu (**Actions for link**) then offers a request instead: **Request removal**, and **Request confirmation** for a [carried-over link](#carried-over-links) or a link marked for review. The menu says why the link cannot be changed directly.
+
+```mermaid
+flowchart LR
+    P["Person without the Link permission"] --> R["Request removal or confirmation, with a reason"]
+    R --> A["Audit event on the link"]
+    R --> N["Notification to the people who hold the Link permission"]
+    N --> H["A Link holder removes or confirms the link"]
+```
+
+- The reason is required (up to 500 characters). It is recorded in the history of the link and sent in the notification, which names the record, the link and the person asking.
+- A request changes nothing. The link stays until a person who holds the **Link** or **Manage** permission removes or confirms it from the same panel.
+- The notification goes to every person who holds the Link permission on that kind of record and may open it. When nobody holds it, the project managers are told, because they can grant it.
+- A person who may change the link themselves is told to do so instead of asking. A link that belongs to its own action (a decision *superseding* another) cannot be removed here, so only a confirmation can be requested for it.
+- In a project that [requires a change request for links](requirements-management.md#traceability-links), a removal from an approved requirement is proposed as a change request, whatever the kind of record at the other end; confirmation is always a request to the Link holders, because a change request cannot carry it.
 
 ## Expected links, matrices and coverage
 
-Linking is a core feature and needs no module. The optional [Traceability & Governance module](../modules/traceability-governance-module/overview.md) reads the same links to say which are missing ([traceability rules](../modules/traceability-governance-module/traceability-rules.md)) and to report what is linked to what ([matrices and coverage](../modules/traceability-governance-module/matrices-and-coverage.md)). Switching it off changes nothing on this page.
+Linking is a core feature and needs no module. The optional [Traceability & Governance module](../modules/traceability-governance-module/overview.md) reads the same links to say which are missing ([traceability rules](../modules/traceability-governance-module/traceability-rules.md)) and to report what is linked to what ([matrices and coverage](../modules/traceability-governance-module/matrices-and-coverage.md)). A rule at the Blocking level can also [refuse a link](../modules/traceability-governance-module/status-and-enforcement.md#refusing-a-link-when-it-is-made) that exceeds its maximum. With the module off, every link described on this page is available.
 
 ## Carried-over links
 
@@ -159,9 +179,37 @@ flowchart LR
 
 Where [traceability rules](../modules/traceability-governance-module/status-and-enforcement.md) are in use, a rule met only by carried-over links is reported as *inherited* rather than met.
 
+## Links to records that left force
+
+When a record is **Withdrawn**, **Rejected** or **Abandoned**, each link that points at it is marked for review: the link stays, shows a **Review required** pill, and the record that holds it shows a note with **Review links** under its title. A **Completed** record does not mark its links. A link made to a record that has already left force is marked as it is made. Links with their own action, such as Supersedes, are never marked.
+
+Each marked link is handled in one of these ways, in its row menu, each recorded in the record's activity:
+
+| Action | Effect |
+| --- | --- |
+| **Confirm link** | Keeps the link as it is and clears the mark. |
+| **Replace with the successor** | Offered when the record was Superseded: points the link at its successor in one step. |
+| **Replace link…** | Points the link at another record of your choice, with the same relationship, and removes the old link. |
+| **Remove** | Removes the link. |
+
+The mark also clears when the record at the other end returns to force (Reinstate or Restart). Confirm, replace and remove need the same permission as changing any other link. A marked link to a record you cannot open is counted in a note and never named.
+
+What a mark causes is set by the [link review policy](../modules/traceability-governance-module/link-review-policies.md). With no policy the link is marked, the owner of the record that holds it and the project managers are told, and nothing is refused.
+
+```mermaid
+flowchart LR
+    L["Record leaves force"] --> M["Its links are marked"]
+    M --> T["Owner and project managers told"]
+    M --> C{"Person handles the link"}
+    C -->|"Confirm"| K["Link kept, mark cleared"]
+    C -->|"Replace"| R["New link, old link removed"]
+    C -->|"Remove"| X["Link removed"]
+    L -->|"Reinstate or Restart"| K
+```
+
 ## Linking while you create a record
 
-The form that creates a record has a **Link to** field, so you can relate it to others in the same trip instead of opening its Links panel afterwards. It is on the create forms for requirements, actions, pain points, stakeholder needs, personas, stakeholders, engagements, risks, decisions, open questions, strategies, future states and guiding principles (a project's own records; an organisation's records are linked from within a project).
+The form that creates a record has a **Link to** field, so you can relate it to others in the same trip instead of opening its Links panel afterwards. It is on the create forms for requirements, actions, pain points, stakeholder needs, personas, stakeholders, engagements, risks, decisions, open questions, strategies and guiding principles (a project's own records; an organisation's records are linked from within a project).
 
 ```mermaid
 flowchart LR
@@ -179,7 +227,7 @@ flowchart LR
 
 ## Tracing where a record comes from
 
-The Links panel shows a record's direct links. When a record has any, **Trace** (beside **Add link**) opens a larger window that follows them further, in two views.
+The Links panel shows a record's direct links. When a record has any, **Trace** (beside **Add link**) opens a larger window that follows them further, in two views. It opens on the view you used last, for every type of record.
 
 | Opening the trace |
 | --- |
@@ -193,7 +241,7 @@ flowchart LR
 ```
 
 - **Tree** lists the record's links in three groups: **Upstream** (where it comes from), **Downstream** (what depends on it) and **Related** (linked without a direction). Open any record's arrow to read what it is linked to in turn, as deep as you like; nothing deeper is loaded until you open it. A branch keeps its direction: following upstream goes further upstream, never back down through where you came from, and a record already on the path is not repeated.
-- **Map** draws the same records as a diagram on tinted lanes: upstream on the left, the record in the centre, downstream on the right, related in a band below. Arrows point downstream. Click a record to open it, or hover it to light up its own links. The **Key** button opens a small pop-over explaining the marks (a dashed border for a record in another project, a faded one for an archived record). It starts two hops out for upstream and downstream, but only one hop for related records, since there can be many; a record at the edge has a **Show more** pill that reads its own links and adds them, so the map grows as far as you take it (a record with nothing further says **No more links**). Scroll to move around. A very large map shows the nearest 60 records and says how many are left. The Tree tab is the text version of the same information.
+- **Map** draws the same records as a diagram on tinted lanes: upstream on the left, the record in the centre, downstream on the right, related in a band below. Arrows point downstream. The map opens with the record in view, and related records are centred under it. Click a record to open it, or hover over it to highlight its links. The **Key** button opens a small pop-over explaining the marks (a dashed border for a record in another project, a faded one for an archived record). It starts two hops out for upstream and downstream, but only one hop for related records, since there can be many; a record at the edge has a **Show more** pill that reads its own links and adds them, so the map grows as far as you take it (a record with nothing further says **No more links**). Scroll to move around. A very large map shows the nearest 60 records and says how many are left. The Tree tab is the text version of the same information.
 
 | The Tree view |
 | --- |
@@ -205,7 +253,7 @@ flowchart LR
 | The same decision drawn by direction on tinted lanes, with a **Key** button for the marks; a related record shows one hop until you click its Show more pill |
 | ![The Trace window on the Map tab: a decision in the centre with a requirement and a pain point upstream, a superseding decision downstream, and a related stakeholder below with a Show more pill](../../static/img/screenshots/links-trace-map.png) |
 
-**Hide inactive records** (a tick box under the tabs, shared by both views) skips records that are no longer live: archived ones, and those that are superseded, retired, rejected, withdrawn, closed or marked as a duplicate. What a skipped record linked to is joined straight to the record in front of it, so tracing a decision that supersedes an older one shows the older decision's requirements and pain points directly, marked "via" the record they came through (a dashed line on the map). The record you are tracing is never hidden, even if it is itself superseded.
+**Hide inactive records** (a tick box under the tabs, shared by both views) skips records that are no longer live: those that are withdrawn (including superseded and retired), abandoned, rejected, closed or marked as a duplicate. What a skipped record linked to is joined straight to the record in front of it, so tracing a decision that supersedes an older one shows the older decision's requirements and pain points directly, marked "via" the record they came through (a dashed line on the map). The record you are tracing is never hidden, even if it is itself superseded.
 
 Both views follow the same rules as the panel: records you can't see, or that are in a module that is off, are left out and never followed through, and following a record's link takes you to its page.
 

@@ -99,12 +99,12 @@ def generate_compliance_requirements(ctx: PerfProjectContext) -> dict[str, int]:
                 "id": standard_id, "organization_id": ctx.organization_uuid, "reference": f"STD-{number:02d}",
                 "name": f"Perf Standard {number}", "description": textgen.paragraphs(rng, empty_chance=0.1, short_max=2),
                 "issuing_organisation": "Perf Standards Body", "owner_type": "user", "owner_id": owner, "creator_id": owner,
-                "is_archived": False, "archived_at": None, "archived_by": None,
+                "is_withdrawn": False, "withdrawn_at": None, "withdrawn_by": None,
                 "applicability_default": ComplianceStandardApplicabilityDefault.OPT_IN, "created_at": created, "updated_at": created,
             })
             versions.append({
                 "id": version_id, "standard_id": standard_id, "version_number": 1, "version_label": "1.0",
-                "status": ComplianceStandardVersionStatus.PUBLISHED, "effective_date": created.date(),
+                "status": ComplianceStandardVersionStatus.ACTIVE, "effective_date": created.date(),
                 "change_note": "Initial version.", "summary": textgen.sentences(rng, 2), "created_by": owner,
                 "published_at": created, "published_by": owner, "retired_at": None, "retired_by": None,
                 "created_at": created, "updated_at": created,
@@ -181,7 +181,7 @@ def generate_project_compliance(ctx: PerfProjectContext) -> dict[str, int]:
                 "assessed_at": when if assessed else None, "assessed_by": person if assessed else None,
                 "applicability_set_at": None, "applicability_set_by": None,
                 "approval_state": ComplianceApprovalState.APPROVED if approved else (
-                    ComplianceApprovalState.ASSESSED if assessed else ComplianceApprovalState.NOT_ASSESSED
+                    ComplianceApprovalState.ASSESSED if assessed else ComplianceApprovalState.NEEDS_ASSESSMENT
                 ),
                 "approval_decided_at": when if approved else None, "approval_decided_by": rng.choice(ctx.user_ids) if approved else None,
                 "decision_note": "", "created_at": assigned, "updated_at": when,
@@ -242,8 +242,7 @@ def generate_evidence(ctx: PerfProjectContext) -> dict[str, int]:
              "issuing_organisation": "Perf Auditor" if rng.random() < 0.6 else None, "issued_date": issued,
              "expiry_date": issued + timedelta(days=rng.randint(180, 900)) if rng.random() < 0.7 else None,
              "provided_by": creator, "provided_at": created, "notes": textgen.paragraphs(rng, empty_chance=0.6, short_max=1),
-             "expiry_reminder_sent_at": None, "expiry_notified_at": None, "is_archived": archived,
-             "archived_at": created + timedelta(days=90) if archived else None, "archived_by": creator if archived else None},
+             "expiry_reminder_sent_at": None, "expiry_notified_at": None, "status": "withdrawn" if archived else "active"},
             creator=creator, at=created, title=title,
         )
     batch.write()

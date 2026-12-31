@@ -45,6 +45,8 @@ export interface NavItemLike {
   key: string;
   to: string;
   exact?: boolean;
+  /** Further routes that mark the item active: the pages of the other members of a page group. */
+  alsoActiveOnPaths?: string[];
 }
 
 /** One entry of the Project nav section. Module entries use the key `<module_key>:<nav_path>`. */
@@ -68,9 +70,11 @@ export function projectNavOverrideKey(projectId: string): string {
  *   pathname: The current location's path.
  *   to: The link's target path.
  *   exact: Match only the exact path rather than any path beneath it.
+ *   alsoActiveOnPaths: Further paths that also make the link active (the other pages of a page group).
  */
-export function isNavPathActive(pathname: string, to: string, exact = false): boolean {
-  return exact ? pathname === to : pathname.startsWith(to);
+export function isNavPathActive(pathname: string, to: string, exact = false, alsoActiveOnPaths: string[] = []): boolean {
+  if (exact) return pathname === to;
+  return [to, ...alsoActiveOnPaths].some((path) => pathname.startsWith(path));
 }
 
 function isStringList(value: unknown): value is string[] {
@@ -144,7 +148,7 @@ export function arrangeProjectNav<T extends NavItemLike>(items: T[], pref: NavPr
 /** `arrangeProjectNav` plus the active-route guarantee: a More item whose link is active for `pathname` is shown at the end of the main list, so the current page is never hidden. */
 export function layoutProjectNav<T extends NavItemLike>(items: T[], pref: NavPref | null, pathname: string): NavArrangement<T> {
   const { main, more } = arrangeProjectNav(items, pref);
-  const lifted = more.filter((item) => isNavPathActive(pathname, item.to, item.exact));
+  const lifted = more.filter((item) => isNavPathActive(pathname, item.to, item.exact, item.alsoActiveOnPaths));
   if (lifted.length === 0) return { main, more };
   return { main: [...main, ...lifted], more: more.filter((item) => !lifted.includes(item)) };
 }

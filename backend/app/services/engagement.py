@@ -1,14 +1,14 @@
 """
 Module: services.engagement
 
-Shared helpers for comment reactions and per-entity subscriptions, used by
-both the requirements and change-requests routers (comments/subscriptions
-work identically for both entity types).
+Shared helpers for per-record subscriptions (the generic `routers.record_subscriptions` and the requirement and
+change request routes use them for every registered record type) and for the comment counts of the records that list
+one. A comment, its files and its reactions are the shared `record_comments` rows (`services.module_attachments`,
+`services.record_comments`).
 """
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Collection
 from uuid import UUID
 
@@ -16,145 +16,41 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.models.change_request import ChangeRequest, ReviewComment
-from app.models.engagement import CommentReaction, Subscription
-from app.models.enums import PrincipalType, ReviewTargetType
-from app.models.file import CommentFile, FileAsset
+from app.models.engagement import Subscription
+from app.models.enums import PrincipalType
 from app.models.project import FavoriteProject, Project
-from app.models.requirement import Requirement
+from app.models.record_comment import RecordComment
 from app.models.user import User
-from app.schemas.file import FileAssetOut
 from app.schemas.principal import PrincipalOut, PrincipalRef
-from app.schemas.requirement import CommentOut
 from app.services.audit import log_event
 from app.services.principals import principal_labels, principal_recipients, validate_principal
 from app.services.rbac import get_project_member_user_ids
 
 
-def comments_to_out(db: Session, comments: list[ReviewComment], current_user_id: UUID) -> list[CommentOut]:
-    """`CommentOut`s for several comments, each with the author's display name, this user's reaction state and
-    attached files (none of which are columns on `ReviewComment`), loaded in a fixed number of statements so a
-    thread of 200 comments costs the same as one of 2.
-
-    Args:
-        db: Active session (read only).
-        comments: The comments, in the order to return.
-        current_user_id: The viewer (for `reacted_by_me`).
-    """
-    if not comments:
-        return []
-    ids = [c.id for c in comments]
-    authors = {u.id: u for u in db.scalars(select(User).where(User.id.in_({c.author_id for c in comments})))}
-    reaction_counts = {comment_id: total for comment_id, total in db.execute(
-        select(CommentReaction.comment_id, func.count(CommentReaction.id))
-        .where(CommentReaction.comment_id.in_(ids)).group_by(CommentReaction.comment_id)
-    ).all()}
-    reacted = set(db.scalars(select(CommentReaction.comment_id).where(
-        CommentReaction.comment_id.in_(ids), CommentReaction.user_id == current_user_id,
-    )).all())
-    attachments: dict[UUID, list[FileAsset]] = {}
-    for comment_id, asset in db.execute(
-        select(CommentFile.comment_id, FileAsset).join(FileAsset, CommentFile.file_id == FileAsset.id)
-        .where(CommentFile.comment_id.in_(ids)).order_by(FileAsset.created_at, FileAsset.id)
-    ).all():
-        attachments.setdefault(comment_id, []).append(asset)
-    out = []
-    for comment in comments:
-        author = authors.get(comment.author_id)
-        out.append(CommentOut(
-            id=comment.id,
-            author_id=comment.author_id,
-            author_display_name=author.display_name if author is not None else "Unknown user",
-            body=comment.body,
-            created_at=comment.created_at,
-            edited_at=comment.edited_at,
-            reaction_count=reaction_counts.get(comment.id, 0),
-            reacted_by_me=comment.id in reacted,
-            attachments=[FileAssetOut.model_validate(a) for a in attachments.get(comment.id, [])],
-        ))
-    return out
-
-
-def comment_to_out(db: Session, comment: ReviewComment, current_user_id: UUID) -> CommentOut:
-    """`comments_to_out` for one comment."""
-    return comments_to_out(db, [comment], current_user_id)[0]
-
-
-_COMMENT_ENTITY_TYPE = {
-    ReviewTargetType.REQUIREMENT: "requirement",
-    ReviewTargetType.CHANGE_REQUEST: "change_request",
-    ReviewTargetType.ACTION: "requirement_action",
-}
-
-
-def audit_comment(db: Session, comment: ReviewComment, *, action: str, actor_id: UUID, project_id: UUID) -> None:
-    """Records a comment being added, edited, reacted to or having an attachment removed, against the record it is on.
-
-    The event carries the comment id and, for an add or edit, a short digest of the body so a change is provable
-    without storing the text again; the body itself is never written to the audit trail. Added to the session, not
-    committed.
-
-    Args:
-        db: Active session.
-        comment: The comment the action concerns.
-        action: `comment_added`, `comment_edited`, `comment_reacted`, `comment_reaction_removed` or
-            `comment_attachment_removed`.
-        actor_id: The person acting.
-        project_id: The project the record belongs to.
-    """
-    detail: dict[str, str] = {"comment_id": str(comment.id)}
-    if action in ("comment_added", "comment_edited"):
-        detail["body_sha256"] = hashlib.sha256(comment.body.encode("utf-8")).hexdigest()[:16]
-    log_event(
-        db, entity_type=_COMMENT_ENTITY_TYPE[comment.target_type], entity_id=comment.target_id, action=action,
-        actor_id=actor_id, project_id=project_id, detail=detail,
-    )
-
-
-def add_reaction(db: Session, comment_id: UUID, user_id: UUID) -> None:
-    """Adds the current user's reaction to a comment (idempotent)."""
-    existing = db.scalar(
-        select(CommentReaction).where(CommentReaction.comment_id == comment_id, CommentReaction.user_id == user_id)
-    )
-    if existing is None:
-        db.add(CommentReaction(comment_id=comment_id, user_id=user_id))
-        db.commit()
-
-
-def remove_reaction(db: Session, comment_id: UUID, user_id: UUID) -> None:
-    """Removes the current user's reaction from a comment (idempotent)."""
-    existing = db.scalar(
-        select(CommentReaction).where(CommentReaction.comment_id == comment_id, CommentReaction.user_id == user_id)
-    )
-    if existing is not None:
-        db.delete(existing)
-        db.commit()
-
-
-def get_comment_count(db: Session, target_type: ReviewTargetType, target_id: UUID) -> int:
-    """Returns how many discussion comments exist on a requirement/change request.
+def get_comment_count(db: Session, artefact_type: str, record_id: UUID) -> int:
+    """Returns how many discussion comments exist on a record (a requirement, change request or action).
 
     Backs the list-view "has comments" badge (mock's discussion indicator).
     """
     return db.scalar(
-        select(func.count(ReviewComment.id)).where(
-            ReviewComment.target_type == target_type, ReviewComment.target_id == target_id
+        select(func.count(RecordComment.id)).where(
+            RecordComment.artefact_type == artefact_type, RecordComment.record_id == record_id
         )
     ) or 0
 
 
-def get_comment_counts(db: Session, target_type: ReviewTargetType, target_ids: Collection[UUID]) -> dict[UUID, int]:
-    """`get_comment_count` for many targets in one query, for list views.
+def get_comment_counts(db: Session, artefact_type: str, record_ids: Collection[UUID]) -> dict[UUID, int]:
+    """`get_comment_count` for many records in one query, for list views.
 
     Returns:
-        Comment count per target id; targets with no comments are absent.
+        Comment count per record id; records with no comments are absent.
     """
-    if not target_ids:
+    if not record_ids:
         return {}
     return dict(db.execute(
-        select(ReviewComment.target_id, func.count(ReviewComment.id)).where(
-            ReviewComment.target_type == target_type, ReviewComment.target_id.in_(set(target_ids)),
-        ).group_by(ReviewComment.target_id)
+        select(RecordComment.record_id, func.count(RecordComment.id)).where(
+            RecordComment.artefact_type == artefact_type, RecordComment.record_id.in_(set(record_ids)),
+        ).group_by(RecordComment.record_id)
     ).tuples().all())
 
 
@@ -184,15 +80,33 @@ def subscribed_ids(db: Session, user_id: UUID, entity_type: str, entity_ids: Col
     )))
 
 
-def subscribe(db: Session, user_id: UUID, entity_type: str, entity_id: UUID) -> None:
+def subscribe(
+    db: Session, user_id: UUID, entity_type: str, entity_id: UUID, *,
+    project_id: UUID | None = None, organization_id: UUID | None = None, commit: bool = True,
+) -> None:
+    """Subscribes a user to a record (idempotent).
+
+    Args:
+        db: Active session.
+        user_id: The subscribing user.
+        entity_type: The record's registered artefact type.
+        entity_id: The record.
+        project_id: The record's project; give this or `organization_id`, never both.
+        organization_id: The owning organisation of a record that has no project.
+        commit: False when the caller commits (a comment that subscribes its author).
+    """
     if not is_subscribed(db, user_id, entity_type, entity_id):
         db.add(Subscription(
             subscriber_type=PrincipalType.USER.value, subscriber_id=user_id, entity_type=entity_type, entity_id=entity_id,
+            project_id=project_id, organization_id=organization_id,
         ))
-        db.commit()
+        db.flush()
+        if commit:
+            db.commit()
 
 
 def unsubscribe(db: Session, user_id: UUID, entity_type: str, entity_id: UUID) -> None:
+    """Removes a user's own subscription to a record (a no-op when there is none)."""
     existing = db.scalar(select(Subscription).where(*_own_subscription(user_id, entity_type, entity_id)))
     if existing is not None:
         db.delete(existing)
@@ -208,8 +122,12 @@ def list_watchers(db: Session, entity_type: str, entity_id: UUID) -> list[Subscr
     ).all())
 
 
-def add_watcher_row(db: Session, watcher: PrincipalRef, entity_type: str, entity_id: UUID) -> Subscription:
-    """Subscribes a principal to an entity (idempotent). The caller has validated the principal and the actor's right."""
+def add_watcher_row(
+    db: Session, watcher: PrincipalRef, entity_type: str, entity_id: UUID, *,
+    project_id: UUID | None = None, organization_id: UUID | None = None,
+) -> Subscription:
+    """Subscribes a principal to a record (idempotent), owned as `subscribe` states. The caller has validated the
+    principal and the actor's right."""
     existing = db.scalar(select(Subscription).where(
         Subscription.subscriber_type == watcher.type.value, Subscription.subscriber_id == watcher.id,
         Subscription.entity_type == entity_type, Subscription.entity_id == entity_id,
@@ -218,6 +136,7 @@ def add_watcher_row(db: Session, watcher: PrincipalRef, entity_type: str, entity
         return existing
     subscription = Subscription(
         subscriber_type=watcher.type.value, subscriber_id=watcher.id, entity_type=entity_type, entity_id=entity_id,
+        project_id=project_id, organization_id=organization_id,
     )
     db.add(subscription)
     db.flush()
@@ -244,9 +163,13 @@ def watching_out(db: Session, entity_type: str, entity_id: UUID) -> list[Princip
 
 
 def add_watching(
-    db: Session, project: Project, entity_type: str, entity_id: UUID, watcher: PrincipalRef, actor: User
+    db: Session, project: Project, entity_type: str, entity_id: UUID, watcher: PrincipalRef, actor: User,
+    *, owner_project_id: UUID | None,
 ) -> list[PrincipalOut]:
-    """Adds a user or group as a watcher of a requirement or change request in `project`, audit-logs and commits.
+    """Adds a user or group as a watcher of a record seen through `project`, audit-logs and commits.
+
+    `owner_project_id` is the record's own project, or `None` for a record the project's organisation owns (it is
+    then owned by the organisation). A requirement, change request or any project record passes its project.
 
     A user must be able to view the project: a direct subscription is deleted when its user loses access
     (`remove_subscriptions_and_favorites_for_projects`), so one added for a person with none would carry
@@ -260,7 +183,10 @@ def add_watching(
     if watcher.type is PrincipalType.USER and watcher.id not in get_project_member_user_ids(db, project.id):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "watcher must be able to view this project.")
     already_watching = any(w.id == watcher.id and w.type == watcher.type for w in watching_out(db, entity_type, entity_id))
-    add_watcher_row(db, watcher, entity_type, entity_id)
+    add_watcher_row(
+        db, watcher, entity_type, entity_id,
+        project_id=owner_project_id, organization_id=None if owner_project_id else project.organization_id,
+    )
     if not already_watching:
         log_event(
             db, entity_type=entity_type, entity_id=entity_id, action="watcher_added", actor_id=actor.id,
@@ -283,68 +209,111 @@ def remove_watching(
     return watching_out(db, entity_type, entity_id)
 
 
-def remove_subscriptions_and_favorites_for_projects(db: Session, user_id: UUID, project_ids: list[UUID]) -> None:
-    """Deletes a user's `Subscription` rows for any requirement/change
-    request under the given projects, and their `FavoriteProject` rows for
-    those projects.
+def add_organization_watching(
+    db: Session, organization_id: UUID, entity_type: str, entity_id: UUID, watcher: PrincipalRef, actor: User,
+) -> list[PrincipalOut]:
+    """Adds a user or group as a watcher of a record the organisation owns, audit-logs and commits.
+
+    The organisation-level counterpart of `add_watching`: a record the organisation owns has no project, so the
+    watcher must belong to the organisation and cannot be a project group.
+
+    Raises:
+        HTTPException: 400 for a user outside the organisation, a group of another organisation or a project group.
+    """
+    validate_principal(db, watcher, organization_id=organization_id, project_id=None, field="watcher")
+    already_watching = any(w.id == watcher.id and w.type == watcher.type for w in watching_out(db, entity_type, entity_id))
+    add_watcher_row(db, watcher, entity_type, entity_id, organization_id=organization_id)
+    if not already_watching:
+        log_event(
+            db, entity_type=entity_type, entity_id=entity_id, action="watcher_added", actor_id=actor.id,
+            organization_id=organization_id, detail={"watcher": {"type": watcher.type.value, "id": str(watcher.id)}},
+        )
+    db.commit()
+    return watching_out(db, entity_type, entity_id)
+
+
+def remove_organization_watching(
+    db: Session, organization_id: UUID, entity_type: str, entity_id: UUID, watcher: PrincipalRef, actor: User,
+) -> list[PrincipalOut]:
+    """Removes a user or group from the watchers of a record the organisation owns (a no-op when it was not
+    watching), audit-logs and commits."""
+    if remove_watcher_row(db, watcher, entity_type, entity_id):
+        log_event(
+            db, entity_type=entity_type, entity_id=entity_id, action="watcher_removed", actor_id=actor.id,
+            organization_id=organization_id, detail={"watcher": {"type": watcher.type.value, "id": str(watcher.id)}},
+        )
+    db.commit()
+    return watching_out(db, entity_type, entity_id)
+
+
+def remove_subscriptions_and_favorites_for_projects(
+    db: Session, user_id: UUID, project_ids: list[UUID], *, organization_id: UUID | None = None,
+) -> None:
+    """Deletes a user's `Subscription` rows for any record under the given projects (and, when
+    `organization_id` is given, for any record that organisation owns), and their `FavoriteProject` rows for those
+    projects.
 
     Call this whenever a user loses access to a project or organisation
-    (leaving, having a role revoked, being deactivated) — otherwise a stale
-    subscription keeps triggering notifications containing real project
-    content (a comment excerpt, a change-request title) for an entity the
-    user can no longer view at all, since `get_subscriber_ids` has no access
-    check of its own and `Notification` rows are visible to their owner
-    regardless of the project's current membership.
+    (leaving, having a role revoked, being deactivated) — a stale subscription would keep listing the person as a
+    watcher of a record they can no longer open. The notice sender also checks that each recipient may open the
+    record, so no content reaches them meanwhile.
     """
-    if not project_ids:
-        return
-    # query-order-ok: ids feed an IN list for a delete
-    requirement_ids = db.scalars(select(Requirement.id).where(Requirement.project_id.in_(project_ids))).all()
-    # query-order-ok: ids feed an IN list for a delete
-    cr_ids = db.scalars(select(ChangeRequest.id).where(ChangeRequest.project_id.in_(project_ids))).all()
-    entity_ids = list(requirement_ids) + list(cr_ids)
-    if entity_ids:
+    if project_ids:
         db.execute(
             delete(Subscription).where(
                 Subscription.subscriber_type == PrincipalType.USER.value, Subscription.subscriber_id == user_id,
-                Subscription.entity_id.in_(entity_ids),
+                Subscription.project_id.in_(project_ids),
             )
         )
-    db.execute(
-        delete(FavoriteProject).where(
-            FavoriteProject.user_id == user_id, FavoriteProject.project_id.in_(project_ids)
+        db.execute(
+            delete(FavoriteProject).where(
+                FavoriteProject.user_id == user_id, FavoriteProject.project_id.in_(project_ids)
+            )
         )
-    )
+    if organization_id is not None:
+        db.execute(
+            delete(Subscription).where(
+                Subscription.subscriber_type == PrincipalType.USER.value, Subscription.subscriber_id == user_id,
+                Subscription.organization_id == organization_id,
+            )
+        )
 
 
-def get_subscriber_ids(db: Session, entity_type: str, entity_id: UUID, *, exclude_user_id: UUID) -> list[UUID]:
-    """Returns the user ids to notify for an entity, excluding the given user
-    (typically the comment's own author, who doesn't need a notification
-    about their own comment).
+def forget_record_subscriptions(db: Session, artefact_type: str, record_id: UUID) -> None:
+    """Removes every subscription to a record being deleted (no foreign key reaches a record, so a delete path calls
+    this beside `forget_record_comments`). Does not commit."""
+    db.execute(delete(Subscription).where(Subscription.entity_type == artefact_type, Subscription.entity_id == record_id))
 
-    A user subscribed directly is included as before. A watching group contributes its members as
-    they are now (so a membership change takes effect at once), limited to active users who can
-    still view the entity's project: unlike a direct subscription, which is deleted when its user
-    loses access (`remove_subscriptions_and_favorites_for_projects`), a group can include people
-    with no access to this project at all.
+
+def get_subscriber_ids(db: Session, entity_type: str, entity_id: UUID, *, exclude_user_id: UUID | None = None) -> set[UUID]:
+    """The users to notify for a record: each subscribed user and each member of a watching group, as they are now
+    (so a membership change takes effect at once), limited to active users and, for a group, to people who hold a
+    role on the record's project (a group can include people with no access to it; a direct subscription is deleted
+    when its user loses access).
+
+    Args:
+        db: Active session (read only).
+        entity_type: The record's registered artefact type.
+        entity_id: The record.
+        exclude_user_id: A user never returned (the author of the comment being announced).
+
+    Returns:
+        The user ids; whether each may open the record is the sender's check (`record_notices`).
     """
     rows = db.execute(  # query-order-ok: rows are collected into sets of ids
-        select(Subscription.subscriber_type, Subscription.subscriber_id).where(
+        select(Subscription.subscriber_type, Subscription.subscriber_id, Subscription.project_id).where(
             Subscription.entity_type == entity_type, Subscription.entity_id == entity_id,
         )
     ).all()
-    user_ids = {i for t, i in rows if t == PrincipalType.USER.value}
-    groups = [PrincipalRef(type=PrincipalType(t), id=i) for t, i in rows if t != PrincipalType.USER.value]
+    if not rows:
+        return set()
+    excluded = [exclude_user_id] if exclude_user_id is not None else []
+    users = [PrincipalRef(type=PrincipalType.USER, id=ident) for kind, ident, _p in rows if kind == PrincipalType.USER.value]
+    groups = [PrincipalRef(type=PrincipalType(kind), id=ident) for kind, ident, _p in rows if kind != PrincipalType.USER.value]
+    found = principal_recipients(db, users, exclude=excluded)
     if groups:
-        project_id = db.scalar(
-            select(ChangeRequest.project_id).where(ChangeRequest.id == entity_id) if entity_type == "change_request"
-            else select(Requirement.project_id).where(Requirement.id == entity_id)
-        )
-        members = principal_recipients(db, groups)
-        if project_id is not None:
+        members = principal_recipients(db, groups, exclude=excluded)
+        for project_id in {project_id for _t, _i, project_id in rows if project_id is not None}:
             members &= get_project_member_user_ids(db, project_id)
-        else:
-            members = set()
-        user_ids |= members
-    user_ids.discard(exclude_user_id)
-    return sorted(user_ids)
+        found |= members
+    return found

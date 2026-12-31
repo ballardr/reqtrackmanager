@@ -18,7 +18,7 @@ const COLUMNS: DirectoryColumn<Row>[] = [
 /** A record list whose columns include the ones modules add for its records. */
 function Host() {
   const shown = useOptionalColumns("story_records", COLUMNS, {
-    projectId: "p-1", artefactType: "requirement", rows: ROWS, rowId: (row) => row.id,
+    empty: false, records: { projectId: "p-1", artefactType: "requirement", rows: ROWS, rowId: (row) => row.id },
   });
   return (
     <div className="stack">
@@ -38,7 +38,7 @@ const meta: Meta<typeof Host> = {
       if (path.includes("/records/requirement/extensions")) return buildRecordExtensions();
       if (path.includes("/modules/traceability/status/requirement")) {
         return {
-          artefact_type: "requirement", unevaluated_rules: [], cross_project_counting: null, total: 1,
+          artefact_type: "requirement", unevaluated_rules: [], cross_project_counting: null, links_left_out: false, total: 1,
           records: [
             { record_id: "req-1", code: "REQ-001", title: "Respond quickly", status: "excepted", highest_level: null, applicable: 1, unmet: 0, inherited: 0, excepted: 1 },
             { record_id: "req-2", code: "REQ-002", title: "Encrypt at rest", status: "not_applicable", highest_level: null, applicable: 0, unmet: 0, inherited: 0, excepted: 0 },

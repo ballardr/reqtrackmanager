@@ -19,7 +19,7 @@ from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules.decisions.enums import DecisionStatus
-from app.modules.decisions.models import Decision, DecisionTypeDefinition
+from app.modules.decisions.models import Decision
 from app.modules.decisions.service import (
     SUPERSEDES_LINK_TYPE_FORWARD_NAME,
     SUPERSEDES_LINK_TYPE_REVERSE_NAME,
@@ -29,6 +29,7 @@ from app.modules.decisions.service import (
     reject_decision,
     submit_decision_for_review,
 )
+from app.modules.decisions.tests.type_helpers import first_decision_type_row_id
 from tests.conftest import auth_headers, create_org_admin_in, create_project
 from tests.db_helpers import must_get, must_scalar
 
@@ -40,11 +41,7 @@ def _current_user_id(client, token: str) -> uuid.UUID:
 
 
 def _first_decision_type_id(project_id: uuid.UUID) -> uuid.UUID:
-    db = SessionLocal()
-    try:
-        return must_scalar(db, select(DecisionTypeDefinition.id).where(DecisionTypeDefinition.project_id == project_id))
-    finally:
-        db.close()
+    return first_decision_type_row_id(project_id)
 
 
 def _create_decision(*, project_id: uuid.UUID, decision_type_id: uuid.UUID, user_id: uuid.UUID, code: str) -> uuid.UUID:
@@ -99,9 +96,6 @@ def test_full_legal_transition_sequence_is_recorded_in_audit_log(client, admin_t
     db = SessionLocal()
     try:
         decision = must_get(db, Decision, decision_id)
-        propose_decision(db, decision, user_id)
-        db.commit()
-        decision = must_get(db, Decision, decision_id)
         submit_decision_for_review(db, decision, user_id)
         db.commit()
         decision = must_get(db, Decision, decision_id)
@@ -111,7 +105,7 @@ def test_full_legal_transition_sequence_is_recorded_in_audit_log(client, admin_t
         db.close()
 
     assert _status(decision_id) == DecisionStatus.APPROVED
-    assert _audit_actions(decision_id) == ["proposed", "submitted_for_review", "approved"]
+    assert _audit_actions(decision_id) == ["submitted_for_review", "approved"]
 
 
 def test_rejecting_from_under_review_records_the_comment(client, admin_token):
@@ -123,7 +117,6 @@ def test_rejecting_from_under_review_records_the_comment(client, admin_token):
     db = SessionLocal()
     try:
         decision = must_get(db, Decision, decision_id)
-        propose_decision(db, decision, user_id)
         submit_decision_for_review(db, decision, user_id)
         reject_decision(db, decision, user_id, comment="Not aligned with strategy.")
         db.commit()
@@ -145,9 +138,9 @@ def test_rejecting_from_under_review_records_the_comment(client, admin_token):
     "from_status,to_status",
     [
         (DecisionStatus.DRAFT, DecisionStatus.APPROVED),
-        (DecisionStatus.DRAFT, DecisionStatus.UNDER_REVIEW),
+        (DecisionStatus.APPROVED, DecisionStatus.UNDER_REVIEW),
         (DecisionStatus.APPROVED, DecisionStatus.REJECTED),
-        (DecisionStatus.REJECTED, DecisionStatus.PROPOSED),
+        (DecisionStatus.REJECTED, DecisionStatus.UNDER_REVIEW),
     ],
 )
 def test_illegal_transitions_are_rejected(client, admin_token, from_status, to_status):
@@ -164,7 +157,6 @@ def test_illegal_transitions_are_rejected(client, admin_token, from_status, to_s
 
         decision = must_get(db, Decision, decision_id)
         transition_fn = {
-            DecisionStatus.PROPOSED: propose_decision,
             DecisionStatus.UNDER_REVIEW: submit_decision_for_review,
             DecisionStatus.APPROVED: approve_decision,
             DecisionStatus.REJECTED: reject_decision,
@@ -187,7 +179,6 @@ def test_supersession_link_created_but_new_decision_not_yet_approved_does_not_fl
     db = SessionLocal()
     try:
         old_decision = must_get(db, Decision, old_id)
-        propose_decision(db, old_decision, user_id)
         submit_decision_for_review(db, old_decision, user_id)
         approve_decision(db, old_decision, user_id)
         db.commit()
@@ -207,7 +198,6 @@ def test_supersession_link_created_but_new_decision_not_yet_approved_does_not_fl
     db = SessionLocal()
     try:
         new_decision = must_get(db, Decision, new_id)
-        propose_decision(db, new_decision, user_id)
         submit_decision_for_review(db, new_decision, user_id)
         approve_decision(db, new_decision, user_id)
         db.commit()
@@ -215,8 +205,8 @@ def test_supersession_link_created_but_new_decision_not_yet_approved_does_not_fl
         db.close()
 
     # Now that the new decision is approved, the old one flips.
-    assert _status(old_id) == DecisionStatus.SUPERSEDED
-    assert "superseded" in _audit_actions(old_id)
+    assert _status(old_id) == DecisionStatus.WITHDRAWN
+    assert "withdrawn" in _audit_actions(old_id)
 
 
 def test_supersession_created_after_new_decision_already_approved_flips_immediately(client, admin_token):
@@ -229,7 +219,6 @@ def test_supersession_created_after_new_decision_already_approved_flips_immediat
     try:
         for decision_id in (old_id, new_id):
             decision = must_get(db, Decision, decision_id)
-            propose_decision(db, decision, user_id)
             submit_decision_for_review(db, decision, user_id)
             approve_decision(db, decision, user_id)
         db.commit()
@@ -241,7 +230,7 @@ def test_supersession_created_after_new_decision_already_approved_flips_immediat
     finally:
         db.close()
 
-    assert _status(old_id) == DecisionStatus.SUPERSEDED
+    assert _status(old_id) == DecisionStatus.WITHDRAWN
 
 
 def test_supersedes_link_type_is_created_once_per_org_and_reused(client, admin_token):
@@ -322,7 +311,6 @@ def test_cannot_supersede_an_already_superseded_decision(client, admin_token):
     try:
         for decision_id in (a_id, b_id):
             decision = must_get(db, Decision, decision_id)
-            propose_decision(db, decision, user_id)
             submit_decision_for_review(db, decision, user_id)
             approve_decision(db, decision, user_id)
         db.commit()
@@ -333,7 +321,7 @@ def test_cannot_supersede_an_already_superseded_decision(client, admin_token):
     finally:
         db.close()
 
-    assert _status(a_id) == DecisionStatus.SUPERSEDED
+    assert _status(a_id) == DecisionStatus.WITHDRAWN
 
     db = SessionLocal()
     try:
@@ -371,7 +359,6 @@ def test_create_supersession_rejects_a_new_decision_that_can_never_be_approved(c
 
         for decision_id in (superseded_new_id, predecessor_id):
             decision = must_get(db, Decision, decision_id)
-            propose_decision(db, decision, user_id)
             submit_decision_for_review(db, decision, user_id)
             approve_decision(db, decision, user_id)
         db.commit()
@@ -386,7 +373,7 @@ def test_create_supersession_rejects_a_new_decision_that_can_never_be_approved(c
         db.close()
 
     assert _status(rejected_id) == DecisionStatus.REJECTED
-    assert _status(superseded_new_id) == DecisionStatus.SUPERSEDED
+    assert _status(superseded_new_id) == DecisionStatus.WITHDRAWN
 
     db = SessionLocal()
     try:
@@ -419,7 +406,6 @@ def test_concurrent_approve_and_reject_on_the_same_decision_are_serialized(clien
     db = SessionLocal()
     try:
         decision = must_get(db, Decision, decision_id)
-        propose_decision(db, decision, user_id)
         submit_decision_for_review(db, decision, user_id)
         db.commit()
     finally:

@@ -192,14 +192,14 @@ export const TheFailureModeSavesOnRequest: Story = {
   args: { detail: { default_failure_description: "Stop the work." } },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Save failure handling" })).toBeDisabled();
     await userEvent.type(canvas.getByRole("textbox", { name: "Default failure mode" }), " Tell the supervisor.");
     await expect(args.onChanged).not.toHaveBeenCalled();
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeEnabled();
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(canvas.getByRole("button", { name: "Save failure handling" })).toBeEnabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save failure handling" }));
     await waitFor(() => expect(args.onChanged).toHaveBeenCalledTimes(1));
     await expect(await within(document.body).findByText("Default failure mode saved.")).toBeInTheDocument();
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled());
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save failure handling" })).toBeDisabled());
   },
 };
 
@@ -209,11 +209,11 @@ export const AFailureModeChangedElsewhereIsNotOverwritten: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByRole("textbox", { name: "Default failure mode" }), " Tell the supervisor.");
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Save failure handling" })).toBeEnabled();
     await userEvent.click(canvas.getByRole("button", { name: "Another person saves" }));
     const alert = await canvas.findByRole("alert");
     await expect(alert).toHaveTextContent("Another person changed the default failure mode");
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Save failure handling" })).toBeDisabled();
     await userEvent.click(within(alert).getByRole("button", { name: "Discard my changes" }));
     await waitFor(() => expect(canvas.queryByRole("alert")).not.toBeInTheDocument());
     await expect(canvas.getByRole("textbox", { name: "Default failure mode" })).toHaveTextContent("Evacuate.");
@@ -232,7 +232,7 @@ export const AnEmptiedFailureModeClearsItsStep: Story = {
     failureUpdate.mockClear();
     const canvas = within(canvasElement);
     await userEvent.clear(canvas.getByRole("textbox", { name: "Default failure mode" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save failure handling" }));
     await waitFor(() => expect(failureUpdate).toHaveBeenCalledWith(
       SCOPE, "workflow-1", 1, { default_failure_description: "", default_failure_step_id: null },
     ));

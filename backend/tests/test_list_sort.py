@@ -10,14 +10,18 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
 from app.database import SessionLocal
 from app.models.project import Project
-from app.modules.registry import get_record_table_providers
+from app.modules.registry import RecordColumn, RecordFilters, RecordTableProvider, SortRequest, get_record_table_providers
 from app.services.list_sort import (
     COMMON_KEYS,
     ListSort,
@@ -26,6 +30,7 @@ from app.services.list_sort import (
     natural_key,
     order_records,
 )
+from app.services.record_tables import sorted_records
 from tests.conftest import auth_headers
 from tests.link_world import World
 
@@ -200,8 +205,8 @@ def test_every_record_type_offers_code_title_created_and_modified(world):
         for artefact_type, provider in get_record_table_providers().items():
             keys = {c.key for c in provider.columns(db, row)}
             assert provider.title_column in keys, f"{artefact_type}: no column {provider.title_column!r} for the Title sort"
-            unknown = set(provider.sort_keys) - set(COMMON_KEYS) - keys
-            assert not unknown, f"{artefact_type}: sort_keys names {sorted(unknown)}, which are neither common keys nor columns"
+            missing = set(provider.sort_aliases.values()) - keys - SHARED_COLUMNS
+            assert not missing, f"{artefact_type}: sort_aliases points at {sorted(missing)}, which are not columns"
     finally:
         db.close()
 
@@ -219,6 +224,175 @@ def test_every_record_model_with_a_code_has_the_times_the_created_and_modified_s
         if mapper.class_.__name__ not in not_listed and "unique_code" in columns and {"created_at", "updated_at"} - columns:
             missing.append(mapper.class_.__name__)
     assert missing == [], f"no created_at/updated_at on: {missing}"
+
+
+# --- every sort a list offers on screen reaches its export ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Screen:
+    """Where a type's list declares the keys it can be sorted by.
+
+    Attributes:
+        path: The page, relative to `frontend/src`.
+        constant: The `*_SORT_KEYS` array, or `None` for a list built on `RecordListView`, whose keys are its shared
+            columns and each column of the page that has a `sortValue`.
+    """
+
+    path: str
+    constant: str | None = None
+
+
+_PEOPLE = _Screen("modules/stakeholders/PeopleListView.tsx")
+#: The lists each type is shown in.
+SCREENS: dict[str, tuple[_Screen, ...]] = {
+    "requirement": (_Screen("pages/RequirementsPage.tsx", "SORT_KEYS"),),
+    "requirement_action": (_Screen("pages/ProjectActionsPage.tsx", "ACTION_SORT_KEYS"),),
+    "change_request": (_Screen("pages/ChangeRequestsPage.tsx", "SORT_KEYS"),),
+    "architecture_element": (_Screen("modules/architecture/architectureSort.ts", "ELEMENT_SORT_KEYS"),),
+    "architecture_connection": (_Screen("modules/architecture/architectureSort.ts", "CONNECTION_SORT_KEYS"),),
+    "architecture_diagram": (_Screen("modules/architecture/architectureSort.ts", "DIAGRAM_SORT_KEYS"),),
+    "architecture_state_machine_diagram": (_Screen("modules/architecture/architectureSort.ts", "DIAGRAM_SORT_KEYS"),),
+    "architecture_state": (_Screen("modules/architecture/architectureSort.ts", "STATE_SORT_KEYS"),),
+    "compliance_evidence": (_Screen("modules/compliance/EvidencePanel.tsx", "EVIDENCE_SORT_KEYS"),),
+    "decision": (_Screen("modules/decisions/ProjectDecisionsPage.tsx", "DECISION_SORT_KEYS"),),
+    "engagement": (_Screen("modules/stakeholders/ProjectEngagementsPage.tsx"),),
+    "enhancement_request": (_Screen("modules/product_feedback/requestListState.ts", "REQUEST_SORT_KEYS"),),
+    "guiding_principle": (_Screen("modules/context_strategy/contextStrategySort.ts", "GUIDING_PRINCIPLE_SORT_KEYS"),),
+    "open_question": (_Screen("modules/context_strategy/contextStrategySort.ts", "OPEN_QUESTION_SORT_KEYS"),),
+    "pain_point": (_Screen("modules/context_strategy/contextStrategySort.ts", "PAIN_POINT_SORT_KEYS"),),
+    "persona": (_Screen("modules/stakeholders/PersonaListView.tsx"), _PEOPLE),
+    "risk": (_Screen("modules/risk_management/ProjectRisksPage.tsx", "RISK_SORT_KEYS"),),
+    "stakeholder": (_Screen("modules/stakeholders/StakeholderListView.tsx"), _PEOPLE),
+    "stakeholder_group": (_PEOPLE,),
+    "stakeholder_need": (_Screen("modules/stakeholders/NeedListView.tsx"),),
+    "strategy": (_Screen("modules/context_strategy/contextStrategySort.ts", "STRATEGY_SORT_KEYS"),),
+    "traceability_exception": (_Screen("modules/traceability/ExceptionsTab.tsx", "SORT_KEYS"),),
+    "workflow": (_Screen("modules/workflow_capture/workflowSort.ts", "WORKFLOW_SORT_KEYS"),),
+    "workflow_step": (_Screen("modules/workflow_capture/WorkflowOutline.tsx", "STEP_SORT_KEYS"),),
+}
+#: The types whose export is offered beside no sortable list of their own, with what shows them instead.
+NO_SORTED_LIST = {
+    "compliance_requirement": "The clauses of a standard are shown as its document tree, in the order of the document.",
+    "project_compliance_requirement": "The assessments of a standard are shown as its document tree.",
+    "compliance_required_action_assessment": "Outstanding actions are grouped by standard and clause, in document order.",
+    "research_finding": "Findings are cards inside their engagement.",
+}
+#: Columns the engine adds to every type that has the feature, so a provider's own columns do not list them.
+SHARED_COLUMNS = {"external_refs", "placements", "review_date"}
+_FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "src"
+needs_frontend_sources = pytest.mark.skipif(
+    not _FRONTEND.is_dir(), reason="frontend sources are not available (backend-only image)"
+)
+
+
+def screen_keys(screen: _Screen) -> set[str]:
+    """The sort keys a list declares, read from its source."""
+    source = (_FRONTEND / screen.path).read_text(encoding="utf-8")
+    if screen.constant is None:
+        listed = (_FRONTEND / "modules/stakeholders/RecordListView.tsx").read_text(encoding="utf-8")
+        block = re.search(r"const sortValues: .*?= \{(.*?)\n  \};", listed, re.S)
+        assert block, "RecordListView no longer declares sortValues"
+        # A page that does not pass the property has no such column: the key is in the list but nothing offers it.
+        needs = {"type": "typeName=", "scope": "scopeLabels=", "status": "statusLabel=", "visibility": "onShowHidden="}
+        shared = [k for k in re.findall(r"^    (\w+):", block.group(1), re.M) if needs.get(k, "") in source]
+        own = [
+            key for key, rest in re.findall(r'key: "([\w-]+)"(.*?)(?=key: "|\Z)', source, re.S) if "sortValue:" in rest
+        ]
+        assert own, f"{screen.path}: no column with a sortValue"
+        return {*shared, *own, *COMMON_KEYS} - {"title"}
+    found = re.search(rf"const {screen.constant} = \[(.*?)\] as const", source, re.S)
+    assert found, f"{screen.path}: no {screen.constant}"
+    named = re.findall(r'"([\w-]+)"', found.group(1))
+    named += [
+        value for name in re.findall(r"(?<![\w.])([A-Z_]+)(?=,)", found.group(1))
+        for value in re.findall(rf'const {name} = "([\w-]+)"', source)
+    ]
+    return {canonical_key(k) or k for k in named} | {"created", "modified"}
+
+
+def test_every_type_with_a_table_says_which_list_sorts_it():
+    assert set(SCREENS) | set(NO_SORTED_LIST) == set(get_record_table_providers())
+
+
+@needs_frontend_sources
+@pytest.mark.parametrize("artefact_type", sorted(SCREENS))
+def test_every_sort_a_list_offers_is_honoured_by_its_export(world, artefact_type):
+    """A key the export does not know is ignored, so the file would come out in code order while the screen shows another:
+    each key of the list's own sort is a column, an alias or a value the provider reads."""
+    project = world.project()
+    db = SessionLocal()
+    try:
+        provider = get_record_table_providers()[artefact_type]
+        columns = {c.key for c in provider.columns(db, db.get(Project, uuid.UUID(project["id"])))} | SHARED_COLUMNS
+    finally:
+        db.close()
+    offered = {*COMMON_KEYS, *columns, *provider.sort_keys, *provider.sort_lookups, *provider.sort_aliases}
+    for screen in SCREENS[artefact_type]:
+        missing = screen_keys(screen) - offered
+        assert not missing, (
+            f"{artefact_type}: {screen.path} sorts by {sorted(missing)}, which its export ignores. Add the key to the"
+            " RecordTableProvider (sort_aliases, sort_keys or sort_lookups)."
+        )
+
+
+def _provider(**extra) -> RecordTableProvider:
+    """A provider over `_Row`s with a text and a number column, for the reading rules alone."""
+    return RecordTableProvider(
+        label="Rows", columns=lambda db, project: [], list_records=lambda *_: [], find=lambda *_: None,
+        code_of=lambda row: f"ROW-{row.id}", **extra,
+    )
+
+
+_NAME = RecordColumn("name", "Name", lambda _t, row: str(row.value), sensitivity="personal")
+_WEIGHT = RecordColumn("weight", "Weight", lambda _t, row: "" if row.value is None else str(row.value), kind="number")
+
+
+def _ordered(provider: RecordTableProvider, columns: list[RecordColumn], rows: list[_Row], key: str) -> list[int]:
+    """The ids of `rows` as `sorted_records` orders them by `key`."""
+    request = SortRequest(db=cast(Any, None), owner=None, records=rows, prepared=None, filters=RecordFilters())
+    return _ids(sorted_records(provider, columns, ListSort(key=key), request))
+
+
+def test_a_number_column_orders_by_value():
+    rows = [_Row(1, 7.5), _Row(2, 7.25), _Row(3, None), _Row(4, 10)]
+    assert _ordered(_provider(), [_WEIGHT], rows, "weight") == [2, 1, 4, 3]
+
+
+def test_an_alias_orders_as_its_column_and_not_at_all_when_the_policy_withholds_it():
+    rows = [_Row(1, "Zoe"), _Row(2, "Ada")]
+    provider = _provider(sort_aliases={"who": "name"})
+    assert _ordered(provider, [_NAME], rows, "who") == [2, 1]
+    assert _ordered(provider, [], rows, "who") == [1, 2]
+
+
+def test_a_lookup_runs_once_and_only_for_its_own_key():
+    calls = []
+
+    def values(request: SortRequest) -> dict[int, int]:
+        calls.append(len(request.records))
+        return {1: 5, 3: 2}
+
+    rows = [_Row(1, "a"), _Row(2, "b"), _Row(3, "c")]
+    provider = _provider(sort_lookups={"uses": values})
+    assert _ordered(provider, [_NAME], rows, "name") == [1, 2, 3]
+    assert calls == []
+    assert _ordered(provider, [_NAME], rows, "uses") == [3, 1, 2]  # a record the lookup does not name sorts last
+    assert calls == [3]
+
+
+def test_priority_orders_low_medium_high_in_the_file_as_on_the_page(world):
+    project = world.project()
+    url = f"/api/v1/projects/{project['id']}/modules/context_strategy/open-questions"
+    for question, priority in (("First", "medium"), ("Second", "high"), ("Third", "low")):
+        resp = world.client.post(url, json={"question": question, "priority": priority}, headers=auth_headers(world.token))
+        assert resp.status_code == 201, resp.text
+    exported = world.client.get(
+        f"/api/v1/projects/{project['id']}/records/open_question/export", params={"sort": "priority"}, headers=auth_headers(world.token),
+    )
+    assert exported.status_code == 200, exported.text
+    rows = list(csv.DictReader(io.StringIO(exported.content.decode("utf-8-sig"))))
+    assert [r["question"] for r in rows] == ["Third", "First", "Second"]
 
 
 # --- the paged lists ---------------------------------------------------------------------------------------------------

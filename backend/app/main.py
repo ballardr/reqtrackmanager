@@ -22,15 +22,15 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from psycopg2.errors import DeadlockDetected
-from sqlalchemy.exc import OperationalError
+from psycopg2.errors import DeadlockDetected, StringDataRightTruncation
+from sqlalchemy.exc import DataError, OperationalError
 from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 from app import profiling
 from app.body_limit import BodySizeLimitMiddleware
 from app.concurrency_limit import ConcurrencyLimitMiddleware
 from app.config import get_settings
-from app.database import SessionLocal, engine
+from app.database import NullCharacterError, SessionLocal, engine
 from app.deleted_scope import DeletedScopeMiddleware
 from app.deps import INVALID_TOKEN_CODE, InvalidTokenError, capture_lifecycle_skip
 from app.lookup_cache import LookupReuseMiddleware
@@ -47,12 +47,15 @@ from app.routers import (
     auth_oidc,
     change_requests,
     code_prefixes,
+    combined_reads,
     custom_fields,
     custom_reports,
+    exports,
     external_references,
     external_systems,
     files,
     health,
+    lifecycle_parts,
     lifecycles,
     member_role_visibility,
     nav_labels,
@@ -72,6 +75,8 @@ from app.routers import (
     projects,
     record_comments,
     record_list_report,
+    record_reviews,
+    record_subscriptions,
     record_tables,
     report_catalogue,
     report_copy,
@@ -92,18 +97,21 @@ from app.routers import (
     scim,
     search,
     stage_workflows,
+    stale_policy,
     system,
     tags,
+    withdrawal,
     ws,
 )
-from app.services import after_commit, markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys
+from app.services import after_commit, markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys, validation_messages
 from app.services.bootstrap import run_bootstrap
 from app.services.client_date import reset_client_date, set_client_date
 from app.services.disk_monitor import run_disk_monitor_loop
+from app.services.heavy_work import HeavyWorkMiddleware
+from app.services.job_supervisor import run_job_supervisor
 from app.services.module_defaults import seed_fresh_install_defaults
 from app.services.notifications import run_digest_loop
 from app.services.process_coordination import run_leadership_loop, startup_lock
-from app.services.report_run_jobs import run_job_loop
 from app.services.scheduler import start_scheduler, stop_scheduler
 from app.services.scoring import sync_scoring_levels
 from app.services.storage_health import run_storage_health_loop
@@ -174,7 +182,7 @@ async def lifespan(_: FastAPI):
             asyncio.create_task(run_disk_monitor_loop()),
             asyncio.create_task(run_storage_health_loop()),
             asyncio.create_task(run_digest_loop()),
-            asyncio.create_task(run_job_loop()),
+            asyncio.create_task(run_job_supervisor()),
         ])
         start_scheduler()
 
@@ -212,7 +220,7 @@ markdown_fields.install()
 
 app = FastAPI(
     title="ReqTrackManager API",
-    description="Formal engineering requirements management system API (Ossa v1).",
+    description="Formal engineering requirements management system API.",
     # The build-time version `app.version` exposes at `GET /api/v1/system/version`, so `/openapi.json`
     # and `/docs` track real releases.
     version=APP_VERSION,
@@ -224,6 +232,8 @@ app = FastAPI(
 # until after its commit starts once the response has been sent (`services.after_commit`).
 app.add_middleware(LookupReuseMiddleware)
 app.add_middleware(after_commit.AfterResponseMiddleware)
+# Gives back an organisation's heavy work place when the response starts (`services.heavy_work`).
+app.add_middleware(HeavyWorkMiddleware)
 # A request that fails because its project or organisation was deleted while it ran answers 404 (`deleted_scope`).
 app.add_middleware(DeletedScopeMiddleware)
 # Added before CORS so it ends up inside it (middleware added last runs first): a 413 still carries the CORS
@@ -268,6 +278,8 @@ async def redact_sensitive_validation_errors(request: Request, exc: RequestValid
     Pydantic's `errors()` includes the raw `input`, so a failed `new_password` constraint would echo the
     attempted password in the response; Pydantic does not redact plain `str` fields, so this is handled
     here. Also stringifies a non-finite float `input`, which would otherwise crash JSON encoding.
+
+    `message` gives the errors as sentences (`services.validation_messages`) beside FastAPI's `detail` list.
     """
     errors = []
     for error in exc.errors():
@@ -279,7 +291,10 @@ async def redact_sensitive_validation_errors(request: Request, exc: RequestValid
             # `inf`/`nan` cannot be JSON-encoded; echoing one would turn a rejected value into a 500.
             error["input"] = str(error["input"])
         errors.append(error)
-    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": jsonable_encoder(errors)})
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": jsonable_encoder(errors), "message": validation_messages.summary(errors)},
+    )
 
 
 @app.exception_handler(ObjectDeletedError)
@@ -333,6 +348,42 @@ async def transaction_lost_a_deadlock(request: Request, exc: OperationalError) -
     logger.warning("Deadlock: %s %s: the request's transaction was rolled back", request.method, request.scope["route"].path)
     detail = "The change conflicted with another change made at the same time and was not saved. Try again."
     return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": detail})
+
+
+@app.exception_handler(DataError)
+async def value_longer_than_its_column(request: Request, exc: DataError) -> JSONResponse:
+    """Answers a request with a text longer than its database column, for a field whose schema sets no limit.
+
+    Args:
+        request: The refused request.
+        exc: The failed statement.
+
+    Returns:
+        A 422 response; nothing of the request is stored. Neither the response nor the log holds the value, which the
+        database's own message and the statement quote.
+
+    Raises:
+        DataError: Every other data fault, unchanged, which answers 500.
+    """
+    if not isinstance(exc.orig, StringDataRightTruncation):
+        raise exc
+    logger.warning("Value too long for its column: %s %s", request.method, request.scope["route"].path)
+    detail = "A value is longer than its field allows. Shorten it and try again."
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": detail})
+
+
+@app.exception_handler(NullCharacterError)
+async def null_character_in_a_text(request: Request, exc: NullCharacterError) -> JSONResponse:
+    """Answers a request with a null character in a text, in its body or its address.
+
+    Args:
+        request: The refused request (unused).
+        exc: The failed statement, whose message holds no value.
+
+    Returns:
+        A 422 response; nothing of the request is stored.
+    """
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": str(exc)})
 
 
 @app.exception_handler(InvalidTokenError)
@@ -472,9 +523,20 @@ app.include_router(report_placements.project_router)
 app.include_router(custom_reports.org_router)
 app.include_router(custom_reports.project_router)
 app.include_router(custom_reports.runs_router)
+app.include_router(exports.router)
+app.include_router(combined_reads.router)
 app.include_router(search.router)
 app.include_router(record_tables.router)
 app.include_router(record_comments.router)
+app.include_router(record_subscriptions.router)
+app.include_router(record_subscriptions.org_router)
+app.include_router(record_reviews.router)
+app.include_router(record_reviews.org_router)
+app.include_router(lifecycle_parts.router)
+app.include_router(withdrawal.router)
+app.include_router(withdrawal.org_router)
+app.include_router(stale_policy.router)
+app.include_router(stale_policy.org_router)
 app.include_router(org_record_tables.router)
 app.include_router(record_list_report.router)
 app.include_router(files.router)

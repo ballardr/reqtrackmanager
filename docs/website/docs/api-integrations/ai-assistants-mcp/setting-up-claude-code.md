@@ -32,7 +32,7 @@ Or in `.mcp.json` directly, with environment-variable expansion so the token isn
 
 (Omit `X-Default-Project-Id`/`X-Default-Organization-Id` entirely if you don't want a default scope — they're optional.)
 
-To load fewer tool definitions, add `"X-Reqtrack-Toolsets": "requirements,reports"` to `headers`, or end the address with `?toolsets=requirements,reports` (see [Overview → Toolsets](./overview.md#toolsets)); a client that cannot set headers uses the address form. Omit it to load every tool.
+To load fewer tool definitions, add `"X-Reqtrack-Toolsets": "requirements,reports"` or a preset such as `"X-Reqtrack-Preset": "governance"` to `headers`, or end the address with `?toolsets=requirements,reports` or `?preset=governance` (see [Overview → Toolsets](./overview.md#toolsets)); a client that cannot set headers uses the address form. Omit it to load every tool.
 
 ## Self-refreshing token (recommended for anything longer than a quick test)
 
@@ -56,4 +56,4 @@ This requires a native, 2FA-disabled account — see the script's own docstring,
 
 ## Where this fits
 
-See [Overview](./overview.md) for what's available once connected, and [Authenticating](../authenticating.md) for where the token itself comes from — a [Personal Access Token](../authenticating.md#the-recommended-way--a-personal-access-token) works here too, in place of a session token.
+See [Overview](./overview.md) for what's available once connected, and [Authenticating](../authenticating.md) for where the token itself comes from — a [Personal access token](../authenticating.md#the-recommended-way--a-personal-access-token) works here too, in place of a session token.

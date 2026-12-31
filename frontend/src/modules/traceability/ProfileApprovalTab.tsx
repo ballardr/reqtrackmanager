@@ -14,6 +14,8 @@
  *
  * Dependencies: `profileApi` (`./api`), `PolicyTable`, `ApprovalPolicyModal`.
  */
+import { useStrings } from "../../context/TerminologyContext";
+import type { ActionMenuItem } from "../../components/ActionMenu";
 import { useCallback, useState } from "react";
 
 import { Badge } from "../../components/Badge";
@@ -26,8 +28,10 @@ import { profileApi } from "./api";
 import { ApprovalPolicyModal } from "./ApprovalPolicyModal";
 import { ApproverRoleChips } from "./ApproverRolesField";
 import { APPROVAL_RULE_LABEL, EMPTY_APPROVAL_POLICY } from "./approverRoles";
-import { PolicyTable } from "./PolicyTable";
+import { PolicyTable } from "../../components/PolicyTable";
 import type { ApprovalPolicyOut, ApprovalPolicyValues, ProfileApproval } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 /** One row of the table: a record type's own policy (`subtype` is `null`) or the policy limited to one type of its records. */
 interface ApprovalRow {
@@ -80,6 +84,8 @@ function onlyEmptyGroups(row: ApprovalRow): boolean {
  * @param profileId The profile whose approval policy is shown.
  */
 export function ProfileApprovalTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const strings = useStrings();
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.approval], "approval policy");
   const { showToast } = useToast();
   const [data, setData] = useState<ProfileApproval | null>(null);
   const [failed, setFailed] = useState(false);
@@ -124,9 +130,12 @@ export function ProfileApprovalTab({ orgId, profileId }: { orgId: string; profil
   return (
     <div className="stack">
       <PolicyTable
+        menu={<ListMenuItems items={exportItems} />}
         ariaLabel="Approval policy by record type"
         rows={rows}
         emptyText="No record type of this organisation has an approval gate."
+        given={(row) => row.policy !== null || rows.some((r) => r.artefact_type === row.artefact_type && r.subtype !== null)}
+        onAdd={setEditing}
         columns={[
           {
             key: "roles", label: "Approvers", sortValue: approverNames,
@@ -143,8 +152,9 @@ export function ProfileApprovalTab({ orgId, profileId }: { orgId: string; profil
           },
         ]}
         rowMenu={(row) => {
-          const items = [{ label: "Edit approvers", onSelect: () => setEditing(row) }];
+          const items: ActionMenuItem[] = [{ label: "Edit approvers", onSelect: () => setEditing(row) }];
           if (row.subtype !== null) return [...items, { label: "Remove approvers", danger: true, onSelect: () => setRemoving(row) }];
+          if (row.policy !== null) items.push({ label: strings.policyTable.remove, danger: true, onSelect: () => setRemoving(row) });
           return freeNames(row).length > 0
             ? [...items, { label: `Add approvers limited to one ${row.label} type`, onSelect: () => setAdding(row) }]
             : items;
@@ -169,7 +179,9 @@ export function ProfileApprovalTab({ orgId, profileId }: { orgId: string; profil
       {removing && (
         <ConfirmDialog
           title={`Remove the profile's ${rowName(removing)} approvers?`}
-          message="Records of this type then follow the policy for every type of this record, if the profile sets one."
+          message={removing.subtype === null
+            ? "Records of this type then follow the All record types row, if the profile sets one."
+            : "Records of this type then follow the policy for every type of this record, if the profile sets one."}
           confirmLabel="Remove" onConfirm={() => void remove(removing)} onCancel={() => setRemoving(null)}
         />
       )}

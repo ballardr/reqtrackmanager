@@ -235,7 +235,7 @@ def test_drafts_are_never_blocked_and_approval_is_blocked_by_errors_only(client,
     assert (result["error_count"], result["warning_count"]) == (1, 0)
     assert result["problems"][0]["step_code"] == step["unique_code"]
 
-    refused = _move(client, token, base, workflow["id"], "in_review")
+    refused = _move(client, token, base, workflow["id"], "under_review")
     assert refused.status_code == 409, refused.text
     body = refused.json()["detail"]
     assert (body["code"], [p["code"] for p in body["problems"]]) == ("workflow_invalid", ["no_failure_path"])
@@ -261,7 +261,7 @@ def test_a_person_who_may_not_approve_is_told_that_and_not_the_problems(client, 
     base = project_base(project["id"])
     workflow, *_ = _unfinished(client, token, base)
     _, member = add_member(client, token, org["id"], project["id"], "wf.check@example.com")
-    assert _move(client, member, base, workflow["id"], "in_review").status_code == 403
+    assert _move(client, member, base, workflow["id"], "under_review").status_code == 403
     assert _check(client, member, base, workflow["id"])["error_count"] == 1
     _, outsider_org, outsider = setup(client, admin_token, "WF Check Outsider Co")
     refused = client.get(f"{base}/workflows/{workflow['id']}/check", headers=auth_headers(outsider))
@@ -439,7 +439,7 @@ def test_a_bundle_carries_the_default_failure_mode_its_handler_and_the_content_r
         assert kept["default_failure_step_id"] == steps[second["name"]]
 
 
-@pytest.mark.parametrize("status", ["approved", "in_review", "archived", "draft"])
+@pytest.mark.parametrize("status", ["approved", "under_review", "archived", "draft"])
 def test_every_imported_workflow_arrives_as_a_draft(client, admin_token, status):
     org, project, token = setup(client, admin_token, f"WF Import State {status} Co")
     base = project_base(project["id"])

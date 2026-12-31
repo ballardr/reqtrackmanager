@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { artefactLinksApi } from "../api/artefactLinks";
 import { api } from "../api/client";
+import { setCommentReaction } from "../api/commentReaction";
 import { ActionMenu } from "../components/ActionMenu";
 import { listRequirementTypes } from "../api/requirementTypes";
 import type {
@@ -28,8 +29,8 @@ import type {
 } from "../api/types";
 import {
   ENTITY_ACCENT_COLOR,
-  REQUIREMENT_ACTION_OUTCOME_LABEL,
-  REQUIREMENT_ACTION_OUTCOME_TONE,
+  ACTION_RESULT_LABEL,
+  ACTION_RESULT_TONE,
   REQUIREMENT_LEVEL_LABEL,
   REQUIREMENT_STATUS_LABEL,
   principalRef,
@@ -40,11 +41,10 @@ import { RecordActivity } from "../components/RecordActivity";
 import { RecordTags } from "../components/RecordTags";
 import { RequirementPlaces } from "../components/RequirementPlaces";
 import { PrincipalBadge } from "../components/PrincipalBadge";
-import { useWatchingTab } from "../hooks/useWatchingTab";
 import { RequirementFields } from "../components/RequirementFields";
 import { EMPTY_REQUIREMENT_FIELDS, requirementTypeSelection, type RequirementFieldValues } from "../components/requirementFieldValues";
 import type { EffectiveTypeRow } from "../components/TypeVocabularyPanels";
-import { CommentThread } from "../components/CommentThread";
+import { ArtefactCommentsSection } from "../components/ArtefactCommentsSection";
 import { CommentConfirmDialog } from "../components/CommentConfirmDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CustomFieldsForm } from "../components/CustomFieldsForm";
@@ -57,7 +57,6 @@ import { Spinner } from "../components/Spinner";
 import { RecordHeader } from "../components/RecordHeader";
 import type { LifecyclePromote } from "../components/LifecycleTrack";
 import { lifecycleSteps } from "../components/lifecycleSteps";
-import { useConfirmedAction } from "../components/useConfirmedAction";
 import { useAuth } from "../context/AuthContext";
 import { useOrgLabelCapitalized } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
@@ -74,6 +73,30 @@ import { FormGrid, FormGridFull } from "../components/FormGrid";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { DetailCard } from "../components/DetailCard";
 import { MarkdownView } from "../components/MarkdownView";
+import { SettingsForm } from "../components/SettingsForm";
+import { anyChanged } from "../utils/anyChanged";
+
+/**
+ * @param types The project's requirement types.
+ * @param req The stored requirement.
+ * @returns The requirement's fields as the page edits them, with an empty change note.
+ */
+function storedForm(types: EffectiveTypeRow[], req: Requirement): RequirementFieldValues & { changeNote: string } {
+  return {
+    name: req.name,
+    reasoning: req.reasoning,
+    clarification: req.clarification,
+    description: req.description,
+    changeNote: "",
+    targetStageId: req.target_stage_id,
+    level: req.level,
+    typeId: requirementTypeSelection(types, req),
+    reviewDate: req.review_date ?? "",
+    reviewLeadDays: req.review_lead_days != null ? String(req.review_lead_days) : "",
+    owner: principalRef(req.owner),
+    reviewer: principalRef(req.reviewer),
+  };
+}
 
 /**
  * Requirement detail view: direct editing while unlocked, a discussion thread,
@@ -117,7 +140,6 @@ export function RequirementDetailPage() {
     setForm(updater);
   }
 
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
   const [files, setFiles] = useState<FileAsset[]>([]);
   const [customFieldDefs, setCustomFieldDefs] = useState<CustomFieldDefinition[]>([]);
@@ -132,10 +154,6 @@ export function RequirementDetailPage() {
   // project resolves, independent of the org-member-only calls below.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [organizationId, setOrganizationId] = useState<string | null>(null);
-  const watchingTab = useWatchingTab({
-    recordPath: projectId && requirementId ? `/api/v1/projects/${projectId}/requirements/${requirementId}` : undefined,
-    organizationId: organizationId ?? undefined, projectId, canManage: canArchive, refreshKey: requirement?.is_subscribed,
-  });
   const [showResourcePicker, setShowResourcePicker] = useState(false);
   // Whether link add/remove is gated: the project's
   // `require_change_request_for_approved_links` plus the org's force (minus
@@ -224,22 +242,14 @@ export function RequirementDetailPage() {
     setProjectActions(allActs);
     setLinksRefreshToken((t) => t + 1);
     if (!formDirtyRef.current) {
-      setForm({
-        name: req.name,
-        reasoning: req.reasoning,
-        clarification: req.clarification,
-        description: req.description,
-        changeNote: "",
-        targetStageId: req.target_stage_id,
-        level: req.level,
-        typeId: requirementTypeSelection(types, req),
-        reviewDate: req.review_date ?? "",
-        reviewLeadDays: req.review_lead_days != null ? String(req.review_lead_days) : "",
-        owner: principalRef(req.owner),
-        reviewer: principalRef(req.reviewer),
-      });
+      setForm(storedForm(types, req));
     }
   }
+
+  /** Whether the draft on screen differs from the stored requirement. */
+  const formChanged = requirement !== null && anyChanged([
+    [form, storedForm(requirementTypes, requirement)], [customFieldValues, requirement.custom_fields],
+  ]);
 
   function stageName(id: string | null) {
     return stages.find((s) => s.id === id)?.name ?? "—";
@@ -426,54 +436,26 @@ export function RequirementDetailPage() {
 
   async function save() {
     if (!requirement) return;
-    setSaveError(null);
-    try {
-      await api.put(`/api/v1/projects/${projectId}/requirements/${requirementId}`, {
-        name: form.name,
-        reasoning: form.reasoning,
-        clarification: form.clarification,
-        description: form.description,
-        component_id: requirement.component_id,
-        category_id: requirement.category_id,
-        owner: form.owner,
-        target_stage_id: form.targetStageId,
-        level: form.level,
-        // Sent only when changed: an unrelated edit leaves the type as it is (it may no longer be on the list).
-        ...(form.typeId !== requirementTypeSelection(requirementTypes, requirement) ? { type_id: form.typeId || null } : {}),
-        custom_fields: customFieldValues,
-        change_note: form.changeNote,
-        review_date: form.reviewDate || null,
-        review_lead_days: form.reviewLeadDays ? Number(form.reviewLeadDays) : null,
-        reviewer: form.reviewer,
-      });
-      formDirtyRef.current = false;
-      showToast(strings.mutation.success("{requirement}", strings.mutation.past.save));
-      reload();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : strings.common.error);
-    }
-  }
-
-  async function archive() {
-    try {
-      await api.delete(`/api/v1/projects/${projectId}/requirements/${requirementId}`);
-      showToast(strings.requirements.archived);
-      navigate(`/projects/${projectId}/requirements`);
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
-  }
-
-  // Restore fires at once without a `ConfirmDialog` (as ProjectAdminPage's
-  // unarchive does) because it is reversible.
-  async function restore() {
-    try {
-      await api.post(`/api/v1/projects/${projectId}/requirements/${requirementId}/unarchive`);
-      showToast(strings.requirements.restored);
-      reload();
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
+    await api.put(`/api/v1/projects/${projectId}/requirements/${requirementId}`, {
+      name: form.name,
+      reasoning: form.reasoning,
+      clarification: form.clarification,
+      description: form.description,
+      component_id: requirement.component_id,
+      category_id: requirement.category_id,
+      owner: form.owner,
+      target_stage_id: form.targetStageId,
+      level: form.level,
+      // Sent only when changed: an unrelated edit leaves the type as it is (it may no longer be on the list).
+      ...(form.typeId !== requirementTypeSelection(requirementTypes, requirement) ? { type_id: form.typeId || null } : {}),
+      custom_fields: customFieldValues,
+      change_note: form.changeNote,
+      review_date: form.reviewDate || null,
+      review_lead_days: form.reviewLeadDays ? Number(form.reviewLeadDays) : null,
+      reviewer: form.reviewer,
+    });
+    formDirtyRef.current = false;
+    await reload();
   }
 
   async function approveRequirement(comment: string) {
@@ -539,13 +521,18 @@ export function RequirementDetailPage() {
     reload();
   }
 
+  async function deleteComment(commentId: string) {
+    if (!(await run(() => api.delete(`/api/v1/projects/${projectId}/requirements/${requirementId}/comments/${commentId}`), "delete", "comment"))) return;
+    reload();
+  }
+
   async function removeCommentAttachment(commentId: string, fileId: string) {
     if (!(await run(() => api.delete(`/api/v1/projects/${projectId}/requirements/${requirementId}/comments/${commentId}/files/${fileId}`), "remove", "comment attachment"))) return;
     reload();
   }
 
   async function toggleReaction(commentId: string, reacted: boolean) {
-    if (!(await run(() => (reacted ? api.delete(`/api/v1/projects/${projectId}/requirements/${requirementId}/comments/${commentId}/reaction`) : api.put(`/api/v1/projects/${projectId}/requirements/${requirementId}/comments/${commentId}/reaction`)), { failure: "Could not update the reaction." }))) return;
+    if (!(await run(() => setCommentReaction(`/api/v1/projects/${projectId}/requirements/${requirementId}/comments/${commentId}/reaction`, reacted), { failure: "Could not update the reaction." }))) return;
     reload();
   }
 
@@ -554,23 +541,10 @@ export function RequirementDetailPage() {
     reload();
   }
 
-  const archiveAction = useConfirmedAction(
-    requirement && {
-      label: requirement.is_archived ? strings.requirements.restore : strings.requirements.archive,
-      danger: !requirement.is_archived,
-      hidden: !canArchive,
-      immediate: requirement.is_archived,
-      title: strings.requirements.archiveTitle,
-      message: strings.requirements.archiveConfirm,
-      confirmLabel: strings.requirements.archive,
-      onConfirm: requirement.is_archived ? restore : archive,
-    },
-  );
-
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (!requirement) return <Spinner />;
 
-  // The next forward move: approval from draft or reviewed (a project manager, through the approval dialog), then
+  // The next forward move: approval from draft or under review (a project manager, through the approval dialog), then
   // completion of an approved requirement. Reverting completion is a row of the actions menu.
   let nextPromotion: LifecyclePromote | undefined;
   if (requirement.requires_approval) {
@@ -588,7 +562,8 @@ export function RequirementDetailPage() {
       record={projectId && requirementId ? { projectId, artefactType: "requirement", artefactId: requirementId } : undefined}
       pictures={{ files, upload: requirement.is_locked ? undefined : attachPicture }}
       activity={projectId && requirementId ? <RecordActivity projectId={projectId} artefactType="requirement" artefactId={requirementId} refreshToken={linksRefreshToken} /> : undefined}
-      extraTabs={watchingTab ? [watchingTab] : []}
+      watchingRefreshKey={requirement?.is_subscribed}
+      onSubscriptionChange={reload}
       contained={false}
       aside={
         projectId && requirementId ? (
@@ -613,14 +588,13 @@ export function RequirementDetailPage() {
         back={projectId ? { to: `/projects/${projectId}/requirements`, label: strings.requirements.title } : undefined}
         title={requirement.name}
         code={requirement.unique_code}
+        copy={{ artefactType: "requirement", code: requirement.unique_code, projectId }}
+        endState={projectId && requirementId ? {
+          artefactType: "requirement", recordId: requirementId, projectId,
+          onChanged: () => void reload(), stateLabels: REQUIREMENT_STATUS_LABEL, refreshKey: requirement.status,
+        } : undefined}
         approval={approval.status}
         tags={projectId && requirementId ? <RecordTags projectId={projectId} artefactType="requirement" artefactId={requirementId} /> : undefined}
-        badges={
-          <>
-            {requirement.is_archived && <Badge>{strings.requirements.archivedBadge}</Badge>}
-            {requirement.is_subscribed && <Badge tone="info">{strings.requirements.subscribed}</Badge>}
-          </>
-        }
         actions={[
           {
             label: requirement.is_subscribed ? strings.requirements.unsubscribe : strings.requirements.subscribe,
@@ -628,26 +602,26 @@ export function RequirementDetailPage() {
             onSelect: toggleSubscription,
           },
           // Only offered once the {requirement} is actually locked — a change request against a
-          // still-draft/reviewed one is rejected server-side; an unlocked {requirement} is edited directly.
+          // still-draft or under-review one is rejected server-side; an unlocked {requirement} is edited directly.
           requirement.is_locked && {
             label: strings.requirements.makeChangeRequest,
             icon: <GitPullRequest />,
             onSelect: () => navigate(`/projects/${projectId}/change-requests?requirement=${requirementId}`),
           },
           canArchive && requirement.is_completed && { label: strings.requirements.unmarkCompleted, onSelect: unmarkCompleted },
-          archiveAction.item,
         ]}
         lifecycle={{
-          steps: lifecycleSteps(requirement.status === "reviewed" ? ["draft", "reviewed", "approved", "completed"] : ["draft", "approved", "completed"], { ...REQUIREMENT_STATUS_LABEL, completed: strings.requirements.completedBadge }, {
+          steps: lifecycleSteps(requirement.status === "under_review" ? ["draft", "under_review", "approved", "completed"] : ["draft", "approved", "completed"], { ...REQUIREMENT_STATUS_LABEL, completed: strings.requirements.completedBadge }, {
             descriptions: strings.requirements.stateDescription,
             locked: { approved: strings.requirements.lockedReason, completed: strings.requirements.lockedReason },
           }),
-          current: requirement.is_completed ? "completed" : requirement.status === "archived" ? "archived" : requirement.status,
-          offPath: { key: "archived", label: REQUIREMENT_STATUS_LABEL.archived, description: strings.requirements.stateDescription.archived },
+          current: requirement.is_completed ? "completed" : requirement.status,
+          offPath: requirement.status === "abandoned"
+            ? { key: "abandoned", label: REQUIREMENT_STATUS_LABEL.abandoned, description: strings.requirements.stateDescription.abandoned }
+            : { key: "withdrawn", label: REQUIREMENT_STATUS_LABEL.withdrawn, description: strings.requirements.stateDescription.withdrawn },
           promote: nextPromotion,
         }}
       />
-      {archiveAction.dialog}
       {approving && (
         <CommentConfirmDialog
           title={strings.requirements.approveDialogTitle}
@@ -706,42 +680,43 @@ export function RequirementDetailPage() {
         </DetailCard>
       ) : (
         <DetailCard>
-          <FormGrid minColumn="18rem">
-            <RequirementFields
-              values={form}
-              onChange={(next) => updateForm((f) => ({ ...f, ...next }))}
-              stages={stages}
-              requirementTypes={requirementTypes}
-              currentType={{ id: requirement.type_id, name: requirement.type_name }}
-              orgUsers={orgUsers}
-              organizationId={organizationId ?? undefined}
-              projectId={projectId}
-              saved={{ owner: requirement.owner, reviewer: requirement.reviewer }}
-              ownerRequired
-            />
-            <FormGridFull>
-              <CustomFieldsForm
-                definitions={customFieldDefs}
-                values={customFieldValues}
-                onChange={(fieldId, value) => {
-                  formDirtyRef.current = true;
-                  setCustomFieldValues((v) => ({ ...v, [fieldId]: value }));
-                }}
+          <SettingsForm
+            dirty={formChanged && form.owner !== null} onSave={save} saveName={strings.requirements.save}
+            successMessage={strings.mutation.success("{requirement}", strings.mutation.past.save)}
+          >
+            <FormGrid minColumn="18rem">
+              <RequirementFields
+                values={form}
+                onChange={(next) => updateForm((f) => ({ ...f, ...next }))}
+                stages={stages}
+                requirementTypes={requirementTypes}
+                currentType={{ id: requirement.type_id, name: requirement.type_name }}
+                orgUsers={orgUsers}
+                organizationId={organizationId ?? undefined}
+                projectId={projectId}
+                saved={{ owner: requirement.owner, reviewer: requirement.reviewer }}
+                ownerRequired
               />
-            </FormGridFull>
-            <FormGridFull>
-              <TextField helpNotNeeded
-                label={strings.requirements.changeNote}
-                placeholder={strings.requirements.changeNote}
-                value={form.changeNote}
-                onChange={(next) => updateForm((f) => ({ ...f, changeNote: next }))}
-              />
-            </FormGridFull>
-          </FormGrid>
-          {saveError && <div style={{ color: "var(--color-danger)" }}>{saveError}</div>}
-          <button className="btn btn-primary" onClick={save} disabled={!form.owner} style={{ alignSelf: "flex-start" }}>
-            {strings.requirements.save}
-          </button>
+              <FormGridFull>
+                <CustomFieldsForm
+                  definitions={customFieldDefs}
+                  values={customFieldValues}
+                  onChange={(fieldId, value) => {
+                    formDirtyRef.current = true;
+                    setCustomFieldValues((v) => ({ ...v, [fieldId]: value }));
+                  }}
+                />
+              </FormGridFull>
+              <FormGridFull>
+                <TextField helpNotNeeded
+                  label={strings.requirements.changeNote}
+                  placeholder={strings.requirements.changeNote}
+                  value={form.changeNote}
+                  onChange={(next) => updateForm((f) => ({ ...f, changeNote: next }))}
+                />
+              </FormGridFull>
+            </FormGrid>
+          </SettingsForm>
         </DetailCard>
       )}
 
@@ -908,8 +883,8 @@ export function RequirementDetailPage() {
           >
             <span>
               <Link to={`/projects/${projectId}/actions/${a.id}`}><RecordCode code={a.unique_code} /> — {a.title}</Link>{" "}
-              <Badge tone={REQUIREMENT_ACTION_OUTCOME_TONE[a.outcome_status]}>
-                {REQUIREMENT_ACTION_OUTCOME_LABEL[a.outcome_status]}
+              <Badge tone={a.result ? ACTION_RESULT_TONE[a.result.result] : "muted"}>
+                {a.result ? ACTION_RESULT_LABEL[a.result.result] : strings.actions.notRecorded}
               </Badge>
               {a.link_note && <span className="text-muted"> {a.link_note}</span>}
             </span>
@@ -999,29 +974,25 @@ export function RequirementDetailPage() {
                 rows={2}
               />
             )}
-            {actionError && <div style={{ color: "var(--color-danger)" }}>{actionError}</div>}
-            <button
-              className="btn btn-primary" style={{ alignSelf: "flex-start" }}
-              onClick={createAndLinkAction}
-              disabled={!newActionTitle.trim() || !newActionTypeId || (requirement.is_locked && !addActionReason.trim())}
-            >
-              {strings.common.create}
-            </button>
+            <FormActions
+              error={actionError} onCancel={() => setShowCreateAction(false)} onSave={createAndLinkAction}
+              saveLabel={strings.common.create}
+              saveDisabled={!newActionTitle.trim() || !newActionTypeId || (requirement.is_locked && !addActionReason.trim())}
+            />
           </Modal>
         )}
       </DetailCard>
 
-      <DetailCard heading={strings.requirements.discussion} rank="discussion">
-        <CommentThread
-          comments={comments}
-          onPost={postComment}
-          onToggleReaction={toggleReaction}
-          onUploadAttachment={uploadCommentAttachment}
-          onRemoveAttachment={removeCommentAttachment}
-          onEdit={editComment}
-          currentUserId={user?.id}
-        />
-      </DetailCard>
+      <ArtefactCommentsSection
+        comments={comments}
+        onPost={postComment}
+        onToggleReaction={toggleReaction}
+        onUploadAttachment={uploadCommentAttachment}
+        onRemoveAttachment={removeCommentAttachment}
+        onEdit={editComment}
+        onDelete={deleteComment}
+        currentUserId={user?.id}
+      />
     </DetailLayout>
   );
 }

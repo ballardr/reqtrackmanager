@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
@@ -50,13 +50,16 @@ from app.modules.registry import (
     snapshot_project_module_state,
 )
 from app.schemas.changes import ChangeEntryOut
-from app.schemas.file import ProjectFileOut, ProjectFileSearchIn, ProjectFileUploaderOut
+from app.schemas.file import FileSortKey, ProjectFileOut, ProjectFileSearchIn, ProjectFileUploaderOut
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut
 from app.schemas.project import (
     ImportedPersonOut,
     ModuleFilterOptionOut,
     ProjectAncestorOut,
     ProjectCreate,
+    ProjectCreationModulesOut,
+    ProjectCreationModulesRequest,
     ProjectImportPreview,
     ProjectImportResult,
     ProjectListItemOut,
@@ -70,8 +73,9 @@ from app.schemas.project import (
     TerminologyUpdate,
     UnjoinedProjectListItemOut,
 )
-from app.services import group_membership, managed_grants, module_use
+from app.services import configuration_enforcement, export_jobs, group_membership, heavy_work, managed_grants, module_switches, module_use
 from app.services import tags as tag_service
+from app.services import terminology as terminology_service
 from app.services.activity_kinds import entity_groups
 from app.services.audit import log_event
 from app.services.bundle_common import bundle_size, iter_bundle_file
@@ -88,9 +92,10 @@ from app.services.org_membership import assert_account_active
 from app.services.project_access import accessible_project_ids as _accessible_project_ids
 from app.services.project_access import administered_org_ids
 from app.services.project_counts import project_counts, project_stage_progress
-from app.services.project_export import build_project_bundle, import_project_bundle, preview_project_people
-from app.services.project_files import FileFilters, project_file_rows, project_uploaders, row_identity
+from app.services.project_export import import_project_bundle, preview_project_people
+from app.services.project_files import FileFilters, project_file_rows, project_uploaders, row_identity, sorted_file_rows
 from app.services.project_hierarchy import build_project_tree, would_create_project_cycle
+from app.services.project_module_listing import creation_modules
 from app.services.project_scope import ProjectScope
 from app.services.rbac import (
     can_manage_project_settings,
@@ -109,6 +114,7 @@ from app.services.rbac import (
 from app.services.record_counts import count_records_by_type
 from app.services.report_document import resolve_branding
 from app.services.report_framework import DOCUMENT_FORMATS, ReportFormat, render_result
+from app.services.requirement_state import live_requirement
 from app.services.stage_workflows import new_stage, phase_index
 from app.services.template_guard import ensure_may_publish_template
 from app.services.templates import clone_project
@@ -180,6 +186,76 @@ def _require_user_in_org(db: Session, user_id: UUID, organization_id: UUID) -> N
     assert_account_active(db, user_id)
 
 
+def _creation_template(
+    db: Session, current_user: User, org: Organization, template_project_id: UUID | None, use_template: bool,
+) -> Project | None:
+    """The template project a new project is copied from, or `None` for a blank one.
+
+    An explicit `template_project_id` wins; with none, `use_template` falls back to the organisation's default template
+    (C-E-04) and `False` creates a blank project even when a default exists.
+
+    Args:
+        db: An active database session.
+        current_user: The creator.
+        org: The organisation the project is created in.
+        template_project_id: The template the caller chose, if any.
+        use_template: Whether the organisation's default applies when none was chosen.
+
+    Raises:
+        HTTPException: 400 when the chosen project is not a template of this organisation; 403 when the caller cannot view
+            it (the organisation's default template is exempt: an administrator chose it for every creator).
+    """
+    if template_project_id is None and use_template:
+        template_project_id = org.default_template_project_id
+    if template_project_id is None:
+        return None
+    template = db.get(Project, template_project_id)
+    if template is None or template.organization_id != org.id or not template.is_template:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "template_project_id must be a template project in this organisation.")
+    # A template is used by reading it, so the caller must be able to: a hidden template is not usable by
+    # guessing its id. The organisation's default template is the exception: an organisation administrator
+    # chose it to be the starting point for every new project, so its creators may use it without access.
+    is_org_default = template.id == org.default_template_project_id  # an administrator's deliberate offer to creators
+    if not is_org_default and not get_effective_project_roles(db, current_user.id, template.id) and not can_manage_project_settings(
+        db, current_user, template,
+    ):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "You cannot view that template project. Choose another template, or choose none to create a blank project.",
+        )
+    return template
+
+
+@router.post("/creation-modules", response_model=ProjectCreationModulesOut)
+def preview_creation_modules(
+    payload: ProjectCreationModulesRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectCreationModulesOut:
+    """The Modules step of New project: every module the organisation has on, as the new project would start (the template's
+    switches, else the organisation's defaults), with what keeps a module on, what asks for it and whether the creator may
+    choose. Writes nothing. Same authorisation as `POST /projects`; registered before `GET /{project_id}`.
+    """
+    check_pat_scope(request, payload.organization_id)
+    org = db.get(Organization, payload.organization_id)
+    if org is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
+    has_org_level_create_rights = bool(get_effective_org_roles(db, current_user.id, org.id) & {OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR})
+    parent: Project | None = None
+    if payload.parent_project_id is not None:
+        parent = db.get(Project, payload.parent_project_id)
+        if parent is None or parent.organization_id != org.id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "parent_project_id must be a project in this organisation.")
+        if not can_manage_project_settings(db, current_user, parent):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You must manage the parent project to create a child under it.")
+    if not has_org_level_create_rights and (parent is None or not org.allow_relaxed_child_project_creation):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only org admins or project creators may create projects.")
+    template = _creation_template(db, current_user, org, payload.template_project_id, payload.use_template)
+    with memoize_module_state():
+        return creation_modules(db, current_user, org, template, payload.parent_project_id)
+
+
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 def create_project(
     payload: ProjectCreate,
@@ -238,34 +314,12 @@ def create_project(
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Only org admins or project creators may create projects.")
         parent_required = True
 
-    template_project_id = payload.template_project_id
-    if template_project_id is None and payload.use_template:
-        # C-E-04: fall back to the organisation's configured default template
-        # when the caller didn't specify one and did not ask for none
-        # (`use_template=False` creates a blank project even when a default exists).
-        template_project_id = org.default_template_project_id
+    template = _creation_template(db, current_user, org, payload.template_project_id, payload.use_template)
+    template_project_id = template.id if template is not None else None
 
     project_code = assign_project_code(db, payload.organization_id, payload.name, payload.code)
 
-    if template_project_id is not None:
-        template = db.get(Project, template_project_id)
-        if (
-            template is None
-            or template.organization_id != payload.organization_id
-            or not template.is_template
-        ):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "template_project_id must be a template project in this organisation.")
-        # A template is used by reading it, so the caller must be able to: a hidden template is not usable by
-        # guessing its id. The organisation's default template is the exception: an organisation administrator
-        # chose it to be the starting point for every new project, so its creators may use it without access.
-        is_org_default = template.id == org.default_template_project_id  # an administrator's deliberate offer to creators
-        if not is_org_default and not get_effective_project_roles(db, current_user.id, template.id) and not can_manage_project_settings(
-            db, current_user, template,
-        ):
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                "You cannot view that template project. Choose another template, or choose none to create a blank project.",
-            )
+    if template is not None:
         project = clone_project(
             db, template, name=payload.name, summary=payload.summary, creator=current_user,
             parent_project_id=payload.parent_project_id, code=project_code, report_name=payload.report_name,
@@ -301,6 +355,11 @@ def create_project(
     # Copy the org's current module/sub-component defaults into the new project (blank or template-cloned),
     # so a later change to an org default never flips this project.
     snapshot_project_module_state(db, project.id, project.organization_id)
+    if payload.modules:
+        db.flush()
+        if not can_manage_project_settings(db, current_user, project):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You cannot change the modules of this project.")
+        module_switches.apply_creation_choices(db, project, payload.modules, actor_id=current_user.id)
 
     ensure_may_publish_template(
         db, current_user, payload.organization_id, is_template=payload.is_template, visibility=payload.visibility,
@@ -340,6 +399,7 @@ def create_project(
         )
     # What governance and other modules require the new project to hold (`services.managed_grants`).
     managed_grants.reconcile_project(db, project, actor=current_user)
+    configuration_enforcement.sync_project(db, project, actor=current_user)
     db.commit()
     db.refresh(project)
     return _project_out_with_redacted_parent(db, current_user, project)
@@ -356,7 +416,7 @@ def _people_choices(raw: str | None) -> PeopleChoices:
 
 
 @router.post("/import/preview", response_model=ProjectImportPreview)
-async def preview_project_import(
+def preview_project_import(
     request: Request, organization_id: UUID = Form(...), file: UploadFile = File(...), people: str | None = Form(None),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
@@ -369,16 +429,17 @@ async def preview_project_import(
     org_roles = get_effective_org_roles(db, current_user.id, organization_id)
     if not org_roles & {OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR}:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only org admins or project creators may create projects.")
+    heavy_work.begin(organization_id, "import")
     found = preview_project_people(
-        db, organization_id=organization_id, zip_bytes=await file.read(), choices=_people_choices(people),
+        db, organization_id=organization_id, zip_bytes=file.file.read(), choices=_people_choices(people),
     )
     return ProjectImportPreview(people=[ImportedPersonOut(**vars(p)) for p in found])
 
 
 @router.post("/import", response_model=ProjectImportResult, status_code=status.HTTP_201_CREATED)
-async def import_project(
+def import_project(
     request: Request,
-    organization_id: UUID = Form(...), name: str = Form(...), summary: str | None = Form(None),
+    name: Annotated[str, name_of(Project.name), Form()], organization_id: UUID = Form(...), summary: str | None = Form(None),
     file: UploadFile = File(...), skip_files: bool = Form(False), people: str | None = Form(None),
     current_user: User = Depends(get_current_user), by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
@@ -405,7 +466,8 @@ async def import_project(
     if not org_roles & {OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR}:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only org admins or project creators may create projects.")
 
-    zip_bytes = await file.read()
+    heavy_work.begin(organization_id, "import")
+    zip_bytes = file.file.read()
     # The import tags and names thousands of records in one organisation and project: each organisation role and
     # each scope's tag list is read once, not once per record.
     with memoize_user_lookups(), tag_service.reuse_offered_tags():
@@ -606,7 +668,7 @@ def list_projects(
         requirement_counts = dict(
             db.execute(
                 select(Requirement.project_id, func.count(Requirement.id))
-                .where(Requirement.project_id.in_({p.id for p in projects}), Requirement.is_archived.is_(False))
+                .where(Requirement.project_id.in_({p.id for p in projects}), live_requirement())
                 .group_by(Requirement.project_id)
             ).tuples().all()
         )
@@ -788,7 +850,7 @@ def _existing_project(db: Session, project_id: UUID) -> Project:
 
 def _files_page(
     db: Session, response: Response, project_id: UUID, project_scope: ProjectScope, user: User,
-    filters: FileFilters, limit: int | None, offset: int,
+    filters: FileFilters, limit: int | None, offset: int, sort: FileSortKey | None = None, order: Literal["asc", "desc"] = "asc",
 ) -> list[ProjectFileOut]:
     """One page of the project's files (plus the related projects' in scope), with `X-Total-Count` set.
 
@@ -802,6 +864,7 @@ def _files_page(
         # A file may hang from several records, so a row is identified by its origin as well.
         id_of=row_identity,
     )
+    out = sorted_file_rows(out, sort, order)
     response.headers["X-Total-Count"] = str(len(out))
     if limit is not None:
         out = out[offset:offset + limit]
@@ -851,13 +914,14 @@ def search_project_files(
     A POST so the file name typed into the search is in the body, never in a URL the access log records; it is a
     read, changes nothing and writes no audit event. The text is used only as a bound pattern and is never logged
     or traced. Access, project scope, ordering, pagination and `X-Total-Count` are exactly those of
-    `GET .../files`, applied after the filters, so the count matches what the filters leave.
+    `GET .../files`, applied after the filters, so the count matches what the filters leave; `sort` and `order` replace the
+    newest-first order.
     """
     filters = FileFilters(
         search=body.search, sources=frozenset(body.sources), kind=body.kind, uploaded_by=body.uploaded_by,
         uploaded_from=body.uploaded_from, uploaded_before=body.uploaded_before,
     )
-    return _files_page(db, response, project_id, project_scope, current_user, filters, limit, offset)
+    return _files_page(db, response, project_id, project_scope, current_user, filters, limit, offset, body.sort, body.order)
 
 
 @router.get("/{project_id}/files/uploaders", response_model=list[ProjectFileUploaderOut])
@@ -888,13 +952,13 @@ def export_project(project: Project = Depends(require_project_manage), current_u
     (`require_project_manage`): project managers, project administrators,
     or organisation admins of this project's organisation.
     """
-    # Read-only: each person or group named on many records is looked up once, not once per record.
-    with memoize_module_state(), memoize_user_lookups():
-        bundle = build_project_bundle(db, project, current_user)
+    heavy_work.begin(project.organization_id, "export")
+    bundle = export_jobs.build_project(db, project, current_user)
+    export_jobs.audit_download(db, current_user, project.organization_id, project.id, bundle_size(bundle))
     return StreamingResponse(
         iter_bundle_file(bundle), media_type="application/zip",
         headers={
-            "Content-Disposition": f'attachment; filename="{filename_safe(project.name, fallback="project")}-export.zip"',
+            "Content-Disposition": f'attachment; filename="{export_jobs.file_stem(project.name, "project")}.zip"',
             "Content-Length": str(bundle_size(bundle)),
         },
     )
@@ -1086,9 +1150,8 @@ def update_terminology(
     db: Session = Depends(get_db),
 ):
     """Sets per-project terminology overrides (C-C-03), e.g. {"stage": "Horizon"}."""
-    project.terminology = payload.terminology
-    log_event(db, entity_type="project", entity_id=project_id, action="terminology_updated",
-              actor_id=current_user.id, project_id=project_id, organization_id=project.organization_id)
+    terminology_service.set_terminology(db, project, payload.terminology, actor_id=current_user.id)
+    configuration_enforcement.require_locked_values_held(db, project, "core:terminology")
     db.commit()
     db.refresh(project)
     return _project_out_with_redacted_parent(db, current_user, project)
@@ -1200,6 +1263,7 @@ def export_project_changes(
         db, project, since=since, until=until, include_comments=include_comments, entity_type=entity_type,
         kinds=kind, actors=actor, groups=group,
     )
+    heavy_work.begin(project.organization_id, "export")
     entries, total = get_project_changes_page(db, project, flt, limit=MAX_EXPORT_ROWS, viewer_id=current_user.id)
     if total > MAX_EXPORT_ROWS or (format in DOCUMENT_FORMATS and total > MAX_DOCUMENT_ROWS):
         raise HTTPException(

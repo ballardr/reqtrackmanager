@@ -7,7 +7,7 @@
  * and treatment still stand; Reassessed: the reviewer changed them), required notes, and the next review date (empty
  * means no further review is scheduled).
  *
- * The button always renders: the backend allows the risk's owner or a Risk Manager, and refuses an archived or closed
+ * The button always renders: the backend allows the risk's owner or a Risk Manager, and refuses an archived, completed or withdrawn
  * risk, a past next date, and Confirmed while a treatment still needs reassessment; those messages show in the dialog.
  */
 import { useEffect, useState } from "react";

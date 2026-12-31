@@ -399,7 +399,7 @@ function AccessReviewTab() {
     },
   ];
 
-  const shown = useOptionalColumns("server_users", usersColumns);
+  const shown = useOptionalColumns("server_users", usersColumns, { empty: users?.length === 0 && view === "all" && !search });
   const viewOptions: { value: ReviewView; label: string }[] = [
     { value: "orphaned", label: strings.system.viewOrphaned },
     { value: "server_admins", label: strings.system.viewServerAdmins },
@@ -609,7 +609,7 @@ export function ServerManagementPage() {
     { key: "branding", label: strings.serverSettings.title, href: "/server/management/branding" },
     { key: "details", label: strings.serverSettings.detailsTitle, href: "/server/management/details" },
     { key: "reportFonts", label: strings.reportFonts.title, href: "/server/management/reportFonts" },
-    { key: "files", label: strings.fileUploads.title, href: "/server/management/files" },
+    { key: "files", label: strings.fileUploads.navLabel, href: "/server/management/files" },
     { key: "policies", label: strings.policies.heading, href: "/server/management/policies" },
     { key: "personalDataExport", label: strings.personalDataPolicy.groupTitle, href: "/server/management/personalDataExport" },
     { key: "email", label: strings.system.emailTab, href: "/server/management/email" },
@@ -654,7 +654,7 @@ export function ServerManagementPage() {
         {activeGroup === "reportFonts" && <ServerReportFontsTab />}
         {activeGroup === "files" && <FileUploadsTab />}
         {activeGroup === "policies" && (
-          <CollapsibleSection sectionKey="serverManagement.policies" title={strings.policies.heading} collapsible={false}>
+          <CollapsibleSection sectionKey="serverManagement.policies" title={strings.policies.heading} collapsible={false} headingActions>
             <PoliciesPanel scope={{ kind: "server" }} />
           </CollapsibleSection>
         )}
@@ -668,7 +668,7 @@ export function ServerManagementPage() {
         )}
         {activeGroup === "email" && <TestEmailTab />}
         {activeGroup === "messages" && (
-          <CollapsibleSection sectionKey="serverManagement.messages" title={strings.announcements.heading} collapsible={false}>
+          <CollapsibleSection sectionKey="serverManagement.messages" title={strings.announcements.heading} collapsible={false} headingActions>
             <AnnouncementsPanel scope={{ kind: "server" }} />
           </CollapsibleSection>
         )}

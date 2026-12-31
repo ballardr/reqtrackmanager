@@ -1,7 +1,7 @@
 /**
  * Module: modules/compliance/StandardListPage
  *
- * The cross-organisation "Compliance Standards" list, the top-level `/standards` tab, modelled on `ProjectListPage.tsx`: the
+ * The cross-organisation "Compliance standards" list, the top-level `/standards` tab, modelled on `ProjectListPage.tsx`: the
  * content column then `FilterPanel`, the `showOrgColumn` convention (`orgs.length > 1 || !!user?.is_server_admin`), a Modal create
  * flow and the `GET /api/v1/orgs?mine=true` fetch. Every compliance route needs `organization_id` in the path, so rows come from
  * `complianceApi.listStandardsAcrossMyOrgs`, the shared fan-out helper (also used by `StandardWorkspacePage.tsx`'s `EntitySwitcher`;
@@ -43,6 +43,7 @@ import { useStandardsTabs } from "./StandardsTabs";
 import type { StandardImportResult } from "./types";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { TIME_SORT_KEYS, useListSort } from "../../hooks/useListSort";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, TIME_SORT_VALUES, type SortValue } from "../../utils/sortRows";
@@ -56,7 +57,7 @@ const STANDARD_SORT_KEYS = ["reference", "name", "organisation", "issuing_organi
 
 /** The status the Status column shows for a standard. */
 function statusLabel(standard: StandardListRow): string {
-  return standard.is_archived ? "Archived" : "Active";
+  return standard.is_withdrawn ? "Withdrawn" : "Active";
 }
 
 /** The sortable value of each column, as the cell shows it (an absent issuing organisation sorts last). */
@@ -124,7 +125,7 @@ export function StandardListPage() {
     { key: "status", label: "Status", sortable: true, render: statusLabel },
   ];
 
-  const shown = useOptionalColumns("compliance_standards", columns);
+  const shown = useOptionalColumns("compliance_standards", columns, { empty: usePageListEmpty(rows) });
 
   async function handleCreate(values: StandardFormValues | EditableStandardFieldValues, organizationId: string) {
     setCreateError(null);
@@ -195,7 +196,7 @@ export function StandardListPage() {
               />
             )}
             <SortField list={listSort} columns={columns} codeKey="reference" titleKey="name" />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >

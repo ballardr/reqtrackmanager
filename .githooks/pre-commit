@@ -51,6 +51,15 @@ if staged_matches '\.(py|ts|tsx|js|mjs|css|sh|ya?ml|toml|ini|caddy)$|(^|/)(Docke
   }
 fi
 
+# A file about one module belongs in that module's directories; see scripts/check_module_ownership.py. It reads the whole
+# tracked tree (about two seconds), so it runs only when a source file or the generated inventory is staged.
+if staged_matches '\.(py|ts|tsx|mjs|js|sh|ya?ml)$|^docs/module-file-ownership\.md$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_module_ownership.py" || {
+    echo "pre-commit: move the file into its module (or add a 'module-ownership-ok: <reason>' line), regenerate with --write-inventory, re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
 # A query that can return several rows needs an ORDER BY; see scripts/check_query_order.py. `--staged` scans only the staged backend files.
 if staged_matches '^backend/.*\.py$|^scripts/check_query_order\.py$'; then
   python3 "$(git rev-parse --show-toplevel)/scripts/check_query_order.py" --staged || {
@@ -63,6 +72,70 @@ fi
 if staged_matches '^(frontend/src|backend/app|mcp-server|docs/website/docs)/|^(README\.md|docs/user-guide\.md|docs/mcp-server\.md)$|^scripts/check_status_wording\.py$'; then
   python3 "$(git rev-parse --show-toplevel)/scripts/check_status_wording.py" || {
     echo "pre-commit: write 'status' for a workflow position (or add 'phase-wording-ok: <reason>' for another sense), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
+# A screen a module registers is opened by a browser specification; see scripts/check_route_specs.py.
+if staged_matches '^frontend/src/modules/[^/]+/module\.ts$|^tests/playwright/tests/.*\.ts$|^scripts/check_route_specs\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_route_specs.py" || {
+    echo "pre-commit: add a specification that opens the screen (or a 'route-spec: <address>' comment where a click reaches it), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
+# A label a module registers is in sentence case; see scripts/check_label_case.py.
+if staged_matches '^frontend/src/modules/[^/]+/module\.ts$|^backend/app/modules/[^/]+/module\.py$|^scripts/check_label_case\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_label_case.py" || {
+    echo "pre-commit: write the label in sentence case (or add 'label-case-ok: <reason>'), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
+# Related settings of a screen share one Save; see scripts/check_settings_save.py.
+if staged_matches '^frontend/src/.*\.tsx$|^scripts/check_settings_save\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_settings_save.py" || {
+    echo "pre-commit: move the controls into one SettingsForm (or add 'acts-at-once: <reason>'), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
+# A list page follows the content-width setting and offers tiles; see scripts/check_list_page_layout.py.
+if staged_matches '^frontend/src/.*\.tsx$|^scripts/check_list_page_layout\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_list_page_layout.py" || {
+    echo "pre-commit: follow the shared list page (or state the reason in the script), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
+# A screen explains itself in the help of its headings and controls; see scripts/check_long_explanations.py.
+if staged_matches '^frontend/src/.*\.tsx$|^frontend/src/i18n/strings\.ts$|^scripts/check_long_explanations\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_long_explanations.py" || {
+    echo "pre-commit: move the explanation into help (or add 'long-text-ok: <reason>'), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
+# A switch that can be unavailable says why; see scripts/check_unavailable_reason.py.
+if staged_matches '^frontend/src/.*\.tsx$|^scripts/check_unavailable_reason\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_unavailable_reason.py" || {
+    echo "pre-commit: pass 'unavailableReason' (or add 'switch-reason-ok: <reason>'), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
+# The order of rows is changed with the shared drag handle; see scripts/check_row_order.py.
+if staged_matches '^frontend/src/.*\.tsx?$|^scripts/check_row_order\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_row_order.py" || {
+    echo "pre-commit: use RowReorder with a ReorderGrip (or add 'row-order-ok: <reason>'), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
+# Text a person reads uses formal terms; see scripts/check_formal_wording.py.
+if staged_matches '^(frontend/src|backend/app|mcp-server|docs/website/docs)/|^(README\.md|docs/user-guide\.md|docs/mcp-server\.md)$|^scripts/check_(formal|status)_wording\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_formal_wording.py" || {
+    echo "pre-commit: write the formal term the check names (or add 'formal-wording-ok: <reason>'), re-stage, and retry." >&2
     exit 1
   }
 fi

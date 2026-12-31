@@ -25,7 +25,7 @@ from app.models.project import Project, ProjectCategory, ProjectComponent
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
 from app.schemas.report import ReportRequest
-from app.services import record_extensions
+from app.services import heavy_work, record_extensions
 from app.services import tags as tag_service
 from app.services.audit import log_event
 from app.services.codes import display_code
@@ -46,6 +46,7 @@ from app.services.reports import (
     generate_pdf_report,
     generate_sheet_report,
 )
+from app.services.requirement_state import live_requirement
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/reports", tags=["reports"])
 
@@ -62,8 +63,8 @@ def _collect_rows(db: Session, project_id: UUID, payload: ReportRequest, user_id
     components = {c.id: c for c in db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project_id)).all()}
     categories = {c.id: c for c in db.scalars(select(ProjectCategory).where(ProjectCategory.project_id == project_id)).all()}
     query = select(Requirement).where(Requirement.project_id == project_id)
-    if not payload.include_archived:
-        query = query.where(Requirement.is_archived.is_(False))
+    if not payload.include_ended:
+        query = query.where(live_requirement())
     requirements = db.scalars(query).all()  # query-order-ok: the rows are sorted by code below
     # The current versions and tags of every requirement are read in one statement each, not one per row.
     ids = [req.id for req in requirements]
@@ -147,6 +148,7 @@ def generate_report(
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
+    heavy_work.begin(project.organization_id, "report")
     rows = _collect_rows(db, project_id, payload, current_user.id)
     log_event(
         db, entity_type="project", entity_id=project_id, action="requirements_report_generated", actor_id=current_user.id,

@@ -33,13 +33,15 @@ def test_each_content_module_reports_its_types_once_it_is_on(client, admin_token
     keys = {c["key"] for c in _get_health(client, token, project["id"])["categories"]}
     assert {
         "requirement", "change_request", "decisions:decision", "risk_management:risk", "context_strategy:strategy",
-        "context_strategy:future_state", "context_strategy:guiding_principle", "context_strategy:open_question",
+        "context_strategy:guiding_principle", "context_strategy:open_question",
     } <= keys
 
     other, other_token = _setup(client, admin_token, "Health Categories Bare Org")
     bare = create_project(client, other_token, other["id"], "Bare")
     bare_keys = {c["key"] for c in _get_health(client, other_token, bare["id"])["categories"]}
-    assert bare_keys == {"requirement", "change_request", "project_stage", "traceability:traceability_exceptions"}
+    assert bare_keys == {
+        "requirement", "change_request", "project_stage", "traceability:traceability_exceptions", "traceability:links_to_review",
+    }
 
 
 def test_a_new_record_counts_in_its_category_and_is_not_done(client, admin_token):
@@ -49,12 +51,11 @@ def test_a_new_record_counts_in_its_category_and_is_not_done(client, admin_token
     create_risk(client, token, pid)
     cs = f"/api/v1/projects/{pid}/modules/context_strategy"
     _post(client, token, cs + "/strategies", {"title": "Lead", "objective": "Win"})
-    _post(client, token, cs + "/future-states", {"title": "Target", "description": "A state"})
     _post(client, token, cs + "/guiding-principles", {"name": "Be safe", "principle_statement": "Safety first"})
     _post(client, token, cs + "/open-questions", {"question": "Which vendor?"})
     view = _get_health(client, token, pid)
     for key in (
-        "decisions:decision", "risk_management:risk", "context_strategy:strategy", "context_strategy:future_state",
+        "decisions:decision", "risk_management:risk", "context_strategy:strategy",
         "context_strategy:guiding_principle", "context_strategy:open_question",
     ):
         figure = _category(view, key)
@@ -63,15 +64,22 @@ def test_a_new_record_counts_in_its_category_and_is_not_done(client, admin_token
     assert _category(view, "context_strategy:open_question")["outstanding"] == 1
 
 
-def test_a_resolved_question_and_a_withdrawn_one_are_done(client, admin_token):
+def test_a_resolved_question_is_done_and_an_abandoned_one_is_left_out(client, admin_token):
     org, project, token = _world(client, admin_token, "Health Categories Questions Org")
     pid = project["id"]
     base = f"/api/v1/projects/{pid}/modules/context_strategy/open-questions"
-    first = _post(client, token, base, {"question": "Withdraw me"})
-    _post(client, token, base, {"question": "Keep me open"})
+    first = _post(client, token, base, {"question": "Abandon me"})
+    second = _post(client, token, base, {"question": "Keep me open"})
     moved = client.post(f"{base}/{first['id']}/investigate", json={}, headers=auth_headers(token))
     assert moved.status_code == 200, moved.text
-    resp = client.post(f"{base}/{first['id']}/withdraw", json={"comment": "Moot."}, headers=auth_headers(token))
+    resp = client.post(
+        f"/api/v1/projects/{pid}/artefacts/open_question/{first['id']}/abandon",
+        json={"reason_kind": "not_needed", "note": "Moot."}, headers=auth_headers(token),
+    )
     assert resp.status_code == 200, resp.text
     figure = _category(_get_health(client, token, pid), "context_strategy:open_question")
-    assert (figure["total"], figure["done"], figure["outstanding"]) == (2, 1, 1)
+    assert (figure["total"], figure["done"], figure["outstanding"]) == (1, 0, 1)  # an abandoned question is out of the count
+    assert client.post(f"{base}/{second['id']}/investigate", json={}, headers=auth_headers(token)).status_code == 200
+    assert client.post(f"{base}/{second['id']}/resolve", json={}, headers=auth_headers(token)).status_code == 200
+    figure = _category(_get_health(client, token, pid), "context_strategy:open_question")
+    assert (figure["total"], figure["done"], figure["outstanding"]) == (1, 1, 0)

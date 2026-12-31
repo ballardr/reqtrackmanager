@@ -39,8 +39,6 @@ from app.modules.product_feedback.loop import (
 )
 from app.modules.product_feedback.models import (
     EnhancementRequest,
-    EnhancementRequestComment,
-    EnhancementRequestCommentFile,
     EnhancementRequestFile,
     EnhancementRequestMerge,
     EnhancementRequestVersion,
@@ -89,15 +87,15 @@ from app.modules.product_feedback.service import (
     REQUEST_SUBCOMPONENT_KEY,
     RecordOwner,
     apply_new_version,
-    archive_request,
     create_request,
     get_current_version,
     get_submission_policy,
+    has_active_merge,
     transition_request,
-    unarchive_request,
     validate_levels,
     version_levels,
 )
+from app.modules.registry import dropped_states
 from app.schemas.principal import PrincipalOut
 from app.services import module_attachments as att
 from app.services.audit import log_event
@@ -234,8 +232,8 @@ def _allowed_next_statuses(
     lifecycles: dict[uuid.UUID, ResolvedLifecycle] | None,
 ) -> list[EnhancementRequestStatus]:
     """The legal next statuses of a request: a project request follows its project's lifecycle (turned-off states
-    stepped over), an organisation inbox request the base table. A direct move to Duplicate is never offered (a merge
-    makes one)."""
+    stepped over), an organisation inbox request the base table. Withdrawn and Abandoned are never offered (Withdraw and
+    Abandon record the reason) and a merged duplicate has no move (unmerge it)."""
     if request.project_id is None:
         moves = [s.value for s in ALLOWED_TRANSITIONS[status]]
     else:
@@ -243,7 +241,7 @@ def _allowed_next_statuses(
         if request.project_id not in cache:
             cache[request.project_id] = lifecycle_for(db, request.project_id, REQUEST_ARTEFACT_TYPE)
         moves = next_states(cache[request.project_id], status.value)
-    wanted = {EnhancementRequestStatus(m) for m in moves} - {EnhancementRequestStatus.DUPLICATE}
+    wanted = {EnhancementRequestStatus(m) for m in moves} - {EnhancementRequestStatus.WITHDRAWN, EnhancementRequestStatus.ABANDONED}
     return sorted(wanted, key=list(EnhancementRequestStatus).index)
 
 
@@ -267,10 +265,12 @@ def request_to_out(
     scores = score_levels(ctx, levels, demand.weighted)
     return RequestOut(
         id=request.id, scope=request.scope, organization_id=request.organization_id, project_id=request.project_id,
-        unique_code=request.unique_code, creator_id=request.creator_id, is_archived=request.is_archived,
-        archived_at=request.archived_at, archived_by=request.archived_by, title=version.title,
+        unique_code=request.unique_code, creator_id=request.creator_id, title=version.title,
         description=version.description, status=version.status,
-        allowed_next_statuses=_allowed_next_statuses(db, request, version.status, lifecycles),
+        is_ended=version.status.value in dropped_states(REQUEST_ARTEFACT_TYPE),
+        allowed_next_statuses=(
+            [] if extras.merged_into.get(request.id) else _allowed_next_statuses(db, request, version.status, lifecycles)
+        ),
         owner=_owner_of(labels, version), external_refs=extras.references.get(request.id, []),
         decline_reason=version.decline_reason,
         levels=levels, derived_levels=derived_levels(ctx, levels, demand.weighted),
@@ -282,7 +282,7 @@ def request_to_out(
         requester_count=demand.count, weighted_demand=demand.weighted,
         pain_point_count=len(links.pain_point_ids), requirement_count=len(links.requirement_ids),
         informed_count=sum(1 for r in demand.requesters if (r.artefact_type, r.id) in informed),
-        loop_open_count=open_count(demand, version.status, informed),
+        loop_open_count=0 if extras.merged_into.get(request.id) else open_count(demand, version.status, informed),
     )
 
 
@@ -565,7 +565,7 @@ def transition_from_payload(
     shape. Locks the request row first so two concurrent moves cannot both pass the transition check.
 
     Raises:
-        HTTPException: 409 for an illegal move, an archived request or a decline without a reason.
+        HTTPException: 409 for an illegal move, an archived request or a rejection without a reason.
     """
     lock_row_for_update(db, EnhancementRequest, request.id)
     db.refresh(request)
@@ -576,19 +576,6 @@ def transition_from_payload(
     if comment.strip():
         detail["comment"] = comment.strip()
     audit_request(db, holder, request, "status_changed", actor, detail)
-    db.commit()
-    return current_request_out(db, request)
-
-
-def set_archived(
-    db: Session, holder: RecordOwner, request: EnhancementRequest, actor: User, *, archived: bool,
-) -> RequestOut:
-    """Archives or unarchives a request (the caller has checked the actor may), audit-logs and commits."""
-    if archived:
-        archive_request(request, actor)
-    else:
-        unarchive_request(request)
-    audit_request(db, holder, request, "archived" if archived else "unarchived", actor)
     db.commit()
     return current_request_out(db, request)
 
@@ -825,7 +812,7 @@ def close_the_loop_out(db: Session, project: Project, request: EnhancementReques
     state = delivery_state(db, links.requirement_ids)
     return CloseTheLoopOut(
         request_id=request.id, status=version.status, decline_reason=version.decline_reason,
-        can_record=version.status in CLOSED_STATUSES, requesters=requesters,
+        can_record=version.status in CLOSED_STATUSES and not has_active_merge(db, request.id), requesters=requesters,
         informed_count=sum(1 for r in requesters if r.informed), open_count=open_count(demand, version.status, told),
         pain_points=[
             LinkedRecordOut(id=i, label=label, hidden=label is None)
@@ -865,7 +852,7 @@ def inform_from_payload(
 
 
 def open_loops_out(db: Session, project: Project, viewer: User) -> list[OpenLoopOut]:
-    """The project's delivered or declined requests with requesters still to be told, names withheld for records the
+    """The project's delivered or rejected requests with requesters still to be told, names withheld for records the
     viewer cannot see (the count of those still to be told is exact)."""
     loops = open_loop_requests(db, project)
     if not loops:
@@ -904,7 +891,7 @@ def add_reference_from_payload(
     Raises:
         HTTPException: 409 for an archived request; 400 for a system the request cannot use or too many references.
     """
-    _require_unarchived(request)
+    _require_unarchived(db, request)
     lock_row_for_update(db, EnhancementRequest, request.id)
     try:
         row = refs.add_reference(
@@ -927,7 +914,7 @@ def update_reference_from_payload(
         HTTPException: 404 for a reference of another request; 409 for an archived request; 400 for an unusable
             system or a result with neither a key nor a link.
     """
-    _require_unarchived(request)
+    _require_unarchived(db, request)
     row = refs.get_reference(db, request, reference_id)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Reference not found.")
@@ -949,7 +936,7 @@ def remove_reference_from_payload(
     Raises:
         HTTPException: 404 for a reference of another request; 409 for an archived request.
     """
-    _require_unarchived(request)
+    _require_unarchived(db, request)
     row = refs.get_reference(db, request, reference_id)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Reference not found.")
@@ -958,10 +945,10 @@ def remove_reference_from_payload(
     db.commit()
 
 
-def _require_unarchived(request: EnhancementRequest) -> None:
-    """Raises 409 for an archived request: its references and channels are frozen until it is unarchived."""
-    if request.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "An archived request cannot be changed; unarchive it first.")
+def _require_unarchived(db: Session, request: EnhancementRequest) -> None:
+    """Raises 409 for a withdrawn or abandoned request: its references and channels are frozen until it is reinstated."""
+    if get_current_version(db, request.id).status.value in dropped_states(REQUEST_ARTEFACT_TYPE):
+        raise HTTPException(status.HTTP_409_CONFLICT, "A withdrawn or abandoned request cannot be changed; reinstate it first.")
 
 
 def set_channel_from_payload(
@@ -988,7 +975,11 @@ def set_channel_from_payload(
 # --- Comments and files (shared kit, see `services.module_attachments`) ------
 
 REQUEST_ATTACHMENTS = att.AttachmentKit(
-    artefact_type=REQUEST_ARTEFACT_TYPE, label="Enhancement request", comment_model=EnhancementRequestComment,
-    comment_file_model=EnhancementRequestCommentFile, file_model=EnhancementRequestFile, fk="request_id",
+    artefact_type=REQUEST_ARTEFACT_TYPE, label="Enhancement request", file_model=EnhancementRequestFile, fk="request_id",
     comment_out=RequestCommentOut,
 )
+
+
+def delete_comment(db: Session, request: EnhancementRequest, comment_id: uuid.UUID, user: User, **scope_ids) -> None:
+    """Deletes a request comment (its author, or a manager of the holder), with its attachments."""
+    att.delete_comment(db, REQUEST_ATTACHMENTS, request, comment_id, user, **scope_ids)

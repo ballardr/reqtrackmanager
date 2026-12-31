@@ -32,6 +32,7 @@ from app.modules.risk_management.tests._helpers import (
 )
 from app.services.report_model import TONE_FILL
 from tests.conftest import auth_headers, create_org_admin_in, create_project
+from tests.record_urls import end_record
 
 SLUGS = ("risk-register", "risk-exposure", "treatment-coverage", "review-schedule")
 
@@ -124,9 +125,7 @@ def test_rk1_filters_by_status_type_and_archive(client, admin_token):
     _move(client, token, project["id"], safety["id"], "assessed")
     create_risk(client, token, project["id"], title="Cost one", risk_type_id=types["Cost"])
     dropped = create_risk(client, token, project["id"], title="Dropped")
-    assert client.post(
-        f"{project_base(project['id'])}/risks/{dropped['id']}/archive", headers=auth_headers(token),
-    ).status_code == 200
+    assert end_record(client, f"{project_base(project['id'])}/risks/{dropped['id']}", auth_headers(token)).status_code == 200
 
     def titles(**params):
         return sorted(_col(_section(_report(client, token, project["id"], "risk-register", **params), "register"), "Title"))
@@ -151,7 +150,7 @@ def test_rk2_exposure_compares_inherent_and_residual_and_leaves_out_history(clie
     closed = _scored(client, token, project, inherent=("Almost certain", "Catastrophic"), title="Settled")
     for risk in (worst, mild, untreated, closed):
         _move(client, token, project["id"], risk["id"], "assessed")
-    _move(client, token, project["id"], closed["id"], "avoided", "closed")
+    _move(client, token, project["id"], closed["id"], "avoided", "completed")
 
     report = _report(client, token, project["id"], "risk-exposure")
     by_rating = {r[0]: r[1:] for r in _section(report, "by_rating")["rows"]}
@@ -305,7 +304,7 @@ def test_rk4_schedule_separates_overdue_due_soon_and_unscheduled(client, admin_t
         _move(client, token, project["id"], risk["id"], "assessed")
     _put(client, token, project["id"], overdue["id"], review_date=_days(-4))
     _put(client, token, project["id"], done["id"], review_date=_days(-4))
-    _move(client, token, project["id"], done["id"], "rejected", "closed")
+    _move(client, token, project["id"], done["id"], "abandoned")
 
     report = _report(client, token, project["id"], "review-schedule")
     assert _col(_section(report, "overdue"), "Title") == ["Overdue"]

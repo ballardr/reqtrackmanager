@@ -9,10 +9,13 @@ layout, listing and managing the saved ones, copying, and hiding an inherited on
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+from app.models.report_snippet import SavedReportSnippet
+from app.schemas.names import name_of
 
 
 class ReportSnippetSelection(BaseModel):
@@ -33,7 +36,7 @@ class ReportSnippetCheck(BaseModel):
 class ReportSnippetSave(ReportSnippetCheck):
     """Saves the selection as a snippet of the tier the route names."""
 
-    name: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, name_of(SavedReportSnippet.name)]
     description: str = Field(default="", max_length=500)
     category: str = Field(default="", max_length=60)
 
@@ -64,7 +67,7 @@ class ReportSnippetUpdate(BaseModel):
             Its `family` must be the snippet's own.
     """
 
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Annotated[str, name_of(SavedReportSnippet.name)] | None = None
     description: str | None = Field(default=None, max_length=500)
     category: str | None = Field(default=None, max_length=60)
     tree: dict[str, Any] | None = None
@@ -74,7 +77,7 @@ class ReportSnippetCopy(BaseModel):
     """Copies a saved snippet to this project (`project`) or up to the organisation (`organization`); `name` defaults to `<name> (copy)`."""
 
     target: Literal["project", "organization"] = "project"
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Annotated[str, name_of(SavedReportSnippet.name)] | None = None
 
 
 class ReportSnippetVisibilitySet(BaseModel):

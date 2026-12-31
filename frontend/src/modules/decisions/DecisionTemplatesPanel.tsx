@@ -25,7 +25,10 @@ import { Pencil, Trash2 } from "lucide-react";
 
 import { ActionMenu } from "../../components/ActionMenu";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
+import { HeadedSection } from "../../components/HeadedSection";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as decisionsApi from "./api";
@@ -33,6 +36,7 @@ import { DecisionTemplateFormModal } from "./DecisionTemplateFormModal";
 import type { DecisionTemplate } from "./types";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useTableSort } from "../../hooks/useTableSort";
+import { useUrlText } from "../../hooks/useUrlFilter";
 import type { SortValue } from "../../utils/sortRows";
 
 export function DecisionTemplatesPanel({ orgId }: { orgId: string }) {
@@ -40,6 +44,7 @@ export function DecisionTemplatesPanel({ orgId }: { orgId: string }) {
   const [templates, setTemplates] = useState<DecisionTemplate[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useUrlText("template_search");
   const [editing, setEditing] = useState<DecisionTemplate | null>(null);
   const [deleting, setDeleting] = useState<DecisionTemplate | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -49,7 +54,7 @@ export function DecisionTemplatesPanel({ orgId }: { orgId: string }) {
       setTemplates(await decisionsApi.listDecisionTemplates(orgId));
       setLoadError(null);
     } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load Decision Templates."));
+      setLoadError(toErrorMessage(err, "Could not load Decision templates."));
     }
   }
 
@@ -77,24 +82,28 @@ export function DecisionTemplatesPanel({ orgId }: { orgId: string }) {
   ];
 
   return (
-    <div className="stack">
-      <p className="text-muted" style={{ margin: 0 }}>
-        Templates pre-fill guidance text into a Decision's content fields when picked at creation time — a starting
-        point, not a permanent link (editing or deleting a template never affects a Decision already created from it).
-      </p>
-      <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>
-        New decision template
-      </button>
-      <DirectoryTable
-        ariaLabel="Decision templates"
-        columns={columns}
-        rows={table.rows}
-        sort={table.sort}
-        onSort={table.onSort}
-        rowKey={(t) => t.id}
-        onRowClick={setEditing}
-        emptyState={<p className="text-muted">No Decision Templates yet.</p>}
-      />
+    <HeadedSection
+      title="Decision templates"
+      help="Guidance text put into the fields of a new Decision when the template is chosen. A Decision already created from it does not change when the template is edited or deleted."
+      actions={<button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>New decision template</button>}
+    >
+      <FilteredRows
+        sectionKey="decisions.templates" rows={table.rows} noun="decision templates" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+        searchPlaceholder="Search by name or description" searchText={(t) => [t.name, t.description ?? ""]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel="Decision templates"
+            columns={columns}
+            rows={matching}
+            sort={table.sort}
+            onSort={table.onSort}
+            rowKey={(t) => t.id}
+            onRowClick={setEditing}
+            emptyState={<p className="text-muted">No Decision templates yet.</p>}
+          />
+        )}
+      </FilteredRows>
       {creating && (
         <DecisionTemplateFormModal
           error={formError}
@@ -151,6 +160,6 @@ export function DecisionTemplatesPanel({ orgId }: { orgId: string }) {
           onCancel={() => setDeleting(null)}
         />
       )}
-    </div>
+    </HeadedSection>
   );
 }

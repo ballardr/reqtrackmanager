@@ -48,7 +48,7 @@ test.describe("server admin manages an organisation's lifecycle", () => {
       // three are `default_selected: true`; Y-Statement is left unchecked to prove an opt-out is respected, checked
       // indirectly (the org still creates successfully) since no Decision Management UI verifies which templates an org
       // received.
-      await expect(dialog.getByText("Decision Templates")).toBeVisible();
+      await expect(dialog.getByText("Decision templates")).toBeVisible();
       const nygard = dialog.getByRole("checkbox", { name: /Nygard/ });
       const madr = dialog.getByRole("checkbox", { name: /MADR/ });
       const yStatement = dialog.getByRole("checkbox", { name: /Y-Statement/ });

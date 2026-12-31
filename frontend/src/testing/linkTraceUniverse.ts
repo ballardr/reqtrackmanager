@@ -47,12 +47,12 @@ export const SUPERSESSION_FOCUS_ID = "dec-2";
 
 export const SUPERSESSION_RECORDS: TraceRecord[] = [
   { id: SUPERSESSION_FOCUS_ID, type: "decision", typeLabel: "Decision", label: "DEC-002 Adopt dual-redundant controllers", status: "approved" },
-  { id: "dec-1", type: "decision", typeLabel: "Decision", label: "DEC-001 Single controller with hot-swap", status: "superseded" },
-  { id: "dec-0", type: "decision", typeLabel: "Decision", label: "DEC-000 Single controller", status: "superseded" },
+  { id: "dec-1", type: "decision", typeLabel: "Decision", label: "DEC-001 Single controller with hot-swap", status: "withdrawn" },
+  { id: "dec-0", type: "decision", typeLabel: "Decision", label: "DEC-000 Single controller", status: "withdrawn" },
   { id: "req-av", label: "AV-PERF-001 Acquire GPS lock", status: "approved" },
   { id: "pp-late", type: "pain_point", typeLabel: "Pain Point", label: "Reports arrive late", status: "accepted" },
   { id: "req-old", label: "REQ-000 Platform baseline", status: "approved" },
-  { id: "req-archived", label: "REQ-900 Withdrawn idea", status: "archived", isArchived: true },
+  { id: "req-archived", label: "REQ-900 Withdrawn idea", status: "withdrawn", isArchived: true },
 ];
 
 export const SUPERSESSION_LINKS: TraceLink[] = [

@@ -3,6 +3,8 @@
  *
  * Fixture data of the approval and lifecycle screens' stories: the roles an organisation offers, and a profile's and a
  * project's approval and lifecycle policy built from them.
+ *
+ * A builder returns its own copy of every nested object, so a story that changes a value leaves the other stories alone.
  */
 import type {
   ApprovalPolicyOut,
@@ -35,7 +37,7 @@ export function approvalPolicy(overrides: Partial<ApprovalPolicyOut> = {}): Appr
 
 /** A profile's approval policy: the Decision has one added approver, the Requirement none. */
 export function profileApproval(overrides: Partial<ProfileApproval> = {}): ProfileApproval {
-  return {
+  return structuredClone({
     role_options: ROLE_OPTIONS,
     group_options: GROUP_OPTIONS,
     types: [
@@ -47,13 +49,13 @@ export function profileApproval(overrides: Partial<ProfileApproval> = {}): Profi
       },
     ],
     ...overrides,
-  };
+  });
 }
 
 /** A profile whose Requirement policy has one row limited to the Business Requirement type. */
 export function profileApprovalWithSubtype(): ProfileApproval {
   const base = profileApproval();
-  return {
+  return structuredClone({
     ...base,
     types: base.types.map((type) => type.artefact_type === "requirement" ? {
       ...type,
@@ -63,19 +65,19 @@ export function profileApprovalWithSubtype(): ProfileApproval {
         policy: approvalPolicy({ groups: [GROUP_OPTIONS[0]], only_these_may_approve: true }),
       }],
     } : type),
-  };
+  });
 }
 
 /** A project's approval policy: its own row for the Decision, the parent's for the Requirement. */
 export function projectApproval(overrides: Partial<ProjectApproval> = {}): ProjectApproval {
   const open = { only_these_may_approve: false, restricted_by: [], covers_change_requests: false, no_approver: false };
-  return {
+  return structuredClone({
     can_manage: true,
     role_options: ROLE_OPTIONS,
     group_options: GROUP_OPTIONS,
     types: [
       {
-        artefact_type: "requirement", label: "Requirement", module_key: "", own: null, inherited_from: "Programme Alpha", ...open,
+        artefact_type: "requirement", label: "Requirement", module_key: "", specific: true, own: null, inherited_from: "Programme Alpha", ...open,
         subtypes: [], subtype_options: REQUIREMENT_TYPES,
         effective: [
           {
@@ -85,18 +87,18 @@ export function projectApproval(overrides: Partial<ProjectApproval> = {}): Proje
         ],
       },
       {
-        artefact_type: "decision", label: "Decision", module_key: "decisions", ...open,
+        artefact_type: "decision", label: "Decision", module_key: "decisions", specific: true, ...open,
         own: approvalPolicy({ roles: [{ kind: "custom", key: "role-qa", label: "Quality Lead" }] }), inherited_from: null,
         effective: [{ role: { kind: "custom", key: "role-qa", label: "Quality Lead" }, group: null, sources: ["project"], applies: true }],
         subtypes: [], subtype_options: [],
       },
       {
-        artefact_type: "strategy", label: "Strategy", module_key: "context_strategy", own: null, inherited_from: null, effective: [],
+        artefact_type: "strategy", label: "Strategy", module_key: "context_strategy", specific: true, own: null, inherited_from: null, effective: [],
         subtypes: [], subtype_options: [], ...open,
       },
     ],
     ...overrides,
-  };
+  });
 }
 
 /** A project whose Requirement has a policy of its own limited to the Business Requirement type, and one that is no longer listed. */
@@ -106,7 +108,7 @@ export function projectApprovalWithSubtypes(): ProjectApproval {
   const limited = {
     inherited_from: null, only_these_may_approve: true, restricted_by: ["project"], covers_change_requests: false, no_approver: false,
   };
-  return {
+  return structuredClone({
     ...base,
     types: base.types.map((type) => type.artefact_type === "requirement" ? {
       ...type,
@@ -118,15 +120,15 @@ export function projectApprovalWithSubtypes(): ProjectApproval {
         { subtype: "Retired Requirement", own: null, available: false, effective: [], ...limited, inherited_from: "Programme Alpha" },
       ],
     } : type),
-  };
+  });
 }
 
 /** A project whose Risk may be approved only by an empty group a profile names, so nobody can. */
 export function restrictedProjectApproval(): ProjectApproval {
-  return projectApproval({
+  return structuredClone(projectApproval({
     types: [
       {
-        artefact_type: "risk", label: "Risk", module_key: "risk_management", own: null, inherited_from: null,
+        artefact_type: "risk", label: "Risk", module_key: "risk_management", specific: true, own: null, inherited_from: null,
         subtypes: [], subtype_options: [], only_these_may_approve: true, restricted_by: ["Regulated work"], covers_change_requests: false, no_approver: true,
         effective: [
           { role: null, group: GROUP_OPTIONS[1], sources: ["Regulated work"], applies: true },
@@ -134,7 +136,7 @@ export function restrictedProjectApproval(): ProjectApproval {
         ],
       },
     ],
-  });
+  }));
 }
 
 /** A profile's lifecycle policy: the Requirement requires Reviewed, the Risk requires nothing. */
@@ -151,6 +153,13 @@ export function profileLifecycle(overrides: Partial<ProfileLifecycle> = {}): Pro
         states: [{ key: "assessed", label: "Assessed" }, { key: "treated", label: "Treated" }], required: [],
       },
     ],
+    stale: [],
+    stale_types: [
+      { artefact_type: "*", label: "Every record type", can_abandon: true },
+      { artefact_type: "requirement", label: "Requirement", can_abandon: true },
+      { artefact_type: "risk", label: "Risk", can_abandon: true },
+    ],
+    stale_reasons: [{ id: "reason-1", name: "Lapsed" }],
     ...overrides,
   };
 }

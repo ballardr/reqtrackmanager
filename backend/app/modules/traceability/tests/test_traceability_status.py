@@ -1,5 +1,5 @@
 """
-Traceability enforcement and status: where a Required rule refuses a baseline or an approval, a record's status against
+Traceability enforcement and status: where a Blocking rule refuses a baseline or an approval, a record's status against
 each rule, and carried-over links reading as inherited until they are confirmed.
 """
 
@@ -19,7 +19,7 @@ from app.models.audit import AuditEvent
 from app.models.project import Project
 from app.models.relationship import ArtefactLink
 from app.modules.decisions.models import Decision
-from app.modules.decisions.service import propose_decision, submit_decision_for_review
+from app.modules.decisions.service import submit_decision_for_review
 from app.modules.decisions.tests.test_decisions_api import _base as _decision_base
 from app.modules.decisions.tests.test_decisions_workflow import _create_decision, _first_decision_type_id
 from app.modules.traceability import bundle, health, status_list
@@ -127,7 +127,7 @@ def test_a_record_shows_each_rule_with_a_result_per_requirement(client, admin_to
     assert (unmet["status"], unmet["highest_level"]) == ("incomplete", "warning")
     assert unmet["rules"][0]["leaves"][0] == {
         "path": "", "label": "Links to Requirement (Stakeholder Requirement)", "count": 0, "confirmed": 0, "minimum": 1,
-        "maximum": None, "state": "unmet",
+        "maximum": None, "state": "unmet", "set_aside": 0, "blocking": [], "hidden_blocking": 0,
     }
     assert _record(scenario, stakeholder)["status"] == "not_applicable"
 
@@ -487,7 +487,6 @@ def test_a_module_types_approval_runs_the_check_through_the_shared_approval_rule
     with SessionLocal() as db:
         decision = db.get(Decision, decision_id)
         assert decision is not None
-        propose_decision(db, decision, scenario.world.user_id)
         submit_decision_for_review(db, decision, scenario.world.user_id)
         db.commit()
     _add_rule(client, token, pid, _body("Decisions cite a requirement", source="decision", level="required", requires=_leaf()))

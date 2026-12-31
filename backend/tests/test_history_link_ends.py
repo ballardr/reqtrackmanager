@@ -165,7 +165,7 @@ def test_context_strategy_events_read_their_target_type_and_name_from_the_kind()
     assert superseded is not None
     assert superseded.source == ("strategy", strategy) and superseded.target == ("strategy", old)
     untyped = link_ends("context_strategy_link", {"kind": "related_to_requirement", "future_state_id": str(strategy), "target_id": str(requirement)})
-    assert untyped is not None and untyped.link_type_label is None and untyped.source[0] == "future_state"
+    assert untyped is not None and untyped.link_type_label is None and untyped.source[0] == "strategy"
 
 
 def test_the_export_names_both_records_of_a_link_event(client, admin_token):

@@ -15,7 +15,7 @@ A **baseline** of the architecture is a permanent copy of the project's elements
 | Diagrams | Boxes, notes, line ends, boundary boxes and view switches |
 | State machine diagrams | The element described, its states and its transitions |
 
-A baseline never contains comments, the people who created or archived a record, or an element's owner. Archived records are not captured. A connection end that belongs to another project or to the organisation is recorded by its owner and code only, and only when the project itself can read that element.
+A baseline never contains comments, the people who created or ended a record, or an element's owner. Ended records are not captured. A connection end that belongs to another project or to the organisation is recorded by its owner and code only, and only when the project itself can read that element.
 
 ## Taking a baseline
 

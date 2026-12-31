@@ -11,6 +11,9 @@ ancestor's, else the organisation's, else none, so the built-in name applies); s
 organisation's names, audited with the keys changed and never the text.
 
 Design decisions:
+- A page group (`registry.NavGroup`) has one rail entry and is named by its own key `group:<group key>`, listed only
+  while two or more of its members are in effect (a group with one member looks like that member, which keeps its
+  own name). The members keep their keys, so their names still title their pages and tabs.
 - Resolution is per key, so a child that renames one entry still inherits the others.
 - Keys are validated against every registered module entry whether or not the module is enabled, so switching a
   module off keeps its stored names; the catalogue shown lists only what is currently reachable.
@@ -32,6 +35,7 @@ from sqlalchemy.orm import Session
 from app.models.organization import Organization
 from app.models.project import Project
 from app.modules.registry import (
+    NavGroup,
     get_frontend_manifest,
     get_module_registry,
     is_module_enabled,
@@ -48,6 +52,9 @@ MAX_LABEL_LENGTH = 40
 #: Prefix every module entry path starts with; removed to form the key.
 _MODULE_PATH_PREFIX = "/projects/{project_id}/modules/"
 
+#: Prefix of the key of a page group's rail entry.
+GROUP_KEY_PREFIX = "group:"
+
 
 @dataclass(frozen=True)
 class NavItem:
@@ -56,8 +63,8 @@ class NavItem:
     Attributes:
         key: Stable navigation key.
         label: Built-in name in English.
-        path: Route with `{project_id}` still in it.
-        module_key: Owning module's key, `None` for a core entry.
+        path: Route with `{project_id}` still in it; empty for a page group's entry, which has no route of its own.
+        module_key: Owning module's key, `None` for a core entry (and for a page group).
     """
 
     key: str
@@ -95,16 +102,45 @@ def nav_key(module_key: str, nav_path: str) -> str:
     return f"{module_key}:{tail}"
 
 
-def module_items() -> list[NavItem]:
-    """Every module navigation entry in the registry, enabled or not, in registration order."""
+def group_key(group: NavGroup) -> str:
+    """The navigation key of a page group's rail entry."""
+    return f"{GROUP_KEY_PREFIX}{group.key}"
+
+
+def _with_group_entries(entries: list[tuple[NavItem, NavGroup | None]], *, minimum_members: int) -> list[NavItem]:
+    """Lists `entries` in order, with one entry for each page group before its first member.
+
+    Args:
+        entries: Each module entry with the group it belongs to, in navigation order.
+        minimum_members: How many members a group needs among `entries` to be listed (1 lists every group).
+
+    Returns:
+        The module entries and the group entries.
+    """
+    members: dict[str, int] = {}
+    for _, group in entries:
+        if group is not None:
+            members[group.key] = members.get(group.key, 0) + 1
     items: list[NavItem] = []
+    listed: set[str] = set()
+    for item, group in entries:
+        if group is not None and group.key not in listed and members[group.key] >= minimum_members:
+            listed.add(group.key)
+            items.append(NavItem(group_key(group), group.label, ""))
+        items.append(item)
+    return items
+
+
+def module_items() -> list[NavItem]:
+    """Every module navigation entry in the registry, enabled or not, in registration order, with each page group's entry."""
+    entries: list[tuple[NavItem, NavGroup | None]] = []
     for module_key in get_module_registry():
         manifest = get_frontend_manifest(module_key)
         if manifest is None:
             continue
         for entry in manifest.all_nav_entries():
-            items.append(NavItem(nav_key(module_key, entry.nav_path), entry.nav_label, entry.nav_path, module_key))
-    return items
+            entries.append((NavItem(nav_key(module_key, entry.nav_path), entry.nav_label, entry.nav_path, module_key), entry.group))
+    return _with_group_entries(entries, minimum_members=1)
 
 
 def valid_keys() -> frozenset[str]:
@@ -115,9 +151,10 @@ def valid_keys() -> frozenset[str]:
 def catalogue_for_project(db: Session, project: Project) -> list[NavItem]:
     """The entries the project's navigation can show: the core entries and those of each module enabled for the project.
 
-    An entry whose sub-component is off for the project is left out, as the navigation leaves it out.
+    An entry whose sub-component is off for the project is left out, as the navigation leaves it out; a page group
+    is listed while two or more of its members remain.
     """
-    items = list(CORE_ITEMS)
+    entries: list[tuple[NavItem, NavGroup | None]] = []
     for module_key in get_module_registry():
         if not is_module_enabled_for_project(db, project.id, module_key):
             continue
@@ -127,15 +164,20 @@ def catalogue_for_project(db: Session, project: Project) -> list[NavItem]:
         for entry in manifest.all_nav_entries():
             if entry.sub_component and not is_module_subcomponent_enabled(db, project.id, module_key, entry.sub_component):
                 continue
-            items.append(NavItem(nav_key(module_key, entry.nav_path), entry.nav_label, entry.nav_path, module_key))
-    return items
+            entries.append((NavItem(nav_key(module_key, entry.nav_path), entry.nav_label, entry.nav_path, module_key), entry.group))
+    return [*CORE_ITEMS, *_with_group_entries(entries, minimum_members=2)]
 
 
 def catalogue_for_organization(db: Session, organization_id: uuid.UUID) -> list[NavItem]:
     """The entries an organisation default can name: the core entries and those of each module the organisation has enabled."""
-    items = list(CORE_ITEMS)
-    items.extend(item for item in module_items() if item.module_key and is_module_enabled(db, organization_id, item.module_key))
-    return items
+    entries: list[tuple[NavItem, NavGroup | None]] = []
+    for module_key in get_module_registry():
+        manifest = get_frontend_manifest(module_key)
+        if manifest is None or not is_module_enabled(db, organization_id, module_key):
+            continue
+        for entry in manifest.all_nav_entries():
+            entries.append((NavItem(nav_key(module_key, entry.nav_path), entry.nav_label, entry.nav_path, module_key), entry.group))
+    return [*CORE_ITEMS, *_with_group_entries(entries, minimum_members=2)]
 
 
 def validate_overrides(values: dict[str, str]) -> dict[str, str]:

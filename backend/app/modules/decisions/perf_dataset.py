@@ -3,28 +3,33 @@ Module: modules.decisions.perf_dataset
 
 The dataset generator for the `decision` type: decisions (one row each, no
 version table) with an owner, a decision maker once decided, comments, tags,
-links to requirements and risks, audit events and the sequence counter. The
-decision type is one of the project's own, else its nearest ancestor's.
-Dependencies: `perf_dataset.records`, this module's models, `services.project_hierarchy`.
+links to requirements and risks (the types generated later link decisions to theirs), audit events and the sequence counter. The
+decision type is one of the project's type rows (a passthrough of each organisation type, written when the project has none).
+Dependencies: `perf_dataset.records`, this module's models.
 """
 
 from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import select
-
 from app.modules.decisions.enums import DecisionStatus
-from app.modules.decisions.models import Decision, DecisionComment, DecisionTypeDefinition
+from app.modules.decisions.models import Decision, DecisionTypeDefinition, ProjectDecisionType
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX
 from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import PerfProjectContext
-from app.services.perf_dataset.records import RecordBatch, add_comments, add_tags, created_at, link_to_earlier, pick_weighted
-from app.services.project_hierarchy import get_project_chain_ids
+from app.services.perf_dataset.records import (
+    RecordBatch,
+    add_record_comments,
+    add_tags,
+    created_at,
+    link_to_earlier,
+    pick_weighted,
+    project_type_ids,
+)
 
 _STATUS_MIX = (
-    (DecisionStatus.DRAFT, 0.15), (DecisionStatus.PROPOSED, 0.15), (DecisionStatus.UNDER_REVIEW, 0.1),
-    (DecisionStatus.APPROVED, 0.45), (DecisionStatus.REJECTED, 0.08), (DecisionStatus.SUPERSEDED, 0.07),
+    (DecisionStatus.DRAFT, 0.15), (DecisionStatus.UNDER_REVIEW, 0.1),
+    (DecisionStatus.APPROVED, 0.45), (DecisionStatus.REJECTED, 0.08), (DecisionStatus.WITHDRAWN, 0.07),
 )
 
 
@@ -37,18 +42,11 @@ def generate_decisions(ctx: PerfProjectContext) -> dict[str, int]:
     Returns:
         Rows written by table name.
     """
-    rng, db = ctx.rng, ctx.db
+    rng = ctx.rng
     count = ctx.spec.ratios.count_for("decision", len(ctx.shared.get("requirement", [])))
     if count == 0:
         return {}
-    type_ids: list = []
-    for project_id in get_project_chain_ids(db, ctx.project_uuid):
-        type_ids = list(db.scalars(
-            select(DecisionTypeDefinition.id).where(DecisionTypeDefinition.project_id == project_id)
-            .order_by(DecisionTypeDefinition.sort_order, DecisionTypeDefinition.name)
-        ))
-        if type_ids:
-            break
+    type_ids = project_type_ids(ctx, ProjectDecisionType, DecisionTypeDefinition)
     if not type_ids:
         return {}
     start = dict(ctx.counts)
@@ -56,8 +54,7 @@ def generate_decisions(ctx: PerfProjectContext) -> dict[str, int]:
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         status = pick_weighted(rng, _STATUS_MIX)
-        decided = status in (DecisionStatus.APPROVED, DecisionStatus.REJECTED, DecisionStatus.SUPERSEDED)
-        archived = rng.random() < 0.03
+        decided = status in (DecisionStatus.APPROVED, DecisionStatus.REJECTED, DecisionStatus.WITHDRAWN)
         title = textgen.title(rng)
         maker = rng.choice(ctx.user_ids) if decided or rng.random() < 0.3 else None
         record_id = batch.add(
@@ -75,15 +72,13 @@ def generate_decisions(ctx: PerfProjectContext) -> dict[str, int]:
                 "assumptions": textgen.paragraphs(rng, empty_chance=0.4, short_max=2),
                 "constraints": textgen.paragraphs(rng, empty_chance=0.5, short_max=2),
                 "document": textgen.paragraphs(rng, empty_chance=0.7, short_max=4),
-                "is_archived": archived, "archived_at": created + timedelta(days=90) if archived else None,
-                "archived_by": creator if archived else None,
             },
             creator=creator, at=created, title=title,
         )
         if decided:
             batch.audit_event(record_id, status.value, maker, created + timedelta(days=5))
     batch.write()
-    add_comments(ctx, batch, DecisionComment, "decision_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [("requirement", 0.5), ("risk", 0.3), ("change_request", 0.2)])
     return {table: ctx.counts.get(table, 0) - start.get(table, 0) for table in ctx.counts}

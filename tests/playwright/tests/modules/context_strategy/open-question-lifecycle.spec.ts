@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD, selectOrgAdminGroup, setOrgModuleAvailability, chooseRecordMenuAction, expectCurrentStep, promoteTo, expectRecordLocked } from "../../e2e-workflows/helpers";
+import { deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD, selectOrgAdminGroup, setOrgModuleAvailability, abandonRecord, expectCurrentStep, promoteTo, expectRecordLocked } from "../../e2e-workflows/helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -14,11 +14,11 @@ const API_BASE_URL = "http://localhost:8000";
  * Mirrors `pain-point-lifecycle.spec.ts` for setup: a disposable org + admin + project created via the API
  * (Context & Strategy is `default_enabled=False`), `Date.now()`-suffixed names, no `seed_e2e_dataset.py`
  * fixtures. Open Question has no organisation scope (§9), so the project-scoped flow is its only flow. Covers
- * both branch points: a happy path (`Open -> Investigating -> Ready for Decision -> Resolved`) and a second
- * question showing `Investigating -> Withdraw` is blocked until a comment is entered.
+ * the path and its one branch: a happy path (`Open -> Investigating -> Completed`) and a second
+ * question abandoned from Investigating with a reason and a note.
  */
-test.describe("Context & Strategy: create -> investigate -> mark ready -> resolve an Open Question", () => {
-  test("moves an Open Question through its lifecycle to Resolved, and blocks an uncommented Withdraw", async ({ page }) => {
+test.describe("Context & Strategy: create -> investigate -> complete or abandon an Open Question", () => {
+  test("moves an Open Question through its lifecycle to Completed, and abandons another with a reason", async ({ page }) => {
     const suffix = Date.now();
     const orgName = `E2E Open Question Org ${suffix}`;
     const adminEmail = `e2e-open-question-admin-${suffix}@example.com`;
@@ -28,7 +28,7 @@ test.describe("Context & Strategy: create -> investigate -> mark ready -> resolv
 
     // Disposable org + admin + project, via the API: the server admin creates the org and its first admin, who
     // creates their own project and becomes its ProjectRole.PROJECT_MANAGER, which composes with every
-    // module-contributed project-scoped role's override, so this one persona can create, investigate, mark ready and resolve without any extra role grant.
+    // module-contributed project-scoped role's override, so this one persona can create, investigate, complete and abandon without any extra role grant.
     const serverAdminLoginResp = await page.request.post(`${API_BASE_URL}/api/v1/auth/login`, {
       data: { email: "admin@example.com", password: "ChangeMe123!" },
     });
@@ -69,7 +69,7 @@ test.describe("Context & Strategy: create -> investigate -> mark ready -> resolv
     // Navigate into the project's "Open Question" nav entry. `exact: true` disambiguates from the header's user-menu
     // link, whose display name ("E2E Open Question Admin") contains the same substring.
     await page.goto(`/projects/${project.id}`);
-    await page.getByRole("link", { name: "Open Question", exact: true }).click();
+    await page.getByRole("link", { name: "Open questions", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/open-questions(?:\\?.*)?$`));
 
     // --- Create the first Open Question and open its detail page.
@@ -87,33 +87,27 @@ test.describe("Context & Strategy: create -> investigate -> mark ready -> resolv
     await expect(page.getByRole("heading", { name: questionText })).toBeVisible();
     await expectCurrentStep(page, "Open");
 
-    // --- Happy path: Open -> Investigating -> Ready for Decision -> Resolved.
+    // --- Happy path: Open -> Investigating -> Completed.
     await promoteTo(page, "Investigating");
     await expectCurrentStep(page, "Investigating");
 
-    await promoteTo(page, "Ready for Decision");
-    const markReadyDialog = page.getByRole("dialog", { name: "Mark this Open Question ready for decision?" });
-    await markReadyDialog.getByRole("button", { name: "Mark ready for decision" }).click();
-    await expectCurrentStep(page, "Ready for Decision");
-
-    await promoteTo(page, "Resolved");
-    const resolveDialog = page.getByRole("dialog", { name: "Resolve this Open Question?" });
-    await resolveDialog.getByRole("button", { name: "Resolve" }).click();
-    await expectCurrentStep(page, "Resolved");
+    await promoteTo(page, "Completed");
+    const resolveDialog = page.getByRole("dialog", { name: "Complete this Open Question?" });
+    await resolveDialog.getByRole("button", { name: "Complete" }).click();
+    await expectCurrentStep(page, "Completed");
     await expectRecordLocked(page);
 
     // --- Back on the list, the first Open Question shows its final status.
-    await page.getByRole("link", { name: "← Open Questions", exact: true }).click();
+    await page.getByRole("link", { name: "← Open questions", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/open-questions(?:\\?.*)?$`));
     // The list opens on unresolved questions only, so the resolved one appears once that filter is cleared.
     await expect(page.getByRole("checkbox", { name: "Open only" })).toBeChecked();
     await expect(page.locator("tr", { hasText: questionText })).toHaveCount(0);
     await page.getByRole("checkbox", { name: "Open only" }).uncheck();
     const firstRow = page.locator("tr", { hasText: questionText });
-    await expect(firstRow.getByText("Resolved", { exact: true })).toBeVisible();
+    await expect(firstRow.getByText("Completed", { exact: true })).toBeVisible();
 
-    // Second Open Question: `Investigating -> Withdraw` is blocked until a comment is entered (a mandatory
-    // comment on a negative outcome, matching backend enforcement).
+    // Second Open Question: abandoned from Investigating with a reason.
     await page.getByRole("button", { name: "New Open Question" }).click();
     const secondDialog = page.getByRole("dialog", { name: "New Open Question" });
     await secondDialog.getByLabel("Question").fill(secondQuestionText);
@@ -125,12 +119,7 @@ test.describe("Context & Strategy: create -> investigate -> mark ready -> resolv
     await promoteTo(page, "Investigating");
     await expectCurrentStep(page, "Investigating");
 
-    await chooseRecordMenuAction(page, "Withdraw");
-    const withdrawDialog = page.getByRole("dialog", { name: "Withdraw this Open Question?" });
-    await expect(withdrawDialog.getByRole("button", { name: "Withdraw" })).toBeDisabled();
-    await withdrawDialog.getByLabel("Withdrawal comment").fill("Already answered by the field ops team directly.");
-    await expect(withdrawDialog.getByRole("button", { name: "Withdraw" })).toBeEnabled();
-    await withdrawDialog.getByRole("button", { name: "Withdraw" }).click();
-    await expectCurrentStep(page, "Withdrawn");
+    await abandonRecord(page, "Open Question", "Other", { note: "Already answered by the field ops team directly." });
+    await expectCurrentStep(page, "Abandoned");
   });
 });

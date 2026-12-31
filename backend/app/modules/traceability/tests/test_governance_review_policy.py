@@ -188,17 +188,29 @@ def test_the_policy_lists_the_types_with_a_review_schedule(client, admin_token):
     profile = _create(client, token, org["id"], "Regulated")
     types = client.get(_profile_url(org["id"], profile["id"]), headers=auth_headers(token)).json()["types"]
     assert [(t["artefact_type"], t["label"], t["module_key"]) for t in types] == [
-        ("compliance_review", "Compliance review", "compliance"), ("requirement", "Requirement", ""),
+        ("*", "All record types", ""), ("compliance_review", "Compliance review", "compliance"), ("requirement", "Requirement", ""),
         ("stage_phase", "Stage status", ""), ("stage_review", "Stage review", ""),
         ("traceability_exception", "Traceability exception", "traceability"),
     ]
-    assert types[1]["settings"] == {"interval_days": None, "lead_days": None, "default_owner": None}
+    assert types[2]["settings"] == {"interval_days": None, "lead_days": None, "default_owner": None}
     assert [t["artefact_type"] for t in _policy(client, token, project["id"])["types"]] == [
-        "compliance_review", "requirement", "stage_phase", "stage_review", "traceability_exception",
+        "*", "compliance_review", "requirement", "stage_phase", "stage_review", "traceability_exception",
     ]
     # A type with no review schedule is not found; a risk is listed only where Risk Management is on.
-    _set_profile(client, token, org["id"], profile["id"], "decision", {"interval_days": 5}, status=404)
+    _set_profile(client, token, org["id"], profile["id"], "pain_point", {"interval_days": 5}, status=404)
     _set_project(client, token, project["id"], "no_such_type", {}, status=404)
+
+
+def test_the_approved_record_types_are_listed_once_their_modules_are_on(client, admin_token):
+    org, project, token = _world(client, admin_token, "Review Dates Types Org")
+    for module_key in ("decisions", "context_strategy", "workflow_capture"):
+        resp = client.put(f"/api/v1/orgs/{org['id']}/modules/{module_key}", json={"enabled": True}, headers=auth_headers(token))
+        assert resp.status_code == 200, resp.text
+    listed = {t["artefact_type"] for t in _policy(client, token, project["id"])["types"]}
+    assert {"decision", "strategy", "guiding_principle", "workflow"} <= listed
+    assert "future_state" not in listed
+    _set_project(client, token, project["id"], "decision", {"interval_days": 90})
+    assert _entry(_policy(client, token, project["id"]), "decision")["effective"]["interval_days"] == 90
 
 
 def test_values_are_validated_and_a_default_owner_must_belong_to_the_organisation(client, admin_token):
@@ -587,3 +599,35 @@ def test_the_default_owner_may_record_the_review_of_a_requirement_with_no_review
     assert record(steward_token, unassigned).status_code == 201
     assert record(other_token, unassigned).status_code == 403
     assert record(steward_token, assigned).status_code == 403  # a named reviewer is never replaced
+
+
+def test_the_general_row_applies_to_a_type_until_the_type_has_a_row_of_its_own(client, admin_token):
+    org, project, token = _world(client, admin_token, "Review General Org")
+    profile = _create(client, token, org["id"], "Regulated", mode="enforced")
+    _set_profile(client, token, org["id"], profile["id"], "*", {"interval_days": 90, "lead_days": 10})
+    payload = _policy(client, token, project["id"])
+    assert payload["types"][0]["artefact_type"] == "*" and payload["types"][0]["effective"]["interval_days"] == 90
+    requirement = _entry(payload)
+    assert requirement["specific"] is False
+    assert (requirement["effective"]["interval_days"], requirement["effective"]["lead_days"]) == (90, 10)
+
+    # The type's own row replaces the general one whole, so its unset lead is not taken from the general row.
+    _set_profile(client, token, org["id"], profile["id"], "requirement", {"interval_days": 180})
+    requirement = _entry(_policy(client, token, project["id"]))
+    assert requirement["specific"] is True
+    assert (requirement["effective"]["interval_days"], requirement["effective"]["lead_days"]) == (180, None)
+    assert _entry(_policy(client, token, project["id"]), "stage_review")["effective"]["interval_days"] == 90
+
+
+def test_a_projects_general_row_follows_its_bundle(client, admin_token):
+    org, project, token = _world(client, admin_token, "Review General Bundle Org")
+    _set_project(client, token, project["id"], "*", {"interval_days": 30})
+    exported = client.get(f"/api/v1/projects/{project['id']}/export", headers=auth_headers(token))
+    assert exported.status_code == 200, exported.text
+    imported = client.post(
+        "/api/v1/projects/import", data={"organization_id": org["id"], "name": "Review General Copy"},
+        files={"file": ("bundle.zip", exported.content, "application/zip")}, headers=auth_headers(token),
+    )
+    assert imported.status_code == 201, imported.text
+    copy_id = imported.json()["project"]["id"]
+    assert _effective(client, token, copy_id)["interval_days"] == 30

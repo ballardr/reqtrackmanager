@@ -21,17 +21,26 @@
  * - **Keyboard**: Tab moves between cells; Enter (Shift+Enter) moves to the same column in the next (previous) row,
  *   as do the up and down arrows in a date or number cell; arrows in a select change its value as usual.
  *
- * It knows no record type or module: columns, choices, locks and rules come from the server. Unsaved changes are
- * kept when the page's filters change and a row stays in the list, and the browser asks before the page closes.
+ * - **Unsaved changes** are kept when the page's filters change and a row stays in the list, and as a browser draft
+ *   (`useEditorDraft`) that is put back when the grid is opened again. A draft keeps each changed cell with the value it
+ *   replaced; a cell whose record has changed since is not restored, and the person is told how many. Cmd or
+ *   Ctrl+S saves. There is no Auto-save: a save writes one audited update per changed record.
+ *
+ * It knows no record type or module: columns, choices, locks and rules come from the server.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Columns3, Undo2 } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { recordTablesApi, type GridColumn, type GridRow, type RecordGridData, type RecordTablesApi } from "../api/recordTables";
 import { toErrorMessage, useToast } from "../context/ToastContext";
+import { useEditorDraft } from "../hooks/useEditorDraft";
+import { useLatest } from "../hooks/useLatest";
+import { useSaveShortcut } from "../hooks/useSaveShortcut";
 import { useUiPreference } from "../hooks/useUiPreference";
+import { useAuth } from "../context/AuthContext";
+import { readEditorDraft } from "../utils/editorDrafts";
 import { InlineCheckbox, InlineTextInput } from "./FormFields";
 import { Badge } from "./Badge";
 import { InlineSelect } from "./LabeledSelect";
@@ -50,6 +59,38 @@ const EDITING_LABEL = "Editing";
 const STATUS_KEY = "status";
 
 type Edits = Record<string, Record<string, string>>;
+
+/** What the browser keeps of unsaved grid changes: the new values and the values they were changed from. */
+interface GridDraft {
+  edits: Edits;
+  base: Edits;
+}
+
+/** @returns Whether `value` has the shape of a kept grid draft. */
+function isGridDraft(value: unknown): value is GridDraft {
+  const draft = value as Partial<GridDraft> | null;
+  return typeof draft === "object" && draft !== null && typeof draft.edits === "object" && draft.edits !== null
+    && typeof draft.base === "object" && draft.base !== null;
+}
+
+/**
+ * @param draft The kept changes.
+ * @param rows The rows now listed.
+ * @returns The changes whose rows are listed and still hold the value the change was made from, and how many were left out.
+ */
+function restorableEdits(draft: GridDraft, rows: GridRow[]): { edits: Edits; dropped: number } {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const edits: Edits = {};
+  let dropped = 0;
+  for (const [id, cells] of Object.entries(draft.edits)) {
+    const row = byId.get(id);
+    for (const [key, value] of Object.entries(cells)) {
+      if (row && row.cells[key] === draft.base[id]?.[key]) (edits[id] ??= {})[key] = value;
+      else dropped += 1;
+    }
+  }
+  return { edits, dropped };
+}
 
 /** `values` without `key`. */
 function without<T>(values: Record<string, T>, key: string): Record<string, T> {
@@ -80,6 +121,7 @@ export function RecordGrid({
   tables?: RecordTablesApi;
 }) {
   const { showToast } = useToast();
+  const userId = useAuth().user?.id ?? "";
   const [data, setData] = useState<RecordGridData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [edits, setEdits] = useState<Edits>({});
@@ -87,6 +129,10 @@ export function RecordGrid({
   const [saving, setSaving] = useState(false);
   const [toggled, setToggled] = useUiPreference<string[]>(`grid_columns:${recordType}`, []);
 
+  const draftKey = `record-grid.${projectId}.${recordType}`;
+  const [restoredKey, setRestoredKey] = useState<string | null>(null);
+  const restoring = useRef<string | null>(null);
+  const toast = useLatest(showToast);
   useEffect(() => {
     let active = true;
     tables.grid(projectId, recordType, filters)
@@ -97,20 +143,35 @@ export function RecordGrid({
         // Keep the changes of rows that are still listed; a row that left the list takes its changes with it.
         const present = new Set(next.rows.map((r) => r.id));
         setEdits((current) => Object.fromEntries(Object.entries(current).filter(([id]) => present.has(id))));
+        // The kept draft of an earlier visit is put back once, on the first load of this grid.
+        if (restoring.current === draftKey) return;
+        restoring.current = draftKey;
+        setRestoredKey(draftKey);
+        const draft = next.can_edit ? readEditorDraft(userId, draftKey, isGridDraft) : null;
+        if (!draft) return;
+        const { edits: kept, dropped } = restorableEdits(draft.value, next.rows);
+        setEdits((current) => ({ ...kept, ...current }));
+        if (dropped > 0) toast.current(`${dropped} unsaved ${dropped === 1 ? "change was" : "changes were"} not restored because the record changed.`, "error");
       })
       .catch((err) => active && setLoadError(toErrorMessage(err, "Could not load the grid.")));
     return () => {
       active = false;
     };
-  }, [tables, projectId, recordType, filters]);
+  }, [tables, projectId, recordType, filters, userId, draftKey, toast]);
 
   const dirtyRows = Object.keys(edits).length;
-  useEffect(() => {
-    if (dirtyRows === 0) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirtyRows]);
+  const draftValue = useMemo<GridDraft>(() => {
+    const base: Edits = {};
+    for (const row of data?.rows ?? []) {
+      if (edits[row.id]) base[row.id] = Object.fromEntries(Object.keys(edits[row.id]).map((key) => [key, row.cells[key]]));
+    }
+    return { edits, base };
+  }, [edits, data]);
+  useEditorDraft({
+    draftKey: data?.can_edit && restoredKey === draftKey ? draftKey : null, value: draftValue, baseVersion: 0,
+    signature: JSON.stringify(edits), dirty: dirtyRows > 0,
+  });
+  useSaveShortcut(() => void saveAll(), dirtyRows > 0 && !saving && data?.can_edit === true);
 
   const defaults = useMemo(() => {
     if (!data) return new Set<string>();

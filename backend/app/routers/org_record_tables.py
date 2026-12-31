@@ -1,13 +1,15 @@
 """
 Module: routers.org_record_tables
 
-The generic table routes of the records an organisation owns (Strategies, Future States, Guiding
-Principles, Personas, Stakeholders, Stakeholder Groups), one set for every such type, under
+The generic table routes of the records an organisation owns (Strategies, Guiding
+Principles, Personas, Stakeholders, Stakeholder groups), one set for every such type, under
 `/api/v1/orgs/{organization_id}/`:
 - `records/{record_type}/columns`: the type's columns and import rules.
 - `records/{record_type}/export`: the organisation's own records as CSV, with the list's filters.
 - `records/{record_type}/import`: create and update the organisation's own records from an exported CSV;
   a preview unless `dry_run=false`.
+- `records/{record_type}/rows/{code}/copy`: a new draft record that starts from the content of one of the
+  organisation's own records (`services.record_copy`).
 - `reports/record-list`: the same table as a PDF, Word or CSV document.
 
 Access: a member of the organisation with the type's module (and the sub-component its list needs) on;
@@ -31,10 +33,12 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.modules.registry import RecordTableProvider, artefact_type_module
 from app.routers.record_tables import columns_out, import_result_out
-from app.schemas.record_tables import ImportResultOut, RecordColumnsOut
+from app.schemas.record_tables import ImportResultOut, RecordColumnsOut, RecordCopyIn, RecordCopyOut
+from app.services import heavy_work
 from app.services.downloads import file_response, filename_safe
 from app.services.list_sort import ListSort, list_sort
 from app.services.rbac import check_pat_scope, require_org_access_and_module_enabled
+from app.services.record_copy import copy_capability, copy_org_record, copy_target
 from app.services.record_list_report import MAX_DOCUMENT_ROWS, REPORT_KEY, collect
 from app.services.record_policy import tag_decisions
 from app.services.record_tables import (
@@ -42,6 +46,7 @@ from app.services.record_tables import (
     audit_export,
     build_org_table,
     import_capability,
+    org_import_rights,
     org_may_import,
     org_provider_for,
     org_tier,
@@ -89,10 +94,13 @@ def org_record_columns(
     columns = list(tier.columns(db, organization))
     kept, omitted = resolve_export_columns(db, current_user, columns, organization_id=organization.id, purpose="export")
     reason = import_capability(provider, record_type, organization=True)
+    copy_reason = copy_capability(provider, record_type, organization=True)
     return columns_out(
         provider.label, columns, kept, omitted, tag_decisions(db, current_user, organization.id),
         reason=reason, can_import=reason is None and org_may_import(db, current_user, organization, record_type, tier),
-        filter_params=tier.filter_params,
+        filter_params=tier.filter_params, copy_reason=copy_reason,
+        can_copy=copy_reason is None and org_import_rights(db, current_user, organization, record_type, tier)[0],
+        target=copy_target(record_type, columns),
     )
 
 
@@ -111,6 +119,7 @@ def export_org_records(
     """
     organization, provider = authorise(db, current_user, request, organization_id, record_type)
     filters = split_org_params(provider, request.query_params.multi_items())
+    heavy_work.begin(organization_id, "export")
     table = build_org_table(db, current_user, organization, record_type, provider, filters=filters, sort=sort_by)
     audit_export(db, current_user, organization, record_type, table, "csv")
     stem = f"{filename_safe(organization.name, fallback='organisation')}-{filename_safe(provider.label.lower())}"
@@ -143,8 +152,32 @@ async def import_org_records(
     if reason is not None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, reason)
     data = await file.read(MAX_IMPORT_BYTES + 1)
+    await run_in_threadpool(heavy_work.begin, organization_id, "import")
     result = await run_in_threadpool(run_org_import, db, current_user, organization, record_type, provider, data, apply=not dry_run)
     return import_result_out(result)
+
+
+@router.post("/records/{record_type}/rows/{code}/copy", response_model=RecordCopyOut, status_code=status.HTTP_201_CREATED)
+def copy_org_row(
+    organization_id: UUID, record_type: str, code: str, request: Request, payload: RecordCopyIn | None = None,
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
+) -> RecordCopyOut:
+    """Copies one of the organisation's own records into a new draft: its content and tags, never its comments, links,
+    status, approval or versions. The copy's title is `title`, else the source's with " (copy)".
+
+    Raises:
+        HTTPException: 404 the type, organisation, record or module is not found or off; 403 no create permission;
+            422 a type that cannot be copied or a value that cannot be copied; 409 the database refuses it.
+    """
+    organization, provider = authorise(db, current_user, request, organization_id, record_type)
+    copied = copy_org_record(
+        db, current_user, organization, record_type, provider, code, title=payload.title if payload is not None else None,
+        overrides=payload.overrides if payload is not None else None,
+    )
+    return RecordCopyOut(
+        id=copied.id, code=copied.code, artefact_type=copied.artefact_type, omitted_sensitivity=copied.omitted_sensitivity,
+        tags=copied.tags, places=copied.places,
+    )
 
 
 @router.get(f"/reports/{REPORT_KEY}", responses={200: {"content": {"application/pdf": {}, "text/csv": {}}}})
@@ -167,6 +200,7 @@ def org_record_list_report(
     if format == "json":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Use pdf, docx, html, odt, csv, xlsx or ods.")
     filters = split_org_params(provider, [(k, v) for k, v in request.query_params.multi_items() if k != "record_type"])
+    heavy_work.begin(organization_id, "export")
     table = build_org_table(db, current_user, organization, record_type, provider, filters=filters, sort=sort_by)
     if format in DOCUMENT_FORMATS and len(table.rows) > MAX_DOCUMENT_ROWS:
         raise HTTPException(

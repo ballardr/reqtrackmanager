@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures";
 import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildRecordColumns } from "../../testing/recordTablesFixtures";
+import { buildVocabulary } from "../../testing/tagsFixtures";
 import { buildFileAsset, buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { EvidencePanel } from "./EvidencePanel";
 import type { ComplianceEvidence } from "./types";
@@ -17,7 +19,7 @@ function evidence(overrides: Partial<ComplianceEvidence> = {}): ComplianceEviden
     id: "ev-1", project_id: PROJECT_ID, unique_code: "EVD-001", title: "IPX6 Test Certificate", description: "",
     issuing_organisation: "TÜV", issued_date: "2026-01-01", expiry_date: "2026-12-31",
     provided_by: "user-1", provided_at: "2026-01-01T00:00:00Z", notes: "", validity_state: "valid",
-    is_archived: false, archived_at: null, archived_by: null,
+    status: "active", is_ended: false,
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
     linked_requirement_ids: [], linked_required_action_assessment_ids: [], ...overrides,
   };
@@ -37,7 +39,8 @@ function mockApis(initial: ComplianceEvidence[]) {
     }
     if (path.endsWith("/files")) return [];
     if (path.endsWith("/revalidations")) return [];
-    if (path.endsWith("/evidence")) return items;
+    if (path.endsWith(`/projects/${PROJECT_ID}/tags`)) return buildVocabulary();
+    if (path.split("?")[0].endsWith("/evidence")) return items;
     throw new Error(`unmocked GET: ${path}`);
   });
   spyOn(api, "post").mockImplementation(async (path: string, body?: unknown) => {
@@ -49,12 +52,12 @@ function mockApis(initial: ComplianceEvidence[]) {
     }
     if (path.endsWith("/archive")) {
       const id = path.split("/evidence/")[1].split("/archive")[0];
-      items = items.map((e) => (e.id === id ? { ...e, is_archived: true } : e));
+      items = items.map((e) => (e.id === id ? { ...e, status: "withdrawn", is_ended: true } : e));
       return items.find((e) => e.id === id);
     }
     if (path.endsWith("/unarchive")) {
       const id = path.split("/evidence/")[1].split("/unarchive")[0];
-      items = items.map((e) => (e.id === id ? { ...e, is_archived: false } : e));
+      items = items.map((e) => (e.id === id ? { ...e, status: "active", is_ended: false } : e));
       return items.find((e) => e.id === id);
     }
     if (path.endsWith("/revalidate")) {
@@ -81,7 +84,7 @@ const meta: Meta<typeof EvidencePanel> = {
   title: "Modules/Compliance/EvidencePanel",
   component: EvidencePanel,
   decorators: [withStatefulAuth(buildUser({ id: "user-1" })), withToast(), withRouter("/")],
-  args: { projectId: PROJECT_ID },
+  args: { projectId: PROJECT_ID, frame: { title: "Compliance" } },
 };
 export default meta;
 
@@ -94,6 +97,21 @@ export const ListsEvidence: Story = {
     await waitFor(() => expect(canvas.getByText("IPX6 Test Certificate")).toBeInTheDocument());
     await expect(canvas.getByRole("columnheader", { name: "Code" })).toBeInTheDocument();
     await expect(canvas.getByText(/EVD-001/)).toBeInTheDocument();
+  },
+};
+
+/** The tag filter lists the project's tags and sends the chosen one, with the match mode, in the evidence list read. */
+export const FilterByTagSendsTheTagParameters: Story = {
+  beforeEach: () => mockApis([evidence()]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("IPX6 Test Certificate")).toBeInTheDocument());
+    await userEvent.click(await canvas.findByRole("button", { name: "Tags" }));
+    await userEvent.click(await within(document.body).findByRole("checkbox", { name: "Safety" }));
+    await waitFor(() => {
+      const paths = (api.get as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0]));
+      expect(paths.some((p) => p.endsWith("/evidence?tag=Safety&tag_mode=any"))).toBe(true);
+    });
   },
 };
 
@@ -177,7 +195,7 @@ export const ExportCarriesTheListsFilters: Story = {
     const canvas = within(canvasElement);
     await canvas.findByRole("link", { name: "IPX6 Test Certificate" });
     await userEvent.type(canvas.getByLabelText("Search evidence"), "IPX");
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Show archived" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Show ended" }));
     await expect((await openListMenu(canvas)).getByRole("menuitem", { name: "Import from CSV" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await chooseExport(canvas, "CSV");
@@ -215,4 +233,9 @@ export const TitleHeaderSortsTheEvidence: Story = {
     const table = await within(canvasElement).findByRole("table", { name: "Compliance evidence" });
     await expectHeaderOrdersText(table, "Title");
   },
+};
+
+export const TilesShowTheEvidence: Story = {
+  beforeEach: () => mockApis([evidence(), evidence({ id: "ev-2", unique_code: "EVD-002", title: "Annual penetration test" })]),
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Compliance evidence"),
 };

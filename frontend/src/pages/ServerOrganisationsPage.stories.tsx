@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useLocation } from "react-router-dom";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
@@ -37,16 +38,16 @@ function mockOrgsGet(orgs: Organization[], choices: OrgCreationChoice[] = [], ac
 
 const DECISION_TEMPLATE_CHOICES: OrgCreationChoice[] = [
   {
-    key: "decisions:adr_nygard", group_label: "Decision Templates", label: "Nygard (Classic ADR)",
+    key: "decisions:adr_nygard", group_label: "Decision templates", label: "Nygard (Classic ADR)",
     description: "Michael Nygard's original, minimal ADR format.", default_selected: true,
   },
   {
-    key: "decisions:adr_madr", group_label: "Decision Templates",
+    key: "decisions:adr_madr", group_label: "Decision templates",
     label: "MADR (Markdown Architectural Decision Records)",
     description: "The fuller ADR format.", default_selected: true,
   },
   {
-    key: "decisions:adr_y_statement", group_label: "Decision Templates", label: "Y-Statement",
+    key: "decisions:adr_y_statement", group_label: "Decision templates", label: "Y-Statement",
     description: "The compressed, single-sentence ADR form.", default_selected: false,
   },
 ];
@@ -119,25 +120,20 @@ export const DirectoryTableSortSearchAndLink: Story = {
   },
 };
 
-/** The Storage action opens the organisation's storage rules for a caller who may change them. */
-export const StorageActionOpensTheStorageDialog: Story = {
-  beforeEach: () => {
-    spyOn(api, "get").mockImplementation(async (path: string) => {
-      if (path === "/api/v1/system/access") return ADMIN_ACCESS;
-      if (path === "/api/v1/orgs/org-1/storage") {
-        return {
-          file_uploads_enabled: true, deployment_uploads_enabled: true, storage_quota_bytes: null, default_storage_quota_bytes: null,
-          effective_quota_bytes: null, quota_source: null, used_bytes: 0, file_count: 0, warning: false, can_edit: true,
-        };
-      }
-      return path === "/api/v1/orgs/creation-choices" ? [] : [org({ id: "org-1", name: "Acme Corp", is_active: true })];
-    });
-  },
+/** The address the router is at, for a story that checks where an action leads. */
+function Address() {
+  return <output data-testid="address">{useLocation().pathname}</output>;
+}
+
+/** The Limits action opens the Limits page of the organisation's settings. */
+export const LimitsActionOpensTheLimitsPage: Story = {
+  decorators: [(StoryView) => <><StoryView /><Address /></>],
+  beforeEach: () => mockOrgsGet([org({ id: "org-1", name: "Acme Corp" })]),
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Acme Corp actions" }));
-    const menu = within(document.body).getByRole("menu", { name: "Acme Corp actions" });
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Storage" }));
-    await expect(await within(document.body).findByRole("dialog", { name: "Storage: Acme Corp" })).toBeVisible();
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Acme Corp actions" }));
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Limits" }));
+    await expect(await canvas.findByTestId("address")).toHaveTextContent("/orgs/org-1/admin/server/limits");
   },
 };
 
@@ -156,7 +152,7 @@ export const PlatformSubscriptionManagerActions: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Acme Corp actions" }));
     const menu = body.getByRole("menu", { name: "Acme Corp actions" });
     await expect(within(menu).getByRole("menuitem", { name: "Disable" })).toBeInTheDocument();
-    await expect(within(menu).getByRole("menuitem", { name: "Storage" })).toBeInTheDocument();
+    await expect(within(menu).getByRole("menuitem", { name: "Limits" })).toBeInTheDocument();
     await expect(within(menu).queryByRole("menuitem", { name: "Delete" })).not.toBeInTheDocument();
     await expect(within(menu).queryByRole("menuitem", { name: "Edit" })).not.toBeInTheDocument();
   },
@@ -176,7 +172,7 @@ export const SubscriptionRemovalAuthorityActions: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Acme Corp actions" }));
     const menu = body.getByRole("menu", { name: "Acme Corp actions" });
     await expect(within(menu).getByRole("menuitem", { name: "Delete" })).toBeInTheDocument();
-    await expect(within(menu).queryByRole("menuitem", { name: "Storage" })).not.toBeInTheDocument();
+    await expect(within(menu).queryByRole("menuitem", { name: "Limits" })).not.toBeInTheDocument();
     await expect(within(menu).queryByRole("menuitem", { name: "Disable" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: /^New organisation/i })).not.toBeInTheDocument();
   },
@@ -238,7 +234,7 @@ export const CreateOrganisationWithTemplateChoices: Story = {
     const dialog = within(document.body).getByRole("dialog", { name: "New organisation" });
     const dialogScope = within(dialog);
 
-    await expect(dialogScope.getByText("Decision Templates")).toBeInTheDocument();
+    await expect(dialogScope.getByText("Decision templates")).toBeInTheDocument();
     const nygard = dialogScope.getByRole("checkbox", { name: /Nygard/ });
     const madr = dialogScope.getByRole("checkbox", { name: /MADR/ });
     const yStatement = dialogScope.getByRole("checkbox", { name: /Y-Statement/ });
@@ -277,7 +273,7 @@ export const ImportOrganisationIsASeparateDialog: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "More options" }));
     await userEvent.click(within(document.body).getByRole("menuitem", { name: "Import organisation" }));
     const dialog = within(document.body).getByRole("dialog", { name: "Import organisation" });
-    await expect(within(dialog).queryByText("Decision Templates")).not.toBeInTheDocument();
+    await expect(within(dialog).queryByText("Decision templates")).not.toBeInTheDocument();
     const importButton = within(dialog).getByRole("button", { name: "Import" });
     await expect(importButton).toBeDisabled();
     await expect(requiredCaptions(dialog)).toEqual(["Organisation bundle (.zip)"]);

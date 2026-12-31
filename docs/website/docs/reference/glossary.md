@@ -100,7 +100,7 @@ A diamond in a state machine diagram. The conditions (guards) on its outgoing tr
 
 #### Close the loop
 
-Recording that the people who asked for an [enhancement request](#enhancement-request) were told its outcome once it was delivered or declined. Nothing is sent to them. See [Product Feedback → Relationships and closing the loop](../modules/product-feedback-module/relationships-and-closing-the-loop.md#closing-the-loop).
+Recording that the requesters of an [enhancement request](#enhancement-request) were told its outcome once it was delivered or rejected. Nothing is sent to them. See [Product Feedback → Relationships and closing the loop](../modules/product-feedback-module/relationships-and-closing-the-loop.md#closing-the-loop).
 
 #### Commercial licence
 
@@ -118,6 +118,10 @@ A condition, written as text, that must be true for a transition to be taken, fo
 
 The place a record sits in the project's component and category tree. A record other than a requirement can hold several, for example *Hardware / Cooling* and *Software*, and lists, search, reports and exports can be filtered by them. A requirement has one own place and may sit in further places called aliases. See [Core Features → Components on every record](../core-features/components-on-records.md).
 
+#### Configuration requirement
+
+What a project must have set up: a module (or a part of one) that is on, a configuration check that passes, such as a compliance standard being assigned, or a project setting that holds a value. A profile's module or setting row can also turn a module on or set a value, once or with a lock. Each has a level (Note, Warning or Blocking); a Blocking requirement that is not met refuses a stage or manual baseline. A requirement whose module is off reports "Module not enabled" and is never skipped, and only an Enforced governance profile keeps its module on. See [Configuration requirements](../modules/traceability-governance-module/configuration-requirements.md).
+
 #### Connection
 
 A record of a link between two elements of the architecture, such as a REST API between a gateway and a service. It has a [connection type](#connection-type), an optional protocol, and an optional [port](#port) at each end. See [Elements, ports and connections](../modules/system-architecture-module/elements-ports-and-connections.md).
@@ -128,7 +132,7 @@ The kind of interface a connection is, such as REST API, message queue or I2C bu
 
 #### Cost of Delay
 
-A Pain Point scoring model that adds User/business value, Time criticality and Risk reduction / opportunity enablement with equal importance. See [Pain Point scoring](../modules/context-strategy-module/pain-point-scoring.md#the-criteria).
+A Pain point scoring model that adds User/business value, Time criticality and Risk reduction / opportunity enablement with equal importance. See [Pain point scoring](../modules/context-strategy-module/pain-point-scoring.md#the-criteria).
 
 #### Contributor licence agreement (CLA)
 
@@ -174,13 +178,21 @@ A name that element types and connection types of the System Architecture module
 
 A part of the product: a service, a board, a datastore. It has a code (`ELM-001`), a type, an optional parent and any number of [ports](#port). Elements are drawn as boxes on block diagrams, each at least as large as its symbol, code and name need. See [Elements, ports and connections](../modules/system-architecture-module/elements-ports-and-connections.md).
 
+#### End reason
+
+Why a record ended. A withdrawn record has **Superseded** (a successor replaces it), **Retired** (nothing replaces it) or **Revoked** (an approval is taken back, with a required note); an abandoned record has **Not needed**, **Replaced** or **Inactive**; **Other** serves both. An organisation and a project can name their own reasons over these kinds. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path).
+
+#### End state
+
+One of the standard kinds a record's state can have when it is in force or has left it: Approved, Completed, Withdrawn, Abandoned or Rejected. Every record type declares which of its own states are which kind, so a list, a badge and a report say the same thing for every type. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path).
+
 #### Enablement
 
 The org-tier switch turning a [module](#module) on for one specific organisation, among whichever modules it's entitled to. See [Modules → Overview](../modules/overview.md).
 
 #### Enforcement level
 
-How firmly a [traceability rule](#traceability-rule) is expected to hold: Informational, Warning or Required. Only a Required rule can refuse, and only through a baseline policy. See [Status and enforcement](../modules/traceability-governance-module/status-and-enforcement.md#enforcement-levels).
+How firmly a [traceability rule](#traceability-rule) is expected to hold: Note, Warning or Blocking. Only a Blocking rule can refuse, and only through a baseline policy. See [Status and enforcement](../modules/traceability-governance-module/status-and-enforcement.md#enforcement-levels).
 
 #### Enhancement request
 
@@ -220,7 +232,7 @@ The check of a workflow's structure that lists errors (a step with no way out, a
 
 #### General (Pain Point scores)
 
-The part of a Pain Point's scores that applies to the whole Pain Point: every criterion's level, and the default for the criteria scored per persona. A persona that differs adds its own levels, which override General for that persona. See [Pain Point scoring](../modules/context-strategy-module/pain-point-scoring.md#scoring-a-pain-point).
+The part of a Pain Point's scores that applies to the whole Pain Point: every criterion's level, and the default for the criteria scored per persona. A persona that differs adds its own levels, which override General for that persona. See [Pain point scoring](../modules/context-strategy-module/pain-point-scoring.md#scoring-a-pain-point).
 
 #### Governance health
 
@@ -256,7 +268,7 @@ A named record standing in for someone an import bundle names who is not a membe
 
 #### Identity (requirement identity)
 
-The part of a requirement that never changes once created: its project, component, category, generated ID, creator, and archival state. Distinct from its versioned content. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
+The part of a requirement that never changes once created: its project, component, category, generated ID, creator, and end state. Distinct from its versioned content. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
 
 #### Import mode
 
@@ -276,7 +288,7 @@ A built-in, read-only group on the Policies page, readable without signing in: t
 
 #### Lifecycle (requirement lifecycle)
 
-The fixed sequence a requirement moves through: Draft → Reviewed → Approved → Completed, with Archived available as an exit from Draft or Reviewed. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
+The fixed sequence a requirement moves through: Draft → Under review → Approved, with Withdrawn available as an exit from Approved and Abandoned as an exit from Draft or Under review. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
 
 #### Line hop
 
@@ -289,6 +301,14 @@ How a line runs between its two ends on a block diagram or a state machine diagr
 #### Link
 
 A typed relationship between two records of the same project (or a parent and child project), shown in the **Links** panel on both records. Its [link type](#link-type) names it from each end. See [Links and traceability](../core-features/links-and-traceability.md).
+
+#### Link request
+
+A request from a person who may not change a link to the people who hold the **Link** permission, to remove the link or to confirm it, with a required reason. It changes nothing itself: it is recorded in the history of the link and sent as a notification. See [Links and traceability → Asking for a link to be removed or confirmed](../core-features/links-and-traceability.md#asking-for-a-link-to-be-removed-or-confirmed).
+
+#### Link review
+
+The mark a link carries when the record at its other end is no longer in force (Withdrawn, Rejected or Abandoned). The mark stays until a person confirms the link, replaces it with a link to another record or removes it, and a record that returns to force clears it. A [link review policy](../modules/traceability-governance-module/link-review-policies.md) says whether a marked link refuses an approval, is counted by traceability rules and tells the owner and project managers. See [Links and traceability → Links to records that left force](../core-features/links-and-traceability.md#links-to-records-that-left-force).
 
 #### Link type
 
@@ -324,7 +344,7 @@ Text placed on one diagram only, with a tone, an optional **Title** (drawn in bo
 
 #### Orphan
 
-A record with no [link](#link) to any record that exists and is not archived, whatever the link type. Record lists and exports can be narrowed to orphans. See [Traceability matrices](../modules/traceability-governance-module/matrices-and-coverage.md).
+A record with no [link](#link) to any record that exists and is not ended, whatever the link type. Record lists and exports can be narrowed to orphans. See [Traceability matrices](../modules/traceability-governance-module/matrices-and-coverage.md).
 
 #### Organisation
 
@@ -366,9 +386,17 @@ The recorded agreement of one person to the current version of a [policy](#polic
 
 One JSON file holding an organisation's governance profiles, or a project's own profiles and policy, with the projects they reach named by project code. It is imported with a preview that shows what would be created, changed, refused and skipped, and it never deletes or narrows anything. See [Exporting and importing policy](../modules/traceability-governance-module/profiles.md#exporting-and-importing-policy).
 
+#### Policy summary
+
+A readable Word, PDF or CSV document of a set of governance profiles, or of the policy in effect for a project, made from the same data as the [policy file](#policy-file): each profile's mode and reach, every policy row with the profile it comes from, and the exemptions. See [The policy summary](../modules/traceability-governance-module/profiles.md#the-policy-summary).
+
 #### Pool and lane
 
 A lane is who or what does the work in a workflow, optionally named for a Persona, Stakeholder or element of the architecture; a pool groups lanes, usually one organisation or system. See [Steps and the outline](../modules/workflow-capture-module/steps-and-the-outline.md).
+
+#### Restart
+
+Returns a Rejected or Abandoned record to its first state, or starts a new draft copy of a Withdrawn record that carries its links. The move is recorded in the history. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path).
 
 #### Revision (workflow)
 
@@ -385,6 +413,10 @@ One JSON file holding the whole configuration of a module for an organisation or
 #### Port
 
 A named point where a connection meets an element, one for each interface, for example "CAN bus" or "Power in". A port is optional; it lets a connection say which interface it uses. Each port has a direction (In, Out or Both) and, optionally, the connection type it expects. See [Elements, ports and connections](../modules/system-architecture-module/elements-ports-and-connections.md).
+
+#### Preset
+
+A named set of [toolsets](#toolset) for one kind of work (`governance`, `compliance`, `strategy`), chosen with the `X-Reqtrack-Preset` header or the `preset` address option. Every preset lists at most 128 tools, the cap of VS Code and GitHub Copilot. See [AI assistants (MCP) → Overview](../api-integrations/ai-assistants-mcp/overview.md#presets-and-the-tool-cap).
 
 #### Preview inside
 
@@ -404,7 +436,7 @@ A named group within a project that a role can be granted to as a whole, so onbo
 
 #### Project policy control
 
-The organisation's setting, with named exemptions, of whether projects define their own policy of each kind (lifecycle settings, stage workflows, approval, review and baseline policy, traceability rules and matrices). A project that is not allowed keeps its own rows, not in effect. See [Project policies](../modules/traceability-governance-module/project-policies.md).
+The organisation's setting (one rule for all kinds, and a rule for a single kind where one is added), with named exemptions, of whether projects define their own policy of each kind (lifecycle settings, stage workflows, approval, review and baseline policy, traceability rules and matrices). A project that is not allowed keeps its own rows, not in effect. See [Project policies](../modules/traceability-governance-module/project-policies.md).
 
 #### Project-owned profile
 
@@ -444,15 +476,23 @@ A relation between two connections on different layers of the model: the connect
 
 #### Record code
 
-The short name of a record, such as `REQ-001` (requirement), `PP-001` (pain point), `OQ-001` (open question), `NEED-001` (stakeholder need), `EVD-001` (compliance evidence), `CR-001` (change request), or `PER-001` (Persona), `STK-001` (Stakeholder), `SGP-001` (Stakeholder group), `STR-001` (Strategy), `FUT-001` (Future State) and `GP-001` (Guiding Principle). Numbered per project, or per organisation for a record the organisation owns, and never reused. See [Qualified code](#qualified-code) for the form that is unambiguous across projects.
+The short name of a record, such as `REQ-001` (requirement), `PP-001` (pain point), `OQ-001` (open question), `NEED-001` (stakeholder need), `EVD-001` (compliance evidence), `CR-001` (change request), or `PER-001` (Persona), `STK-001` (Stakeholder), `SGP-001` (Stakeholder group), `STR-001` (Strategy), `FUT-001` (a Strategy of type Future state) and `GP-001` (Guiding Principle). Numbered per project, or per organisation for a record the organisation owns, and never reused. See [Qualified code](#qualified-code) for the form that is unambiguous across projects.
 
 #### Record code prefix
 
 The letters new records of a type are numbered with, such as `ADR` in `ADR-006`. An organisation or a project can choose it for each record type; records already issued keep their codes. See [Record code prefixes](../workflows/administering-an-organisation.md#record-code-prefixes).
 
+#### Reinstate
+
+Returns a Withdrawn record to Approved, with a comment, inside the [reinstate window](#reinstate-window). See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path).
+
 #### Required group
 
 A group, with its roles, that a [governance profile](#governance-profile) requires of every project it applies to: an existing organisation group, or a project group the profile defines. See [Required groups](../modules/traceability-governance-module/required-groups.md).
+
+#### Reinstate window
+
+The number of days after a withdrawal in which **Reinstate** is offered. After it closes a record can only be restarted as a Draft. An organisation, a project or a governance profile sets it as a number of days, **Never** or **No limit**; the shortest window applies, and with none set the default is 7 days. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path).
 
 #### Requirement hierarchy
 
@@ -484,7 +524,7 @@ A setting, for each record type with an approval step, that requires a person ot
 
 #### Service user
 
-An account of one organisation that has no password and cannot sign in, used by an integration (an AI assistant, a build job) instead of a named person. An organisation administrator creates it, names who is responsible for it, and issues and revokes its [personal access tokens](../core-features/personal-access-tokens.md#service-users). Everything it does is recorded under its own name.
+Also called a service account. An account of one organisation that has no password and cannot sign in, used by an integration (an AI assistant, a build job) instead of a named person. An organisation administrator creates it, names who is responsible for it, and issues and revokes its [personal access tokens](../core-features/personal-access-tokens.md#service-users). Everything it does is recorded under its own name.
 
 #### Setup section
 
@@ -497,6 +537,18 @@ A file owned by the organisation rather than by one project, such as a standards
 #### Stage (service blueprint)
 
 A segment of the service, drawn as a column of the service blueprint. A step belongs to one stage or continues the stage of the step before it. See [Service blueprint](../modules/workflow-capture-module/service-blueprint.md).
+
+#### Inactivity threshold
+
+The number of whole days without activity after which a draft or a record under review is reminded about (**Remind after**) and, optionally, abandoned automatically (**Abandon after**). An organisation, a project or a governance profile sets it for one record type or for every type; the shortest applies, and with none set nothing happens. See [Lifecycles](../core-features/lifecycles.md#inactive-records-reminders-and-automatic-abandon).
+
+#### Still needed
+
+A row of a record's actions menu that records a draft or a record under review as still wanted. It counts as activity, so the inactivity reminder and automatic abandon start again. See [Lifecycles](../core-features/lifecycles.md#inactive-records-reminders-and-automatic-abandon).
+
+#### System user
+
+The reserved account, one for each organisation, that acts for changes the product makes by policy, such as the reminder comment and the automatic abandon of an inactive record. It has no password, token or sign-in, is not a member of the organisation and is hidden from member lists and pickers; the history shows it as **System**.
 
 #### Stage workflow
 
@@ -532,7 +584,11 @@ A step's place in the outline (`2.1`). It is derived, read-only and renumbered w
 
 #### Storage limit
 
-The most storage an organisation may use for its files and stored report outputs, set by a server administrator or Platform subscription manager (or, for an organisation with none, the deployment's default limit). Reaching it stops new files only; existing files stay readable and deletable. See [Organisation storage](../workflows/server-administration.md#organisation-storage).
+The most storage an organisation may use for its files and stored report and export outputs, set by a server administrator or Platform subscription manager (or, for an organisation with none, the deployment's default limit). Reaching it stops new files only, including background reports and large exports; existing files stay readable and deletable. See [Limits for each organisation](../workflows/server-administration.md#limits-for-each-organisation).
+
+#### Strategy type
+
+The kind of a Strategy, chosen from a list the organisation sets and a project can hide from or add to. The default types are Strategy and Future state; each type can carry a code prefix, so a Future state is numbered `FUT-001`. Changing a record's type is a new version and keeps its code.
 
 #### Subscription removal authority
 
@@ -540,7 +596,7 @@ A server role, granted by a server administrator, that permanently deletes an or
 
 #### Supersedes
 
-The link by which a workflow states that it replaces another of the same project. Approving the replacing workflow archives the replaced one, unless another workflow calls it. See [Reuse and replacement](../modules/workflow-capture-module/reuse-and-replacement.md#replacing-a-workflow).
+The link by which a workflow states that it replaces another of the same project. Approving the replacing workflow withdraws the replaced one (reason Superseded), unless another workflow calls it. See [Reuse and replacement](../modules/workflow-capture-module/reuse-and-replacement.md#replacing-a-workflow).
 
 #### Symbol
 
@@ -588,7 +644,7 @@ A view generated from the links: a first column of records and further columns, 
 
 #### Traceability rule
 
-A statement of the links a record of one type is expected to have. Rules judge links and never create or refuse one. See [Traceability rules](../modules/traceability-governance-module/traceability-rules.md).
+A statement of the links a record of one type is expected to have, which may also name the owner (organisation or project) the approval of the record at the other end and, for an Engagement, the persona, group, facilitator or date it must have. Rules judge links and never create one; a Blocking rule can refuse a link or a change of status. See [Traceability rules](../modules/traceability-governance-module/traceability-rules.md).
 
 #### Traceability status
 
@@ -618,9 +674,13 @@ A point a line passes through between its two ends (a vertex of the line), so it
 
 A named on/off control on a block diagram that shows or hides a group of elements and connections, for example "Security devices". Flipping it changes only what is shown; hidden elements between two shown ones are bridged by a dashed line. See [Block diagram editor](../modules/system-architecture-module/block-diagram-editor.md).
 
+#### Watching
+
+Following a record to be told of its new comments. A person subscribes from the record's *Watching* tab (and a first comment subscribes its author); a project manager adds other users and groups. See [Notifications and email](../core-features/notifications-and-email.md#watching-a-record).
+
 #### Weighted demand
 
-The sum of the weights of the distinct people and Personas who asked for an [enhancement request](#enhancement-request) (a Stakeholder's Influence level, a Persona's weight), counting each only once. See [Product Feedback → Demand and merging](../modules/product-feedback-module/demand-and-merging.md).
+The sum of the weights of the distinct people and Personas who requested an [enhancement request](#enhancement-request) (a Stakeholder's Influence level, a Persona's weight), counting each only once. See [Product Feedback → Demand and merging](../modules/product-feedback-module/demand-and-merging.md).
 
 #### Workflow
 
@@ -632,4 +692,4 @@ A category a workflow may be given (Data flow, User interaction, People and syst
 
 #### WSJF (Weighted Shortest Job First)
 
-A Pain Point scoring model that divides [Cost of Delay](#cost-of-delay) by Job size, so a small piece of work ranks above a large one of the same value. See [Pain Point scoring](../modules/context-strategy-module/pain-point-scoring.md#the-criteria).
+A Pain point scoring model that divides [Cost of Delay](#cost-of-delay) by Job size, so a small piece of work ranks above a large one of the same value. See [Pain point scoring](../modules/context-strategy-module/pain-point-scoring.md#the-criteria).

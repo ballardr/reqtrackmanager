@@ -18,7 +18,7 @@ export function buildException(overrides: Partial<ExceptionDetail> = {}): Except
     approver: null, expires_on: "2027-06-30", review_date: "2027-01-15", creator_id: "user-1", decided_by_id: "user-2",
     decided_by_name: "Sam Whitfield", decided_at: "2026-11-02T03:00:00Z", decision_comment: "Accepted for this release.",
     covers: true, no_cover_reason: null, expired: false, rule_changed: false, needs_organisation_approval: false,
-    is_archived: false, created_at: "2026-11-01T03:00:00Z", updated_at: "2026-11-02T03:00:00Z", actions: [],
+    is_ended: false, created_at: "2026-11-01T03:00:00Z", updated_at: "2026-11-02T03:00:00Z", actions: [],
     ...overrides,
   };
 }

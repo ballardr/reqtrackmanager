@@ -14,18 +14,16 @@ from __future__ import annotations
 from app.modules.decisions.edits import MARKDOWN_LIMITS
 from app.modules.decisions.models import (
     Decision,
-    DecisionComment,
     DecisionTemplateDefinition,
 )
 from app.modules.registry import MarkdownField, MarkdownImages, markdown_columns
-from app.services.long_text_core import _PICKER, NOTE_LIMIT
+from app.services.long_text_core import _PICKER
 
 MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
     *(
         MarkdownField(getattr(Decision, name), limit, math=True, images=MarkdownImages("decision", Decision.id))
         for name, limit in MARKDOWN_LIMITS.items()
     ),
-    *markdown_columns(DecisionComment, "body", limit=NOTE_LIMIT),
     *markdown_columns(DecisionTemplateDefinition,
         "context_prompt", "options_considered_prompt", "chosen_option_prompt", "rationale_prompt", "consequences_prompt",
         "assumptions_prompt", "constraints_prompt",

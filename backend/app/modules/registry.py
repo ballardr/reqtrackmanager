@@ -21,9 +21,9 @@ import re
 import uuid
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fastapi import APIRouter
 from sqlalchemy import select
@@ -33,25 +33,35 @@ from sqlalchemy.orm import DeclarativeBase, Session
 from app import lookup_cache
 from app.config import get_settings
 from app.models.enums import LinkFlow, LinkNestingScope
+from app.models.stale_policy import ALL_TYPES
 from app.modules.mcp_param_schema import MCP_PARAM_TYPES, apply_hints, derive_param_hints
 from app.modules.seams import (
     ApprovalGateDefinition,
+    BackgroundJobKind,
     BaselineCheckProvider,
     ConfigurationSection,
     GovernanceSeam,
     HealthProvider,
     ManagedGroupProvider,
     ModuleAdministrativePermission,
+    ModuleDemand,
+    ModuleDemandProvider,
     ModuleHold,
     ModuleHoldProvider,
+    PageRead,
     PolicyResolver,
     ProfileContributor,
+    ProjectConfigurationCheck,
+    ProjectConfigurationSetting,
     ProjectDefinitionKind,
     RecordColumnContributor,
+    RecordExpectationProvider,
     RecordListFilter,
     RecordSubtypeResolver,
     ReviewAdapter,
+    ReviewDateSchedule,
     RuleConditionField,
+    RuleTargetCondition,
     SetupFileDefinition,
 )
 from app.services import reading_terms
@@ -59,6 +69,14 @@ from app.services import reading_terms
 if TYPE_CHECKING:
     from alembic.config import Config
     from app.models.file import FileAsset
+    from app.models.module import (
+        OrganizationModuleEnablement,
+        OrganizationModuleEntitlement,
+        OrganizationModuleSubComponentDefault,
+        ProjectModuleEnablement,
+        ProjectModuleSubComponentEnablement,
+        ServerModuleDefault,
+    )
     from app.models.organization import Organization
     from app.models.project import Project
     from app.models.user import User
@@ -155,21 +173,19 @@ def prefetch_project_module_state(db: Session, project_ids: Collection[uuid.UUID
         select(Project.id, Project.organization_id).where(Project.id.in_(ids))
     ).all():
         memo[("_project_organization_id", (project_id,), ())] = organization_id
-    module_rows = {
-        (row.project_id, row.module_key): row
-        for row in db.scalars(select(ProjectModuleEnablement).where(ProjectModuleEnablement.project_id.in_(ids)))
-    }
-    sub_rows = {
-        (row.project_id, row.module_key, row.subcomponent_key): row
-        for row in db.scalars(select(ProjectModuleSubComponentEnablement).where(ProjectModuleSubComponentEnablement.project_id.in_(ids)))
-    }
-    for definition in get_module_registry().values():
-        for project_id in ids:
-            memo[("_project_module_override", (project_id, definition.key), ())] = module_rows.get((project_id, definition.key))
-            for sub in definition.sub_components:
-                memo[("_project_subcomponent_override", (project_id, definition.key, sub.key), ())] = sub_rows.get(
-                    (project_id, definition.key, sub.key)
-                )
+    modules: dict[uuid.UUID, dict[str, ProjectModuleEnablement]] = {project_id: {} for project_id in ids}
+    for module_row in db.scalars(  # query-order-ok: fills a memo keyed by project
+        select(ProjectModuleEnablement).where(ProjectModuleEnablement.project_id.in_(ids))
+    ):
+        modules[module_row.project_id][module_row.module_key] = module_row
+    subs: dict[uuid.UUID, dict[tuple[str, str], ProjectModuleSubComponentEnablement]] = {project_id: {} for project_id in ids}
+    for sub_row in db.scalars(  # query-order-ok: fills a memo keyed by project
+        select(ProjectModuleSubComponentEnablement).where(ProjectModuleSubComponentEnablement.project_id.in_(ids))
+    ):
+        subs[sub_row.project_id][(sub_row.module_key, sub_row.subcomponent_key)] = sub_row
+    for project_id in ids:
+        memo[("_project_module_rows", (project_id,), ())] = modules[project_id]
+        memo[("_project_subcomponent_rows", (project_id,), ())] = subs[project_id]
 
 
 @dataclass(frozen=True)
@@ -288,6 +304,26 @@ class ModuleSubComponentDefinition:
 
 
 @dataclass(frozen=True)
+class NavGroup:
+    """A page group: nav-rail entries that share one rail entry and one tab strip.
+
+    Entries of the same `key` (from one module or several) are drawn as a single rail entry labelled `label`, which
+    opens the first member whose module and sub-component are in effect; the pages of the members share a tab strip
+    in `order`. A group with one member in effect looks like an ungrouped entry. Entries naming the same `key` must
+    carry the same `label` (`nav_group_problems`).
+
+    Attributes:
+        key: Stable group key, unique across modules (`"decisions"`, `"strategy"`).
+        label: The rail entry's name, in sentence case.
+        order: This entry's place among the group's members, lowest first; breaks ties by registration order.
+    """
+
+    key: str
+    label: str
+    order: int = 0
+
+
+@dataclass(frozen=True)
 class ModuleNavEntry:
     """One additional nav-rail entry a Tier A ("installed") module contributes
     beyond the manifest's primary `nav_label`/`nav_path` pair, so a module
@@ -311,6 +347,8 @@ class ModuleNavEntry:
         sub_components_any: For one page serving several sub-components: the
             entry is hidden only while every listed key is disabled. Combined
             with `sub_component` it needs both conditions.
+        group: The page group this entry belongs to (`NavGroup`), or `None` for an entry of its own. The rail draws
+            one entry per group and the pages of its members share a tab strip.
     """
 
     nav_label: str
@@ -318,6 +356,7 @@ class ModuleNavEntry:
     nav_icon: str = "puzzle"
     sub_component: str | None = None
     sub_components_any: tuple[str, ...] = ()
+    group: NavGroup | None = None
 
 
 @dataclass(frozen=True)
@@ -363,6 +402,7 @@ class ModuleFrontendManifest:
             defaults to `"puzzle"`.
         nav_sub_component: `ModuleNavEntry.sub_component` for the primary entry.
         nav_sub_components_any: `ModuleNavEntry.sub_components_any` for the primary entry.
+        nav_group: `ModuleNavEntry.group` for the primary entry.
     """
 
     tier: Literal["installed", "remote", "federated"]
@@ -375,6 +415,7 @@ class ModuleFrontendManifest:
     nav_icon: str = "puzzle"
     nav_sub_component: str | None = None
     nav_sub_components_any: tuple[str, ...] = ()
+    nav_group: NavGroup | None = None
 
     def __post_init__(self) -> None:
         if self.tier == "remote":
@@ -423,6 +464,7 @@ class ModuleFrontendManifest:
             ModuleNavEntry(
                 nav_label=self.nav_label, nav_path=self.nav_path, nav_icon=self.nav_icon,
                 sub_component=self.nav_sub_component, sub_components_any=self.nav_sub_components_any,
+                group=self.nav_group,
             ),
             *self.additional_nav_entries,
         )
@@ -514,6 +556,324 @@ class ResolvedMcpTool:
     merge_path: str = ""
     merge_fields: tuple[str, ...] = ()
     toolset: str = ""
+    record_type: str = ""
+    record_operation: str = ""
+    listed: bool = True
+    family: str = ""
+    family_key: str = ""
+    family_operation: str = ""
+    kept_reason: str = ""
+
+
+#: The operations of a record type that the generic record tools reach, besides its named moves.
+MCP_RECORD_OPERATIONS: tuple[str, ...] = ("list", "get", "create", "update", "list_comments", "add_comment")
+#: The HTTP methods a record operation may use.
+_RECORD_OPERATION_METHODS: dict[str, tuple[str, ...]] = {
+    "list": ("GET",), "get": ("GET",), "create": ("POST",), "update": ("PUT", "PATCH"),
+    "list_comments": ("GET",), "add_comment": ("POST",),
+}
+#: The operations that act on no single record, so their tool takes no record identifier.
+_OPERATIONS_WITHOUT_RECORD = ("list", "create")
+_MOVE_METHODS: tuple[str, ...] = ("POST", "PUT", "PATCH")
+
+
+@dataclass(frozen=True)
+class McpRecordType:
+    """Declares how the generic record tools (`list_records`, `get_record`, `create_record`, `update_record`,
+    `transition_record`) reach one record type of a module, by naming tools the module already declares in
+    `ModuleDefinition.mcp_tools`.
+
+    The generic tool calls the named tool's own route with the named tool's own parameters, so the caller's role, the
+    record's locks, approval separation, the AI-approval gate and the "via MCP" mark apply exactly as for the typed
+    tool. A type is reachable with no tool code of its own; the schema a client sees comes from the route's request
+    model through the named tool.
+
+    Attributes:
+        label: The type's name as a person reads it (sentence case, singular), for example `Risk`.
+        summary: One sentence saying what the type is, shown by `list_record_types`.
+        list_tool: Local name of the tool that lists the type's records (a `GET` with no record identifier).
+        get_tool: Local name of the tool that reads one record (a `GET` with one record identifier).
+        create_tool: Local name of the tool that creates a record (a `POST` with no record identifier).
+        update_tool: Local name of the tool that edits a record (a `PUT` or `PATCH` with one record identifier; a
+            merging tool leaves an omitted field unchanged).
+        list_comments_tool: Local name of the tool that lists a record's comments, for a type whose comments are its own
+            (a `GET` with one record identifier). A type that leaves it out has its comments read through the generic
+            record comment route when it has them.
+        add_comment_tool: Local name of the tool that adds a comment (a `POST` with one record identifier); as above.
+        moves: Maps a move name to the local name of the tool that makes it (a state change such as `propose`,
+            `activate` or `retire`; a tool taking the target state is one move, `transition`). Each is a `POST`,
+            `PUT` or `PATCH` with one record identifier.
+        retire_typed_tools: Whether the typed tools named here are left out of the published tool list, so the generic
+            tools are the only way in. They stay in the registry: the generic tools call them.
+        parts: `{part key: McpPart}`: the record's child records (steps, ports, treatments), reached through the generic
+            record part tools. A type that has parts and no tool of its own for the record itself declares only these.
+    """
+
+    label: str
+    summary: str
+    list_tool: str = ""
+    get_tool: str = ""
+    create_tool: str = ""
+    update_tool: str = ""
+    list_comments_tool: str = ""
+    add_comment_tool: str = ""
+    moves: Mapping[str, str] = field(default_factory=dict)
+    retire_typed_tools: bool = False
+    parts: Mapping[str, McpPart] = field(default_factory=dict)
+
+
+#: The operations of a record part that the generic part tools reach, and the HTTP methods each may use.
+MCP_PART_OPERATIONS: tuple[str, ...] = ("list", "get", "create", "update", "delete")
+_PART_OPERATION_METHODS: dict[str, tuple[str, ...]] = {
+    "list": ("GET",), "get": ("GET",), "create": ("POST",), "update": ("PUT", "PATCH"), "delete": ("DELETE", "POST"),
+}
+#: The operations that act on no single part, so their tool takes at most the parent record's identifier.
+_PART_OPERATIONS_WITHOUT_PART = ("list", "create")
+#: The operations of a setting, and of a vocabulary, with the methods each may use.
+_SETTING_OPERATION_METHODS: dict[str, tuple[str, ...]] = {"get": ("GET",), "update": ("PUT", "PATCH", "POST")}
+_VOCABULARY_OPERATION_METHODS: dict[str, tuple[str, ...]] = {
+    "list": ("GET",), "get": ("GET",), "create": ("POST",), "delete": ("DELETE", "POST"),
+}
+_VOCABULARY_CHANGE_METHODS: tuple[str, ...] = ("PUT", "PATCH", "POST")
+
+
+@dataclass(frozen=True)
+class McpPart:
+    """Declares one kind of child record of a record type (a workflow's steps, an element's ports, a risk's
+    treatments), reached through the generic record part tools (`list_record_parts`, `get_record_part`,
+    `create_record_part`, `update_record_part`, `delete_record_part`), by naming tools the module already declares.
+
+    As for `McpRecordType`, the generic tool calls the named tool's own route, so rights, locks, approval gates and the
+    "via MCP" mark are the typed tool's. An operation the part has no tool for is left out and the generic tool says so.
+
+    Attributes:
+        label: The part's name as a person reads it (sentence case, singular), for example `Step`.
+        summary: One sentence saying what the part is.
+        list_tool: Local name of the tool listing a record's parts (a `GET` taking at most the parent record's identifier).
+        get_tool: Local name of the tool reading one part (a `GET` naming the part's identifier).
+        create_tool: Local name of the tool adding a part (a `POST` taking at most the parent record's identifier).
+        update_tool: Local name of the tool editing a part (a `PUT` or `PATCH` naming the part's identifier).
+        delete_tool: Local name of the tool removing a part (a `DELETE`, or a `POST` that removes, naming the part's
+            identifier).
+        retire_typed_tools: Whether the typed tools named here are left out of the published list, as for a record type.
+    """
+
+    label: str
+    summary: str
+    list_tool: str = ""
+    get_tool: str = ""
+    create_tool: str = ""
+    update_tool: str = ""
+    delete_tool: str = ""
+    retire_typed_tools: bool = False
+
+
+def with_mcp_parts(
+    record_types: Mapping[str, McpRecordType], parts: Mapping[str, Mapping[str, McpPart]],
+) -> dict[str, McpRecordType]:
+    """Adds each record type's parts to a module's record type declarations.
+
+    A type that has parts and no declaration of its own becomes a declaration of only its parts, which the generic part
+    tools reach and the generic record tools do not list.
+
+    Args:
+        record_types: The module's `{artefact type: McpRecordType}`.
+        parts: `{artefact type: {part key: McpPart}}`.
+
+    Returns:
+        The declarations with `parts` set.
+    """
+    merged = dict(record_types)
+    for record_type, record_parts in parts.items():
+        existing = merged.get(record_type) or McpRecordType(label=record_type.replace("_", " ").capitalize(), summary="")
+        merged[record_type] = replace(existing, parts=dict(record_parts))
+    return merged
+
+
+@dataclass(frozen=True)
+class McpSetting:
+    """Declares one group of settings of a project or an organisation (a policy, a scoring scheme, a module's
+    configuration), reached through `list_settings`, `get_setting` and `update_setting`, by naming the tools that read
+    and change it.
+
+    Attributes:
+        label: The setting group's name as a person reads it (sentence case), for example `Baseline policy`.
+        summary: One sentence saying what it controls.
+        get_tool: Local name of the tool reading it (a `GET`).
+        update_tool: Local name of the tool changing it (a `PUT`, `PATCH` or `POST`). The one identifier both tools share
+            (a governance profile's) is the generic tools' `target`; any other identifier a tool takes (a record type's
+            key) is a field of the update.
+        retire_typed_tools: Whether the typed tools named here are left out of the published list.
+    """
+
+    label: str
+    summary: str
+    get_tool: str = ""
+    update_tool: str = ""
+    retire_typed_tools: bool = False
+
+
+@dataclass(frozen=True)
+class McpVocabulary:
+    """Declares one list of named entries a project or organisation maintains (action types, risk types, relationship
+    kinds), reached through `list_vocabularies`, `list_vocabulary_entries`, `create_vocabulary_entry`,
+    `update_vocabulary_entry` and `delete_vocabulary_entry`, by naming the tools that serve it.
+
+    Deleting an entry that is an organisation default hides it in the project and restoring brings it back, as the
+    typed delete and restore tools do; the generic tools add no rule of their own.
+
+    Attributes:
+        label: The vocabulary's name as a person reads it, for example `Action types`.
+        summary: One sentence saying what the entries are for.
+        list_tool: Local name of the tool listing the entries (a `GET` taking at most the owner's identifier besides the
+            scope: a vocabulary kept per governance profile has the profile's).
+        get_tool: Local name of the tool reading one entry (a `GET` naming the entry's identifier).
+        create_tool: Local name of the tool adding one (a `POST` taking at most the owner's identifier).
+        changes: `{change name: tool}` for the ways an entry is changed (`rename`, `move`, `update`, `restore`), each a
+            `PUT`, `PATCH` or `POST` naming the entry's identifier.
+        delete_tool: Local name of the tool deleting (or hiding) an entry, naming the entry's identifier.
+        retire_typed_tools: Whether the typed tools named here are left out of the published list.
+    """
+
+    label: str
+    summary: str
+    list_tool: str = ""
+    get_tool: str = ""
+    create_tool: str = ""
+    changes: Mapping[str, str] = field(default_factory=dict)
+    delete_tool: str = ""
+    retire_typed_tools: bool = False
+
+
+@dataclass(frozen=True)
+class ResolvedMcpRecordType:
+    """One record type the generic record tools reach, after `build_mcp_record_type_manifest` verified it.
+
+    Attributes:
+        record_type: The registered artefact type string.
+        module: The declaring module's key (its toolset).
+        label: As `McpRecordType.label`.
+        summary: As `McpRecordType.summary`.
+        id_param: The name of the record identifier in the named tools' paths (for example `risk_id`); the generic
+            tools' `record_id` is sent under this name.
+        operations: Maps `list`, `get`, `create`, `update`, `list_comments` and `add_comment` to the full published tool name
+            that serves each the type declares.
+        moves: Maps each move name to the full published tool name that makes it.
+    """
+
+    record_type: str
+    module: str
+    label: str
+    summary: str
+    id_param: str
+    operations: dict[str, str]
+    moves: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ResolvedMcpPart:
+    """One kind of record part the generic part tools reach, after verification.
+
+    Attributes:
+        record_type: The owning record type's key.
+        part: The part's key within the record type.
+        module: The declaring module's key (its toolset).
+        label: As `McpPart.label`.
+        summary: As `McpPart.summary`.
+        parent_param: The name the parent record's identifier has in the tools' paths, `""` when no tool takes it.
+        id_param: The name the part's identifier has in the tools' paths, `""` for a part with only list and create.
+        operations: Maps `list`, `get`, `create`, `update` and `delete` to the published tool names that serve each.
+    """
+
+    record_type: str
+    part: str
+    module: str
+    label: str
+    summary: str
+    parent_param: str
+    id_param: str
+    operations: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ResolvedMcpSetting:
+    """One setting group the generic setting tools reach, after verification.
+
+    Attributes:
+        setting: The setting's key, unique across modules (`<module>.<key>`).
+        module: The declaring module's key.
+        label: As `McpSetting.label`.
+        summary: As `McpSetting.summary`.
+        scope: `project` or `organization`, read from the tools' paths.
+        id_param: The name of the one identifier the tools take besides the scope, `""` when there is none.
+        operations: Maps `get` and `update` to the published tool names.
+    """
+
+    setting: str
+    module: str
+    label: str
+    summary: str
+    scope: str
+    id_param: str
+    operations: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ResolvedMcpVocabulary:
+    """One vocabulary the generic vocabulary tools reach, after verification.
+
+    Attributes:
+        vocabulary: The vocabulary's key, unique across modules (`<module>.<key>`).
+        module: The declaring module's key.
+        label: As `McpVocabulary.label`.
+        summary: As `McpVocabulary.summary`.
+        scope: `project` or `organization`, read from the tools' paths.
+        owner_param: The name the owner's identifier has in the tools' paths (a governance profile's), `""` when none.
+        id_param: The name the entry's identifier has in the tools' paths, `""` when the vocabulary has no get, change or delete.
+        operations: Maps `list`, `get`, `create` and `delete` to the published tool names.
+        changes: Maps each change name to the published tool name.
+    """
+
+    vocabulary: str
+    module: str
+    label: str
+    summary: str
+    scope: str
+    owner_param: str
+    id_param: str
+    operations: dict[str, str]
+    changes: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ResolvedMcpReport:
+    """One report the generic report tools run, after verification: a report definition whose generated tool resolved.
+
+    Attributes:
+        report: The report's key, unique across modules (`<module>.<slug>`).
+        module: The declaring module's key.
+        title: The report's title.
+        description: One line saying what it shows.
+        tool: The published name of the tool that runs it.
+        params: The report's parameters (the tool's own, without the project).
+    """
+
+    report: str
+    module: str
+    title: str
+    description: str
+    tool: str
+    params: list[dict]
+
+
+@dataclass(frozen=True)
+class McpFamilyManifest:
+    """Everything the generic tools of the families beside the record tools reach: parts, settings, vocabularies and reports."""
+
+    parts: list[ResolvedMcpPart] = field(default_factory=list)
+    settings: list[ResolvedMcpSetting] = field(default_factory=list)
+    vocabularies: list[ResolvedMcpVocabulary] = field(default_factory=list)
+    reports: list[ResolvedMcpReport] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -914,7 +1274,537 @@ def _apply_id_sources(definition: ModuleDefinition, tools: list[ResolvedMcpTool]
             param["description"] = f"{param['description'].rstrip()} Find it with `{lister}`.".strip()
 
 
+class McpFamilyOwner(Protocol):
+    """What the family resolution reads of a declaring owner: a module (`ModuleDefinition`) or the core tools
+    (`services.mcp_core_tools`)."""
+
+    @property
+    def key(self) -> str: ...
+    @property
+    def artefact_types(self) -> Collection[str]: ...
+    @property
+    def mcp_record_types(self) -> Mapping[str, McpRecordType]: ...
+    @property
+    def mcp_settings(self) -> Mapping[str, McpSetting]: ...
+    @property
+    def mcp_vocabularies(self) -> Mapping[str, McpVocabulary]: ...
+    @property
+    def mcp_kept_typed(self) -> Mapping[str, tuple[str, ...]]: ...
+    @property
+    def mcp_retire_report_tools(self) -> bool: ...
+
+
+#: The owner key of the core tools, whose published names carry no module prefix.
+MCP_CORE_OWNER = "core"
+
+
+def mcp_name_prefix(owner: McpFamilyOwner) -> str:
+    """The prefix of a tool's published name: the module key and an underscore, none for the core tools."""
+    return "" if owner.key == MCP_CORE_OWNER else f"{owner.key}_"
+
+
+def _resolve_record_types(
+    definition: McpFamilyOwner, tools: list[ResolvedMcpTool],
+) -> tuple[list[ResolvedMcpTool], list[ResolvedMcpRecordType]]:
+    """Verifies a module's `mcp_record_types` against its resolved tools and marks the tools they use.
+
+    A record type is resolved only when every tool it names resolved, has the HTTP method its operation needs and takes
+    the right path identifiers, so a generic call never reaches a route a typed tool could not. A declaration that does
+    not verify is left out and logged; `backend/tests/test_mcp_record_types.py` fails for it.
+
+    Args:
+        definition: The module.
+        tools: The module's resolved tools, in declaration order.
+
+    Returns:
+        The tools (each one a record type uses carrying its `record_type`, `record_operation` and `listed`) and the
+        resolved record types.
+    """
+    by_name = {tool.name: tool for tool in tools}
+    marked: dict[str, ResolvedMcpTool] = {}
+    resolved: list[ResolvedMcpRecordType] = []
+    for record_type, declared in definition.mcp_record_types.items():
+        problem = _record_type_problem(definition, record_type, declared, by_name)
+        if problem is not None:
+            logger.warning("Module %r's MCP record type %r is excluded: %s", definition.key, record_type, problem)
+            continue
+        if not any((declared.list_tool, declared.get_tool, declared.create_tool, declared.update_tool, *declared.moves.values())):
+            continue  # only parts: `_resolve_families` reads them
+        named: dict[str, str] = {
+            operation: f"{mcp_name_prefix(definition)}{local}"
+            for operation, local in (
+                ("list", declared.list_tool), ("get", declared.get_tool),
+                ("create", declared.create_tool), ("update", declared.update_tool),
+                ("list_comments", declared.list_comments_tool), ("add_comment", declared.add_comment_tool),
+            )
+            if local
+        }
+        moves = {move: f"{mcp_name_prefix(definition)}{local}" for move, local in declared.moves.items()}
+        id_params = {
+            param["name"] for name in (*named.values(), *moves.values()) for param in by_name[name].params
+            if param["in"] == "path" and param["required"] and param["name"] not in MCP_SCOPE_ID_PARAMS
+        }
+        resolved.append(
+            ResolvedMcpRecordType(
+                record_type=record_type, module=definition.key, label=declared.label, summary=declared.summary,
+                id_param=next(iter(id_params), ""), operations=named, moves=moves,
+            )
+        )
+        for operation, name in [*named.items(), *((f"move:{m}", n) for m, n in moves.items())]:
+            marked[name] = replace(
+                by_name[name], record_type=record_type, record_operation=operation, listed=not declared.retire_typed_tools,
+            )
+    return [marked.get(tool.name, tool) for tool in tools], resolved
+
+
+def _record_type_problem(
+    definition: McpFamilyOwner, record_type: str, declared: McpRecordType, by_name: dict[str, ResolvedMcpTool],
+) -> str | None:
+    """Why a record type declaration cannot be resolved, or `None` when it can.
+
+    Args:
+        definition: The declaring module.
+        record_type: The artefact type the declaration is keyed by.
+        declared: The declaration.
+        by_name: The module's resolved tools by published name.
+
+    Returns:
+        A sentence naming the first problem found.
+    """
+    if record_type not in definition.artefact_types:
+        return "it is not one of the module's artefact_types"
+    operations = (
+        ("list", declared.list_tool), ("get", declared.get_tool), ("create", declared.create_tool),
+        ("update", declared.update_tool), ("list_comments", declared.list_comments_tool),
+        ("add_comment", declared.add_comment_tool),
+        *((f"move {move!r}", local) for move, local in declared.moves.items()),
+    )
+    if not any(local for _, local in operations) and not declared.parts:
+        return "it names no tool"
+    seen: set[str] = set()
+    id_names: set[str] = set()
+    for operation, local in operations:
+        if not local:
+            continue
+        tool = by_name.get(f"{mcp_name_prefix(definition)}{local}")
+        if tool is None:
+            return f"the tool {local!r} for {operation} is not a resolved tool of the module"
+        if tool.name in seen:
+            return f"the tool {local!r} is named twice"
+        seen.add(tool.name)
+        allowed = _RECORD_OPERATION_METHODS.get(operation, _MOVE_METHODS)
+        if tool.method not in allowed:
+            return f"{operation} uses {tool.method}, which must be one of {', '.join(allowed)}"
+        identifiers = {
+            param["name"] for param in tool.params
+            if param["in"] == "path" and param["name"] not in MCP_SCOPE_ID_PARAMS
+        }
+        wants_identifier = operation not in _OPERATIONS_WITHOUT_RECORD
+        if len(identifiers) != int(wants_identifier):
+            return (
+                f"{operation} takes {len(identifiers)} record identifier(s) in its path; "
+                f"it needs {int(wants_identifier)}"
+            )
+        id_names |= identifiers
+    if len(id_names) > 1:
+        return f"its tools name more than one record identifier ({', '.join(sorted(id_names))})"
+    return None
+
+
+def _identifiers_of(tool: ResolvedMcpTool) -> set[str]:
+    """The path identifiers of a tool other than the scope (`project_id`, `organization_id`)."""
+    return {param["name"] for param in tool.params if param["in"] == "path" and param["name"] not in MCP_SCOPE_ID_PARAMS}
+
+
+def _scope_of(tool: ResolvedMcpTool) -> str:
+    """`project` or `organization`, from the scope identifier in the tool's path."""
+    return "project" if "{project_id}" in tool.path_template else "organization"
+
+
+def _part_problem(
+    definition: McpFamilyOwner, declared: McpPart, by_name: dict[str, ResolvedMcpTool],
+) -> tuple[str | None, str, str, dict[str, str]]:
+    """Verifies one record part declaration.
+
+    Args:
+        definition: The declaring module.
+        declared: The declaration.
+        by_name: The module's resolved tools by published name.
+
+    Returns:
+        `(problem, parent_param, id_param, operations)`: a sentence naming the first problem, or `None`; the parent
+        record's identifier name in the tools' paths (`""` when none takes it); the part's identifier name; and the
+        published tool name of each operation the part declares.
+    """
+    locals_ = (
+        ("list", declared.list_tool), ("get", declared.get_tool), ("create", declared.create_tool),
+        ("update", declared.update_tool), ("delete", declared.delete_tool),
+    )
+    named = {operation: f"{mcp_name_prefix(definition)}{local}" for operation, local in locals_ if local}
+    if not named:
+        return "it names no tool", "", "", {}
+    if len(set(named.values())) != len(named):
+        return "a tool is named for more than one operation", "", "", {}
+    parent_ids: set[str] = set()
+    part_candidates: list[set[str]] = []
+    for operation, name in named.items():
+        tool = by_name.get(name)
+        if tool is None:
+            return f"the tool {name!r} for {operation} is not a resolved tool of the module", "", "", {}
+        if tool.method not in _PART_OPERATION_METHODS[operation]:
+            return f"{operation} uses {tool.method}, which must be one of {', '.join(_PART_OPERATION_METHODS[operation])}", "", "", {}
+        identifiers = _identifiers_of(tool)
+        if operation in _PART_OPERATIONS_WITHOUT_PART:
+            if len(identifiers) > 1:
+                return f"{operation} takes {len(identifiers)} identifiers; it takes at most the parent record's", "", "", {}
+            parent_ids |= identifiers
+        else:
+            part_candidates.append(identifiers)
+    if len(parent_ids) > 1:
+        return f"its list and create tools name different parent identifiers ({', '.join(sorted(parent_ids))})", "", "", {}
+    parent = next(iter(parent_ids), "")
+    id_names: set[str] = set()
+    for identifiers in part_candidates:
+        own = identifiers - {parent}
+        if len(own) != 1 or len(identifiers) > 2:
+            return "a tool on one part must name exactly one identifier besides the parent record's", "", "", {}
+        id_names |= own
+    if len(id_names) > 1:
+        return f"its tools name more than one part identifier ({', '.join(sorted(id_names))})", "", "", {}
+    return None, parent, next(iter(id_names), ""), named
+
+
+def _setting_problem(
+    definition: McpFamilyOwner, declared: McpSetting, by_name: dict[str, ResolvedMcpTool],
+) -> tuple[str | None, str, str, dict[str, str]]:
+    """Verifies one setting declaration; returns `(problem, scope, id_param, operations)` as `_part_problem` does."""
+    named = {
+        operation: f"{mcp_name_prefix(definition)}{local}"
+        for operation, local in (("get", declared.get_tool), ("update", declared.update_tool)) if local
+    }
+    if not named:
+        return "it names no tool", "", "", {}
+    scopes: set[str] = set()
+    shared: set[str] | None = None
+    for operation, name in named.items():
+        tool = by_name.get(name)
+        if tool is None:
+            return f"the tool {name!r} for {operation} is not a resolved tool of the module", "", "", {}
+        if tool.method not in _SETTING_OPERATION_METHODS[operation]:
+            return f"{operation} uses {tool.method}, which must be one of {', '.join(_SETTING_OPERATION_METHODS[operation])}", "", "", {}
+        scopes.add(_scope_of(tool))
+        identifiers = _identifiers_of(tool)
+        shared = identifiers if shared is None else shared & identifiers
+    if len(scopes) > 1:
+        return "its tools differ in scope (project and organisation)", "", "", {}
+    if shared is not None and len(shared) > 1:
+        return f"its tools share more than one identifier ({', '.join(sorted(shared))})", "", "", {}
+    return None, next(iter(scopes)), next(iter(shared or ()), ""), named
+
+
+def _vocabulary_problem(
+    definition: McpFamilyOwner, declared: McpVocabulary, by_name: dict[str, ResolvedMcpTool],
+) -> tuple[str | None, str, str, str, dict[str, str], dict[str, str]]:
+    """Verifies one vocabulary declaration.
+
+    Returns:
+        `(problem, scope, owner_param, id_param, operations, changes)`: a sentence naming the first problem, or `None`;
+        `project` or `organization`; the owner's identifier name (taken by list and create) and the entry's (taken by
+        get, change and delete); the published tool names of the operations and of the changes.
+    """
+    prefix = mcp_name_prefix(definition)
+    named = {
+        operation: f"{prefix}{local}"
+        for operation, local in (
+            ("list", declared.list_tool), ("get", declared.get_tool), ("create", declared.create_tool),
+            ("delete", declared.delete_tool),
+        )
+        if local
+    }
+    changes = {change: f"{prefix}{local}" for change, local in declared.changes.items() if local}
+    bad: tuple[str | None, str, str, str, dict[str, str], dict[str, str]]
+    bad = ("", "", "", "", {}, {})
+    if not named and not changes:
+        return ("it names no tool", *bad[1:])
+    names = [*named.items(), *((f"change {change!r}", name) for change, name in changes.items())]
+    if len({name for _, name in names}) != len(names):
+        return ("a tool is named for more than one operation", *bad[1:])
+    scopes: set[str] = set()
+    owners: set[str] = set()
+    entry_candidates: list[set[str]] = []
+    for operation, name in names:
+        tool = by_name.get(name)
+        if tool is None:
+            return (f"the tool {name!r} for {operation} is not a resolved tool of the module", *bad[1:])
+        allowed = _VOCABULARY_OPERATION_METHODS.get(operation, _VOCABULARY_CHANGE_METHODS)
+        if tool.method not in allowed:
+            return (f"{operation} uses {tool.method}, which must be one of {', '.join(allowed)}", *bad[1:])
+        scopes.add(_scope_of(tool))
+        identifiers = _identifiers_of(tool)
+        if operation in ("list", "create"):
+            if len(identifiers) > 1:
+                return (f"{operation} takes {len(identifiers)} identifiers; it takes at most the owner's", *bad[1:])
+            owners |= identifiers
+        else:
+            entry_candidates.append(identifiers)
+    if len(scopes) > 1:
+        return ("its tools differ in scope (project and organisation)", *bad[1:])
+    if len(owners) > 1:
+        return (f"its list and create tools name different owner identifiers ({', '.join(sorted(owners))})", *bad[1:])
+    owner = next(iter(owners), "")
+    entries: set[str] = set()
+    for identifiers in entry_candidates:
+        own = identifiers - {owner}
+        if len(own) != 1 or len(identifiers) > 2:
+            return ("a tool on one entry must name exactly one identifier besides the owner's", *bad[1:])
+        entries |= own
+    if len(entries) > 1:
+        return (f"its tools name more than one entry identifier ({', '.join(sorted(entries))})", *bad[1:])
+    return None, next(iter(scopes)), owner, next(iter(entries), ""), named, changes
+
+
+def _mark(marked: dict[str, ResolvedMcpTool], tool: ResolvedMcpTool, family: str, key: str, operation: str, retire: bool) -> None:
+    """Records that a family serves `tool`, unlisting it when the family retires its typed tools.
+
+    Raises:
+        ValueError: A second family claims a tool already served by another (a tool belongs to one family).
+    """
+    current = marked.get(tool.name, tool)
+    if current.family and (current.family, current.family_key) != (family, key):
+        raise ValueError(f"The tool {tool.name!r} is claimed by {current.family} {current.family_key!r} and by {family} {key!r}.")
+    marked[tool.name] = replace(
+        current, family=family, family_key=key, family_operation=operation, listed=current.listed and not retire,
+    )
+
+
+_GENERIC_RECORD_TOOLS: dict[str, str] = {
+    "list": "list_records", "get": "get_record", "create": "create_record", "update": "update_record",
+    "list_comments": "list_record_comments", "add_comment": "add_record_comment",
+}
+_GENERIC_PART_TOOLS: dict[str, str] = {
+    "list": "list_record_parts", "get": "get_record_part", "create": "create_record_part", "update": "update_record_part",
+    "delete": "delete_record_part",
+}
+_GENERIC_VOCABULARY_TOOLS: dict[str, str] = {
+    "list": "list_vocabulary_entries", "get": "list_vocabulary_entries", "create": "create_vocabulary_entry",
+    "delete": "delete_vocabulary_entry",
+}
+_GENERIC_SETTING_TOOLS: dict[str, str] = {"get": "get_setting", "update": "update_setting"}
+
+
+def generic_call_text(tool: ResolvedMcpTool) -> str:
+    """The generic call that stands for a typed tool a family serves, as it is written in a description.
+
+    Args:
+        tool: A tool with a family.
+
+    Returns:
+        For example ``list_vocabulary_entries` for vocabulary `risk_management.risk_types``; an empty string for a tool
+        no generic tool stands for (kept typed).
+    """
+    key, operation = tool.family_key, tool.family_operation
+    if tool.family == "record":
+        move = operation.removeprefix("move:") if operation.startswith("move:") else ""
+        operation = "" if move else operation
+        name = _GENERIC_RECORD_TOOLS.get(operation)
+        return f"`{name}` for record type `{key}`" if name else f"`transition_record` (move `{move}`) for record type `{key}`"
+    if tool.family == "part":
+        record_type, _, part = key.partition(".")
+        return f"`{_GENERIC_PART_TOOLS.get(operation, 'list_record_parts')}` for record type `{record_type}`, part `{part}`"
+    if tool.family == "setting":
+        return f"`{_GENERIC_SETTING_TOOLS.get(operation, 'get_setting')}` for setting `{key}`"
+    if tool.family == "vocabulary":
+        name = _GENERIC_VOCABULARY_TOOLS.get(operation, "update_vocabulary_entry")
+        return f"`{name}` for vocabulary `{key}`"
+    if tool.family == "report":
+        return f"`run_report` for report `{key}`"
+    return ""
+
+
+def generic_reference_rewriter(tools: list[ResolvedMcpTool]) -> Callable[[str], str]:
+    """A function that rewrites each backticked name of a retired typed tool in a text to the generic call that replaces it.
+
+    Args:
+        tools: The core and module tools, with their families and `listed` flags resolved.
+
+    Returns:
+        The rewriting function; it returns its argument unchanged when no tool is retired.
+    """
+    replacements = {f"`{tool.name}`": generic_call_text(tool) for tool in tools if not tool.listed and tool.family}
+    replacements = {name: text for name, text in replacements.items() if text}
+    if not replacements:
+        return lambda text: text
+    pattern = re.compile("|".join(re.escape(name) for name in sorted(replacements, key=len, reverse=True)))
+    return lambda text: pattern.sub(lambda match: replacements[match.group(0)], text) if text else text
+
+
+def point_to_generic_tools(tools: list[ResolvedMcpTool]) -> list[ResolvedMcpTool]:
+    """Rewrites every mention of a retired typed tool in a tool's descriptions to the generic call that replaces it.
+
+    A description such as "Find it with `risk_management_list_risk_types`" would otherwise send a client to a tool the
+    published list omits. Only a name in backticks is rewritten, in the tool's description and in each
+    parameter's description; a retired tool's own text is rewritten too, because the generic tools describe a record
+    type's fields from it.
+
+    Args:
+        tools: The core and module tools, with their families and `listed` flags resolved.
+
+    Returns:
+        The same tools with their references rewritten.
+    """
+    rewrite = generic_reference_rewriter(tools)
+    result: list[ResolvedMcpTool] = []
+    for tool in tools:
+        params = [{**param, "description": rewrite(param["description"])} if "description" in param else param for param in tool.params]
+        result.append(replace(tool, description=rewrite(tool.description), params=params))
+    return result
+
+
+def _resolve_families(
+    definition: McpFamilyOwner, tools: list[ResolvedMcpTool],
+) -> tuple[list[ResolvedMcpTool], McpFamilyManifest]:
+    """Verifies a module's parts, settings, vocabularies and reports, marks the tools each family serves and classifies
+    the rest by `mcp_kept_typed`.
+
+    A declaration that does not verify is left out and logged; `backend/tests/test_mcp_families.py` fails for it. A tool
+    no family serves and no reason keeps `family == ""`, which the same test also fails.
+
+    Args:
+        definition: The module.
+        tools: The module's resolved tools after `_resolve_record_types`.
+
+    Returns:
+        The tools with `family`, `family_key`, `family_operation`, `kept_reason` and `listed` set, and the families.
+    """
+    by_name = {tool.name: tool for tool in tools}
+    marked: dict[str, ResolvedMcpTool] = {}
+    manifest = McpFamilyManifest()
+
+    def claim(family: str, key: str, named: Mapping[str, str], retire: bool) -> bool:
+        try:
+            for operation, name in named.items():
+                _mark(marked, by_name[name], family, key, operation, retire)
+        except ValueError as error:
+            logger.warning("Module %r's MCP %s %r is excluded: %s", definition.key, family, key, error)
+            return False
+        return True
+
+    for tool in tools:
+        if tool.record_type:
+            _mark(marked, tool, "record", tool.record_type, tool.record_operation, False)
+    for record_type, record in definition.mcp_record_types.items():
+        for part_key, part in record.parts.items():
+            problem, parent, id_param, named = _part_problem(definition, part, by_name)
+            if problem is not None:
+                logger.warning("Module %r's MCP part %r of %r is excluded: %s", definition.key, part_key, record_type, problem)
+            elif claim("part", f"{record_type}.{part_key}", named, part.retire_typed_tools):
+                manifest.parts.append(
+                    ResolvedMcpPart(
+                        record_type=record_type, part=part_key, module=definition.key, label=part.label, summary=part.summary,
+                        parent_param=parent, id_param=id_param, operations=named,
+                    )
+                )
+    for key, setting in definition.mcp_settings.items():
+        problem, scope, id_param, named = _setting_problem(definition, setting, by_name)
+        if problem is not None:
+            logger.warning("Module %r's MCP setting %r is excluded: %s", definition.key, key, problem)
+        elif claim("setting", f"{definition.key}.{key}", named, setting.retire_typed_tools):
+            manifest.settings.append(
+                ResolvedMcpSetting(
+                    setting=f"{definition.key}.{key}", module=definition.key, label=setting.label, summary=setting.summary,
+                    scope=scope, id_param=id_param, operations=named,
+                )
+            )
+    for key, vocabulary in definition.mcp_vocabularies.items():
+        problem, scope, owner, id_param, named, changes = _vocabulary_problem(definition, vocabulary, by_name)
+        if problem is not None:
+            logger.warning("Module %r's MCP vocabulary %r is excluded: %s", definition.key, key, problem)
+        elif claim(
+            "vocabulary", f"{definition.key}.{key}", {**named, **{f"change:{c}": n for c, n in changes.items()}},
+            vocabulary.retire_typed_tools,
+        ):
+            manifest.vocabularies.append(
+                ResolvedMcpVocabulary(
+                    vocabulary=f"{definition.key}.{key}", module=definition.key, label=vocabulary.label,
+                    summary=vocabulary.summary, scope=scope, owner_param=owner, id_param=id_param, operations=named,
+                    changes=changes,
+                )
+            )
+    for report in get_module_reports(definition.key):
+        name = f"{mcp_name_prefix(definition)}get_{report.slug.replace('-', '_')}_report"
+        report_tool = by_name.get(name)
+        if report_tool is None or not report_tool.path_template.endswith(f"/reports/{report.slug}"):
+            continue
+        if claim("report", f"{definition.key}.{report.slug}", {"run": name}, definition.mcp_retire_report_tools):
+            manifest.reports.append(
+                ResolvedMcpReport(
+                    report=f"{definition.key}.{report.slug}", module=definition.key, title=report.title,
+                    description=report.description, tool=name,
+                    params=[param for param in report_tool.params if param["name"] not in MCP_SCOPE_ID_PARAMS],
+                )
+            )
+    reasons = {f"{mcp_name_prefix(definition)}{local}": reason for reason, locals_ in definition.mcp_kept_typed.items() for local in locals_}
+    for name, reason in reasons.items():
+        kept_tool = marked.get(name) or by_name.get(name)
+        if kept_tool is None:
+            continue
+        if kept_tool.family:
+            logger.warning(
+                "Module %r keeps %r typed with a reason but %s %r also serves it", definition.key, name, kept_tool.family,
+                kept_tool.family_key,
+            )
+            continue
+        marked[name] = replace(kept_tool, family="kept_typed", kept_reason=reason)
+    return [marked.get(tool.name, tool) for tool in tools], manifest
+
+
+def resolve_mcp_families(
+    owner: McpFamilyOwner, tools: list[ResolvedMcpTool],
+) -> tuple[list[ResolvedMcpTool], list[ResolvedMcpRecordType], McpFamilyManifest]:
+    """Verifies an owner's record types, parts, settings, vocabularies and reports over its resolved tools and
+    classifies every tool.
+
+    Args:
+        owner: A module or the core declarations.
+        tools: The owner's resolved tools.
+
+    Returns:
+        The tools with their family set, the resolved record types and the other families.
+    """
+    marked, record_types = _resolve_record_types(owner, tools)
+    classified, families = _resolve_families(owner, marked)
+    return classified, record_types, families
+
+
+def build_mcp_family_manifest() -> McpFamilyManifest:
+    """The parts, settings, vocabularies and reports the generic tools reach, across the live registry.
+
+    Returns:
+        Every family member that passed verification, in registry then declaration order.
+    """
+    return _build_mcp_manifests()[2]
+
+
 def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
+    """The verified manifest of every module-contributed MCP tool, as `_build_mcp_manifests` builds it.
+
+    Returns:
+        Every `ResolvedMcpTool` that passed verification, in registry then declaration order; a tool a retiring record
+        type covers is present with `listed` false.
+    """
+    return _build_mcp_manifests()[0]
+
+
+def build_mcp_record_type_manifest() -> list[ResolvedMcpRecordType]:
+    """The record types the generic record tools reach, across the live registry.
+
+    Returns:
+        Every `ResolvedMcpRecordType` that passed verification, in registry then declaration order.
+    """
+    return _build_mcp_manifests()[1]
+
+
+def _build_mcp_manifests() -> tuple[list[ResolvedMcpTool], list[ResolvedMcpRecordType], McpFamilyManifest]:
     """Builds the verified manifest of every module-contributed MCP tool across
     the live registry: the list `GET /api/v1/system/modules/mcp-tools` returns
     and all `mcp-server` sees of a module's `mcp_tools`.
@@ -937,9 +1827,11 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
 
     Returns:
         Every `ResolvedMcpTool` that passed verification, in registry then
-        declaration order.
+        declaration order, and the module record types that resolved over them.
     """
     resolved: list[ResolvedMcpTool] = []
+    record_types: list[ResolvedMcpRecordType] = []
+    families = McpFamilyManifest()
     for definition in get_module_registry().values():
         if not definition.mcp_tools:
             continue
@@ -1000,7 +1892,14 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
             if resolved_tool is not None:
                 resolved.append(resolved_tool)
         _apply_id_sources(definition, resolved[first_of_module:])
-    return resolved
+        classified, module_record_types, module_families = resolve_mcp_families(definition, resolved[first_of_module:])
+        resolved[first_of_module:] = classified
+        record_types.extend(module_record_types)
+        families.parts.extend(module_families.parts)
+        families.settings.extend(module_families.settings)
+        families.vocabularies.extend(module_families.vocabularies)
+        families.reports.extend(module_families.reports)
+    return resolved, record_types, families
 
 
 # --- Scoring schemes (generic scoring-matrix core) -----
@@ -1296,7 +2195,7 @@ class ScoringSchemeDefinition:
 @dataclass(frozen=True)
 class ScoringTarget:
     """One record a module offers as something another module scores
-    against (e.g. a Persona, for per-persona Pain Point scoring), returned
+    against (e.g. a Persona, for per-persona Pain point scoring), returned
     by a `ModuleDefinition.scoring_target_providers` callable.
 
     Attributes:
@@ -1379,7 +2278,6 @@ class ArtefactSummary:
             Persona, say), which therefore never matches a project check.
         label: Display name (a code plus title where the artefact has one).
         status: The artefact's lifecycle status as a plain string, or `None`.
-        is_archived: Whether the artefact is archived.
         organization_id: The owning organisation for an org-owned record,
             else `None`.
         facets: The classifications the record carries for the scoped finder,
@@ -1392,7 +2290,6 @@ class ArtefactSummary:
     project_id: uuid.UUID | None
     label: str
     status: str | None = None
-    is_archived: bool = False
     organization_id: uuid.UUID | None = None
     facets: Mapping[str, tuple[str, str]] = field(default_factory=dict, compare=False, repr=False)
 
@@ -1590,9 +2487,9 @@ class SearchColumns:
     """The SQL expressions a provider exposes for every record, read by the search service.
 
     Attributes:
-        id / project_id / code / title / status / is_archived / updated_at: The record's
+        id / project_id / code / title / status / updated_at: The record's
             identity, owning project (`NULL` for an organisation-owned record), human-readable
-            code, display title, status value, archived flag and last-change time (UTC).
+            code, display title, status value and last-change time (UTC).
         organization_id: The owning organisation, for a type that can be organisation-owned.
         owner_id: The id of the record to open instead, for a type without a page of its own
             (see `ArtefactSearchProvider.open_owner_type`).
@@ -1605,7 +2502,6 @@ class SearchColumns:
     code: Any
     title: Any
     status: Any
-    is_archived: Any
     updated_at: Any
     organization_id: Any | None = None
     owner_id: Any | None = None
@@ -1964,6 +2860,25 @@ class OrganizationRecordTable:
 
 
 @dataclass(frozen=True)
+class SortRequest:
+    """What a `RecordTableProvider.sort_lookups` entry reads its values from.
+
+    Attributes:
+        db: Active session (read only).
+        owner: The `Project` or `Organization` whose list is ordered.
+        records: The list's records, filtered and not yet ordered.
+        prepared: The provider's `prepare` result for those records.
+        filters: The list's filters (a page sends the scoring model it shows as one).
+    """
+
+    db: Session
+    owner: Any
+    records: Sequence[Any]
+    prepared: Any
+    filters: RecordFilters
+
+
+@dataclass(frozen=True)
 class RecordTableProvider:
     """How a record type offers its list as a table that leaves as CSV (PDF and Word through the
     record-list report) and, for an authored type, comes back as an import that creates and updates.
@@ -2025,6 +2940,12 @@ class RecordTableProvider:
             give. The defaults are the code (`code_of`), the record's `created_at` and `updated_at`, and any column
             by its cell text; a type whose rows are not plain records (a row assembled from several tables) supplies
             `created` and `modified` here.
+        sort_aliases: `{list key: column key}`: a sort key the screen names differently from the column that holds the
+            value (`"retention"` for `retain_until`). The key is ordered as that column is, so a column the
+            personal-data policy leaves out cannot be sorted by under its other name.
+        sort_lookups: `{key: (SortRequest) -> {record id: value}}`: a sort whose value is in no column (a count, a score
+            under the model the page shows). It runs once for the whole list, only when the list is ordered by that key;
+            a record it does not name has no value. A lookup never returns a value the policy may withhold.
     """
 
     label: str
@@ -2049,6 +2970,93 @@ class RecordTableProvider:
     in_overview: bool = True
     title_column: str = "title"
     sort_keys: Mapping[str, Callable[[Any, Any], Any]] = field(default_factory=dict, compare=False)
+    sort_aliases: Mapping[str, str] = field(default_factory=dict, compare=False)
+    sort_lookups: Mapping[str, Callable[[SortRequest], Mapping[Any, Any]]] = field(default_factory=dict, compare=False)
+
+
+@dataclass(frozen=True)
+class RecordCopier:
+    """How a record type is copied when the generic copy (the source's columns passed to the table's `create`) is not
+    enough: a type whose table has no `create`, whose content includes rows of its own (a diagram's boxes and notes, a
+    workflow's steps), or that can be pointed at another record when copied.
+
+    The engine (`services.record_copy`) owns authorisation, the savepoint, the copy of the tags and places, the audit
+    event and the commit. A copier supplies only the type's own part and never carries comments, links, approval state
+    or versions.
+
+    Attributes:
+        create: `(ctx, source, title, overrides) -> record`: makes the new draft record from `source` in the request's
+            project or organisation, flushed and not committed. `title` is the person's title for the copy, or `None`
+            for the type's default (the source's with " (copy)"); `overrides` are the column values the person chose
+            for the copy (checked against `target`). Raises `HTTPException` for a refusal. `None` makes the engine create
+            the root record through the table's `create`.
+        copy_parts: `(ctx, source, copy) -> None`: copies the rows the record owns onto the new record, after the root
+            exists. `None` for a type with none.
+        target: The key of the column that says which record this one is about (a change request's requirement, an
+            exception's record). A copy may be pointed at another with `overrides[target]`; `None` allows no override.
+    """
+
+    create: Callable[[RecordImportContext, Any, str | None, Mapping[str, str]], Any] | None = None
+    copy_parts: Callable[[RecordImportContext, Any, Any], None] | None = None
+    target: str | None = None
+
+
+@dataclass(frozen=True)
+class LifecyclePart:
+    """A record that moves with another record's approval or withdrawal (an element a diagram draws).
+
+    Attributes:
+        artefact_type: The part's registered type.
+        record_id: The part.
+        code: Its human-readable code (`ELM-001`).
+        title: Its name.
+        state: Its current state.
+        used_by: Codes of the other live records that use it too (the other diagrams that draw it), so a move can say that
+            a shared part changes under them and a withdrawal keeps it.
+    """
+
+    artefact_type: str
+    record_id: uuid.UUID
+    code: str
+    title: str
+    state: str
+    used_by: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class LifecycleParts:
+    """The records that move with a record of one type, so approving or withdrawing it does not need each part moved
+    one by one (`services.lifecycle_parts`).
+
+    Attributes:
+        parts: `(db, project, record_id) -> parts`: the project-owned records the record is made of, in the order they
+            are to be moved (a child before its parent), in any state. Records of another project or of an organisation
+            are never listed.
+        move: `(db, user, project, part, target) -> None`: moves one part to `target` through its own transition (its
+            guard, version, lifecycle check and audit event), flushed and not committed. Raises `HTTPException` for a
+            refusal.
+    """
+
+    parts: Callable[[Session, Any, uuid.UUID], list[LifecyclePart]]
+    move: Callable[[Session, Any, Any, LifecyclePart, str], None]
+
+
+@dataclass(frozen=True)
+class RetiredArtefactType:
+    """A record type name that no longer exists because its records became another type's.
+
+    Attributes:
+        into: The registered type that holds the records now.
+        subtype: The sub-type (a value of the target's type list) the former type becomes, or `None`.
+        subtype_field: The target's report field that holds the sub-type, so a saved report layout that read the former type
+            reads the target filtered to the sub-type; `None` when the target has no such field.
+        renamed_fields: `{former field key: target field key}` for report fields the two types name differently.
+    """
+
+    into: str
+    subtype: str | None = None
+    subtype_field: str | None = None
+    renamed_fields: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -2066,6 +3074,46 @@ class PerfDatasetGenerator:
     """
 
     generate: Callable[[Any], dict[str, int]]
+    order: int = 100
+
+
+@dataclass(frozen=True)
+class PerfPolicy:
+    """The governance rules a module can put in force over a generated dataset, so the performance tooling (`perf/`)
+    measures the same records with and without them.
+
+    Attributes:
+        prepare: Called once per generated organisation, before any project or record exists, with a
+            `services.perf_dataset.policies.OrgApi`; creates what the rules name (record types, named records), so the
+            generated records can use them.
+        apply: Called once per organisation of a restored dataset with the `OrgApi` and a
+            `services.perf_dataset.policies.PolicyRequest`; puts the rules in force through the module's own API and
+            returns how many are.
+    """
+
+    prepare: Callable[[Any], None]
+    apply: Callable[[Any, Any], int]
+
+
+@dataclass(frozen=True)
+class SeedHook:
+    """One step a module contributes to a seed script (`scripts/seed_demo_data.py`, `scripts/seed_e2e_dataset.py`).
+
+    The seed scripts create the organisation, people, projects and requirements, then run each phase's hooks in
+    ascending `order` (module key breaks a tie), so a module's sample data lives in the module, not in the script.
+
+    Attributes:
+        target: The script: `"demo"` (the demonstration organisation), `"e2e"` (the browser-test dataset) or `"repo_demo"`
+            (the project of this product's own records).
+        phase: Where in the script the hook runs; the phases are listed in `app.seeding.context.PHASES`.
+        function: The hook as `"package.module:function"`. It is imported only by a seed script, so the application
+            never loads it. The function takes the `app.seeding.context.SeedContext` and returns nothing.
+        order: Lower runs first within a phase.
+    """
+
+    target: str
+    phase: str
+    function: str
     order: int = 100
 
 
@@ -2129,6 +3177,61 @@ class ScalingProbe:
 
 
 @dataclass(frozen=True)
+class StateAccess:
+    """How the withdrawal service (`services.withdrawal`) reads and moves one record of a type, so Withdraw, Reinstate,
+    Restart and Reopen run through the type's own transition code and never a second one.
+
+    Attributes:
+        current: `current(db, record_id)` is the record's current state, or `None` when the record does not exist.
+        move: `move(db, user, record_id, target, note)` moves the record to `target` through the type's transition
+            function (version, audit event, side effects, `services.lifecycles.check_move`), without checking who may. `note`
+            is the withdrawal or comment text the type's own transition records. Raises `ValueError` for a move the type
+            refuses.
+        version_id: `version_id(db, record_id)` is the id of the record's current version before a move (a versioned type),
+            or `None`; Reinstate restores that content.
+        project_id: `project_id(db, record_id)` is the project that owns the record, for a type whose table has neither a
+            `project_id` nor an `organization_id` column because the record is part of another one.
+    """
+
+    current: Callable[[Session, uuid.UUID], str | None]
+    move: Callable[[Session, User, uuid.UUID, str, str | None], None]
+    version_id: Callable[[Session, uuid.UUID], uuid.UUID | None] | None = None
+    project_id: Callable[[Session, uuid.UUID], uuid.UUID | None] | None = None
+
+
+STATE_KIND_DRAFT = "draft"
+STATE_KIND_UNDER_REVIEW = "under_review"
+STATE_KIND_APPROVED = "approved"
+STATE_KIND_COMPLETED = "completed"
+STATE_KIND_WITHDRAWN = "withdrawn"
+STATE_KIND_ABANDONED = "abandoned"
+STATE_KIND_REJECTED = "rejected"
+#: The closed vocabulary of kinds a lifecycle state may carry (`LifecycleDefinition.state_kinds`): `draft` (with its
+#: author), `under_review` (someone is asked to decide), `approved` (in force), then the four end kinds. A state has at
+#: most one kind; a state with none is in progress. Draft, under review and in progress are the working states.
+STATE_KINDS: tuple[str, ...] = (
+    STATE_KIND_DRAFT, STATE_KIND_UNDER_REVIEW, STATE_KIND_APPROVED, STATE_KIND_COMPLETED, STATE_KIND_WITHDRAWN,
+    STATE_KIND_ABANDONED, STATE_KIND_REJECTED,
+)
+#: The kinds a record may not be edited in: it has left force or was never accepted.
+END_STATE_KINDS: tuple[str, ...] = (STATE_KIND_COMPLETED, STATE_KIND_WITHDRAWN, STATE_KIND_ABANDONED, STATE_KIND_REJECTED)
+#: The kinds of a record that was dropped (taken out of force or never put in force): the lists that hide ended records
+#: by default, the coverage counts and the link pickers leave these out.
+DROPPED_STATE_KINDS: tuple[str, ...] = (STATE_KIND_WITHDRAWN, STATE_KIND_ABANDONED)
+#: The kinds a record has not yet been decided in: a stale reminder and an automatic abandon read only these.
+REVIEWABLE_STATE_KINDS: tuple[str, ...] = (STATE_KIND_DRAFT, STATE_KIND_UNDER_REVIEW)
+
+#: How a type changes an approved record (`ModuleDefinition.approved_change`): content locked and replaced by a
+#: superseding record (`lock_and_supersede`), content locked and changed only by a change request
+#: (`locked_change_request`), a new version of the same record (`new_version`), a revision draft that replaces the approved
+#: version (`revision_draft`), an edit in place (`in_place`), a state the system resets when what it rests on changes
+#: (`reassessment`), or no change at all once decided (`immutable`).
+APPROVED_CHANGE_KINDS: tuple[str, ...] = (
+    "lock_and_supersede", "locked_change_request", "new_version", "revision_draft", "in_place", "reassessment", "immutable",
+)
+
+
+@dataclass(frozen=True)
 class LifecycleDefinition:
     """The state path of one record type, so a project can turn off its optional states and an organisation can
     require them (`services.lifecycles`).
@@ -2152,6 +3255,20 @@ class LifecycleDefinition:
         self_approval_org_admins_only: Of the people who submitted a record, only an organisation administrator may
             approve it, always with a comment. The project and organisation approval separation settings still apply, and
             can require another person even of an administrator.
+        organization_entry_guard: `organization_entry_guard(db, user, organization_id, record_id, state)` is `entry_guard`
+            for a record the organisation owns (no project), so the people who may approve such a record can be told
+            it awaits approval. A type whose records are never organisation-owned leaves it unset.
+        refusal_states: Off-path states that mean an approver refused the record (a rejection), so its author is told
+            as for an approval (`services.record_notices`). Never a state on `path`.
+        notifies_itself: Why the type sends its own approval and decision notices, so the generic ones
+            (`services.record_notices`) are not sent as well; empty for a type that uses the generic ones.
+        state_kinds: `{state: kind}` for the states that carry behaviour a rule or the withdrawal service can read, kinds from
+            `STATE_KINDS`. `approved` marks a state in which the record is in force: it has passed its approval gate, or the
+            type has no approval step and the state is the one a record is live in. Every gated state is mapped to
+            `approved`. Every state a record leaves force by (Withdrawn, Completed, Cancelled, Rejected) is mapped to its end
+            kind (`validate_definition`); a type that has no `approved` state has no Withdraw.
+        access: How the withdrawal service reads and moves one record (`StateAccess`); required for a type that has an
+            `approved` state or any end kind, and unset for a type whose records have no such moves.
     """
 
     label: str
@@ -2163,6 +3280,11 @@ class LifecycleDefinition:
     entry_guard: Callable[[Session, User, Project, uuid.UUID, str], None] | None = None
     record_model: Any = None
     self_approval_org_admins_only: bool = False
+    organization_entry_guard: Callable[[Session, User, uuid.UUID, uuid.UUID, str], None] | None = None
+    refusal_states: tuple[str, ...] = ()
+    notifies_itself: str = ""
+    state_kinds: Mapping[str, str] = field(default_factory=dict)
+    access: StateAccess | None = None
 
 
 @dataclass(frozen=True)
@@ -2393,7 +3515,8 @@ class ArtefactChange:
         artefact_id: Its id.
         project_id: The project that owns it.
         kind: What happened: `"content_changed"` (a new version altered what the
-            artefact says) or `"archived"`.
+            artefact says), `"archived"`, `"withdrawn"` (it left force) or `"reinstated"` (it is back in force, or a draft
+            again).
         summary: One line for a human, e.g. the artefact's code and what changed.
         actor_id: Who made the change, or `None` for a system change.
     """
@@ -2401,7 +3524,7 @@ class ArtefactChange:
     artefact_type: str
     artefact_id: uuid.UUID
     project_id: uuid.UUID
-    kind: Literal["content_changed", "archived"]
+    kind: Literal["content_changed", "archived", "withdrawn", "reinstated"]
     summary: str
     actor_id: uuid.UUID | None
 
@@ -2751,6 +3874,8 @@ class ModuleDefinition:
             module in registry order.
         scheduled_jobs: `ModuleScheduledJob`s registered by
             `services.scheduler.start_scheduler`, id-prefixed with `key`.
+        job_kinds: `seams.BackgroundJobKind`s: files the module prepares in the background through the core queue
+            (`services.report_run_jobs`), with its retention, turn-taking, notification and download rules.
         org_bundle_hooks / no_org_bundle: `ModuleOrgBundleHooks` for the
             organisation bundle (`services.org_export`), or the reason there are none.
         project_bundle_hooks / no_project_bundle: `ModuleProjectBundleHooks` for
@@ -2786,6 +3911,8 @@ class ModuleDefinition:
             whose settings name a sub-type can refuse while it does. `project_id` is `None` for a change to the
             organisation's list and the project for a change to its own. Returns a block message (the endpoint answers
             409) or `None` (`run_subtype_removal_hooks`).
+        validate_subtype_disabling: Optional hook of the same shape run before a sub-type is disabled, for a module whose
+            policy requires a project to offer it (`run_subtype_disabling_hooks`).
         artefact_ids_in_organization: Optional `(db, organization_id)` returning
             the ids of this module's artefacts in the organisation, so
             `services.org_deletion` removes their polymorphic links, comments
@@ -2851,6 +3978,24 @@ class ModuleDefinition:
             list exportable (CSV, PDF, Word) and, where the provider has
             `create`/`update`, importable. Export has no exemption; a type that
             cannot be imported gives its reason.
+        record_copiers / not_copyable: `RecordCopier`s for a type that needs more than the generic copy (a table with
+            no `create`, rows of its own to copy such as a diagram's boxes, or a column a copy may be pointed at
+            another record through); every other type with a `RecordTableProvider.create` is copied through it, and a
+            type that cannot be copied gives its reason in `not_copyable` (`get_record_copiers`,
+            `get_not_copyable_types`).
+        not_abandonable: `{type: reason}` for a type whose records cannot be abandoned although a state of theirs is a
+            working state (the reason is required, as for `not_copyable`); `get_not_abandonable_types`. A type with no
+            working state needs no entry.
+        lifecycle_parts: `{type: LifecycleParts}` for a type whose records are made of other records that move with
+            it: approving the record can approve its parts in the same action and withdrawing it can offer to withdraw the
+            parts nothing else uses (`get_lifecycle_parts`).
+        status_follows: `{type: owner type}` for a type whose summary carries its owner record's status (a workflow step or a
+            state machine state follows its workflow or diagram); `dropped_states` of the type is the owner's, so the type is
+            left out wherever a dropped record is (`get_status_follows`).
+        retired_artefact_types: Maps a former record type name to the `RetiredArtefactType` that now holds its records. Every
+            place that reads a type name from input (a link, a filter, a bundle, a saved rule) resolves it through
+            `resolve_retired_type`; the name is never produced on output and is not a registered type
+            (`get_retired_artefact_types`).
         record_comments: Maps an artefact type to a `RecordCommentProvider` giving
             its records the generic comments (`get_record_comment_providers`).
         baseline_snapshots: Maps an artefact type to a `BaselineSnapshotProvider`
@@ -2861,13 +4006,28 @@ class ModuleDefinition:
             from one, the finder never offers it, no link type or traceability rule can name it and it has no link graph.
         not_creatable_from_links: `{type: reason}` for a type a person cannot
             author, so the Links panel never offers "Create new" for it.
+        seed_hooks / no_seed: `SeedHook`s that put the module's sample data into the demonstration and browser-test
+            datasets, or the reason there are none.
+        read_only_routes: `(method, route path template)` pairs for the module's POST routes that only read (a preview, a
+            search), so a template project's read-only guard (`services.template_guard`) lets them through.
         perf_generators / no_perf_generator: `PerfDatasetGenerator`s scaling a
             type's records in the performance tiers, or the reason there is none.
+        perf_policy: The `PerfPolicy` this module puts in force over a generated dataset, when it governs records.
+        no_screen / interface_gaps: `{"METHOD /path/glob": reason}` tables the interface coverage report
+            (`scripts/interface_coverage.py`, `services.interface_inventory`) reads. `no_screen` names operations
+            of this module that people never reach through a screen, each with its reason (an operation that
+            exists for MCP and API clients, a file served to the browser, an inbound callback); `interface_gaps`
+            names operations a screen has still to expose, each with the owner of the work. A glob uses `*` for
+            any characters; `{param}` is written as in the route.
         scaling_probes / no_scaling_probe: `ScalingProbe`s the scaling-shape guard
             uses, or the reason a type cannot be filled through the API.
         lifecycles: Maps an artefact type to its `LifecycleDefinition`; the type's transition functions call
             `services.lifecycles.check_move`, so a project's turned-off states and an organisation's required states
             apply on the server. A type with none keeps its fixed path.
+        approved_change: `{artefact type: kind}` (from `APPROVED_CHANGE_KINDS`) for each type of this module that has an
+            `approved` state: how an approved record is changed (`lock_and_supersede`, `new_version`, `revision_draft`,
+            `in_place`). The Withdraw guard and the consistency matrix read it; a test fails for a type that has an
+            approved state and no entry.
         overview_metrics / overview_widgets: `OverviewMetric`s (served as
             `<module_key>:<key>`) and `OverviewWidgetType`s for project overviews;
             evaluated only where the module is enabled.
@@ -2901,6 +4061,22 @@ class ModuleDefinition:
         principal_references: `PrincipalReference`s for columns holding a principal,
             so core can block deleting a group that owns records and reassign
             them. Actor fields (`created_by`) are not principals.
+        mcp_record_types: `{artefact type: McpRecordType}` naming the tools of this module that list, read, create,
+            edit and move the type's records, so the generic record tools reach the type with no tool code of its own
+            (`build_mcp_record_type_manifest`). Each type that has typed tools declares one; a test fails for a declared
+            type whose tools do not resolve.
+        no_mcp_record_type: `{type: reason}` for an artefact type the generic record tools do not reach: a record the typed
+            tools address through more than one identifier (a part of another record), or one with no tool at all. A test
+            fails for a type with neither an `mcp_record_types` entry nor a reason.
+        mcp_settings: `{key: McpSetting}`: the module's settings groups that `list_settings`, `get_setting` and
+            `update_setting` reach (`build_mcp_family_manifest`).
+        mcp_vocabularies: `{key: McpVocabulary}`: the module's entry lists that the generic vocabulary tools reach.
+        mcp_kept_typed: `{reason: local tool names}` for the tools no generic family serves. A tool is kept typed only
+            for a stated reason (a workflow with its own meaning, an analysis, a schema no generic tool can describe),
+            never because declaring it was awkward; `backend/tests/test_mcp_families.py` fails for a tool with neither a
+            family nor a reason here.
+        mcp_retire_report_tools: Whether the module's typed report tools are left out of the published list, so
+            `run_report` is the only way in (they stay callable through it).
         mcp_guidance: Markdown guidance for AI agents on this module's MCP tools,
             embedded in the generated `module-tools.md`; required when the module
             declares MCP tools. Omit per-tool parameter lists.
@@ -2919,6 +4095,10 @@ class ModuleDefinition:
             type whose projects can add to its vocabulary registers it, so a rule offers the project's own sub-types
             (`get_record_subtype_options`); without it a rule is offered `subtype_providers`' organisation-wide names.
         review_adapters: Maps an artefact type to the `ReviewAdapter` the review engine reads its schedule through.
+        review_dates: Maps an artefact type to a `ReviewDateSchedule`: the type can be given a review date and a reviewer in
+            the shared `record_reviews` table. The registry builds the type's `ReviewAdapter` from it
+            (`services.record_reviews.adapter_for`), so the type needs no column, query or reminder code of its own;
+            a type is declared here or in `review_adapters`, never both.
         lifecycles / no_lifecycle: `LifecycleDefinition`s for the record types that move through states, or `{type: reason}`
             for a registered type that does not (it has no status path, or the path is a part of another record). A backend
             test fails for a registered type with neither.
@@ -2932,6 +4112,9 @@ class ModuleDefinition:
             (`services.governance_seams.resolve_policy`).
         profile_contributors: `ProfileContributor`s: tables of policy rows a governance profile can own, counted, exported
             and imported by the profile mechanism without per-table code (`get_profile_contributors`).
+        profile_tables_not_in_file: Tables with a `profile_id` key to a governance profile that no contributor's rows
+            cover, by table name, each with the reason the policy file does not carry it (the profile's own reach, or a
+            choice a project makes). A test fails for a profile-owned table in neither this nor a contributor's `tables`.
         setup_file: `SetupFileDefinition`: the module's setup file (its configuration as named sections, exported and
             imported with a preview by `services.setup_files`, `get_setup_files`). `None` for a module with none.
         configuration_sections / no_configuration: `ConfigurationSection`s: the module's settings as a project reads them
@@ -2939,9 +4122,17 @@ class ModuleDefinition:
             A test fails for a module with neither.
         health_providers: `HealthProvider`s: how each of the module's record types reports its progress to the
             governance health view (`get_health_providers`; core registers the Requirement's and the Change Request's).
+        record_expectation_providers: `RecordExpectationProvider`s: the links and fields the module asks of a project's
+            records, told to whoever creates one (`get_record_expectation_providers`, `services.record_expectations`).
         rule_condition_fields: `RuleConditionField`s: record properties a traceability rule's "applies when" condition may
             test (`get_rule_condition_fields`); a module adds its own (a status, a classification) with no edit to the
             rule code.
+        rule_target_conditions: `RuleTargetCondition`s: conditions a traceability rule may put on the record at the other end
+            of a link, for the module's own record types (`get_rule_target_conditions`).
+        shell_reads: `PageRead`s of the module's routes the application shell asks for on every page (a navigation entry that
+            is shown only to some people), answered in the shell's combined read (`services.combined_reads`).
+        record_page_reads: `PageRead`s of the module's routes a record detail page asks for (a card the module adds to it),
+            answered in the record page's combined read.
         record_list_filters: `RecordListFilter`s: named filters every record list offers over any record type
             (`get_record_list_filters`, applied by `services.record_extensions`).
         record_column_contributors: `RecordColumnContributor`s: read-only columns added to every record type's list,
@@ -2953,6 +4144,13 @@ class ModuleDefinition:
             (`get_managed_group_providers`; granted and locked by `services.managed_grants`).
         hold_provider: A `ModuleHoldProvider` naming the projects in which the module stays switched on, with why
             (`project_module_hold`).
+        module_demands: `ModuleDemandProvider`s: the modules and parts a policy source of this module asks to be on in a
+            project. The binding ones are merged into each demanded module's hold (`project_module_hold`) and the rest are
+            reported (`project_module_demands`).
+        configuration_checks: `ProjectConfigurationCheck`s: facts about a project's configuration a policy can require
+            (`get_configuration_checks`; evaluated by `services.configuration_requirements`).
+        configuration_settings: `ProjectConfigurationSetting`s: project settings a governance profile can require, apply or
+            lock (`get_configuration_settings`; enforced by `services.configuration_enforcement`).
         definition_kinds: `ProjectDefinitionKind`s: the kinds of policy a project defines for itself that this module owns,
             so what limits project definitions covers them (`services.project_definitions`).
     """
@@ -2967,6 +4165,12 @@ class ModuleDefinition:
     roles: tuple[ModuleRoleDefinition, ...] = field(default=())
     frontend_manifest: ModuleFrontendManifest | None = None
     mcp_tools: tuple[McpToolDefinition, ...] = field(default=())
+    mcp_record_types: Mapping[str, McpRecordType] = field(default_factory=dict)
+    no_mcp_record_type: Mapping[str, str] = field(default_factory=dict)
+    mcp_settings: Mapping[str, McpSetting] = field(default_factory=dict)
+    mcp_vocabularies: Mapping[str, McpVocabulary] = field(default_factory=dict)
+    mcp_kept_typed: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    mcp_retire_report_tools: bool = False
     mcp_guidance: str = ""
     mcp_id_sources: Mapping[str, str] = field(default_factory=dict)
     models_import_path: str | None = None
@@ -2976,6 +4180,7 @@ class ModuleDefinition:
     get_global_router: Callable[[], APIRouter | None] | None = None
     resolve_file_owner_project_id: Callable[[Session, uuid.UUID], uuid.UUID | None] | None = None
     scheduled_jobs: tuple[ModuleScheduledJob, ...] = field(default=())
+    job_kinds: tuple[BackgroundJobKind, ...] = field(default=())
     org_bundle_hooks: ModuleOrgBundleHooks | None = None
     no_org_bundle: str | None = None
     project_bundle_hooks: ModuleProjectBundleHooks | None = None
@@ -2989,6 +4194,7 @@ class ModuleDefinition:
     validate_org_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
     validate_project_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
     validate_subtype_removal: Callable[[Session, str, uuid.UUID, uuid.UUID | None, str], str | None] | None = None
+    validate_subtype_disabling: Callable[[Session, str, uuid.UUID, uuid.UUID | None, str], str | None] | None = None
     artefact_types: tuple[str, ...] = field(default=())
     artefact_ids_in_organization: Callable[[Session, uuid.UUID], set[uuid.UUID]] | None = None
     subtype_providers: dict[str, Callable[[Session, uuid.UUID], list[str]]] = field(default_factory=dict)
@@ -3031,15 +4237,28 @@ class ModuleDefinition:
     report_snippets: tuple[ReportSnippet, ...] = field(default=())
     record_tables: dict[str, RecordTableProvider] = field(default_factory=dict)
     not_importable: dict[str, str] = field(default_factory=dict)
+    record_copiers: dict[str, RecordCopier] = field(default_factory=dict)
+    not_copyable: dict[str, str] = field(default_factory=dict)
+    not_abandonable: dict[str, str] = field(default_factory=dict)
+    lifecycle_parts: dict[str, LifecycleParts] = field(default_factory=dict)
+    status_follows: dict[str, str] = field(default_factory=dict)
+    retired_artefact_types: dict[str, RetiredArtefactType] = field(default_factory=dict)
     not_linkable: dict[str, str] = field(default_factory=dict)
     not_creatable_from_links: dict[str, str] = field(default_factory=dict)
     not_placeable: dict[str, str] = field(default_factory=dict)
     record_comments: dict[str, RecordCommentProvider] = field(default_factory=dict)
     baseline_snapshots: dict[str, BaselineSnapshotProvider] = field(default_factory=dict)
+    read_only_routes: frozenset[tuple[str, str]] = frozenset()
+    seed_hooks: tuple[SeedHook, ...] = ()
+    no_seed: str = ""
     perf_generators: dict[str, PerfDatasetGenerator] = field(default_factory=dict)
+    perf_policy: PerfPolicy | None = None
     scaling_probes: dict[str, ScalingProbe] = field(default_factory=dict)
     lifecycles: dict[str, LifecycleDefinition] = field(default_factory=dict)
+    approved_change: dict[str, str] = field(default_factory=dict)
     no_scaling_probe: dict[str, str] = field(default_factory=dict)
+    no_screen: dict[str, str] = field(default_factory=dict)
+    interface_gaps: dict[str, str] = field(default_factory=dict)
     no_perf_generator: dict[str, str] = field(default_factory=dict)
     overview_metrics: dict[str, OverviewMetric] = field(default_factory=dict)
     overview_widgets: dict[str, OverviewWidgetType] = field(default_factory=dict)
@@ -3051,18 +4270,27 @@ class ModuleDefinition:
         default_factory=dict
     )
     review_adapters: dict[str, ReviewAdapter] = field(default_factory=dict)
+    review_dates: dict[str, ReviewDateSchedule] = field(default_factory=dict)
     approval_gates: dict[str, ApprovalGateDefinition] = field(default_factory=dict)
     no_lifecycle: dict[str, str] = field(default_factory=dict)
     baseline_check_providers: tuple[BaselineCheckProvider, ...] = field(default=())
     policy_resolvers: tuple[PolicyResolver, ...] = field(default=())
     profile_contributors: tuple[ProfileContributor, ...] = field(default=())
+    profile_tables_not_in_file: Mapping[str, str] = field(default_factory=dict, compare=False)
     health_providers: tuple[HealthProvider, ...] = field(default=())
+    record_expectation_providers: tuple[RecordExpectationProvider, ...] = field(default=())
     rule_condition_fields: tuple[RuleConditionField, ...] = field(default=())
+    rule_target_conditions: tuple[RuleTargetCondition, ...] = field(default=())
+    shell_reads: tuple[PageRead, ...] = field(default=())
+    record_page_reads: tuple[PageRead, ...] = field(default=())
     record_list_filters: tuple[RecordListFilter, ...] = field(default=())
     record_column_contributors: tuple[RecordColumnContributor, ...] = field(default=())
     stage_workflow_references: Callable[[Session, uuid.UUID], list[str]] | None = None
     managed_group_providers: tuple[ManagedGroupProvider, ...] = field(default=())
     hold_provider: ModuleHoldProvider | None = None
+    module_demands: tuple[ModuleDemandProvider, ...] = field(default=())
+    configuration_checks: tuple[ProjectConfigurationCheck, ...] = field(default=())
+    configuration_settings: tuple[ProjectConfigurationSetting, ...] = field(default=())
     definition_kinds: tuple[ProjectDefinitionKind, ...] = field(default=())
     setup_file: SetupFileDefinition | None = None
     configuration_sections: tuple[ConfigurationSection, ...] = field(default=())
@@ -3094,19 +4322,34 @@ class ModuleDefinition:
         named += [(c.sub_component, f"baseline check {c.key!r}") for c in self.baseline_check_providers]
         named += [(c.sub_component, f"profile contributor {c.key!r}") for c in self.profile_contributors]
         named += [(h.sub_component, f"health provider {h.key!r}") for h in self.health_providers]
+        named += [(e.sub_component, f"record expectation provider {e.key!r}") for e in self.record_expectation_providers]
         named += [(f.sub_component, f"rule condition field {f.key!r}") for f in self.rule_condition_fields]
+        named += [(c.sub_component, f"configuration check {c.key!r}") for c in self.configuration_checks]
+        named += [(c.sub_component, f"configuration setting {c.key!r}") for c in self.configuration_settings]
         for sub_key, what in named:
             if sub_key is not None and sub_key not in declared:
                 raise ValueError(f"Module {self.key!r}: {what} names undeclared sub-component {sub_key!r}.")
         check_keys = [c.key for c in self.baseline_check_providers]
         if len(set(check_keys)) != len(check_keys):
             raise ValueError(f"Module {self.key!r}: duplicate baseline check key.")
+        configuration_check_keys = [c.key for c in self.configuration_checks]
+        if len(set(configuration_check_keys)) != len(configuration_check_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate configuration check key.")
+        configuration_setting_keys = [c.key for c in self.configuration_settings]
+        if len(set(configuration_setting_keys)) != len(configuration_setting_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate configuration setting key.")
         health_keys = [h.key for h in self.health_providers]
         if len(set(health_keys)) != len(health_keys):
             raise ValueError(f"Module {self.key!r}: duplicate health provider key.")
+        expectation_keys = [e.key for e in self.record_expectation_providers]
+        if len(set(expectation_keys)) != len(expectation_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate record expectation provider key.")
         field_keys = [f.key for f in self.rule_condition_fields]
         if len(set(field_keys)) != len(field_keys):
             raise ValueError(f"Module {self.key!r}: duplicate rule condition field key.")
+        condition_keys = [c.key for c in self.rule_target_conditions]
+        if len(set(condition_keys)) != len(condition_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate rule target condition key.")
         contributor_keys = [c.key for c in self.profile_contributors]
         if len(set(contributor_keys)) != len(contributor_keys):
             raise ValueError(f"Module {self.key!r}: duplicate profile contributor key.")
@@ -3300,6 +4543,38 @@ def build_registry(*, force: bool = False) -> dict[str, ModuleDefinition]:
     return registry
 
 
+def nav_group_problems(registry: Mapping[str, ModuleDefinition] | None = None) -> list[str]:
+    """Describes every inconsistency between the page groups the modules declare.
+
+    Entries that share a group key must agree on its label, and the entries of one group must not share an `order`,
+    so the tab strip and the rail entry read the same wherever the members come from.
+
+    Args:
+        registry: The modules to check; the merged registry when omitted.
+
+    Returns:
+        One sentence per problem; empty when the groups are consistent.
+    """
+    modules = registry if registry is not None else get_module_registry()
+    labels: dict[str, str] = {}
+    orders: dict[tuple[str, int], str] = {}
+    problems: list[str] = []
+    for module_key, definition in modules.items():
+        manifest = definition.frontend_manifest
+        if manifest is None:
+            continue
+        for entry in manifest.all_nav_entries():
+            group = entry.group
+            if group is None:
+                continue
+            if labels.setdefault(group.key, group.label) != group.label:
+                problems.append(f"Page group {group.key!r} has two labels: {labels[group.key]!r} and {group.label!r}.")
+            holder = orders.setdefault((group.key, group.order), f"{module_key}:{entry.nav_path}")
+            if holder != f"{module_key}:{entry.nav_path}":
+                problems.append(f"Page group {group.key!r} gives order {group.order} to {holder!r} and {module_key}:{entry.nav_path!r}.")
+    return problems
+
+
 def get_module_registry() -> dict[str, ModuleDefinition]:
     """Returns the merged module registry, building it (without forcing a
     rebuild) if it hasn't been built yet this process."""
@@ -3310,6 +4585,40 @@ def get_module(module_key: str) -> ModuleDefinition | None:
     """Returns the registered `ModuleDefinition` for `module_key`, or
     `None` if no module with that key is registered."""
     return get_module_registry().get(module_key)
+
+
+# A page asks for the state of every module at once, so each tier below is read whole, in one statement for all the
+# modules, and shared by the questions that follow. The mappings are kept, so a caller never changes one.
+
+
+@lookup_memo
+def _organization_entitlements(db: Session, organization_id: uuid.UUID) -> Mapping[str, OrganizationModuleEntitlement]:
+    """The organisation's own `OrganizationModuleEntitlement` rows by module key."""
+    from app.models.module import OrganizationModuleEntitlement
+
+    rows = db.scalars(  # query-order-ok: a mapping by unique key
+        select(OrganizationModuleEntitlement).where(OrganizationModuleEntitlement.organization_id == organization_id)
+    )
+    return {row.module_key: row for row in rows}
+
+
+@lookup_memo
+def _organization_module_rows(db: Session, organization_id: uuid.UUID) -> Mapping[str, OrganizationModuleEnablement]:
+    """The organisation's own `OrganizationModuleEnablement` rows by module key."""
+    from app.models.module import OrganizationModuleEnablement
+
+    rows = db.scalars(  # query-order-ok: a mapping by unique key
+        select(OrganizationModuleEnablement).where(OrganizationModuleEnablement.organization_id == organization_id)
+    )
+    return {row.module_key: row for row in rows}
+
+
+@lookup_memo
+def _server_module_defaults(db: Session) -> Mapping[str, ServerModuleDefault]:
+    """The server's `ServerModuleDefault` rows by module key. A module without one falls to its own `default_enabled`."""
+    from app.models.module import ServerModuleDefault
+
+    return {row.module_key: row for row in db.scalars(select(ServerModuleDefault))}  # query-order-ok: a mapping by unique key
 
 
 @lookup_memo
@@ -3331,15 +4640,9 @@ def is_module_entitled(db: Session, organization_id: uuid.UUID, module_key: str)
     # Deferred import: avoids an unnecessary top-level coupling for a registry
     # whose other functions do not need `app.models.organization`.
     from app.models.enums import ModuleEntitlementPolicy
-    from app.models.module import OrganizationModuleEntitlement
     from app.models.organization import ServerSettings
 
-    override = db.scalar(
-        select(OrganizationModuleEntitlement).where(
-            OrganizationModuleEntitlement.organization_id == organization_id,
-            OrganizationModuleEntitlement.module_key == module_key,
-        )
-    )
+    override = _organization_entitlements(db, organization_id).get(module_key)
     if override is not None:
         return override.entitled
 
@@ -3374,30 +4677,13 @@ def is_module_enabled(db: Session, organization_id: uuid.UUID, module_key: str) 
     if not is_module_entitled(db, organization_id, module_key):
         return False
 
-    from app.models.module import OrganizationModuleEnablement
-
-    override = db.scalar(
-        select(OrganizationModuleEnablement).where(
-            OrganizationModuleEnablement.organization_id == organization_id,
-            OrganizationModuleEnablement.module_key == module_key,
-        )
-    )
+    override = _organization_module_rows(db, organization_id).get(module_key)
     if override is not None:
         return override.enabled
-    server_default = _server_module_default(db, module_key)
+    server_default = _server_module_defaults(db).get(module_key)
     if server_default is not None:
         return server_default.org_enabled
     return definition.default_enabled
-
-
-@lookup_memo
-def _server_module_default(db: Session, module_key: str):
-    """Returns the `ServerModuleDefault` row for `module_key`, or `None` when
-    the server has no explicit default for it (the registry's own
-    `default_enabled` then applies)."""
-    from app.models.module import ServerModuleDefault
-
-    return db.scalar(select(ServerModuleDefault).where(ServerModuleDefault.module_key == module_key))
 
 
 @lookup_memo
@@ -3424,47 +4710,50 @@ def resolve_default_project_enabled(db: Session, organization_id: uuid.UUID, mod
     if definition is None:
         return False
 
-    from app.models.module import OrganizationModuleEnablement
-
-    row = db.scalar(
-        select(OrganizationModuleEnablement).where(
-            OrganizationModuleEnablement.organization_id == organization_id,
-            OrganizationModuleEnablement.module_key == module_key,
-        )
-    )
+    row = _organization_module_rows(db, organization_id).get(module_key)
     if row is not None:
         return row.default_project_enabled
-    server_default = _server_module_default(db, module_key)
+    server_default = _server_module_defaults(db).get(module_key)
     if server_default is not None:
         return server_default.project_default_enabled
     return definition.default_enabled
 
 
 @lookup_memo
-def _project_module_override(db: Session, project_id: uuid.UUID, module_key: str):
-    """The project's own `ProjectModuleEnablement` row for `module_key`, or `None`."""
+def _project_module_rows(db: Session, project_id: uuid.UUID) -> Mapping[str, ProjectModuleEnablement]:
+    """The project's own `ProjectModuleEnablement` rows by module key."""
     from app.models.module import ProjectModuleEnablement
 
-    return db.scalar(
-        select(ProjectModuleEnablement).where(
-            ProjectModuleEnablement.project_id == project_id,
-            ProjectModuleEnablement.module_key == module_key,
-        )
+    rows = db.scalars(  # query-order-ok: a mapping by unique key
+        select(ProjectModuleEnablement).where(ProjectModuleEnablement.project_id == project_id)
     )
+    return {row.module_key: row for row in rows}
 
 
 @lookup_memo
-def _project_subcomponent_override(db: Session, project_id: uuid.UUID, module_key: str, subcomponent_key: str):
-    """The project's own `ProjectModuleSubComponentEnablement` row for one sub-component, or `None`."""
+def _project_subcomponent_rows(
+    db: Session, project_id: uuid.UUID,
+) -> Mapping[tuple[str, str], ProjectModuleSubComponentEnablement]:
+    """The project's own `ProjectModuleSubComponentEnablement` rows by (module key, sub-component key)."""
     from app.models.module import ProjectModuleSubComponentEnablement
 
-    return db.scalar(
-        select(ProjectModuleSubComponentEnablement).where(
-            ProjectModuleSubComponentEnablement.project_id == project_id,
-            ProjectModuleSubComponentEnablement.module_key == module_key,
-            ProjectModuleSubComponentEnablement.subcomponent_key == subcomponent_key,
-        )
+    rows = db.scalars(  # query-order-ok: a mapping by unique key
+        select(ProjectModuleSubComponentEnablement).where(ProjectModuleSubComponentEnablement.project_id == project_id)
     )
+    return {(row.module_key, row.subcomponent_key): row for row in rows}
+
+
+@lookup_memo
+def _organization_subcomponent_rows(
+    db: Session, organization_id: uuid.UUID,
+) -> Mapping[tuple[str, str], OrganizationModuleSubComponentDefault]:
+    """The organisation's own `OrganizationModuleSubComponentDefault` rows by (module key, sub-component key)."""
+    from app.models.module import OrganizationModuleSubComponentDefault
+
+    rows = db.scalars(  # query-order-ok: a mapping by unique key
+        select(OrganizationModuleSubComponentDefault).where(OrganizationModuleSubComponentDefault.organization_id == organization_id)
+    )
+    return {(row.module_key, row.subcomponent_key): row for row in rows}
 
 
 @lookup_memo
@@ -3520,7 +4809,7 @@ def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key
     if not is_module_enabled(db, organization_id, module_key):
         return False
 
-    project_override = _project_module_override(db, project_id, module_key)
+    project_override = _project_module_rows(db, project_id).get(module_key)
     # Floor already confirmed True above — a project's own choice is
     # symmetric from here: it may widen past the organisation's own
     # `default_project_enabled`, or narrow below it, either way.
@@ -3530,9 +4819,42 @@ def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key
 
 
 @lookup_memo
+def project_module_demands(db: Session, project_id: uuid.UUID) -> dict[str, ModuleDemand]:
+    """What the policy sources of every module ask to be on in the project (`ModuleDefinition.module_demands`), merged per
+    demanded module: the sources of every provider, the union of the parts asked for, and binding when any source is.
+
+    Args:
+        db: An active database session.
+        project_id: The project.
+
+    Returns:
+        `{module key: demand}`, for the registered modules only; empty when no provider asks anything.
+    """
+    merged: dict[str, ModuleDemand] = {}
+    for definition in get_module_registry().values():
+        for provider in definition.module_demands:
+            for module_key, demand in provider.for_project(db, project_id).items():
+                if get_module(module_key) is not None:
+                    merged[module_key] = merged_demand(merged.get(module_key), demand, provider.source_label)
+    return merged
+
+
+def merged_demand(first: ModuleDemand | None, second: ModuleDemand, provider_label: str) -> ModuleDemand:
+    """Two demands on one module as one: sources in order without repeats, parts united, binding when either is."""
+    if first is None:
+        return ModuleDemand(
+            second.sources, second.sub_components, second.binding, second.source_label or provider_label,
+        )
+    return ModuleDemand(
+        tuple(dict.fromkeys((*first.sources, *second.sources))), first.sub_components | second.sub_components,
+        first.binding or second.binding, first.source_label,
+    )
+
+
+@lookup_memo
 def project_module_hold(db: Session, project_id: uuid.UUID, module_key: str) -> ModuleHold | None:
-    """What keeps `module_key` switched on in the project (`ModuleDefinition.hold_provider`), with the sub-components
-    kept on and everything they require.
+    """What keeps `module_key` switched on in the project (`ModuleDefinition.hold_provider` and the binding demands of
+    `ModuleDefinition.module_demands`), with the sub-components kept on and everything they require.
 
     The organisation's floor is not judged here: a caller that needs the effective state asks
     `is_module_enabled_for_project`, which applies the floor first.
@@ -3543,15 +4865,65 @@ def project_module_hold(db: Session, project_id: uuid.UUID, module_key: str) -> 
         module_key: The module's registry key.
 
     Returns:
-        The hold, or `None` when nothing keeps the module on or it declares no `hold_provider`.
+        The hold, or `None` when nothing keeps the module on.
     """
     definition = get_module(module_key)
-    if definition is None or definition.hold_provider is None:
+    if definition is None:
         return None
-    hold = definition.hold_provider.for_project(db, project_id)
-    if hold is None:
+    own = definition.hold_provider.for_project(db, project_id) if definition.hold_provider is not None else None
+    demand = project_module_demands(db, project_id).get(module_key)
+    if demand is not None and not demand.binding:
+        demand = None
+    if own is None and demand is None:
         return None
-    return ModuleHold(hold.sources, with_required_sub_components(definition, hold.sub_components), hold.source_label)
+    if own is None:
+        assert demand is not None
+        return ModuleHold(demand.sources, with_required_sub_components(definition, demand.sub_components), demand.source_label)
+    if demand is None:
+        return ModuleHold(own.sources, with_required_sub_components(definition, own.sub_components), own.source_label)
+    sources = tuple(dict.fromkeys((*own.sources, *demand.sources)))
+    return ModuleHold(
+        sources, with_required_sub_components(definition, own.sub_components | demand.sub_components),
+        own.source_label if own.source_label == demand.source_label else None,
+    )
+
+
+def is_on_with_hold(
+    db: Session, project_id: uuid.UUID, module_key: str, subcomponent_key: str, hold: ModuleHold | None,
+) -> bool:
+    """`is_module_subcomponent_enabled` for a caller that already knows what keeps the module on. It never asks for the
+    holds or demands on a module, so a provider of them may call it.
+
+    Args:
+        db: An active database session.
+        project_id: The project.
+        module_key: The module's registry key.
+        subcomponent_key: The sub-component's declared key.
+        hold: What keeps the module on in the project, or `None`.
+
+    Returns:
+        Whether the sub-component, everything it requires and the module are on.
+    """
+    from app.services.rbac import _project_organization_id
+
+    organization_id = _project_organization_id(db, project_id)
+    definition = get_module(module_key)
+    if organization_id is None or definition is None or not is_module_enabled(db, organization_id, module_key):
+        return False
+    override = _project_module_rows(db, project_id).get(module_key)
+    own = override.enabled if override is not None else resolve_default_project_enabled(db, organization_id, module_key)
+    if not own and hold is None:
+        return False
+    held = frozenset() if hold is None else with_required_sub_components(definition, hold.sub_components)
+    rows = _project_subcomponent_rows(db, project_id)
+    for key in with_required_sub_components(definition, {subcomponent_key}) or {subcomponent_key}:
+        state = resolve_org_subcomponent_state(db, organization_id, module_key, key)
+        if state is None or not state[0]:
+            return False
+        row = rows.get((module_key, key))
+        if not (row.enabled if row is not None else state[1]) and key not in held:
+            return False
+    return True
 
 
 def with_required_sub_components(definition: ModuleDefinition, keys: Collection[str]) -> frozenset[str]:
@@ -3603,15 +4975,7 @@ def resolve_org_subcomponent_state(
     if subcomponent is None:
         return None
 
-    from app.models.module import OrganizationModuleSubComponentDefault
-
-    row = db.scalar(
-        select(OrganizationModuleSubComponentDefault).where(
-            OrganizationModuleSubComponentDefault.organization_id == organization_id,
-            OrganizationModuleSubComponentDefault.module_key == module_key,
-            OrganizationModuleSubComponentDefault.subcomponent_key == subcomponent_key,
-        )
-    )
+    row = _organization_subcomponent_rows(db, organization_id).get((module_key, subcomponent_key))
     if row is not None:
         return row.enabled, row.default_project_enabled
     return subcomponent.default_enabled, subcomponent.default_enabled
@@ -3677,7 +5041,7 @@ def _project_subcomponent_in_effect(
     if definition.organization_only:
         own = True
     else:
-        project_override = _project_subcomponent_override(db, project_id, module_key, subcomponent_key)
+        project_override = _project_subcomponent_rows(db, project_id).get((module_key, subcomponent_key))
         own = project_override.enabled if project_override is not None else org_default_project_enabled
         if not own:
             hold = project_module_hold(db, project_id, module_key)
@@ -4325,6 +5689,20 @@ def run_subtype_removal_hooks(
     return None
 
 
+def run_subtype_disabling_hooks(
+    db: Session, artefact_type: str, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str,
+) -> str | None:
+    """`run_subtype_removal_hooks` for disabling a sub-type: calls every registered module's `validate_subtype_disabling`
+    hook and returns the first block message, or `None` if every module allows it."""
+    for definition in get_module_registry().values():
+        if definition.validate_subtype_disabling is None:
+            continue
+        message = definition.validate_subtype_disabling(db, artefact_type, organization_id, project_id, name)
+        if message is not None:
+            return message
+    return None
+
+
 def get_module_principal_references() -> list[PrincipalReference]:
     """Every registered module's `principal_references`, in registry order.
 
@@ -4647,8 +6025,58 @@ def get_artefact_summary(db: Session, artefact_type: str, artefact_id: uuid.UUID
     if found is None:
         return None
     definition, provider = found
-    summary = provider.get(db, artefact_id)
+    memo = _module_state_memo.get()
+    summary = None if memo is None else memo.get(("primed_summaries", artefact_type), {}).get(artefact_id)
+    if summary is None:
+        summary = provider.get(db, artefact_id)
     if summary is None or not is_module_enabled_for_project(db, summary.project_id, definition.key):
+        return None
+    return summary
+
+
+def prime_artefact_summaries(db: Session, project: Project, artefact_type: str, ids: Collection[uuid.UUID]) -> None:
+    """Reads the summaries of many records of one type together, for `get_artefact_summary` to answer from.
+
+    It only has an effect inside a `memoize_module_state()` block (an export asks for the far end of each link one at a
+    time). A record `project` cannot see is not kept, so asking for it reads it as usual.
+
+    Args:
+        db: Active session (read only).
+        project: The project the records are expected to belong to.
+        artefact_type: A registered artefact type; one no module provides is ignored.
+        ids: The records about to be asked for.
+    """
+    memo = _module_state_memo.get()
+    if memo is None:
+        return
+    known = memo.setdefault(("primed_summaries", artefact_type), {})
+    missing = [i for i in ids if i not in known]
+    known.update({s.id: s for s in read_artefact_summaries_for_bundle(db, project, artefact_type, missing)})
+
+
+def get_organization_artefact_summary(
+    db: Session, organization_id: uuid.UUID, artefact_type: str, artefact_id: uuid.UUID,
+) -> ArtefactSummary | None:
+    """A module-neutral summary of one record the organisation itself owns, via its owning module's provider.
+
+    Args:
+        db: An active database session.
+        organization_id: The organisation that must own the record, and must have the module enabled.
+        artefact_type: A registered artefact type that can be organisation-owned.
+        artefact_id: The record's id.
+
+    Returns:
+        The summary, or `None` when no module provides the type, the module is disabled for the organisation, the
+        record does not exist or another organisation owns it.
+    """
+    found = _summary_provider_for(artefact_type)
+    if found is None:
+        return None
+    definition, provider = found
+    if not is_module_enabled(db, organization_id, definition.key):
+        return None
+    summary = provider.get(db, artefact_id)
+    if summary is None or summary.project_id is not None or summary.organization_id != organization_id:
         return None
     return summary
 
@@ -4931,6 +6359,85 @@ def get_not_importable_types() -> dict[str, str]:
     return reasons
 
 
+def get_record_copiers() -> dict[str, RecordCopier]:
+    """Every `RecordCopier` by artefact type: the core types' and each module's (a type claimed twice keeps the first)."""
+    from app.services.change_request_copy import CHANGE_REQUEST_COPIER
+
+    merged: dict[str, RecordCopier] = {"change_request": CHANGE_REQUEST_COPIER}
+    for definition in get_module_registry().values():
+        for artefact_type, copier in definition.record_copiers.items():
+            merged.setdefault(artefact_type, copier)
+    return merged
+
+
+def get_not_copyable_types() -> dict[str, str]:
+    """`{artefact type: reason}` for every type left without Copy: a core type's
+    (`services.record_tables_core.CORE_NOT_COPYABLE`) and each module's `not_copyable`."""
+    from app.services.record_tables_core import CORE_NOT_COPYABLE
+
+    reasons: dict[str, str] = dict(CORE_NOT_COPYABLE)
+    for definition in get_module_registry().values():
+        reasons.update(definition.not_copyable)
+    return reasons
+
+
+def get_retired_artefact_types() -> dict[str, RetiredArtefactType]:
+    """Every former record type name and what it became, over all registered modules."""
+    merged: dict[str, RetiredArtefactType] = {}
+    for definition in get_module_registry().values():
+        merged.update(definition.retired_artefact_types)
+    return merged
+
+
+def resolve_retired_type(artefact_type: str) -> tuple[str, str | None]:
+    """The registered type (and sub-type) a type name read from input stands for.
+
+    Args:
+        artefact_type: A type name from a request, a file or a saved definition.
+
+    Returns:
+        `(type, subtype)`: the name itself and `None` when it is not retired, else the type that holds the records now and
+        the sub-type the former type became.
+    """
+    retired = get_retired_artefact_types().get(artefact_type)
+    if retired is None:
+        return artefact_type, None
+    return retired.into, retired.subtype
+
+
+def resolve_retired_type_name(artefact_type: str) -> str:
+    """`resolve_retired_type` for a caller that needs only the type."""
+    return resolve_retired_type(artefact_type)[0]
+
+
+def get_lifecycle_parts() -> dict[str, LifecycleParts]:
+    """Every `LifecycleParts` by record type, over all registered modules (a type claimed twice keeps the first)."""
+    merged: dict[str, LifecycleParts] = {}
+    for definition in get_module_registry().values():
+        for artefact_type, parts in definition.lifecycle_parts.items():
+            merged.setdefault(artefact_type, parts)
+    return merged
+
+
+def get_not_abandonable_types() -> dict[str, str]:
+    """`{artefact type: reason}` for every type whose working states offer no Abandon: the core types'
+    (`services.lifecycles_core.CORE_NOT_ABANDONABLE`) and each module's `not_abandonable`."""
+    from app.services.lifecycles_core import CORE_NOT_ABANDONABLE
+
+    reasons: dict[str, str] = dict(CORE_NOT_ABANDONABLE)
+    for definition in get_module_registry().values():
+        reasons.update(definition.not_abandonable)
+    return reasons
+
+
+def get_status_follows() -> dict[str, str]:
+    """`{artefact type: owner type}` for every type whose summary carries its owner's status (`ModuleDefinition.status_follows`)."""
+    follows: dict[str, str] = {}
+    for definition in get_module_registry().values():
+        follows.update(definition.status_follows)
+    return follows
+
+
 def get_not_placeable_types() -> dict[str, str]:
     """`{artefact type: reason}` for every type a module declared cannot be placed in a component (no core type is
     among them)."""
@@ -4982,6 +6489,33 @@ def get_not_creatable_from_links_types() -> dict[str, str]:
     return reasons
 
 
+def get_seed_hooks(target: str, phase: str) -> list[SeedHook]:
+    """Every module's hooks for one phase of one seed script, in the order they run.
+
+    Args:
+        target: `"demo"`, `"e2e"` or `"repo_demo"`.
+        phase: A phase name from `app.seeding.context.PHASES`.
+
+    Returns:
+        The matching hooks, ascending by `order` then by module key.
+    """
+    found = [
+        (hook.order, key, hook)
+        for key, definition in get_module_registry().items()
+        for hook in definition.seed_hooks
+        if hook.target == target and hook.phase == phase
+    ]
+    return [hook for _order, _key, hook in sorted(found, key=lambda item: (item[0], item[1]))]
+
+
+def get_module_read_only_routes() -> frozenset[tuple[str, str]]:
+    """Every module's `read_only_routes`: the mutating-method routes that only read, as `(method, path template)`."""
+    routes: set[tuple[str, str]] = set()
+    for definition in get_module_registry().values():
+        routes |= definition.read_only_routes
+    return frozenset(routes)
+
+
 def get_perf_generators() -> dict[str, PerfDatasetGenerator]:
     """Every registered artefact type's `PerfDatasetGenerator`: the core types'
     (`services.perf_dataset.core`) plus each module's `perf_generators`. A type claimed twice keeps the first."""
@@ -4992,6 +6526,11 @@ def get_perf_generators() -> dict[str, PerfDatasetGenerator]:
         for artefact_type, generator in definition.perf_generators.items():
             merged.setdefault(artefact_type, generator)
     return merged
+
+
+def get_perf_policies() -> list[PerfPolicy]:
+    """Every registered module's `PerfPolicy`, in registry order."""
+    return [definition.perf_policy for definition in get_module_registry().values() if definition.perf_policy is not None]
 
 
 def get_no_perf_generator_types() -> dict[str, str]:
@@ -5026,6 +6565,109 @@ def get_lifecycles() -> dict[str, tuple[str, LifecycleDefinition]]:
     return merged
 
 
+def approved_states(artefact_type: str) -> frozenset[str] | None:
+    """The states of `artefact_type` that count as passed approval (`LifecycleDefinition.state_kinds`): the `approved`
+    states, and the `completed` ones of a type that has an approved state. `None` for a type with no approved state, which a
+    rule never judges as approved or not approved."""
+    entry = get_lifecycles().get(artefact_type)
+    if entry is None:
+        return None
+    kinds = entry[1].state_kinds
+    states = frozenset(state for state, kind in kinds.items() if kind == STATE_KIND_APPROVED)
+    if not states:
+        return None
+    # A Completed record has passed approval too (it finished while in force); a Withdrawn, Abandoned or Rejected one has not.
+    return states | frozenset(state for state, kind in kinds.items() if kind == STATE_KIND_COMPLETED)
+
+
+def states_of_kind(artefact_type: str, kind: str) -> frozenset[str]:
+    """The states of `artefact_type` that carry `kind` (`LifecycleDefinition.state_kinds`); empty for a type with no
+    lifecycle or no such state."""
+    entry = get_lifecycles().get(artefact_type)
+    if entry is None:
+        return frozenset()
+    return frozenset(state for state, k in entry[1].state_kinds.items() if k == kind)
+
+
+def end_states(artefact_type: str) -> frozenset[str]:
+    """The states of `artefact_type` that are an end (Completed, Withdrawn, Abandoned or Rejected), read from its lifecycle's
+    state kinds; empty for a type with no lifecycle."""
+    entry = get_lifecycles().get(artefact_type)
+    if entry is None:
+        return frozenset()
+    return frozenset(state for state, k in entry[1].state_kinds.items() if k in END_STATE_KINDS)
+
+
+def working_states(definition: LifecycleDefinition) -> frozenset[str]:
+    """The working states of a lifecycle: every state of kind `draft` or `under_review` and every state with no kind that is
+    not an end or an in-force state, so a record in one is not yet relied on and Abandon is offered from it.
+
+    Args:
+        definition: The type's lifecycle.
+
+    Returns:
+        The working states (`transitions` keys and targets together, so an off-path state counts).
+    """
+    states = set(definition.transitions) | {t for targets in definition.transitions.values() for t in targets}
+    states |= set(definition.path)
+    return frozenset(
+        s for s in states
+        if definition.state_kinds.get(s) in (None, STATE_KIND_DRAFT, STATE_KIND_UNDER_REVIEW)
+    )
+
+
+def open_states(artefact_type: str) -> frozenset[str] | None:
+    """The states in which a record is open: every state of the type that is not an end state. `None` for a type with no
+    lifecycle, which has no states to open or close.
+
+    Args:
+        artefact_type: The registered record type.
+    """
+    entry = get_lifecycles().get(artefact_type)
+    if entry is None:
+        return None
+    definition = entry[1]
+    states = set(definition.transitions) | {t for ts in definition.transitions.values() for t in ts} | set(definition.path)
+    return frozenset(s for s in states if definition.state_kinds.get(s) not in END_STATE_KINDS)
+
+
+def dropped_states(artefact_type: str) -> frozenset[str]:
+    """The states of `artefact_type` whose kind is Withdrawn or Abandoned (empty for a type with no lifecycle). A type in
+    `status_follows` has its owner's."""
+    entry = get_lifecycles().get(get_status_follows().get(artefact_type, artefact_type))
+    if entry is None:
+        return frozenset()
+    return frozenset(s for s, k in entry[1].state_kinds.items() if k in DROPPED_STATE_KINDS)
+
+
+def summary_is_dropped(artefact_type: str, summary: ArtefactSummary) -> bool:
+    """Whether a record's summary says it was dropped (Withdrawn or Abandoned), so a count, a coverage measure or a link
+    picker leaves it out."""
+    return summary.status is not None and summary.status in dropped_states(artefact_type)
+
+
+def without_dropped(artefact_type: str, summaries: Iterable[ArtefactSummary]) -> list[ArtefactSummary]:
+    """The summaries that `summary_is_dropped` does not leave out, with the type's lifecycle read once for all of them."""
+    dropped = dropped_states(artefact_type)
+    return [s for s in summaries if s.status not in dropped]
+
+
+def state_kind(artefact_type: str, state: str) -> str | None:
+    """The kind `state` carries in `artefact_type`'s lifecycle, or `None` for a working state or an unregistered type."""
+    entry = get_lifecycles().get(artefact_type)
+    return None if entry is None else entry[1].state_kinds.get(state)
+
+
+def get_approved_change() -> dict[str, str]:
+    """`{artefact type: how an approved record is changed}` over core and every module (`ModuleDefinition.approved_change`)."""
+    from app.services.lifecycles_core import CORE_APPROVED_CHANGE
+
+    merged: dict[str, str] = dict(CORE_APPROVED_CHANGE)
+    for definition in get_module_registry().values():
+        merged.update(definition.approved_change)
+    return merged
+
+
 def get_no_lifecycle_types() -> dict[str, str]:
     """`{artefact type: reason}` for every type a module or core declared has no lifecycle."""
     from app.services.lifecycles_core import CORE_NO_LIFECYCLE
@@ -5042,6 +6684,24 @@ def get_module_approval_gates() -> dict[str, tuple[str, ApprovalGateDefinition]]
     for key, definition in get_module_registry().items():
         for artefact_type, gate in definition.approval_gates.items():
             merged.setdefault(artefact_type, (key, gate))
+    return merged
+
+
+def get_no_screen_operations() -> dict[str, tuple[str, str]]:
+    """`{operation glob: (module key, reason)}` for every module's `no_screen` declarations."""
+    merged: dict[str, tuple[str, str]] = {}
+    for key, definition in get_module_registry().items():
+        for pattern, reason in definition.no_screen.items():
+            merged.setdefault(pattern, (key, reason))
+    return merged
+
+
+def get_interface_gaps() -> dict[str, tuple[str, str]]:
+    """`{operation glob: (module key, note)}` for every module's `interface_gaps` declarations."""
+    merged: dict[str, tuple[str, str]] = {}
+    for key, definition in get_module_registry().items():
+        for pattern, note in definition.interface_gaps.items():
+            merged.setdefault(pattern, (key, note))
     return merged
 
 
@@ -5132,11 +6792,17 @@ def artefact_type_enabled_for_org(db: Session, artefact_type: str, organization_
     return is_module_enabled(db, organization_id, definition.key)
 
 
+#: The name of the general row of a per-type policy (`ALL_TYPES`).
+ALL_TYPES_LABEL = "All record types"
+
+
 def get_artefact_type_label(artefact_type: str) -> str:
     """The singular display name of `artefact_type`: a core type's built-in
     label, else the owning module's `artefact_type_labels` entry, else the
     type string title-cased (`"open_question"` -> `"Open question"`). A type the
     project being read renames takes its name there (`services.reading_terms`)."""
+    if artefact_type == ALL_TYPES:
+        return ALL_TYPES_LABEL
     label = _CORE_ARTEFACT_TYPE_LABELS.get(artefact_type)
     if label is not None:
         return reading_terms.type_name(artefact_type, label)
@@ -5488,19 +7154,56 @@ def get_record_subtype_options(
 
 def get_review_adapters() -> dict[str, tuple[str, ReviewAdapter]]:
     """`{artefact type: (module key, ReviewAdapter)}` for every type with a review schedule: the core types' (module key
-    `""`, `services.reviews`) and each module's `review_adapters`. A type claimed twice keeps the first."""
+    `""`, `services.reviews`), each module's `review_adapters` and the adapter built for each module `review_dates`
+    entry. A type claimed twice keeps the first."""
+    from app.services.record_reviews import adapter_for
     from app.services.reviews import CORE_REVIEW_ADAPTERS
 
     merged: dict[str, tuple[str, ReviewAdapter]] = {t: ("", a) for t, a in CORE_REVIEW_ADAPTERS.items()}
     for key, definition in get_module_registry().items():
         for artefact_type, adapter in definition.review_adapters.items():
             merged.setdefault(artefact_type, (key, adapter))
+        for artefact_type, schedule in definition.review_dates.items():
+            merged.setdefault(artefact_type, (key, adapter_for(artefact_type, schedule)))
     return merged
+
+
+def get_review_date_schedules() -> dict[str, tuple[str, ReviewDateSchedule]]:
+    """`{artefact type: (module key, ReviewDateSchedule)}` for every type that keeps its review date in the shared
+    `record_reviews` table."""
+    return {
+        artefact_type: (key, schedule)
+        for key, definition in get_module_registry().items()
+        for artefact_type, schedule in definition.review_dates.items()
+    }
 
 
 def get_baseline_check_providers() -> list[tuple[str, BaselineCheckProvider]]:
     """Every module's `baseline_check_providers` as `(module_key, provider)` in registry order."""
     return [(key, provider) for key, definition in get_module_registry().items() for provider in definition.baseline_check_providers]
+
+
+def get_configuration_checks() -> dict[str, tuple[str, ProjectConfigurationCheck]]:
+    """Every module's `configuration_checks` as `{"<module key>:<check key>": (module key, check)}` in registry order."""
+    return {
+        f"{key}:{check.key}": (key, check)
+        for key, definition in get_module_registry().items() for check in definition.configuration_checks
+    }
+
+
+def get_configuration_settings() -> dict[str, tuple[str, ProjectConfigurationSetting]]:
+    """Every project setting a profile can require as `{"<module key>:<key>": (module key, setting)}`: the core settings
+    (`services.configuration_settings_core`, module key `core`) first, then each module's `configuration_settings` in
+    registry order."""
+    from app.services.configuration_settings_core import CORE_MODULE_KEY, CORE_SETTINGS
+
+    found: dict[str, tuple[str, ProjectConfigurationSetting]] = {
+        f"{CORE_MODULE_KEY}:{setting.key}": (CORE_MODULE_KEY, setting) for setting in CORE_SETTINGS
+    }
+    for key, definition in get_module_registry().items():
+        for setting in definition.configuration_settings:
+            found[f"{key}:{setting.key}"] = (key, setting)
+    return found
 
 
 def get_health_providers() -> list[tuple[str, HealthProvider]]:
@@ -5511,6 +7214,11 @@ def get_health_providers() -> list[tuple[str, HealthProvider]]:
     providers: list[tuple[str, HealthProvider]] = [("", p) for p in CORE_HEALTH_PROVIDERS]
     providers.extend((key, p) for key, definition in get_module_registry().items() for p in definition.health_providers)
     return providers
+
+
+def get_record_expectation_providers() -> list[tuple[str, RecordExpectationProvider]]:
+    """Every module's `record_expectation_providers` as `(module_key, provider)`, in registry order."""
+    return [(key, p) for key, definition in get_module_registry().items() for p in definition.record_expectation_providers]
 
 
 def get_rule_condition_fields() -> dict[str, tuple[str, RuleConditionField]]:
@@ -5524,6 +7232,29 @@ def get_rule_condition_fields() -> dict[str, tuple[str, RuleConditionField]]:
                 continue
             merged[condition_field.key] = (key, condition_field)
     return merged
+
+
+def get_rule_target_conditions() -> dict[str, RuleTargetCondition]:
+    """`{key: condition}` for every `RuleTargetCondition` a module registers, in registry order; a key claimed twice keeps the
+    first registration."""
+    merged: dict[str, RuleTargetCondition] = {}
+    for module_key, definition in get_module_registry().items():
+        for condition in definition.rule_target_conditions:
+            if condition.key in merged:
+                logger.warning("Module %r rule target condition %r is already claimed; skipped", module_key, condition.key)
+                continue
+            merged[condition.key] = condition
+    return merged
+
+
+def get_shell_reads() -> list[PageRead]:
+    """Every module's `shell_reads`, in registry order."""
+    return [read for definition in get_module_registry().values() for read in definition.shell_reads]
+
+
+def get_record_page_reads() -> list[PageRead]:
+    """Every module's `record_page_reads`, in registry order."""
+    return [read for definition in get_module_registry().values() for read in definition.record_page_reads]
 
 
 def get_record_list_filters() -> dict[str, tuple[str, RecordListFilter]]:

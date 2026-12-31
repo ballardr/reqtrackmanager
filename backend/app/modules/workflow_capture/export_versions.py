@@ -76,17 +76,21 @@ from app.modules.workflow_capture.long_text import PICTURES
 from app.modules.workflow_capture.models import Workflow, WorkflowVersion
 from app.modules.workflow_capture.records import can_handle_failure
 from app.services.bundle_common import UserResolver
+from app.services.import_names import fit_name
 from app.services.markdown_images import carried_pictures
 
 
 def bundle_name(value: Any, default: str) -> str:
-    """A name from a bundle: trimmed and cut to the column, `default` when blank."""
-    return (str(value or "").strip() or default)[:NAME_MAX]
+    """A name from a bundle: trimmed and cut to the column, `default` when blank, with an import warning for either."""
+    return fit_name(str(value or "").strip(), Workflow.title, what="Workflow", placeholder=default)
 
 
 def bundle_value(enum_class: type[enum.Enum], value: Any, default: str) -> str:
-    """An enum value from a bundle, `default` when it is not one."""
-    return value if value in {member.value for member in enum_class} else default
+    """An enum value from a bundle (a legacy spelling the enum still reads counts), `default` when it is not one."""
+    try:
+        return str(enum_class(value).value)
+    except (ValueError, TypeError):
+        return default
 
 
 def bundle_position(value: Any) -> int:
@@ -587,7 +591,7 @@ def import_versions(
         built = rebuild(stored, alloc, creator=person, called=called)
         named.extend(built.actors)
         default_failure = _text(stored.get("default_failure_description"))
-        type_name = bundle_name(stored.get("type_name"), "") or None
+        type_name = str(stored.get("type_name") or "").strip() or None
         typed = workflow_types.columns_for_name(db, owner, type_name) if type_name else None
         return {
             "type_name": type_name,

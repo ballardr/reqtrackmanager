@@ -11,14 +11,15 @@ import { ToggleSwitch } from "./ToggleSwitch";
 
 /**
  * @param checked Whether a line that crosses another is drawn with a small arc over it.
- * @param disabled True when the setting cannot be changed (a read-only diagram, or a save in progress).
+ * @param disabled True while a save is in progress.
+ * @param unavailableReason Why the setting cannot be changed (a read-only diagram), or `null`.
  * @param onChange Called with the new setting.
  */
-export function LineHopsSetting({ checked, disabled, onChange }: { checked: boolean; disabled?: boolean; onChange: (next: boolean) => void }) {
+export function LineHopsSetting({ checked, disabled, unavailableReason, onChange }: { checked: boolean; disabled?: boolean; unavailableReason?: string | null; onChange: (next: boolean) => void }) {
   const text = useStrings().graphCanvas;
   return (
     <span className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
-      <ToggleSwitch checked={checked} disabled={disabled} label={text.lineHopsLabel} onChange={onChange} />
+      <ToggleSwitch checked={checked} disabled={disabled} unavailableReason={unavailableReason} label={text.lineHopsLabel} onChange={onChange} />
       <FieldCaption label={text.lineHopsLabel} help={text.lineHopsHelp} />
     </span>
   );

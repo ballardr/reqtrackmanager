@@ -26,7 +26,7 @@ function pcr(overrides: Partial<ProjectComplianceRequirement> = {}): ProjectComp
     id: "pcr-1", project_compliance_id: PC_ID, requirement_id: "req-1",
     explicit_applicability: null, effective_applicability: "applicable", applicability_source: "explicit",
     justification: "", notes: "", compliance_status: "in_progress", assessed_at: null, assessed_by: null,
-    applicability_set_at: null, applicability_set_by: null, approval_state: "not_assessed",
+    applicability_set_at: null, applicability_set_by: null, approval_state: "needs_assessment",
     approval_decided_at: null, approval_decided_by: null, decision_note: "",
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", ...overrides,
   };

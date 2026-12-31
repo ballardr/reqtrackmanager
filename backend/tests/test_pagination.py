@@ -266,6 +266,47 @@ def test_my_reviews_due_paginates_reports_total_and_includes_project_name(client
     assert probe.headers["x-total-count"] == "3"
 
 
+def test_my_reviews_due_orders_the_whole_list_before_paging(client, admin_token, org_id):
+    """The earliest review date is first, `sort` orders every page by a column, and an unknown key changes nothing."""
+    reviewer_id = create_org_user(client, admin_token, org_id, "sorting_reviewer@example.com", role="member")
+    reviewer = auth_headers(login(client, "sorting_reviewer@example.com", "Password123!"))
+    today = datetime.now(UTC).date()
+    # Project name, requirement name, days overdue: every column orders the three rows differently.
+    for project_name, name, days in [("Sort B", "Alpha", 2), ("Sort C", "Gamma", 9), ("Sort A", "Beta", 5)]:
+        project = create_project(client, admin_token, org_id, project_name)
+        client.post(
+            f"/api/v1/projects/{project['id']}/roles",
+            json={"user_id": reviewer_id, "role": "stakeholder"}, headers=auth_headers(admin_token),
+        )
+        component_id, category_id = create_component_and_category(client, admin_token, project["id"])
+        created = client.post(
+            f"/api/v1/projects/{project['id']}/requirements",
+            json={
+                "name": name, "component_id": component_id, "category_id": category_id,
+                "review_date": str(today - timedelta(days=days)), "reviewer": {"type": "user", "id": reviewer_id},
+            },
+            headers=auth_headers(admin_token),
+        )
+        assert created.status_code == 201, created.text
+
+    def names(query: str = "") -> list[str]:
+        """The requirement names in the order the endpoint returns them."""
+        resp = client.get(f"/api/v1/me/reviews/due{query}", headers=reviewer)
+        assert resp.status_code == 200, resp.text
+        assert resp.headers["x-total-count"] == "3"
+        return [row["name"] for row in resp.json()]
+
+    assert names() == ["Gamma", "Beta", "Alpha"]
+    assert names("?sort=not_a_column") == ["Gamma", "Beta", "Alpha"]
+    assert names("?sort=review_date&order=desc") == ["Alpha", "Beta", "Gamma"]
+    assert names("?sort=name") == ["Alpha", "Beta", "Gamma"]
+    assert names("?sort=name&order=desc") == ["Gamma", "Beta", "Alpha"]
+    assert names("?sort=project") == ["Beta", "Alpha", "Gamma"]
+    # Equal codes keep the review date's order.
+    assert names("?sort=code") == ["Gamma", "Beta", "Alpha"]
+    assert names("?sort=project&limit=2") + names("?sort=project&limit=2&offset=2") == ["Beta", "Alpha", "Gamma"]
+
+
 def test_system_users_paginates_and_reports_total(client, admin_token, org_id):
     """The server-admin cross-org user directory (C-A-13) — the other of
     the audit's two flagged unbounded lists."""

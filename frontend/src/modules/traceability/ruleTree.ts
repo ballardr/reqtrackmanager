@@ -12,12 +12,19 @@
  * Dependencies: `ruleTypes`.
  */
 import {
+  APPROVAL_CONDITION_LABEL,
   LINK_DIRECTION_LABEL,
   LINK_PROJECT_LABEL,
   OPERATOR_LABEL,
+  OWNER_SCOPE_LABEL,
   VALUELESS_OPERATORS,
+  type ApprovalCondition,
   type EditorOptions,
+  type FieldOption,
+  type OwnerScope,
+  type RuleChoice,
   type RuleNode,
+  type TargetCondition,
   type TypeOption,
   type TypeTarget,
 } from "./ruleTypes";
@@ -62,10 +69,66 @@ export function offeredTypes(options: EditorOptions, chosen: Array<string | null
   return options.types.filter((type) => type.available || chosen.includes(type.artefact_type));
 }
 
-/** The text of a record type, with its sub-type: "Requirement (Stakeholder Requirement)". */
+/** The text of a record type, with its sub-type and conditions: "approved organisation Requirement (Stakeholder Requirement)". */
 export function targetText(target: TypeTarget, options: EditorOptions): string {
   const label = options.types.find((t) => t.artefact_type === target.artefact_type)?.label ?? target.artefact_type;
-  return target.subtype ? `${label} (${target.subtype})` : label;
+  const named = target.subtype ? `${label} (${target.subtype})` : label;
+  const approval = target.approval && target.approval !== "any" ? APPROVAL_CONDITION_LABEL[target.approval].toLowerCase() : "";
+  const owner = target.owner_scope && target.owner_scope !== "any" ? OWNER_SCOPE_LABEL[target.owner_scope].toLowerCase() : "";
+  return [approval, owner, named, conditionsText(target, options)].filter(Boolean).join(" ");
+}
+
+/** The registered conditions of a target in words: "that covers persona Clinician or Nurse and has taken place"; empty for none. */
+export function conditionsText(target: TypeTarget, options: EditorOptions): string {
+  const parts = (target.conditions ?? []).map((condition) => {
+    const phrase = options.target_conditions?.find((option) => option.key === condition.key)?.phrase ?? condition.key;
+    return [phrase, (condition.references ?? []).map((reference) => reference.label ?? "a deleted record").join(" or ")].filter(Boolean).join(" ");
+  });
+  return parts.length > 0 ? `that ${parts.join(" and ")}` : "";
+}
+
+/** What identifies a condition's content, whatever order its references are in. */
+const contentOf = (condition: TargetCondition | undefined) =>
+  (condition ? JSON.stringify((condition.references ?? []).map((r) => `${r.type}:${r.id}`).sort()) : "");
+
+/**
+ * The condition `key` that every target of `artefactType` holds: `undefined` when none holds it, `null` when they differ (a
+ * rule stored with a different condition per sub-type).
+ */
+export function sharedTargetCondition(targets: TypeTarget[], artefactType: string, key: string): TargetCondition | null | undefined {
+  const held = targets.filter((t) => t.artefact_type === artefactType).map((t) => (t.conditions ?? []).find((c) => c.key === key));
+  return new Set(held.map(contentOf)).size > 1 ? null : held[0];
+}
+
+/** The targets with condition `key` set on every one of `artefactType`; `null` removes it. */
+export function withTargetCondition(
+  targets: TypeTarget[], artefactType: string, key: string, condition: TargetCondition | null,
+): TypeTarget[] {
+  return targets.map((target) => {
+    if (target.artefact_type !== artefactType) return target;
+    const { conditions, ...rest } = target;
+    const held = conditions ?? [];
+    const next = held.some((c) => c.key === key)
+      ? held.flatMap((c) => (c.key === key ? (condition ? [condition] : []) : [c]))
+      : [...held, ...(condition ? [condition] : [])];
+    return next.length > 0 ? { ...rest, conditions: next } : rest;
+  });
+}
+
+/**
+ * The value every target of a link requirement holds for one condition, `"any"` when none is set, or `null` when the
+ * targets differ (a rule stored with a different condition per record type).
+ */
+export function sharedCondition<K extends "owner_scope" | "approval">(
+  targets: TypeTarget[], key: K,
+): (K extends "owner_scope" ? OwnerScope : ApprovalCondition) | null {
+  const values = new Set(targets.map((target) => target[key] ?? "any"));
+  return values.size > 1 ? null : ((values.values().next().value ?? "any") as K extends "owner_scope" ? OwnerScope : ApprovalCondition);
+}
+
+/** The targets with one condition set on every one of them; `"any"` removes it. */
+export function withCondition(targets: TypeTarget[], key: "owner_scope" | "approval", value: OwnerScope | ApprovalCondition): TypeTarget[] {
+  return targets.map(({ [key]: _removed, ...rest }) => (value === "any" ? rest : { ...rest, [key]: value }));
 }
 
 /** The first thing missing from a tree, or `null` when it can be sent. */
@@ -95,24 +158,39 @@ export function treeProblem(node: RuleNode): string | null {
   }
 }
 
+/**
+ * The values a condition on `field` may name for records of `sourceType`: the source type's sub-types for the sub-type
+ * property, the choices of that record type for a property whose values depend on it (a status), otherwise the
+ * property's own closed set. Empty when any value may be typed.
+ */
+export function conditionChoices(options: EditorOptions, field: FieldOption | undefined, sourceType: string): RuleChoice[] {
+  if (field?.key === "subtype") {
+    return (options.types.find((t) => t.artefact_type === sourceType)?.subtypes ?? []).map((value) => ({ value, label: value }));
+  }
+  return field?.options_by_type[sourceType] ?? field?.options ?? [];
+}
+
 /** A part in words, for a list: "A link from the record to Requirement (Stakeholder Requirement)". */
-export function describeNode(node: RuleNode | null, options: EditorOptions): string {
+export function describeNode(node: RuleNode | null, options: EditorOptions, sourceType = ""): string {
   if (!node) return "";
   switch (node.op) {
     case "all":
     case "any": {
       const joiner = node.op === "all" ? " and " : " or ";
       return (node.children ?? []).map((child) => {
-        const text = describeNode(child, options);
+        const text = describeNode(child, options, sourceType);
         return child.op === "all" || child.op === "any" ? `(${text})` : text;
       }).join(joiner);
     }
     case "not":
-      return `not ${describeNode(node.child ?? null, options)}`;
+      return `not ${describeNode(node.child ?? null, options, sourceType)}`;
     case "condition": {
-      const field = options.fields.find((f) => f.key === node.field)?.label ?? node.field ?? "";
+      const found = options.fields.find((f) => f.key === node.field);
+      const field = found?.label ?? node.field ?? "";
       const operator = OPERATOR_LABEL[node.operator ?? "equals"];
-      const value = Array.isArray(node.value) ? node.value.join(", ") : node.value ?? "";
+      const choices = conditionChoices(options, found, sourceType);
+      const named = (value: unknown) => choices.find((c) => c.value === value)?.label ?? String(value);
+      const value = Array.isArray(node.value) ? node.value.map(named).join(", ") : node.value == null ? "" : named(node.value);
       return `${field} ${operator}${VALUELESS_OPERATORS.includes(node.operator ?? "equals") ? "" : ` ${value}`}`;
     }
     case "link": {

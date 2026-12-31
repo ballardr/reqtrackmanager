@@ -212,6 +212,7 @@ export function ReportLayoutBlocks({
       readOnly,
       theme: buildTheme(),
       renderer: "zelos",
+      media: `${import.meta.env.BASE_URL}${__BLOCKLY_MEDIA__}`,
       sounds: false,
       trashcan: !readOnly,
       zoom: { controls: true, wheel: false, startScale: 1, minScale: 0.5, maxScale: 1.5, scaleSpeed: 1.1 },

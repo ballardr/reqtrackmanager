@@ -10,10 +10,10 @@ For example, a project team choosing between two authentication approaches recor
 
 | The Decisions list |
 | --- |
-| A project's Decisions, filterable by status and type — a mix of Superseded, Approved, and Draft in this example (clear **Open only** to see the Approved and Superseded ones) |
-| ![Decisions list for a project with Open only cleared, showing five Decisions in Superseded, Approved, Draft, Under review and Proposed status, with type and owner columns](../../../static/img/screenshots/decision-list.png) |
+| A project's Decisions, filterable by status and type — a mix of Withdrawn, Approved, and Draft in this example (clear **Open only** to see the Approved and Withdrawn ones) |
+| ![Decisions list for a project with Open only cleared, showing Decisions in Withdrawn, Approved, Draft and Under review status, with type and owner columns](../../../static/img/screenshots/decision-list.png) |
 
-The list opens on Decisions still to be made (Draft, Proposed and Under review): **Open only** is ticked, and clearing it adds the Approved, Rejected and Superseded ones. A link that names a status opens the list with that status and **Open only** off.
+The list opens on Decisions still to be made (Draft and Under review): **Open only** is ticked, and clearing it adds the Approved, Rejected, Withdrawn and Abandoned ones. A link that names a status opens the list with that status and **Open only** off.
 
 ## When to use a Decision Record
 
@@ -21,28 +21,31 @@ Use a Decision Record for a choice worth being able to answer for later — one 
 
 ## Enabling the module
 
-Decision Management is **not** enabled by default — an org admin opts in per organisation from the organisation's Modules settings, the same entitlement/enablement mechanism every module uses (see [Modules → Overview](../overview.md#gating-entitlement--enablement--overrides)). Enabling it seeds each of that organisation's *root* projects with a default set of Decision Types (see below); a project with a parent starts with none of its own and inherits its nearest ancestor's instead. Disabling the module hides its navigation and endpoints, but deletes no data.
+Decision Management is **not** enabled by default — an org admin opts in per organisation from the organisation's Modules settings, the same entitlement/enablement mechanism every module uses (see [Modules → Overview](../overview.md#gating-entitlement--enablement--overrides)). Every organisation starts with a default list of Decision types; a project can hide, rename or add to it, and a child project with no changes of its own follows its nearest parent (see below). Disabling the module hides its navigation and endpoints, but deletes no data. With [Context & Strategy](../context-strategy-module/overview.md#navigation-entries) also on, **Decisions** and **Open questions** share one navigation entry and one tab strip.
 
 ## The lifecycle
 
-A Decision moves through a fixed sequence of statuses, enforced server-side — there is no way to skip a step or move backwards outside of the two terminal-ish exits:
+A Decision moves through a fixed sequence of statuses, enforced by the server. A step is passed over only where the project [allows it](../../core-features/lifecycles.md):
 
 ```mermaid
 stateDiagram-v2
     [*] --> Draft
-    Draft --> Proposed: propose
-    Proposed --> UnderReview: submit for review
-    Proposed --> Rejected: reject
+    Draft --> UnderReview: submit for review
+    Draft --> Abandoned: abandon (a reason)
     UnderReview --> Approved: approve
     UnderReview --> Rejected: reject
-    Approved --> Superseded: a new Decision that supersedes this one is itself Approved
+    UnderReview --> Abandoned: abandon (a reason)
+    Approved --> Withdrawn: withdraw (a reason; Superseded when a new Decision that supersedes this one is itself Approved)
+    Withdrawn --> Approved: reinstate
+    Rejected --> Draft: restart
+    Abandoned --> Draft: restart
 ```
 
-A project can turn **Proposed** and **Under review** off, so a Decision goes from Draft to Approved through the same approval, still needing the approver's permission and comment; an organisation can require them. See [Lifecycles](../../core-features/lifecycles.md).
+A project can turn **Under review** off, so a Decision goes from Draft to Approved through the same approval, still needing the approver's permission and comment; an organisation can require them. See [Lifecycles](../../core-features/lifecycles.md).
 
-**Rejected** and **Superseded** are both real, queryable statuses in their own right — a rejected or superseded Decision stays fully visible for historical purposes, filterable and reportable by its own status, rather than only recoverable from the audit log. A Decision's content fields (statement, options considered, chosen option, rationale, consequences, assumptions, constraints) become locked — no further edits — the moment it reaches **Approved** or **Superseded**; see [Data model and lifecycle](./data-model-and-lifecycle.md) for the full field list and supersession mechanics.
+**Rejected** and **Withdrawn** are both real, queryable statuses in their own right — a rejected or withdrawn (for example Superseded) Decision stays fully visible for historical purposes, filterable and reportable by its own status, rather than only recoverable from the audit log. A Decision's content fields (statement, options considered, chosen option, rationale, consequences, assumptions, constraints) become locked — no further edits — the moment it reaches **Approved** or **Superseded**; see [Data model and lifecycle](./data-model-and-lifecycle.md) for the full field list and supersession mechanics.
 
-An ordinary project member can create a Decision and move it through **Draft → Proposed → Under Review** for a Decision they own (or one owned by a group they belong to), with no special grant needed. Approving, rejecting, or superseding a Decision requires the **Decision Approver** role — see [Roles](#roles) below.
+An ordinary project member can create a Decision and move it through **Draft → Under review** for a Decision they own (or one owned by a group they belong to), with no special grant needed. Approving, rejecting, withdrawing or superseding a Decision requires the **Decision Approver** role — see [Roles](#roles) below.
 
 ## Roles
 
@@ -50,18 +53,20 @@ Decision Management defines two of its own roles, module-contributed rather than
 
 | Role | Scope | Grants |
 | --- | --- | --- |
-| **Decision Owner** | Project | Creates and manages Decision records and this project's Decision Types (from that project's own Project Admin page) — the module's management-level role. |
+| **Decision Owner** | Project | Creates, manages and links Decision records, and manages how this project uses the organisation's Decision types (from that project's own Project Admin page) — the module's management-level role. |
 | **Decision Approver** | Project | May approve, reject, and supersede Decisions in this project. |
 
 Both compose with roles that already carry equivalent authority elsewhere: an org admin, or the project's own Project Manager can do everything either role can, on that project. Every other project member has read access once the module is enabled, plus the ability to create a Decision and propose/submit their own for review — no role grant is needed just to participate.
 
-**Decision Approver works, by default, as a single flat, project-wide role** — it applies to every Decision Type in the project equally, and this remains true for a project that doesn't touch Role Management at all. An organisation can optionally narrow approval to specific Decision Types (e.g. "only an Architecture Approver may approve an Architecture decision") by defining a role scoped to that Decision Type's approval permission — see [Role Management → Per-Decision-Type approval scoping](../../core-features/role-management.md#per-decision-type-approval-scoping).
+**Decision Approver works, by default, as a single flat, project-wide role** — it applies to every Decision Type in the project equally, and this remains true for a project that doesn't touch Role Management at all. An organisation can optionally narrow approval to specific Decision types (e.g. "only an Architecture Approver may approve an Architecture decision") by defining a role scoped to that Decision Type's approval permission — see [Role Management → Per-Decision-Type approval scoping](../../core-features/role-management.md#per-decision-type-approval-scoping).
 
-## Decision Types
+## Decision types
 
-A **Decision Type** (e.g. "Architecture", "Design", "Engineering", "Strategy", "Operational") categorises a Decision and is project-scoped and project-configurable, managed from that project's own **Project Admin** page — a Decision Owner can rename, reorder, or delete a project's own types (deleting one reassigns its existing Decisions, the same delete-with-reassignment pattern used elsewhere in ReqTrackManager). A new *root* project is seeded with the five defaults above once the module is enabled for its organisation; a [child project](../../concepts/organisations-and-projects.md) starts with none of its own and instead inherits its nearest ancestor's types — that project's Project Admin page shows the inherited list, but only a project with decision types of its own can rename/reorder/delete them there.
+A **Decision Type** (e.g. "Architecture", "Design", "Engineering", "Strategy", "Operational") categorises a Decision. The organisation owns the list: an organisation administrator adds, renames, reorders, deactivates and deletes types under **Organisation Admin → Decision Management → Decision types**, and every organisation is seeded with the five defaults above.
 
-## Decision Templates
+A project uses the organisation's types and can adapt them from its own **Project Admin → Decision types** page (a Decision Owner): rename or reorder a type for the project, switch it off, add a project-only type, or **hide** an organisation type that does not apply. Hiding affects only that project, Decisions that already use the type keep it, and **Add organisation defaults** shows a hidden type again. A [child project](../../concepts/organisations-and-projects.md) with no types of its own uses its nearest ancestor's list. A type that an approval policy names cannot be renamed, deleted or hidden until the policy is changed.
+
+## Decision templates
 
 A **Decision Template** is an org-scoped, opt-in preset of guidance text applied to a new Decision's free-text fields at creation time — a convenience for authoring, not a persistent relationship (a Decision keeps no reference back to the template it was created from). An organisation opts into any combination of three seeded ADR-style packs when the organisation itself is created:
 
@@ -73,10 +78,10 @@ A **Decision Template** is an org-scoped, opt-in preset of guidance text applied
 
 An organisation can also define its own custom templates alongside (or instead of) the seeded packs. Templates are kept under **Organisation resources → Decision templates**, because they are authored content the organisation shares with its projects.
 
-| Managing an organisation's Decision Templates |
+| Managing an organisation's Decision templates |
 | --- |
-| The org-scoped Decision Templates list, under Organisation resources |
-| ![Decision Templates list for an organisation showing Nygard, MADR, and Y-Statement templates with their descriptions](../../../static/img/screenshots/decision-templates.png) |
+| The org-scoped Decision templates list, under Organisation resources |
+| ![Decision templates list for an organisation showing Nygard, MADR, and Y-Statement templates with their descriptions](../../../static/img/screenshots/decision-templates.png) |
 
 | Picking a template at creation time |
 | --- |
@@ -86,10 +91,10 @@ An organisation can also define its own custom templates alongside (or instead o
 ## In this section
 
 - [Data model and lifecycle](./data-model-and-lifecycle.md) — fields, supersession semantics, and content-lock-after-approval.
-- [Relationships and templates](./relationships-and-templates.md) — Decision↔Requirement and Decision↔Decision links, and the relationship types still reserved for modules that don't exist yet.
+- [Relationships and templates](./relationships-and-templates.md) — links to requirements, other Decisions and the records behind a Decision, and the organisation's templates.
 - [Reports](./reports.md) — the decision register, approval ageing, decision log, and rationale coverage reports.
-- [AI assistant (MCP) integration](./mcp-integration.md) — the read-only tools an AI assistant can call against a project's Decisions.
-- [Known limitations](./known-limitations.md) — what this module deliberately doesn't do yet.
+- [AI assistant (MCP) integration](./mcp-integration.md) — how an AI assistant reads, writes and, where allowed, decides a project's Decisions.
+- [Known limitations](./known-limitations.md) — what this module does not do.
 
 ## Where this fits
 

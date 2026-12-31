@@ -4,11 +4,11 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../../api/client";
 import type { OrgGroup, OrgUser, Principal, ProjectGroup } from "../../api/types";
 import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures";
-import { buildProject, buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
+import { buildEndState, buildProject, buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { buildPersona } from "./fixtures";
 import { PersonaDetailPage } from "./PersonaDetailPage";
 import type { Persona } from "./types";
-import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
+import { recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { clickThatCloses } from "../../testing/clickThatCloses";
 
@@ -34,8 +34,9 @@ const TEAM: Principal = { type: "org_group", id: "group-1", label: "Platform Arc
 
 const LINKED_PAIN_POINT = buildGraphNode({ type: "pain_point", id: "pp-1", type_label: "Pain Point", label: "Reports arrive late", status: null });
 
-function mockDetailApis(current: Persona, versions: unknown[] = [], represented: unknown[] = [], engagements: unknown[] = []) {
+function mockDetailApis(current: Persona, versions: unknown[] = [], represented: unknown[] = [], engagements: unknown[] = [], endState = buildEndState()) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/end-state")) return endState;
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path === "/api/v1/orgs/org-1/groups") return ORG_GROUPS;
     if (path === `/api/v1/projects/${PROJECT_ID}/groups`) return PROJECT_GROUPS;
@@ -70,13 +71,12 @@ export default meta;
 
 type Story = StoryObj<typeof PersonaDetailPage>;
 
-export const ActiveOffersRetire: Story = {
+export const ActiveHasNoPromote: Story = {
   beforeEach: () => mockDetailApis(buildPersona()),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Field Technician" })).toBeInTheDocument());
     const names = await recordActionNames(canvas, "Persona");
-    await expect(names).toContain("Retire");
     await expect(names).not.toContain("Promote to Active");
     await expect(canvas.queryByRole("button", { name: "Next step: Active" })).not.toBeInTheDocument();
     await expect(currentLifecycleStep(canvasElement)).toBe("Active");
@@ -84,48 +84,27 @@ export const ActiveOffersRetire: Story = {
   },
 };
 
-export const DraftOffersActivateAndRetire: Story = {
+export const DraftOffersActivateAndWithdraw: Story = {
   beforeEach: () => mockDetailApis(buildPersona({ status: "draft" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Next step: Active" })).toBeInTheDocument());
     const names = await recordActionNames(canvas, "Persona");
     await expect(names[0]).toBe("Promote to Active");
-    await expect(names).toContain("Retire");
     await expect(currentLifecycleStep(canvasElement)).toBe("Draft");
   },
 };
 
-export const RetiredOffersReactivateAndStaysEditable: Story = {
-  beforeEach: () => mockDetailApis(buildPersona({ status: "retired" })),
+export const WithdrawnStaysEditable: Story = {
+  beforeEach: () =>
+    mockDetailApis(buildPersona({ status: "withdrawn" }), [], [], [], buildEndState({ state: "withdrawn", kind: "withdrawn", can_reinstate: true, can_restart: true })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Persona actions" })).toBeInTheDocument());
-    const names = await recordActionNames(canvas, "Persona");
-    await expect(names).toContain("Reactivate");
-    await expect(names).not.toContain("Retire");
-    await expect(currentLifecycleStep(canvasElement)).toBe("Retired");
+    await expect(currentLifecycleStep(canvasElement)).toBe("Withdrawn");
+    await expect((await recordActionNames(canvas, "Persona")).some((name) => name.startsWith("Reinstate"))).toBe(true);
     // No approval gate, so no content lock.
     await expect(canvas.getByRole("button", { name: "Edit" })).toBeInTheDocument();
-  },
-};
-
-export const RetireAsksForConfirmation: Story = {
-  beforeEach: () => {
-    mockDetailApis(buildPersona());
-    spyOn(api, "post").mockResolvedValue(buildPersona({ status: "retired" }));
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Persona actions" }));
-    await chooseRecordAction(canvas, "Persona", "Retire");
-    const dialog = within(within(document.body).getByRole("dialog", { name: "Retire this Persona?" }));
-    await userEvent.type(dialog.getByLabelText("Transition comment"), "Replaced by a newer persona");
-    await userEvent.click(dialog.getByRole("button", { name: "Retire" }));
-    await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith(`${PROJECT_BASE}/personas/${PERSONA_ID}/retire`, { comment: "Replaced by a newer persona" }),
-    );
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Retired"));
   },
 };
 
@@ -146,19 +125,13 @@ export const PromoteActivatesFromTheNextStep: Story = {
   },
 };
 
-export const ArchiveAsksForConfirmation: Story = {
-  beforeEach: () => {
-    mockDetailApis(buildPersona());
-    spyOn(api, "post").mockResolvedValue(buildPersona({ is_archived: true }));
-  },
+/** An abandoned record shows Abandoned as the branch end state of its lifecycle track. */
+export const AbandonedShowsItsEndState: Story = {
+  beforeEach: () => mockDetailApis(buildPersona({ status: "abandoned" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Persona actions" }));
-    await chooseRecordAction(canvas, "Persona", "Archive");
-    const dialog = within(within(document.body).getByRole("dialog", { name: "Archive this Persona?" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Archive" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${PROJECT_BASE}/personas/${PERSONA_ID}/archive`));
-    await waitFor(async () => expect(await recordActionNames(canvas, "Persona")).toContain("Unarchive"));
+    await waitFor(() => expect(canvas.getAllByText("Abandoned").length).toBeGreaterThan(0));
+    await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Abandoned");
   },
 };
 
@@ -222,7 +195,7 @@ export const OrgPersonaInProjectIsReadOnlyApartFromWeight: Story = {
     await waitFor(() => expect(canvas.getByText(/organisation-wide Persona/)).toBeInTheDocument());
     await expect(canvas.getByRole("link", { name: "organisation view" })).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: "Retire" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Withdraw" })).not.toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Persona")).not.toContain("Archive");
     await expect(canvas.getByLabelText("Project weight override")).toBeInTheDocument();
   },
@@ -388,8 +361,8 @@ export const ShowsEngagementsThatCoveredThePersona: Story = {
   },
 };
 
-export const LightTheme: Story = { ...ActiveOffersRetire };
-export const DarkTheme: Story = { ...ActiveOffersRetire, globals: { theme: "dark" } };
+export const LightTheme: Story = { ...ActiveHasNoPromote };
+export const DarkTheme: Story = { ...ActiveHasNoPromote, globals: { theme: "dark" } };
 
 /** Links live in the shared Links panel beside the page. */
 export const LinksPanelShowsLinks: Story = {

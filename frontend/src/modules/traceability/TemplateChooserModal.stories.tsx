@@ -34,6 +34,8 @@ export const DerivationRule: StoryObj<{ onChoose: (values: unknown) => void }> =
       "Project requirement derives from a Stakeholder requirement",
       "Stakeholder requirement derives from a Business requirement",
       "Decision addresses a Pain Point",
+      "Approved records link only to approved records",
+      "Uses organisation Strategy only",
       "Generic: link to one record type",
       "Generic: link to either of two record types",
     ]);
@@ -120,6 +122,48 @@ export const EitherOfTwoTypes: StoryObj<{ onChoose: (values: unknown) => void }>
         ],
       },
     }));
+  },
+};
+
+/** The approval template is a Required rule enforced at approvals only; the strategy template forbids a project Strategy. */
+export const FarEndTemplates: StoryObj<{ onChoose: (values: unknown) => void }> = {
+  args: { onChoose: fn() },
+  render: ({ onChoose }) => chooser(ruleTemplates(buildTemplateOptions()), onChoose),
+  play: async ({ args }) => {
+    await userEvent.selectOptions(select("Template"), "approved_links");
+    await userEvent.selectOptions(select("Record type"), "requirement|");
+    await userEvent.selectOptions(select("Linked record type"), "requirement|");
+    await userEvent.click(continueButton());
+    await expect(args.onChoose).toHaveBeenLastCalledWith(expect.objectContaining({
+      name: "Requirement links only to approved Requirement", level: "required", enforce_at: ["manual_approval", "automated_approval"],
+      requires: expect.objectContaining({
+        min: 0, max: 0, targets: [{ artefact_type: "requirement", subtype: null, approval: "not_approved" }],
+      }),
+    }));
+  },
+};
+
+/** The strategy template is offered only while the Strategy record type is available. */
+export const OrganisationStrategyTemplate: StoryObj<{ onChoose: (values: unknown) => void }> = {
+  args: { onChoose: fn() },
+  render: ({ onChoose }) => chooser(ruleTemplates(buildTemplateOptions()), onChoose),
+  play: async ({ args }) => {
+    await userEvent.selectOptions(select("Template"), "organisation_strategy_only");
+    await userEvent.selectOptions(select("Record type"), "requirement|");
+    await userEvent.click(continueButton());
+    await expect(args.onChoose).toHaveBeenLastCalledWith(expect.objectContaining({
+      name: "Requirement uses organisation Strategy only", level: "required",
+      requires: expect.objectContaining({ min: 0, max: 0, targets: [{ artefact_type: "strategy", owner_scope: "project" }] }),
+    }));
+  },
+};
+
+/** Without the Strategy record type the strategy template is not offered. */
+export const StrategyTemplateNeedsStrategy: Story = {
+  render: () => chooser(ruleTemplates(buildTemplateOptions({ unavailable: ["strategy"] })), fn()),
+  play: async () => {
+    await expect(offered()).not.toContain("Uses organisation Strategy only");
+    await expect(offered()).toContain("Approved records link only to approved records");
   },
 };
 

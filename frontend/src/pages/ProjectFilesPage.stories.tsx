@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { expectTableOnPage } from "../testing/listTable";
 import { api } from "../api/client";
 import type { ProjectFile, ProjectFileUploader } from "../api/types";
 import { localDayWindow } from "../utils/localDate";
 import { withPictureFiles } from "../testing/pictureFiles";
 import { buildProjectFile, buildUser, withRouter, withStatefulAuth } from "../testing/storybook-helpers";
+import { expectTilesShowTheRows } from "../testing/tileView";
 import { ProjectFilesPage } from "./ProjectFilesPage";
 
 const PROJECT_ID = "project-1";
@@ -112,9 +114,30 @@ export const MixedSources: Story = {
     await expect(canvas.queryByRole("button", { name: "Preview spec.pdf" })).toBeNull();
 
     // Uploader and human-readable size are shown per row.
-    await expect(canvas.getByText("Jamie Lee", { selector: "td" })).toBeInTheDocument();
+    await expect(canvas.getByText("Jamie Lee", { selector: "td *" })).toBeInTheDocument();
     await expect(canvas.getByText("200.0 KB")).toBeInTheDocument();
+    await expectTableOnPage(canvasElement);
   },
+};
+
+/** A header click asks the server for the whole list in that order, and the chooser hides a column. */
+export const AHeaderOrdersTheWholeList: Story = {
+  ...MixedSources,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(within(await canvas.findByRole("columnheader", { name: /Size/ })).getByRole("button"));
+    await waitFor(() => expect(api.postPage).toHaveBeenLastCalledWith(
+      expect.stringContaining("/files/search"), expect.objectContaining({ sort: "size", order: "asc" }),
+    ));
+    await userEvent.click(await canvas.findByRole("button", { name: "Choose columns" }));
+    await expect(await within(document.body).findByRole("checkbox", { name: "Origin" })).toBeChecked();
+  },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...MixedSources,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Files"),
 };
 
 const PHOTO_DETAILS = {

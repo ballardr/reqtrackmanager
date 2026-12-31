@@ -17,7 +17,6 @@ from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.models.file import FileAsset
 from app.modules.context_strategy.tests.test_context_strategy_relationships_api import (
-    _create_org_future_state,
     _create_org_strategy,
 )
 from app.modules.context_strategy.tests.test_context_strategy_relationships_api import (
@@ -33,7 +32,6 @@ from tests.conftest import auth_headers, create_org_admin_in
 #: `(artefact type, module key, collection path)` of every organisation-owned type with attachments.
 TYPES = (
     ("strategy", "context_strategy", "strategies"),
-    ("future_state", "context_strategy", "future-states"),
     ("guiding_principle", "context_strategy", "guiding-principles"),
     ("persona", "stakeholders", "personas"),
     ("stakeholder", "stakeholders", "stakeholders"),
@@ -52,13 +50,13 @@ def _principle(client, token, org_id) -> dict:
 
 def _file_of(organization_id: str, artefact_type: str) -> list[tuple[str, bool, str]]:
     """`(filename, is organisation resource, organisation id)` of the files attached to the organisation's records."""
-    from app.modules.context_strategy.models import FutureState, GuidingPrinciple, Strategy
+    from app.modules.context_strategy.models import GuidingPrinciple, Strategy
     from app.modules.product_feedback.models import EnhancementRequest, EnhancementRequestFile
     from app.modules.registry import get_record_attachment_providers
     from app.modules.stakeholders.models import Persona, Stakeholder, StakeholderFile
 
     models = {
-        "strategy": Strategy, "future_state": FutureState, "guiding_principle": GuidingPrinciple, "persona": Persona,
+        "strategy": Strategy, "guiding_principle": GuidingPrinciple, "persona": Persona,
         "stakeholder": Stakeholder, "enhancement_request": EnhancementRequest,
     }
     # Types whose files a report never prints name their link table here.
@@ -96,7 +94,6 @@ def world(client, admin_token):
     set_org_inbox(client, token, org["id"], True)
     records = {
         "strategy": _create_org_strategy(client, token, org["id"]),
-        "future_state": _create_org_future_state(client, token, org["id"]),
         "guiding_principle": _principle(client, token, org["id"]),
         "persona": _create_org_persona(client, token, org["id"]),
         "stakeholder": _create_org_stakeholder(client, token, org["id"]),

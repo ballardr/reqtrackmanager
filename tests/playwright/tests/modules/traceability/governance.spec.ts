@@ -1,9 +1,9 @@
 import fs from "node:fs";
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import {
-  installCleanupHook, loginAs, logout, openProjectGroupPage, PASSWORD, SERVER_ADMIN_LOGIN, selectOrgAdminGroup, selectProjectAdminGroup, selectServerManagementGroup,
+  installCleanupHook, listRecordType, loginAs, logout, openProjectGroupPage, PASSWORD, SERVER_ADMIN_LOGIN, selectOrgAdminGroup, selectProjectAdminGroup, selectServerManagementGroup, withFilters,
 } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg } from "../stakeholders/helpers";
 
@@ -35,6 +35,17 @@ async function createProfile(page: import("@playwright/test").Page, name: string
   await expect(page.getByRole("heading", { name })).toBeVisible();
 }
 
+/** Gives a kind of policy its own row in the open Project policies section, through Add kind. */
+async function addKind(page: Page, label: string) {
+  await page.getByRole("button", { name: "Add kind" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add kind" });
+  await dialog.getByRole("combobox", { name: /Kind of policy/ }).selectOption({ label });
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+}
+
+/** @returns The review schedules section of a profile's Lifecycle and review tab. */
+const reviewSchedules = (page: Page) => page.getByRole("region", { name: "Review schedules", exact: true });
+
 test.describe("Governance", () => {
   test("an organisation's Enforced profile and its review policy reach a project and the project reads them", async ({ page }) => {
     const { org, project } = await setUpOrg(page, "GovPolicy", false, MODULE_NAME);
@@ -44,18 +55,31 @@ test.describe("Governance", () => {
       await page.goto(orgAdminUrl(org.id));
       await selectOrgAdminGroup(page, "Profiles", "Governance");
       await expect(page.getByText("No governance profiles")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Profiles", exact: true })).toBeVisible();
       await createProfile(page, profileName, "Enforced");
       await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("heading", { name: "Profiles", exact: true })).toHaveCount(0);
+    });
+
+    await test.step("an empty Rules tab holds its controls in the heading row and offers no column chooser", async () => {
+      await page.getByRole("tab", { name: "Rules", exact: true }).click();
+      const section = page.getByRole("region", { name: "Traceability rules", exact: true });
+      await expect(section.getByText("This profile holds no traceability rule.")).toBeVisible();
+      const head = section.locator(".headed-section__head").first();
+      await expect(head.getByRole("button", { name: "New rule", exact: true })).toBeVisible();
+      await expect(head.getByRole("button", { name: "List actions" })).toBeVisible();
+      await expect(section.getByRole("button", { name: "Choose columns" })).toHaveCount(0);
     });
 
     await test.step("give the profile a review interval for requirements", async () => {
-      await page.getByRole("tab", { name: "Review" }).click();
-      await page.getByRole("button", { name: "Actions for Requirement" }).click();
+      await page.getByRole("tab", { name: "Lifecycle and review" }).click();
+      await listRecordType(page, reviewSchedules(page).getByRole("button", { name: "Add record type" }), "Requirement", "Edit review settings: Requirement");
+      await reviewSchedules(page).getByRole("button", { name: "Actions for Requirement", exact: true }).click();
       await page.getByRole("menuitem", { name: "Edit review settings" }).click();
       const dialog = page.getByRole("dialog", { name: "Edit review settings: Requirement" });
       await dialog.getByLabel("Review interval (days)").fill("90");
       await dialog.getByRole("button", { name: "Save" }).click();
-      await expect(page.getByRole("row", { name: /Requirement/ }).getByText("90")).toBeVisible();
+      await expect(reviewSchedules(page).getByRole("row", { name: /Requirement/ }).getByText("90")).toBeVisible();
     });
 
     await test.step("the profile lists the project it binds", async () => {
@@ -63,12 +87,16 @@ test.describe("Governance", () => {
       await expect(page.getByRole("row", { name: new RegExp(project.name) }).getByText("Enforced")).toBeVisible();
     });
 
-    await test.step("the project sees the profile as Enforced with no choice to make", async () => {
+    await test.step("the project sees the profile as Enforced, with its switch on and unavailable", async () => {
       await page.goto(projectAdminUrl(project.id));
       await selectProjectAdminGroup(page, "Profiles", "Governance");
       const row = page.getByRole("row", { name: new RegExp(profileName) });
       await expect(row.getByText("Enforced").first()).toBeVisible();
-      await expect(row.getByText("Not a choice")).toBeVisible();
+      const applies = row.getByRole("switch", { name: `${profileName} applies to this project` });
+      await expect(applies).toHaveAttribute("aria-checked", "true");
+      await expect(applies).toHaveAttribute("aria-disabled", "true");
+      await applies.focus();
+      await expect(page.getByRole("tooltip", { name: "Only an organisation administrator can exempt a project." })).toBeVisible();
     });
 
     await test.step("the project's review policy shows the interval", async () => {
@@ -148,6 +176,7 @@ test.describe("Governance", () => {
     await test.step("set the project's approval policy to only the group, warned of what it takes away", async () => {
       await page.goto(projectAdminUrl(project.id));
       await selectProjectAdminGroup(page, "Approval policy", "Governance");
+      await listRecordType(page, page.getByRole("button", { name: "Add record type" }), "Requirement", "Approvers: Requirement");
       await page.getByRole("button", { name: "Actions for Requirement approvers" }).click();
       await page.getByRole("menuitem", { name: "Edit approvers" }).click();
       const dialog = page.getByRole("dialog", { name: "Approvers: Requirement" });
@@ -210,6 +239,7 @@ test.describe("Governance", () => {
     await test.step("add approvers limited to the Business Requirement type", async () => {
       await page.goto(projectAdminUrl(project.id));
       await selectProjectAdminGroup(page, "Approval policy", "Governance");
+      await listRecordType(page, page.getByRole("button", { name: "Add record type" }), "Requirement", "Approvers: Requirement");
       await page.getByRole("button", { name: "Actions for Requirement approvers" }).click();
       await page.getByRole("menuitem", { name: "Add approvers limited to one Requirement type" }).click();
       const dialog = page.getByRole("dialog", { name: "Approvers: Requirement" });
@@ -527,7 +557,7 @@ test.describe("Required groups", () => {
       await page.goto(orgAdminUrl(org.id));
       await selectOrgAdminGroup(page, "Profiles", "Governance");
       await createProfile(page, profileName, "Enforced");
-      await page.getByRole("tab", { name: "Required groups" }).click();
+      await page.getByRole("tab", { name: "Required setup" }).click();
       await page.getByRole("button", { name: "Add required group" }).click();
       const dialog = page.getByRole("dialog", { name: "Add required group" });
       await dialog.getByLabel("Group type").selectOption({ label: "New project group" });
@@ -580,7 +610,7 @@ test.describe("Required groups", () => {
       await page.goto(orgAdminUrl(org.id));
       await selectOrgAdminGroup(page, "Profiles", "Governance");
       await page.getByRole("row", { name: new RegExp(profileName) }).getByText(profileName).click();
-      await page.getByRole("tab", { name: "Required groups" }).click();
+      await page.getByRole("tab", { name: "Required setup" }).click();
       await page.getByRole("button", { name: "Actions for Safety team" }).click();
       await page.getByRole("menuitem", { name: "Remove requirement" }).click();
       await page.getByRole("dialog", { name: "Remove requirement" }).getByRole("button", { name: "Remove requirement" }).click();
@@ -613,8 +643,17 @@ test.describe("Enforced profiles keep the module on", () => {
       await page.goto(projectAdminUrl(project.id));
       await selectProjectAdminGroup(page, "Modules");
       await expect(moduleSwitch).toBeChecked();
-      await expect(moduleSwitch).toBeDisabled();
-      await expect(page.getByText(`Kept on by the Enforced governance profile ${profileName}.`).first()).toBeVisible();
+      await expect(page.getByText("Kept on by 1 Enforced governance profile").first()).toBeVisible();
+      const reason = page.getByRole("tooltip");
+      await moduleSwitch.hover();
+      await expect(reason).toContainText(profileName);
+      await expect(reason).toContainText("An organisation administrator can change it.");
+      await page.mouse.move(0, 0);
+      await expect(reason).toHaveCount(0);
+      await moduleSwitch.focus();
+      await expect(reason).toContainText(profileName);
+      await page.keyboard.press("Space");
+      await expect(moduleSwitch).toBeChecked();
       const refused = await page.request.put(`${projectModule}/enablement`, { headers: adminHeaders, data: { enabled: false } });
       expect(refused.status()).toBe(409);
     });
@@ -706,7 +745,7 @@ test.describe("Authority over required groups and the organisation audit log", (
       await page.goto(orgAdminUrl(org.id));
       await selectOrgAdminGroup(page, "Profiles", "Governance");
       await page.getByRole("row", { name: new RegExp(profileName) }).getByText(profileName).click();
-      await page.getByRole("tab", { name: "Required groups" }).click();
+      await page.getByRole("tab", { name: "Required setup" }).click();
       await page.getByRole("button", { name: "Add required group" }).click();
       const dialog = page.getByRole("dialog", { name: "Add required group" });
       await dialog.getByLabel("Group type").selectOption({ label: "New project group" });
@@ -772,6 +811,10 @@ test.describe("Project policy control", () => {
 
     await test.step("disallow traceability rules, after seeing which project is affected", async () => {
       await openPolicies();
+      const kinds = page.getByRole("table", { name: "Kinds of project policy" }).locator("tbody tr");
+      await expect(kinds).toHaveCount(1);
+      await addKind(page, "Traceability rules");
+      await expect(kinds).toHaveCount(2);
       await page.getByRole("checkbox", { name: "Allow projects to define their own traceability rules" }).uncheck();
       await page.getByRole("button", { name: "Save", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "What this change does" });
@@ -806,6 +849,76 @@ test.describe("Project policy control", () => {
   });
 });
 
+test.describe("Project policy control: all kinds and exempt projects", () => {
+  test("the All kinds row reaches every kind without a row of its own", async ({ page }) => {
+    const { org, project } = await setUpOrg(page, "GovAllKinds", false, MODULE_NAME);
+    const allKinds = page.getByRole("checkbox", { name: "Allow projects to define their own all kinds" });
+
+    await test.step("keep one kind allowed and stop every other", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Project policies", "Governance");
+      await addKind(page, "Traceability rules");
+      await allKinds.uncheck();
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByText("The project policy control is saved.")).toBeVisible();
+    });
+
+    await test.step("both rows are kept after a reload", async () => {
+      await page.reload();
+      await expect(allKinds).not.toBeChecked();
+      await expect(page.getByRole("checkbox", { name: "Allow projects to define their own traceability rules" })).toBeChecked();
+    });
+
+    await test.step("the project may add a rule and may not own a profile", async () => {
+      await page.goto(projectAdminUrl(project.id));
+      await selectProjectAdminGroup(page, "Traceability rules", "Governance");
+      await expect(page.getByRole("button", { name: "New rule", exact: true })).toBeVisible();
+      await selectProjectAdminGroup(page, "Own profiles", "Governance");
+      await expect(page.getByText(/does not let this project define profiles/)).toBeVisible();
+    });
+  });
+
+  test("exempt projects are searched by name or code, filtered, and kept in the address", async ({ page }) => {
+    const { org, project, child, adminHeaders } = await setUpOrg(page, "GovExempt", true, MODULE_NAME);
+    const url = `${API_BASE_URL}/api/v1/orgs/${org.id}/modules/traceability/definition-control`;
+    const exempt = (projectId: string, allows: boolean, kind: string, reason: string) =>
+      ({ project_id: projectId, allows, include_children: false, inherit: false, kinds: [kind], reason });
+    const current = await (await page.request.get(url, { headers: adminHeaders })).json();
+    const saved = await page.request.put(url, {
+      headers: adminHeaders,
+      data: {
+        general: { allowed: current.general.allowed, inherit: current.general.inherit }, settings: [],
+        exemptions: [exempt(project.id, true, "approval", "Safety case."), exempt(child!.id, false, "review", "Pilot.")],
+      },
+    });
+    expect(saved.ok(), await saved.text()).toBeTruthy();
+
+    await page.goto(orgAdminUrl(org.id));
+    await selectOrgAdminGroup(page, "Project policies", "Governance");
+    const rows = page.getByRole("table", { name: "Exempt projects" }).locator("tbody tr");
+    const search = page.getByRole("textbox", { name: "Search by project, code or reason" });
+    await expect(rows).toHaveCount(2);
+
+    await search.fill(child!.code);
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(child!.name);
+    await page.reload();
+    await expect(search).toHaveValue(child!.code);
+    await expect(rows).toHaveCount(1);
+    await search.fill("");
+    await expect(rows).toHaveCount(2);
+
+    await withFilters(page, async () => {
+      // Focus as a click would, so that Escape closes the popover and not the tooltip of the first field's help.
+      const kind = page.getByRole("combobox", { name: "Kind", exact: true });
+      await kind.focus();
+      await kind.selectOption({ label: "Approval policy" });
+    });
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("Safety case.");
+  });
+});
+
 test.describe("Project-owned profiles", () => {
   test("a project defines a profile that reaches its nested project, then the organisation stops it", async ({ page }) => {
     test.setTimeout(120_000);
@@ -820,24 +933,30 @@ test.describe("Project-owned profiles", () => {
     await test.step("the project creates a profile of its own", async () => {
       await openOwnProfiles();
       await expect(page.getByText("owns no governance profile")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Own profiles", exact: true })).toBeVisible();
       await createProfile(page, profileName, "Enforced");
       await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
       await page.getByRole("button", { name: "Own profiles" }).click();
       await expect(page.getByRole("table", { name: "Profiles this project owns" }).getByText(profileName)).toBeVisible();
     });
 
-    await test.step("the nested project sees it as defined by the project, and cannot choose it away", async () => {
+    await test.step("the nested project sees it as defined by the project, and cannot opt out of it", async () => {
       await page.goto(projectAdminUrl(child!.id));
       await selectProjectAdminGroup(page, "Profiles", "Governance");
       const table = page.getByRole("table", { name: "Governance profiles that reach this project" });
       const row = table.getByRole("row", { name: new RegExp(profileName) });
       await expect(row.getByText(project.name)).toBeVisible();
-      await expect(row.getByText("Not a choice")).toBeVisible();
+      const applies = row.getByRole("switch", { name: `${profileName} applies to this project` });
+      await expect(applies).toHaveAttribute("aria-checked", "true");
+      await expect(applies).toHaveAttribute("aria-disabled", "true");
+      await applies.focus();
+      await expect(page.getByRole("tooltip", { name: "Only an organisation administrator can exempt a project." })).toBeVisible();
     });
 
     await test.step("the organisation stops projects defining profiles, after seeing what stops applying", async () => {
       await page.goto(orgAdminUrl(org.id));
       await selectOrgAdminGroup(page, "Project policies", "Governance");
+      await addKind(page, "Governance profiles");
       await page.getByRole("checkbox", { name: "Allow projects to define their own governance profiles" }).uncheck();
       await page.getByRole("button", { name: "Save", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "What this change does" });
@@ -866,13 +985,14 @@ test.describe("Policy files", () => {
       await page.goto(orgAdminUrl(org.id));
       await selectOrgAdminGroup(page, "Profiles", "Governance");
       await createProfile(page, profileName, "Default");
-      await page.getByRole("tab", { name: "Review" }).click();
-      await page.getByRole("button", { name: "Actions for Requirement" }).click();
+      await page.getByRole("tab", { name: "Lifecycle and review" }).click();
+      await listRecordType(page, reviewSchedules(page).getByRole("button", { name: "Add record type" }), "Requirement", "Edit review settings: Requirement");
+      await reviewSchedules(page).getByRole("button", { name: "Actions for Requirement", exact: true }).click();
       await page.getByRole("menuitem", { name: "Edit review settings" }).click();
       const dialog = page.getByRole("dialog", { name: "Edit review settings: Requirement" });
       await dialog.getByLabel("Review interval (days)").fill("45");
       await dialog.getByRole("button", { name: "Save" }).click();
-      await expect(page.getByRole("row", { name: /Requirement/ }).getByText("45")).toBeVisible();
+      await expect(reviewSchedules(page).getByRole("row", { name: /Requirement/ }).getByText("45")).toBeVisible();
       await page.getByRole("button", { name: "Profiles" }).first().click();
     });
 
@@ -924,6 +1044,67 @@ test.describe("Policy files", () => {
   });
 });
 
+test.describe("Policy export rows and summary", () => {
+  test("a profile's Review tab and a project's Review policy export their own kind, and the summary downloads as CSV", async ({ page }) => {
+    test.setTimeout(180_000);
+    const { org, project } = await setUpOrg(page, "GovRows", false, MODULE_NAME);
+    const profileName = `Summarised review ${Date.now()}`;
+
+    await test.step("create a profile that holds a review policy", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Profiles", "Governance");
+      await createProfile(page, profileName, "Default");
+      await page.getByRole("tab", { name: "Lifecycle and review" }).click();
+      await listRecordType(page, reviewSchedules(page).getByRole("button", { name: "Add record type" }), "Requirement", "Edit review settings: Requirement");
+      await reviewSchedules(page).getByRole("button", { name: "Actions for Requirement", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Edit review settings" }).click();
+      const dialog = page.getByRole("dialog", { name: "Edit review settings: Requirement" });
+      await dialog.getByLabel("Review interval (days)").fill("45");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(reviewSchedules(page).getByRole("row", { name: /Requirement/ }).getByText("45")).toBeVisible();
+    });
+
+    await test.step("the review schedules export the review rows of this profile alone", async () => {
+      await reviewSchedules(page).getByRole("button", { name: "List actions", exact: true }).click();
+      const downloaded = page.waitForEvent("download");
+      await page.getByRole("menuitem", { name: "Export review policy" }).click();
+      const file = JSON.parse(fs.readFileSync(await (await downloaded).path(), "utf-8"));
+      expect(file.format).toBe("reqtrack-governance-policies");
+      expect(file.profiles.map((p: { name: string }) => p.name)).toEqual([profileName]);
+      expect(Object.keys(file.profiles[0].policies)).toEqual(["traceability:review"]);
+      expect(file.profiles[0].policies["traceability:review"]).toContainEqual(expect.objectContaining({ interval_days: 45 }));
+      await expect(page.getByText("Exported the review policy to a policy file.")).toBeVisible();
+    });
+
+    await test.step("the Profiles list downloads the readable summary as CSV", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Profiles", "Governance");
+      await page.getByRole("button", { name: "List actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Export policy summary…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Policy summary" });
+      await dialog.getByRole("radio", { name: "CSV" }).check();
+      const downloaded = page.waitForEvent("download");
+      await dialog.getByRole("button", { name: "Download" }).click();
+      const text = fs.readFileSync(await (await downloaded).path(), "utf-8");
+      expect(text).toContain("Profile");
+      expect(text).toContain(profileName);
+      expect(text).toContain("45");
+    });
+
+    await test.step("a project's Review policy exports the review rows in effect for it", async () => {
+      await page.goto(projectAdminUrl(project.id));
+      await selectProjectAdminGroup(page, "Review policy", "Governance");
+      await page.getByRole("table", { name: "Review policy by record type" }).waitFor();
+      await page.getByRole("button", { name: "List actions", exact: true }).click();
+      const downloaded = page.waitForEvent("download");
+      await page.getByRole("menuitem", { name: "Export review policy" }).click();
+      const file = JSON.parse(fs.readFileSync(await (await downloaded).path(), "utf-8"));
+      expect(file.source.scope).toBe("in_effect");
+      expect(file.profiles.map((p: { name: string }) => p.name)).toContain(profileName);
+    });
+  });
+});
+
 test.describe("Setup files", () => {
   test("an organisation exports its setup, imports it back with Merge, and confirms a Replace before it removes a profile", async ({ page }) => {
     test.setTimeout(150_000);
@@ -936,13 +1117,14 @@ test.describe("Setup files", () => {
       await page.goto(orgAdminUrl(org.id));
       await selectOrgAdminGroup(page, "Profiles", "Governance");
       await createProfile(page, profileName, "Default");
-      await page.getByRole("tab", { name: "Review" }).click();
-      await page.getByRole("button", { name: "Actions for Requirement" }).click();
+      await page.getByRole("tab", { name: "Lifecycle and review" }).click();
+      await listRecordType(page, reviewSchedules(page).getByRole("button", { name: "Add record type" }), "Requirement", "Edit review settings: Requirement");
+      await reviewSchedules(page).getByRole("button", { name: "Actions for Requirement", exact: true }).click();
       await page.getByRole("menuitem", { name: "Edit review settings" }).click();
       const dialog = page.getByRole("dialog", { name: "Edit review settings: Requirement" });
       await dialog.getByLabel("Review interval (days)").fill("45");
       await dialog.getByRole("button", { name: "Save" }).click();
-      await expect(page.getByRole("row", { name: /Requirement/ }).getByText("45")).toBeVisible();
+      await expect(reviewSchedules(page).getByRole("row", { name: /Requirement/ }).getByText("45")).toBeVisible();
       await page.getByRole("button", { name: "Profiles" }).first().click();
     });
 

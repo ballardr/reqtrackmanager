@@ -11,7 +11,7 @@ import { lazyComponent } from "../../utils/lazyComponent";
  * The System Architecture module's frontend registration, the mirror of `backend/app/modules/architecture/module.py`'s
  * `MODULE_DEFINITION`. `frontend/src/modules/registry.ts` auto-discovers this file.
  * - `artefactPaths` / `artefactListPaths`: where each record type and its list live, so links, notifications and search hits
- *   resolve without core naming this module. `artefactStatusLabels` / `artefactInactiveStatuses`: a retired record is
+ *   resolve without core naming this module. `artefactStatusLabels` / `artefactInactiveStatuses`: a withdrawn record is
  *   shown as inactive in shared lists.
  * - `routes`: the System Architecture page (tabs), the redirects from the list paths to its tabs, the detail pages (a state
  *   redirects to its state machine diagram) and the Sharing page (collections). `overviewWidgets`: the allocation coverage tiles.
@@ -50,6 +50,8 @@ export const moduleDefinition: TierAModuleDefinition = {
       render: ({ projectId }) => createElement(AllocationCoverageTiles, { projectId }),
     },
   ],
+  recordPageReads: ({ projectId, artefactType, artefactId }) =>
+    artefactType === "requirement" ? [`/api/v1/projects/${projectId}/modules/architecture/requirements/${artefactId}/allocation`] : [],
   requirementDetailSections: [
     {
       key: "allocation",
@@ -73,7 +75,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     architecture_connection: (projectId) => architectureTabPath(projectId, "connections"),
     architecture_diagram: (projectId) => architectureTabPath(projectId, "diagrams"),
     architecture_state_machine_diagram: (projectId) => architectureTabPath(projectId, "diagrams"),
-    architecture_state: (projectId) => architectureTabPath(projectId, "diagrams"),
+    architecture_state: (projectId) => architectureTabPath(projectId, "states"),
   },
   artefactStatusLabels: {
     architecture_element: ARCHITECTURE_STATUS_LABEL,
@@ -105,11 +107,11 @@ export const moduleDefinition: TierAModuleDefinition = {
   ],
   projectAdminSections: [
     {
-      key: "architecture-element-types", label: "Element Types", group: ARCHITECTURE_ADMIN_GROUP,
+      key: "architecture-element-types", label: "Element types", group: ARCHITECTURE_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ArchitectureTypesPanel, { scope: { kind: "project", projectId }, kind: "element" }),
     },
     {
-      key: "architecture-connection-types", label: "Connection Types", group: ARCHITECTURE_ADMIN_GROUP,
+      key: "architecture-connection-types", label: "Connection types", group: ARCHITECTURE_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ArchitectureTypesPanel, { scope: { kind: "project", projectId }, kind: "connection" }),
     },
     {
@@ -123,12 +125,12 @@ export const moduleDefinition: TierAModuleDefinition = {
   ],
   orgAdminSections: [
     {
-      key: "architecture-element-types", label: "Element Types", group: ARCHITECTURE_ADMIN_GROUP,
+      key: "architecture-element-types", label: "Element types", group: ARCHITECTURE_ADMIN_GROUP,
       delegates: { moduleRole: "architecture_org_admin" },
       render: ({ orgId }) => createElement(ArchitectureTypesPanel, { scope: { kind: "org", organizationId: orgId }, kind: "element" }),
     },
     {
-      key: "architecture-connection-types", label: "Connection Types", group: ARCHITECTURE_ADMIN_GROUP,
+      key: "architecture-connection-types", label: "Connection types", group: ARCHITECTURE_ADMIN_GROUP,
       delegates: { moduleRole: "architecture_org_admin" },
       render: ({ orgId }) => createElement(ArchitectureTypesPanel, { scope: { kind: "org", organizationId: orgId }, kind: "connection" }),
     },
@@ -140,11 +142,11 @@ export const moduleDefinition: TierAModuleDefinition = {
   ],
   orgResourceSections: [
     {
-      key: "architecture-elements", label: "Architecture Elements and Collections",
+      key: "architecture-elements", label: "Architecture elements and collections",
       render: ({ orgId }) => createElement(OrgElementsPanel, { orgId }),
     },
     {
-      key: "architecture-symbols", label: "Architecture Symbols", subComponent: "architecture_type",
+      key: "architecture-symbols", label: "Architecture symbols", subComponent: "architecture_type",
       render: ({ orgId }) => createElement(SymbolLibraryPanel, { scope: { kind: "org", organizationId: orgId } }),
     },
   ],

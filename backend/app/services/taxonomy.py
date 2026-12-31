@@ -32,6 +32,7 @@ from app.models.project import ProjectCategory, ProjectComponent
 from app.models.requirement import Requirement
 from app.models.requirement_alias import RequirementAlias
 from app.services.lookups import affected_rows
+from app.services.requirement_state import live_requirement
 
 # The column width of `ProjectComponent.prefix` and `ProjectCategory.prefix`.
 MAX_PREFIX_LENGTH = 20
@@ -165,7 +166,7 @@ def structure_counts(db: Session, project_id: uuid.UUID) -> StructureCounts:
             .group_by(ProjectCategory.component_id)
         ).tuples()
     }
-    active = (Requirement.project_id == project_id, Requirement.is_archived.is_(False))
+    active = (Requirement.project_id == project_id, live_requirement())
     in_component = {
         cid: n for cid, n in db.execute(
             select(Requirement.component_id, func.count()).where(*active).group_by(Requirement.component_id)

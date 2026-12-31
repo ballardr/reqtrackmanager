@@ -27,10 +27,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "frontend" / "src"
 BASELINE = Path(__file__).resolve().parent / "sortable_columns_baseline.json"
 
-EXEMPT = {"components/DirectoryTable.tsx"}
+EXEMPT = {"components/DirectoryTable.tsx", "components/RecordList.tsx"}
 # Tables whose rows have no natural order, each with the reason (also in docs/decisions.md).
 NO_NATURAL_ORDER = {
-    "components/OrgUsageTable.tsx": "a fixed key-value table of six usage figures, read top to bottom in a set order",
+    "components/UsageFiguresTable.tsx": "a fixed key-value table of usage figures, read top to bottom in a set order",
+    "components/RecentExports.tsx": "one person's few recent exports, newest first, each gone when its file expires",
     "modules/workflow_capture/WorkflowStructure.tsx": (
         "the pools, lanes, areas and stages of a workflow are in the person's own order, changed with the row grip"
     ),
@@ -39,7 +40,7 @@ NO_NATURAL_ORDER = {
     ),
     "modules/traceability/MatrixResult.tsx": "a generated matrix: each row is a path through the columns, in the first column's record order",
 }
-TABLE = re.compile(r"<DirectoryTable(?![\w-])")
+TABLE = re.compile(r"<DirectoryTable(?![\w-])|/RecordList\";")
 SORTABLE = re.compile(r"\bsortable\b|\bonSort=")
 
 

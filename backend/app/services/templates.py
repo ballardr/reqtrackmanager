@@ -58,6 +58,7 @@ from app.services.group_membership import Member
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.relationships import create_link as create_artefact_link
 from app.services.requirement_aliases import aliases_for_requirements
+from app.services.requirement_state import live_requirement
 from app.services.requirement_types import REQUIREMENT_TYPES, copy_project_requirement_types
 from app.services.requirements import get_current_version, get_keywords, set_keywords
 from app.services.stage_workflows import PhaseInput, effective_workflows, new_stage, phases_of, start_phase, write_workflow
@@ -142,7 +143,8 @@ def clone_project(
 
     # The template's own workflows come along (the organisation's are shared already); stages and their
     # phases are lifecycle state and are not copied, so the first stage starts in the default workflow.
-    for workflow in db.scalars(select(StageWorkflow).where(StageWorkflow.project_id == source.id).order_by(StageWorkflow.sort_order)).all():
+    for workflow in db.scalars(select(StageWorkflow).where(StageWorkflow.project_id == source.id)
+        .order_by(StageWorkflow.sort_order, StageWorkflow.id)).all():
         write_workflow(
             db, organization_id=source.organization_id, project_id=new_project.id, name=workflow.name,
             phases=[PhaseInput(name=p.name, kind=p.kind) for p in phases_of(db, workflow.id)],
@@ -294,7 +296,7 @@ def clone_project(
         db.add(UserProjectRole(project_id=new_project.id, user_id=role_grant.user_id, role=role_grant.role))
 
     requirements = db.scalars(
-        select(Requirement).where(Requirement.project_id == source.id, Requirement.is_archived.is_(False))
+        select(Requirement).where(Requirement.project_id == source.id, live_requirement())
         .order_by(Requirement.created_at, Requirement.id)
     ).all()
     copied_requirements: dict[UUID, UUID] = {}

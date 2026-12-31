@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from app.modules.architecture.tests._helpers import make_connection, make_element, project_base, setup
 from tests.conftest import auth_headers, create_project
+from tests.record_urls import end_record
 
 ALL_FIELDS = ["id", "title", "description", "ports", "protocol"]
 
@@ -50,7 +51,7 @@ def test_archived_records_and_other_projects_are_left_out(client, admin_token):
     mine = make_element(client, token, project["id"], "Quasar mine")
     elsewhere = make_element(client, token, other["id"], "Quasar elsewhere")
     archived = make_element(client, token, project["id"], "Quasar archived")
-    client.post(f"{project_base(project['id'])}/elements/{archived['id']}/archive", headers=h)
+    end_record(client, f"{project_base(project['id'])}/elements/{archived['id']}", h)
     scoped = _search(client, token, project["id"], "quasar")
     assert {x["title"] for x in scoped if x["type"] == "architecture_element"} == {"Quasar mine"}
     everywhere = _search(client, token, project["id"], "quasar", include_archived=True)

@@ -266,7 +266,7 @@ def test_every_gated_type_refuses_a_project_manager_who_is_not_named(client, adm
         client.put(f"/api/v1/orgs/{org['id']}/modules/{key}", json={"enabled": True}, headers=auth_headers(token))
     me = client.get("/api/v1/auth/me", headers=auth_headers(token)).json()["id"]
     types = [t["artefact_type"] for t in _policy(client, token, project["id"])["types"]]
-    assert set(types) == set(approval_separation.approval_gates())
+    assert set(types) == {"*", *approval_separation.approval_gates()}
     for artefact_type in types:
         _set_project(client, token, project["id"], artefact_type, groups=[_org_group(group)], only=True)
     db = SessionLocal()

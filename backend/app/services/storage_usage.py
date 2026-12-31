@@ -6,7 +6,8 @@ Measures how much file storage an organisation uses and applies the operator's r
 Responsibilities:
 - `used_bytes` / `file_count`: the one definition of usage (stored files plus report-run outputs) shared by the upload
   gate, the usage table and server administration; `effective_quota` (organisation limit, else server default, else
-  none); `refusal` (may this organisation store `incoming` more bytes); `note_upload` (the 90% notice once per crossing).
+  none); `refusal` (may this organisation upload `incoming` more bytes); `over_limit` (the limit alone, for every stored
+  file, a background report or export included); `note_upload` (the 90% notice once per crossing).
 
 Design decisions: usage is an aggregate over an indexed column read only when a limit applies, never a drifting stored
 counter; the check locks the organisation row so concurrent uploads cannot both pass; lowering a limit below usage only
@@ -43,7 +44,7 @@ class Quota:
 
     Attributes:
         bytes: The limit in bytes, or None when there is none.
-        source: `SOURCE_ORGANIZATION`, `SOURCE_SERVER`, or None when there is no limit.
+        source: `SOURCE_ORGANIZATION`, `SOURCE_SERVER`, or None when neither sets a limit.
     """
 
     bytes: int | None
@@ -85,7 +86,7 @@ def file_count(db: Session, organization_id: UUID) -> int:
 
 
 def effective_quota(db: Session, organization: Organization) -> Quota:
-    """The limit that applies to an organisation: its own, else the server default, else none.
+    """The limit that applies to an organisation: its own (which may be "no limit"), else the server default, else none.
 
     Args:
         db: An active database session.
@@ -94,6 +95,8 @@ def effective_quota(db: Session, organization: Organization) -> Quota:
     Returns:
         The limit and where it came from.
     """
+    if organization.storage_quota_unlimited:
+        return Quota(None, SOURCE_ORGANIZATION)
     if organization.storage_quota_bytes is not None:
         return Quota(organization.storage_quota_bytes, SOURCE_ORGANIZATION)
     default = db.scalar(select(ServerSettings.default_storage_quota_bytes))
@@ -106,8 +109,7 @@ def refusal(db: Session, organization_id: UUID, incoming_bytes: int) -> dict[str
     """Decides whether an organisation may store more bytes, under its own switch and limit.
 
     The deployment-wide switch is checked by the caller first. When a limit applies, the organisation row is locked for
-    the rest of the transaction (an organisation with no limit is not locked) so concurrent uploads are serialised on
-    the remaining space.
+    the rest of the transaction (`over_limit`) so concurrent uploads are serialised on the remaining space.
 
     Args:
         db: An active database session.
@@ -125,11 +127,30 @@ def refusal(db: Session, organization_id: UUID, incoming_bytes: int) -> dict[str
             "code": "organization_uploads_disabled",
             "message": "File uploads are disabled for this organisation. Contact the server administrator.",
         }
+    return over_limit(db, organization, incoming_bytes)
+
+
+def over_limit(
+    db: Session, organization: Organization, incoming_bytes: int, *, lock: bool = True,
+) -> dict[str, object] | None:
+    """Decides whether more bytes fit under an organisation's storage limit, whatever its upload switch says.
+
+    Args:
+        db: An active database session.
+        organization: The organisation that would own the bytes.
+        incoming_bytes: The size about to be stored.
+        lock: Lock the organisation row for the rest of the transaction, so that only one file at a time takes the
+            remaining space. An organisation with no limit is not locked. False gives an early answer only.
+
+    Returns:
+        None when they fit; otherwise the 403 detail (`code`, `message`, `quota_bytes`, `used_bytes`, `remaining_bytes`).
+    """
     quota = effective_quota(db, organization)
     if quota.bytes is None:
         return None
-    db.execute(select(Organization.id).where(Organization.id == organization_id).with_for_update())
-    used = used_bytes(db, organization_id)
+    if lock:
+        db.execute(select(Organization.id).where(Organization.id == organization.id).with_for_update())
+    used = used_bytes(db, organization.id)
     if used + incoming_bytes > quota.bytes:
         return {
             "code": "storage_quota_exceeded",
@@ -145,7 +166,7 @@ def refusal(db: Session, organization_id: UUID, incoming_bytes: int) -> dict[str
 def note_upload(db: Session, organization_id: UUID, incoming_bytes: int) -> None:
     """Tells the organisation's administrators once when storage reaches the warning level.
 
-    Called by the upload gate after it has allowed the file. The flag is cleared when usage (before the new file) is below
+    Called after the limit has allowed the file and before it is counted. The flag is cleared when usage (before the new file) is below
     the level, so a later crossing is announced again. The audit event carries counts only.
 
     Args:

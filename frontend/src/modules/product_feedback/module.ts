@@ -36,7 +36,7 @@ const RequestDetailPage = lazyComponent(() => import("./RequestDetailPage"), "Re
 const SubmissionPolicyPanel = lazyComponent(() => import("./SubmissionPolicyPanel"), "SubmissionPolicyPanel");
 const REQUEST_SCORING_SCHEME = "enhancement_request";
 
-/** The Product Feedback settings share one expandable entry in the project and organisation admin menus. */
+/** The Product feedback settings share one expandable entry in the project and organisation admin menus. */
 const PRODUCT_FEEDBACK_ADMIN_GROUP = { key: "product-feedback", label: "Product Feedback" };
 
 export const moduleDefinition: TierAModuleDefinition = {
@@ -56,7 +56,7 @@ export const moduleDefinition: TierAModuleDefinition = {
   // Creating a Pain Point (or Requirement) from a request's Links panel links it with the relationship the request means.
   preferredLinkPhrases: { enhancement_request: { pain_point: "Addresses", requirement: "Realised by" } },
   artefactStatusLabels: { enhancement_request: REQUEST_STATUS_LABEL },
-  artefactInactiveStatuses: { enhancement_request: ["declined", "duplicate"] },
+  artefactInactiveStatuses: { enhancement_request: ["rejected", "withdrawn", "completed"] },
   routes: [
     { path: "/projects/:projectId/modules/product_feedback/requests", element: createElement(ProjectRequestsPage) },
     { path: "/projects/:projectId/modules/product_feedback/requests/:requestId", element: createElement(RequestDetailPage) },
@@ -74,13 +74,13 @@ export const moduleDefinition: TierAModuleDefinition = {
   orgAdminSections: [
     {
       key: "product-feedback-scoring",
-      label: "Request Scoring",
+      label: "Request scoring",
       group: PRODUCT_FEEDBACK_ADMIN_GROUP,
       render: ({ orgId }) => createElement(ScoringSchemeEditor, { orgId, schemeKey: REQUEST_SCORING_SCHEME }),
     },
     {
       key: "product-feedback-request-channels",
-      label: "Request Channels",
+      label: "Request channels",
       group: PRODUCT_FEEDBACK_ADMIN_GROUP,
       delegates: { moduleRole: "feedback_list_admin" },
       render: ({ orgId }) => createElement(OrgRequestChannelsPanel, { orgId }),
@@ -95,13 +95,13 @@ export const moduleDefinition: TierAModuleDefinition = {
     },
     {
       key: "product-feedback-scoring",
-      label: "Request Scoring",
+      label: "Request scoring",
       group: PRODUCT_FEEDBACK_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectScoringSettings, { projectId, schemeKey: REQUEST_SCORING_SCHEME }),
     },
     {
       key: "product-feedback-request-channels",
-      label: "Request Channels",
+      label: "Request channels",
       group: PRODUCT_FEEDBACK_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectRequestChannelsPanel, { projectId }),
     },

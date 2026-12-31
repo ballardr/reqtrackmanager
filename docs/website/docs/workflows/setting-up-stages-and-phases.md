@@ -20,11 +20,11 @@ flowchart TD
 
 ## 1. Choose or define a workflow
 
-Open **Stage workflows**. The organisation's workflows are listed with the project's own; **Standard** (Scoping, Review, Approved, Completed, Archived) is always available. Select **New workflow** to add a workflow of the project's own, or hide an organisation workflow the project does not use. Give each status a name and a type (Open, Review, Locked, On hold or Closed); the type decides what entering the status does. In the dialog each status is one line (its order, its name and its type) with an actions menu to move it up or down or remove it; **Add status** is beside the **Statuses** label, and a status cannot be removed while it is the only one. See [Stages and baselining](../core-features/stages-and-baselining.md#workflows-and-statuses).
+Open **Stage workflows**. The organisation's workflows are listed with the project's own; **Standard** (Scoping, Review, Approved, Completed, Archived) is always available. Select **New workflow** to add a workflow of the project's own, or hide an organisation workflow the project does not use. Give each status a name and a type (Open, Review, Locked, On hold or Closed); the type decides what entering the status does. In the dialog each status is one line (its order, its name and its type) with a drag handle to change its order and an actions menu to remove it; **Add status** is beside the **Statuses** label, and a status cannot be removed while it is the only one. See [Stages and baselining](../core-features/stages-and-baselining.md#workflows-and-statuses).
 
 | Edit workflow: one line per status, with an actions menu on each |
 | --- |
-| ![Edit workflow dialog listing six statuses from Concept to Production release, each with an order number, a name, a type and an actions menu](../../static/img/screenshots/stage-workflow-editor.png) |
+| ![Edit workflow dialog of the Safety-critical delivery workflow listing four statuses from Hazard analysis to Released, each with an order number, a name, a type and an actions menu](../../static/img/screenshots/stage-workflow-editor.png) |
 
 ## 2. Create the stages
 

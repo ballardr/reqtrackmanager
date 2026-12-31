@@ -75,6 +75,7 @@ def fake_docker(tmp_path):
     env = {k: v for k, v in os.environ.items() if not k.startswith("DEMO_")}
     env["PATH"] = f"{bin_dir}:{env['PATH']}"
     env["DEMO_HOST_STATE_DIR"] = str(tmp_path / "host")
+    env["DEMO_SECRETS_FILE"] = str(tmp_path / "secrets.env")
     env.pop("BACKEND_WORKERS", None)
     return log, env
 
@@ -245,6 +246,18 @@ def test_localhost_uses_the_local_authority_and_the_mcp_server_gets_mcp_localhos
     files, tls, url, mcp_mode, mcp_host, mcp_url, acme = _first_env(log)
     assert files == "docker-compose.yml:docker-compose.demo.yml"
     assert (tls, url, mcp_mode, mcp_host, mcp_url, acme) == ("internal", "https://localhost", "on", "mcp.localhost", "https://mcp.localhost", "")
+
+
+def test_the_generated_secrets_go_to_the_named_file_once_and_are_private(fake_docker):
+    """A run writes nothing to the checkout when `DEMO_SECRETS_FILE` is set, and a second run keeps the same secrets."""
+    _, env = fake_docker
+    secrets_file = Path(env["DEMO_SECRETS_FILE"])
+    assert _demo(env).returncode == 0
+    first = secrets_file.read_text()
+    assert [line.split("=")[0] for line in first.splitlines()] == ["JWT_SECRET", "APP_SECRET_ENCRYPTION_KEY", "SERVER_ADMIN_PASSWORD"]
+    assert secrets_file.stat().st_mode & 0o777 == 0o600
+    assert _demo(env).returncode == 0
+    assert secrets_file.read_text() == first
 
 
 def test_a_dns_name_uses_a_public_certificate_and_an_ip_address_does_not(fake_docker):

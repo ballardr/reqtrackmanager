@@ -54,7 +54,7 @@ def _clone_requirement_tree(
     source_requirements = db.scalars(
         select(ComplianceRequirement)
         .where(ComplianceRequirement.standard_version_id == source_version_id)
-        .order_by(ComplianceRequirement.sort_order)
+        .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
     ).all()
     children_by_parent: dict[uuid.UUID | None, list[ComplianceRequirement]] = {}
     for req in source_requirements:
@@ -79,7 +79,7 @@ def _clone_requirement_tree(
             old_actions = db.scalars(
                 select(ComplianceRequiredAction)
                 .where(ComplianceRequiredAction.requirement_id == old_req.id)
-                .order_by(ComplianceRequiredAction.sort_order)
+                .order_by(ComplianceRequiredAction.sort_order, ComplianceRequiredAction.id)
             ).all()
             for old_action in old_actions:
                 db.add(
@@ -107,11 +107,11 @@ def create_standard_version(
     organization_id: UUID, standard_id: UUID, payload: ComplianceStandardVersionCreate,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Creates a new (always `DRAFT`) version of a standard (§4). `version_number` is the next sequential number, never
+    """Creates a new (always `DRAFT`) version of a standard. `version_number` is the next sequential number, never
     caller-supplied.
 
-    `clone_from_version_id` deep-copies that version's requirement tree and required actions into the new draft. §4
-    requires changes to produce a new version rather than modify content assessments depend upon, and without cloning
+    `clone_from_version_id` deep-copies that version's requirement tree and required actions into the new draft.
+    A change produces a new version rather than modify content assessments depend upon, and without cloning
     every version would be rebuilt from scratch."""
     standard = _get_standard_or_404(db, organization_id, standard_id)
 
@@ -246,13 +246,13 @@ def publish_standard_version(
     organization_id: UUID, standard_id: UUID, version_id: UUID,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Publishes a `DRAFT` version (§4) — after this, its requirements and
+    """Publishes a `DRAFT` version — after this, its requirements and
     required actions become immutable (`_require_draft_version`). 409 if
-    the version isn't currently `DRAFT` (already published or retired)."""
+    the version isn't currently `DRAFT` (already published or withdrawn)."""
     standard, version = _get_version_or_404(db, organization_id, standard_id, version_id)
     if version.status != ComplianceStandardVersionStatus.DRAFT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only a draft version can be published.")
-    version.status = ComplianceStandardVersionStatus.PUBLISHED
+    version.status = ComplianceStandardVersionStatus.ACTIVE
     version.published_at = datetime.now(UTC)
     version.published_by = current_user.id
     log_event(db, entity_type="compliance_standard_version", entity_id=version.id, action="published",
@@ -270,13 +270,13 @@ def retire_standard_version(
     organization_id: UUID, standard_id: UUID, version_id: UUID,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Retires a version — from either `DRAFT` or `PUBLISHED` (§4). 409 if
-    already retired. A retired version is never deleted and stays
+    """Withdraws a version — from either `DRAFT` or `ACTIVE`. 409 if
+    already withdrawn. A withdrawn version is never deleted and stays
     addressable indefinitely."""
     _, version = _get_version_or_404(db, organization_id, standard_id, version_id)
-    if version.status == ComplianceStandardVersionStatus.RETIRED:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This version is already retired.")
-    version.status = ComplianceStandardVersionStatus.RETIRED
+    if version.status == ComplianceStandardVersionStatus.WITHDRAWN:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This version is already withdrawn.")
+    version.status = ComplianceStandardVersionStatus.WITHDRAWN
     version.retired_at = datetime.now(UTC)
     version.retired_by = current_user.id
     log_event(db, entity_type="compliance_standard_version", entity_id=version.id, action="retired",

@@ -1,11 +1,11 @@
 """
 Module: modules.context_strategy.record_tables
 
-The `RecordTableProvider`s of the five record types: list columns exported to
+The `RecordTableProvider`s of the four record types: list columns exported to
 CSV, PDF and Word and imported from the same CSV.
 - Create and update use the endpoints' own checks and write paths (`edits.py`).
 - `status` and `Tags` are export-only; a file never moves a record through its
-  lifecycle. Pain Point scoring columns hold the General level (manager tier).
+  lifecycle. Pain point scoring columns hold the General level (manager tier).
 - Organisation-owned types also declare an `OrganizationRecordTable`.
 """
 
@@ -22,17 +22,14 @@ from sqlalchemy.orm import Session
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.context_strategy import edits
+from app.modules.context_strategy import edits, strategy_types
 from app.modules.context_strategy._shared import (
     MODULE_KEY,
     can_manage_pain_points,
-    user_satisfies_future_state_owner_role,
     user_satisfies_guiding_principle_owner_role,
     user_satisfies_owner_role,
 )
 from app.modules.context_strategy.enums import (
-    FutureStateScope,
-    FutureStateStatus,
     GuidingPrinciplePriority,
     GuidingPrincipleScope,
     GuidingPrincipleStatus,
@@ -53,9 +50,8 @@ from app.modules.context_strategy.labels import (
     PAIN_POINT_STATUS_LABEL,
     PAIN_POINT_STATUS_TONE,
 )
+from app.modules.context_strategy.live import live
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleVersion,
     OpenQuestion,
@@ -76,7 +72,6 @@ from app.modules.context_strategy.pain_point_scores import (
 )
 from app.modules.context_strategy.scoring import PAIN_POINT_SCORING_SCHEME, PAIN_POINT_SCORING_SCHEME_KEY
 from app.modules.context_strategy.service import (
-    FUTURE_STATE_ARTEFACT_TYPE,
     GUIDING_PRINCIPLE_ARTEFACT_TYPE,
     OPEN_QUESTION_ARTEFACT_TYPE,
     PAIN_POINT_ARTEFACT_TYPE,
@@ -92,6 +87,7 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
 )
 from app.schemas.principal import PrincipalRef
 from app.services import tags as tag_service
@@ -108,6 +104,7 @@ from app.services.record_tables_core import (
     date_parser,
     enum_filter,
     enum_parser,
+    includes_ended,
     label_map,
     list_cell,
     person_parser,
@@ -128,10 +125,6 @@ def _org_id(db: Session, project_id: uuid.UUID) -> uuid.UUID:
     return project_or_404(db, project_id).organization_id
 
 
-def _include_archived(filters: RecordFilters) -> bool:
-    return bool(filters.flag("include_archived"))
-
-
 def _tones(labels: Mapping[str, str], tones: Mapping[str, str]) -> dict[str, str]:
     """`{label: tone}` for a status, the shape `RecordColumn.tones` takes."""
     return {labels[value]: tone for value, tone in tones.items() if value in labels}
@@ -146,13 +139,14 @@ def _cell_date(value: Any) -> str:
 COMMON_FILTERS = frozenset({"include_archived", "status", "priority", "search"})
 
 #: Statuses the pages' "Open only" / "Roadmap only" toggles keep (mirrors `PAIN_POINT_OPEN_STATUSES` and
-#: `FUTURE_STATE_ROADMAP_STATUSES` in `frontend/src/modules/context_strategy/types.ts`).
-PAIN_POINT_OPEN = frozenset({PainPointStatus.SUBMITTED, PainPointStatus.TRIAGED, PainPointStatus.ACCEPTED})
-FUTURE_STATE_ROADMAP = frozenset({
-    FutureStateStatus.DRAFT, FutureStateStatus.PROPOSED, FutureStateStatus.UNDER_REVIEW, FutureStateStatus.APPROVED,
-    FutureStateStatus.ACTIVE,
+#: `STRATEGY_ROADMAP_STATUSES` in `frontend/src/modules/context_strategy/types.ts`).
+PAIN_POINT_OPEN = frozenset({PainPointStatus.UNDER_REVIEW, PainPointStatus.ACCEPTED})
+STRATEGY_ROADMAP = frozenset({
+    StrategyStatus.DRAFT, StrategyStatus.UNDER_REVIEW, StrategyStatus.ACTIVE,
 })
-OPEN_QUESTION_OPEN = frozenset({OpenQuestionStatus.OPEN, OpenQuestionStatus.INVESTIGATING, OpenQuestionStatus.READY_FOR_DECISION})
+#: The filters of the Strategy list beyond the common ones: its type (names, any of), and the three review toggles.
+STRATEGY_FILTERS = COMMON_FILTERS | {"type", "roadmap_only", "target_passed_only", "no_measures_only"}
+OPEN_QUESTION_OPEN = frozenset({OpenQuestionStatus.OPEN, OpenQuestionStatus.INVESTIGATING})
 
 
 def _search_hit(filters: RecordFilters, code: str, text: str) -> bool:
@@ -201,7 +195,7 @@ def _tags_column() -> RecordColumn:
 #: The `_text` columns whose cells are Markdown source (the rest are titles and names).
 _MARKDOWN_KEYS = frozenset({
     "objective", "current_state", "desired_future_state", "rationale", "expected_outcomes", "constraints",
-    "measures_of_success", "desired_state", "outcomes", "success_measures", "assumptions", "principle_statement",
+    "measures_of_success", "assumptions", "principle_statement",
     "description", "source", "impact", "evidence", "question", "context",
 })
 
@@ -230,6 +224,37 @@ def _enum(key: str, label: str, attr: str, enum_class: Any, labels: Mapping[str,
     )
 
 
+#: The order of a priority: High sorts after Medium after Low, which its label does not.
+_PRIORITY_RANK = {"low": 0, "medium": 1, "high": 2}
+
+#: The sorts of a versioned type whose value is on the current version but in no cell as such.
+_VERSION_SORT_KEYS: dict[str, Callable[[Any, Any], Any]] = {
+    "priority": lambda t, r: _PRIORITY_RANK[t.versions[r.id].priority.value],
+    "version": lambda t, r: t.versions[r.id].version_number,
+}
+
+
+def _pain_point_score_values(request: SortRequest) -> dict[uuid.UUID, float]:
+    """Each Pain Point's normalised score under the model and roll-up the page shows (its `model_key` and `rollup`)."""
+    scoring = load_scoring_context(request.db, request.owner)
+    summaries = build_pain_point_scoring(
+        request.db, scoring, list(request.records), resolve_model(scoring, request.filters.one("model_key")), _rollup(request.filters),
+    )
+    return {s.pain_point_id: float(s.score.normalised) for s in summaries if s.score is not None}
+
+
+def _rollup(filters: RecordFilters) -> RollupMethod:
+    """The roll-up method the filters name, the weighted average when they name none.
+
+    Raises:
+        HTTPException: 422 for an unknown method.
+    """
+    try:
+        return RollupMethod(filters.one("rollup") or RollupMethod.WEIGHTED_AVERAGE.value)
+    except ValueError:
+        raise HTTPException(422, "rollup is not a known roll-up method.") from None
+
+
 def _updates(values: Mapping[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
     """The changed cells among `keys`, named as the service functions name them."""
     return {key: values[key] for key in keys if key in values}
@@ -240,37 +265,79 @@ def _updates(values: Mapping[str, Any], keys: tuple[str, ...]) -> dict[str, Any]
 _PRIORITY_LABELS = label_map(StrategyPriority)
 _HORIZON_LABELS = label_map(StrategyTimeHorizon)
 _STRATEGY_TEXT = ("title", "objective", "current_state", "desired_future_state", "rationale", "expected_outcomes",
-                  "constraints", "measures_of_success")
+                  "constraints", "measures_of_success", "assumptions")
 
 
 def _filter_strategies(db: Session, records: list[Strategy], filters: RecordFilters) -> list[Strategy]:
+    """The Strategies the list's filters keep: status, priority, search, type and the three review toggles."""
     status, priority = enum_filter(filters, "status", StrategyStatus), enum_filter(filters, "priority", StrategyPriority)
+    roadmap_only, passed_only, no_measures = filters.flag("roadmap_only"), filters.flag("target_passed_only"), filters.flag("no_measures_only")
+    wanted_types = {strategy_types.type_key(name) for name in filters.many("type") if name.strip()}
+    today = effective_today()
     versions = _current_versions(db, StrategyVersion, "strategy_id", records)
-    return [
-        r for r in records
-        if (status is None or versions[r.id].status == status) and (priority is None or versions[r.id].priority == priority)
-        and _search_hit(filters, r.unique_code, versions[r.id].title)
-    ]
+    type_names = strategy_types.type_names_by_version(db, list(versions.values())) if wanted_types else {}
+
+    def keep(record: Strategy) -> bool:
+        v = versions[record.id]
+        return (
+            (status is None or v.status == status) and (priority is None or v.priority == priority)
+            and (not wanted_types or strategy_types.type_key(type_names.get(v.id, "")) in wanted_types)
+            and (not roadmap_only or v.status in STRATEGY_ROADMAP)
+            and (not passed_only or (v.target_date is not None and v.target_date < today and v.status != StrategyStatus.ACTIVE))
+            and (not no_measures or not v.measures_of_success.strip())
+            and _search_hit(filters, record.unique_code, v.title)
+        )
+
+    return [r for r in records if keep(r)]
 
 
 def _list_strategies(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Strategy]:
-    return _filter_strategies(db, edits.project_strategies(db, project_id, _include_archived(filters)), filters)
+    return _filter_strategies(db, edits.project_strategies(db, project_id, includes_ended(STRATEGY_ARTEFACT_TYPE, filters)), filters)
 
 
 def _list_org_strategies(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[Strategy]:
-    return _filter_strategies(db, edits.organization_strategies(db, organization.id, _include_archived(filters)), filters)
+    return _filter_strategies(db, edits.organization_strategies(db, organization.id, includes_ended(STRATEGY_ARTEFACT_TYPE, filters)), filters)
+
+
+def _prepare_strategies(db: Session, records: list[Strategy]) -> _Prepared:
+    """The lookups of a page of Strategies: current versions, tags and each Strategy's type name (by record id)."""
+    prepared = _Prepared(db, records, STRATEGY_ARTEFACT_TYPE, version_model=StrategyVersion, version_fk="strategy_id")
+    names = strategy_types.type_names_by_version(db, list(prepared.versions.values()))
+    prepared.type_names = {rid: names[v.id] for rid, v in prepared.versions.items() if v.id in names}
+    return prepared
+
+
+def _strategy_type_cell(db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str | None) -> uuid.UUID | None:
+    """The entry of the owner's Strategy type list a type cell names (`None` for a blank cell: the default type).
+
+    Raises:
+        RecordCellError: The list has no such type.
+    """
+    if not name:
+        return None
+    found = strategy_types.columns_for_name(db, organization_id, project_id, name)
+    if found is None:
+        offered = ", ".join(strategy_types.effective_names(db, organization_id, project_id)) or "none"
+        raise RecordCellError(f"Type '{name}' is not one of: {offered}.")
+    return found["project_strategy_type_id"] or found["org_strategy_type_id"]
 
 
 def _strategy_columns(db: Session, project: Project | None) -> list[RecordColumn]:
     return [
         _text("title", "Title", "title", required=True),
-        _text("objective", "Objective", "objective", required=True),
+        RecordColumn("type", "Type", lambda t, r: t.type_names.get(r.id, ""), text_parser),
+        _text("objective", "Objective", "objective"),
         _text("current_state", "Current state", "current_state"),
         _text("desired_future_state", "Desired future state", "desired_future_state"),
+        RecordColumn(
+            "target_date", "Target date", lambda t, r: _cell_date(t.versions[r.id].target_date), date_parser("Target date"),
+            kind="date", editable=True,
+        ),
         _text("rationale", "Rationale", "rationale"),
         _text("expected_outcomes", "Expected outcomes", "expected_outcomes"),
         _text("constraints", "Constraints", "constraints"),
         _text("measures_of_success", "Measures of success", "measures_of_success"),
+        _text("assumptions", "Assumptions", "assumptions"),
         _enum("priority", "Priority", "priority", StrategyPriority, _PRIORITY_LABELS, StrategyPriority.MEDIUM),
         _enum("time_horizon", "Time horizon", "time_horizon", StrategyTimeHorizon, _HORIZON_LABELS, StrategyTimeHorizon.MEDIUM_TERM),
         _tags_column(),
@@ -281,18 +348,43 @@ def _strategy_columns(db: Session, project: Project | None) -> list[RecordColumn
     ]
 
 
+def _strategy_create_fields(ctx: RecordImportContext, values: Mapping[str, Any], project_id: uuid.UUID | None) -> dict[str, Any]:
+    """The keyword fields of a Strategy a row creates (a blank type cell takes the owner's default type)."""
+    organization_id = ctx.project.organization_id if project_id is not None else ctx.organization.id
+    return {
+        "title": values["title"], **_updates(values, _STRATEGY_TEXT[1:]),
+        **{k: v for k, v in _updates(values, ("priority", "time_horizon", "target_date")).items() if v is not None},
+        "strategy_type_id": _strategy_type_cell(ctx.db, organization_id, project_id, values.get("type")),
+    }
+
+
+def _strategy_update_fields(
+    ctx: RecordImportContext, strategy: Strategy, values: Mapping[str, Any], project_id: uuid.UUID | None,
+) -> dict[str, Any]:
+    """The keyword fields of an edit a row makes: the changed cells, and the type only when its name changed."""
+    fields: dict[str, Any] = {
+        **_updates(values, _STRATEGY_TEXT + ("priority", "time_horizon", "target_date")),
+        "target_date_explicitly_set": "target_date" in values,
+    }
+    if "type" in values:
+        organization_id = ctx.project.organization_id if project_id is not None else ctx.organization.id
+        version = _current_versions(ctx.db, StrategyVersion, "strategy_id", [strategy])[strategy.id]
+        held = (strategy_types.name_of(ctx.db, version) or "").casefold()
+        if (values["type"] or "").casefold() != held:
+            fields["strategy_type_id"] = _strategy_type_cell(ctx.db, organization_id, project_id, values["type"])
+    return fields
+
+
 def _create_strategy(ctx: RecordImportContext, values: Mapping[str, Any]) -> Strategy:
     return edits.create_project_strategy_record(
-        ctx.db, ctx.project, ctx.user, title=values["title"], objective=values["objective"],
-        **_updates(values, _STRATEGY_TEXT[2:]),
-        **{k: v for k, v in _updates(values, ("priority", "time_horizon")).items() if v is not None},
+        ctx.db, ctx.project, ctx.user, **_strategy_create_fields(ctx, values, ctx.project.id),
     )
 
 
 def _update_strategy(ctx: RecordImportContext, strategy: Strategy, values: Mapping[str, Any]) -> None:
     edits.edit_project_strategy_record(
         ctx.db, ctx.project, strategy, ctx.user, change_note=IMPORT_NOTE,
-        **_updates(values, _STRATEGY_TEXT + ("priority", "time_horizon")),
+        **_strategy_update_fields(ctx, strategy, values, ctx.project.id),
     )
 
 
@@ -308,16 +400,14 @@ def _may_update_strategy(db: Session, user: User, project_id: uuid.UUID) -> bool
 
 def _create_org_strategy(ctx: RecordImportContext, values: Mapping[str, Any]) -> Strategy:
     return edits.create_strategy_record(
-        ctx.db, edits.RecordOwner(ctx.organization.id), ctx.user, title=values["title"], objective=values["objective"],
-        **_updates(values, _STRATEGY_TEXT[2:]),
-        **{k: v for k, v in _updates(values, ("priority", "time_horizon")).items() if v is not None},
+        ctx.db, edits.RecordOwner(ctx.organization.id), ctx.user, **_strategy_create_fields(ctx, values, None),
     )
 
 
 def _update_org_strategy(ctx: RecordImportContext, strategy: Strategy, values: Mapping[str, Any]) -> None:
     edits.edit_strategy_record(
         ctx.db, edits.RecordOwner(ctx.organization.id), strategy, ctx.user, change_note=IMPORT_NOTE,
-        **_updates(values, _STRATEGY_TEXT + ("priority", "time_horizon")),
+        **_strategy_update_fields(ctx, strategy, values, None),
     )
 
 
@@ -348,14 +438,15 @@ def _all_org_members_may_create(db: Session, user: User, organization_id: uuid.U
 
 STRATEGY_TABLE = RecordTableProvider(
     label="Strategies",
+    sort_keys=_VERSION_SORT_KEYS,
     columns=_strategy_columns,
     list_records=_list_strategies,
     find=_find_strategy,
     find_many=find_many_by_code(Strategy, "project_id", Strategy.scope == StrategyScope.PROJECT),
-    prepare=lambda db, project, records: _Prepared(db, records, STRATEGY_ARTEFACT_TYPE, version_model=StrategyVersion, version_fk="strategy_id"),
+    prepare=lambda db, project, records: _prepare_strategies(db, records),
     create=_create_strategy,
     update=_update_strategy,
-    filter_params=COMMON_FILTERS,
+    filter_params=STRATEGY_FILTERS,
     gate=(MODULE_KEY, "strategy"),
     can_create=_all_may_create,
     can_update=_may_update_strategy,
@@ -366,144 +457,14 @@ STRATEGY_TABLE = RecordTableProvider(
         list_records=_list_org_strategies,
         find=_find_org_scoped(Strategy, StrategyScope.ORGANIZATION),
         find_many=find_many_by_code(Strategy, "organization_id", Strategy.scope == StrategyScope.ORGANIZATION),
-        prepare=lambda db, organization, records: _Prepared(
-            db, records, STRATEGY_ARTEFACT_TYPE, version_model=StrategyVersion, version_fk="strategy_id",
-        ),
+        prepare=lambda db, organization, records: _prepare_strategies(db, records),
         create=_create_org_strategy,
         update=_update_org_strategy,
-        filter_params=COMMON_FILTERS,
+        filter_params=STRATEGY_FILTERS,
         can_create=_all_org_members_may_create,
         can_update=_org_owner_check(user_satisfies_owner_role, StrategyScope.ORGANIZATION),
     ),
-    count=lambda db, user, project_id: count_rows(db, Strategy, project_id, live_only=True),
-)
-
-
-# --- Future State ------------------------------------------------------------------------------------------------
-
-_FUTURE_STATE_TEXT = ("title", "current_state", "desired_state", "outcomes", "success_measures", "constraints", "assumptions")
-
-
-def _filter_future_states(db: Session, records: list[FutureState], filters: RecordFilters) -> list[FutureState]:
-    status = enum_filter(filters, "status", FutureStateStatus)
-    roadmap_only, passed_only, no_measures = filters.flag("roadmap_only"), filters.flag("target_passed_only"), filters.flag("no_measures_only")
-    today = effective_today()
-    versions = _current_versions(db, FutureStateVersion, "future_state_id", records)
-
-    def keep(record: FutureState) -> bool:
-        v = versions[record.id]
-        return (
-            (status is None or v.status == status)
-            and (not roadmap_only or v.status in FUTURE_STATE_ROADMAP)
-            and (not passed_only or (v.target_date is not None and v.target_date < today and v.status != FutureStateStatus.ACTIVE))
-            and (not no_measures or not v.success_measures.strip())
-            and _search_hit(filters, record.unique_code, v.title)
-        )
-
-    return [r for r in records if keep(r)]
-
-
-def _list_future_states(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[FutureState]:
-    return _filter_future_states(db, edits.project_future_states(db, project_id, _include_archived(filters)), filters)
-
-
-def _list_org_future_states(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[FutureState]:
-    return _filter_future_states(db, edits.organization_future_states(db, organization.id, _include_archived(filters)), filters)
-
-
-def _future_state_columns(db: Session, project: Project | None) -> list[RecordColumn]:
-    return [
-        _text("title", "Title", "title", required=True),
-        _text("current_state", "Current state", "current_state"),
-        _text("desired_state", "Desired state", "desired_state"),
-        RecordColumn(
-            "target_date", "Target date", lambda t, r: _cell_date(t.versions[r.id].target_date), date_parser("Target date"),
-            kind="date", editable=True,
-        ),
-        _text("outcomes", "Outcomes", "outcomes"),
-        _text("success_measures", "Success measures", "success_measures"),
-        _text("constraints", "Constraints", "constraints"),
-        _text("assumptions", "Assumptions", "assumptions"),
-        _tags_column(),
-        RecordColumn(
-            "status", "Status", lambda t, r: LIFECYCLE_STATUS_LABEL[t.versions[r.id].status.value], kind="enum",
-            tones=_tones(LIFECYCLE_STATUS_LABEL, LIFECYCLE_STATUS_TONE),
-        ),
-    ]
-
-
-def _create_future_state(ctx: RecordImportContext, values: Mapping[str, Any]) -> FutureState:
-    return edits.create_project_future_state_record(
-        ctx.db, ctx.project, ctx.user, title=values["title"], **_updates(values, _FUTURE_STATE_TEXT[1:] + ("target_date",)),
-    )
-
-
-def _update_future_state(ctx: RecordImportContext, future_state: FutureState, values: Mapping[str, Any]) -> None:
-    edits.edit_project_future_state_record(
-        ctx.db, ctx.project, future_state, ctx.user, change_note=IMPORT_NOTE,
-        target_date_explicitly_set="target_date" in values, **_updates(values, _FUTURE_STATE_TEXT + ("target_date",)),
-    )
-
-
-def _find_future_state(db: Session, project: Project, code: str) -> FutureState | None:
-    return db.scalar(select(FutureState).where(
-        FutureState.project_id == project.id, FutureState.scope == FutureStateScope.PROJECT,
-        FutureState.unique_code == code.upper(),
-    ))
-
-
-def _may_update_future_state(db: Session, user: User, project_id: uuid.UUID) -> bool:
-    return user_satisfies_future_state_owner_role(
-        db, user, FutureStateScope.PROJECT, organization_id=_org_id(db, project_id), project_id=project_id,
-    )
-
-
-def _create_org_future_state(ctx: RecordImportContext, values: Mapping[str, Any]) -> FutureState:
-    return edits.create_future_state_record(
-        ctx.db, edits.RecordOwner(ctx.organization.id), ctx.user, title=values["title"],
-        **_updates(values, _FUTURE_STATE_TEXT[1:] + ("target_date",)),
-    )
-
-
-def _update_org_future_state(ctx: RecordImportContext, future_state: FutureState, values: Mapping[str, Any]) -> None:
-    edits.edit_future_state_record(
-        ctx.db, edits.RecordOwner(ctx.organization.id), future_state, ctx.user, change_note=IMPORT_NOTE,
-        target_date_explicitly_set="target_date" in values, **_updates(values, _FUTURE_STATE_TEXT + ("target_date",)),
-    )
-
-
-FUTURE_STATE_TABLE = RecordTableProvider(
-    label="Future states",
-    columns=_future_state_columns,
-    list_records=_list_future_states,
-    find=_find_future_state,
-    find_many=find_many_by_code(FutureState, "project_id", FutureState.scope == FutureStateScope.PROJECT),
-    prepare=lambda db, project, records: _Prepared(
-        db, records, FUTURE_STATE_ARTEFACT_TYPE, version_model=FutureStateVersion, version_fk="future_state_id",
-    ),
-    create=_create_future_state,
-    update=_update_future_state,
-    filter_params=frozenset({"include_archived", "status", "search", "roadmap_only", "target_passed_only", "no_measures_only"}),
-    gate=(MODULE_KEY, "future_state"),
-    can_create=_all_may_create,
-    can_update=_may_update_future_state,
-    approval_gated=True,
-    organization=OrganizationRecordTable(
-        subcomponent="future_state",
-        columns=lambda db, organization: _future_state_columns(db, None),
-        list_records=_list_org_future_states,
-        find=_find_org_scoped(FutureState, FutureStateScope.ORGANIZATION),
-        find_many=find_many_by_code(FutureState, "organization_id", FutureState.scope == FutureStateScope.ORGANIZATION),
-        prepare=lambda db, organization, records: _Prepared(
-            db, records, FUTURE_STATE_ARTEFACT_TYPE, version_model=FutureStateVersion, version_fk="future_state_id",
-        ),
-        create=_create_org_future_state,
-        update=_update_org_future_state,
-        filter_params=frozenset({"include_archived", "status", "search", "roadmap_only", "target_passed_only", "no_measures_only"}),
-        can_create=_all_org_members_may_create,
-        can_update=_org_owner_check(user_satisfies_future_state_owner_role, FutureStateScope.ORGANIZATION),
-    ),
-    count=lambda db, user, project_id: count_rows(db, FutureState, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, Strategy, project_id, live=live(Strategy)),
 )
 
 
@@ -524,13 +485,17 @@ def _filter_guiding_principles(db: Session, records: list[GuidingPrinciple], fil
 
 
 def _list_guiding_principles(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[GuidingPrinciple]:
-    return _filter_guiding_principles(db, edits.project_guiding_principles(db, project_id, _include_archived(filters)), filters)
+    return _filter_guiding_principles(
+        db, edits.project_guiding_principles(db, project_id, includes_ended(GUIDING_PRINCIPLE_ARTEFACT_TYPE, filters)), filters,
+    )
 
 
 def _list_org_guiding_principles(
     db: Session, user: User, organization: Organization, filters: RecordFilters
 ) -> list[GuidingPrinciple]:
-    return _filter_guiding_principles(db, edits.organization_guiding_principles(db, organization.id, _include_archived(filters)), filters)
+    return _filter_guiding_principles(
+        db, edits.organization_guiding_principles(db, organization.id, includes_ended(GUIDING_PRINCIPLE_ARTEFACT_TYPE, filters)), filters,
+    )
 
 
 def _guiding_principle_columns(db: Session, project: Project | None) -> list[RecordColumn]:
@@ -598,6 +563,7 @@ def _update_org_guiding_principle(ctx: RecordImportContext, guiding_principle: G
 GUIDING_PRINCIPLE_TABLE = RecordTableProvider(
     title_column="name",
     label="Guiding principles",
+    sort_keys=_VERSION_SORT_KEYS,
     columns=_guiding_principle_columns,
     list_records=_list_guiding_principles,
     find=_find_guiding_principle,
@@ -629,7 +595,7 @@ GUIDING_PRINCIPLE_TABLE = RecordTableProvider(
         can_create=_all_org_members_may_create,
         can_update=_org_owner_check(user_satisfies_guiding_principle_owner_role, GuidingPrincipleScope.ORGANIZATION),
     ),
-    count=lambda db, user, project_id: count_rows(db, GuidingPrinciple, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, GuidingPrinciple, project_id, live=live(GuidingPrinciple)),
 )
 
 
@@ -714,7 +680,7 @@ def _score_columns(db: Session, project: Project) -> list[RecordColumn]:
 
 
 def _list_pain_points(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[PainPoint]:
-    records = edits.project_pain_points(db, project_id, _include_archived(filters))
+    records = edits.project_pain_points(db, project_id, includes_ended(PAIN_POINT_ARTEFACT_TYPE, filters))
     status, priority = enum_filter(filters, "status", PainPointStatus), enum_filter(filters, "priority", PainPointPriority)
     open_only, hide_intentional, only_intentional = filters.flag("open_only"), filters.flag("hide_intentional"), filters.flag("only_intentional")
     records = [
@@ -728,10 +694,7 @@ def _list_pain_points(db: Session, user: User, project_id: uuid.UUID, filters: R
         raise HTTPException(422, "scored must be yes or no.")
     if not (blockers_only or scored) or not records:
         return records
-    try:
-        method = RollupMethod(filters.one("rollup") or RollupMethod.WEIGHTED_AVERAGE.value)
-    except ValueError:
-        raise HTTPException(422, "rollup is not a known roll-up method.") from None
+    method = _rollup(filters)
     project = project_or_404(db, project_id)
     scoring = load_scoring_context(db, project)
     summaries = {s.pain_point_id: s for s in build_pain_point_scoring(db, scoring, records, resolve_model(scoring, filters.one("model_key")), method)}
@@ -842,6 +805,8 @@ def _find_pain_point(db: Session, project: Project, code: str) -> PainPoint | No
 
 PAIN_POINT_TABLE = RecordTableProvider(
     label="Pain points",
+    sort_keys={"priority": lambda _prepared, r: _PRIORITY_RANK[r.priority.value]},
+    sort_lookups={"score": _pain_point_score_values},
     columns=_pain_point_columns,
     list_records=_list_pain_points,
     find=_find_pain_point,
@@ -855,7 +820,7 @@ PAIN_POINT_TABLE = RecordTableProvider(
     can_update=_may_manage_pain_points,
     approval_gated=True,
     read_only_reason=lambda prepared, pain_point: edits.PAIN_POINT_LOCKED if is_pain_point_locked(pain_point) else None,
-    count=lambda db, user, project_id: count_rows(db, PainPoint, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, PainPoint, project_id, live=live(PainPoint)),
 )
 
 
@@ -866,7 +831,7 @@ _OQ_TEXT = ("question", "context", "evidence")
 
 
 def _list_open_questions(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[OpenQuestion]:
-    records = edits.project_open_questions(db, project_id, _include_archived(filters))
+    records = edits.project_open_questions(db, project_id, includes_ended(OPEN_QUESTION_ARTEFACT_TYPE, filters))
     status, priority = enum_filter(filters, "status", OpenQuestionStatus), enum_filter(filters, "priority", OpenQuestionPriority)
     open_only, overdue_only, unowned_only = filters.flag("open_only"), filters.flag("overdue_only"), filters.flag("unowned_only")
     today = effective_today()
@@ -931,6 +896,7 @@ def _find_open_question(db: Session, project: Project, code: str) -> OpenQuestio
 OPEN_QUESTION_TABLE = RecordTableProvider(
     title_column="question",
     label="Open questions",
+    sort_keys={"priority": lambda _prepared, r: _PRIORITY_RANK[r.priority.value]},
     columns=_open_question_columns,
     list_records=_list_open_questions,
     find=_find_open_question,
@@ -943,13 +909,12 @@ OPEN_QUESTION_TABLE = RecordTableProvider(
     can_create=_all_may_create,
     can_update=_may_manage_open_questions,
     approval_gated=True,
-    count=lambda db, user, project_id: count_rows(db, OpenQuestion, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, OpenQuestion, project_id, live=live(OpenQuestion)),
 )
 
 
 RECORD_TABLES: dict[str, RecordTableProvider] = {
     STRATEGY_ARTEFACT_TYPE: STRATEGY_TABLE,
-    FUTURE_STATE_ARTEFACT_TYPE: FUTURE_STATE_TABLE,
     PAIN_POINT_ARTEFACT_TYPE: PAIN_POINT_TABLE,
     GUIDING_PRINCIPLE_ARTEFACT_TYPE: GUIDING_PRINCIPLE_TABLE,
     OPEN_QUESTION_ARTEFACT_TYPE: OPEN_QUESTION_TABLE,

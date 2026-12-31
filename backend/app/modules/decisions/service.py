@@ -1,10 +1,11 @@
 """
 Module: modules.decisions.service
 
-Service layer: seeding (`seed_decision_types`, `seed_decision_templates` with
+Service layer: the Decision type list (`DECISION_TYPES`, seeded for each organisation by `seed_org_defaults`),
+seeding (`seed_decision_templates` with
 the Nygard, MADR and Y-Statement packs), the audited, uncommitted status
 workflow (`_ALLOWED_TRANSITIONS`) and relationships. Supersession links the old
-Decision and flips it to `SUPERSEDED` only once the new one is `APPROVED`,
+Decision and withdraws it as Superseded only once the new one is `APPROVED`,
 whichever happens last (`_maybe_supersede`). The content lock after approval
 lives at the router layer; other modules' targets are not linked here.
 """
@@ -13,10 +14,10 @@ from __future__ import annotations
 
 import enum
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.enums import ArtefactType, LinkFlow, LinkNestingScope, PermissionLevel
@@ -24,25 +25,26 @@ from app.models.project import Project
 from app.models.relationship import ArtefactLink
 from app.models.requirement import Requirement
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
+from app.models.user import User
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.models import (
     Decision,
-    DecisionComment,
-    DecisionCommentFile,
     DecisionFile,
     DecisionTemplateDefinition,
     DecisionTypeDefinition,
+    ProjectDecisionType,
 )
-from app.modules.registry import LinkTypeSeed
+from app.modules.registry import STATE_KIND_WITHDRAWN, LinkTypeSeed
 from app.services.audit import log_event
 from app.services.lifecycles import check_move
 from app.services.link_types import ensure_org_link_type
 from app.services.permissions import encode_permission
 from app.services.relationships import create_link, get_link_between, get_links_from
+from app.services.type_vocabulary import TypeVocabulary
 
-# Source overview §13/10.2's default list, seeded per new project — a
-# project's own admin may add/rename/reorder/remove from there.
-DEFAULT_DECISION_TYPES: list[str] = ["Architecture", "Design", "Engineering", "Strategy", "Operational"]
+# Source overview §13/10.2's default list, seeded for each new organisation; a project may rename, reorder, disable,
+# hide or add to it.
+DEFAULT_DECISION_TYPES: tuple[str, ...] = ("Architecture", "Design", "Engineering", "Strategy", "Operational")
 
 # This module's artefact-type string, registered on
 # `ModuleDefinition.artefact_types`; used for `Decision.unique_code` and links.
@@ -53,6 +55,10 @@ DECISION_CODE_PREFIX = "DEC"
 # role (`module.py`); the approval check also tests its sub-type-scoped form
 # (the decision's type name) for callers holding only a per-type grant.
 DECISION_APPROVE_PERMISSION = encode_permission(DECISION_ARTEFACT_TYPE, PermissionLevel.APPROVE_BASELINE.value)
+
+# The unscoped `(decision, link)` atom on the `decision_owner` role (`module.py`): whoever manages Decisions may link them to
+# other records, approved ones included.
+DECISION_LINK_PERMISSION = encode_permission(DECISION_ARTEFACT_TYPE, PermissionLevel.LINK.value)
 
 # This module's own key prefix for `OrgCreationChoiceOption.key` /
 # `run_on_org_created_hooks`'s `selected_choice_keys` — namespaced so a
@@ -141,47 +147,62 @@ DECISION_TEMPLATE_PACKS: tuple[DecisionTemplatePack, ...] = (
 )
 
 
-def seed_decision_types(db: Session, project_id: uuid.UUID) -> None:
-    """Adds the 5 default `DecisionTypeDefinition` rows for a newly
-    created project (not committed/flushed — caller owns the transaction).
-    Mirrors `services.definitions.seed_action_types`'s identical shape. A project that already has its own
-    types (copied from a template) is left as it is, so the defaults never duplicate or override the template's."""
-    if db.scalar(select(DecisionTypeDefinition.id).where(DecisionTypeDefinition.project_id == project_id).limit(1)) is not None:
-        return
-    for i, name in enumerate(DEFAULT_DECISION_TYPES):
-        db.add(DecisionTypeDefinition(project_id=project_id, name=name, sort_order=i))
+def _project_type_in_use(db: Session, type_id: uuid.UUID) -> bool:
+    """Whether any Decision references the project type row."""
+    return db.scalar(select(Decision.id).where(Decision.decision_type_id == type_id).limit(1)) is not None
 
 
-# Safety cap on the walk up the project tree; matches
-# `project_hierarchy._PROJECT_TREE_ITERATION_CAP`, which is module-private.
-_PROJECT_TREE_ITERATION_CAP = 5000
+# A Decision references a project row, never an organisation type directly. A project with no configuration of its own
+# shows its nearest ancestor's list, else the organisation's, and its first change copies it in.
+DECISION_TYPES = TypeVocabulary(
+    kind="decision_type", label="Decision type", org_model=DecisionTypeDefinition, project_model=ProjectDecisionType,
+    default_names=DEFAULT_DECISION_TYPES, org_type_in_use=lambda db, type_id: False,
+    project_type_in_use=_project_type_in_use, inherit_from_ancestors=True, subtype_of=DECISION_ARTEFACT_TYPE,
+)
 
 
-def resolve_effective_decision_types(db: Session, project_id: uuid.UUID) -> list[DecisionTypeDefinition]:
-    """Returns the decision types a project offers when creating a Decision:
-    its own if it has any, else its nearest ancestor's (walking
-    `Project.parent_project_id`), else an empty list at an unconfigured root.
+def seed_org_defaults(db: Session, organization_id: uuid.UUID) -> None:
+    """`ModuleDefinition.on_org_created`: gives a new organisation the five default Decision types (not committed;
+    the caller owns the transaction)."""
+    DECISION_TYPES.seed_defaults(db, organization_id)
 
-    Mirrors `resolve_effective_action_types`: always on, independent of
-    `role_inheritance_mode`. It does not check access to the parent: callers
-    have already checked access to `project_id`, and only the parent's
-    decision-type names (low-sensitivity metadata) are visible through a child.
+
+def decision_type_names(db: Session, type_row_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """The names the project type rows show (the row's own, else its organisation type's), in one statement.
+
+    Args:
+        db: An active database session.
+        type_row_ids: `ProjectDecisionType` ids (a Decision's `decision_type_id`).
+
+    Returns:
+        `{row id: name}`; a row with no name is absent.
     """
-    visited: set[uuid.UUID] = set()
-    current_id: uuid.UUID | None = project_id
-    iterations = 0
-    while current_id is not None and current_id not in visited and iterations < _PROJECT_TREE_ITERATION_CAP:
-        iterations += 1
-        visited.add(current_id)
-        own = db.scalars(
-            select(DecisionTypeDefinition)
-            .where(DecisionTypeDefinition.project_id == current_id)
-            .order_by(DecisionTypeDefinition.sort_order)
-        ).all()
-        if own:
-            return list(own)
-        current_id = db.scalar(select(Project.parent_project_id).where(Project.id == current_id))
-    return []
+    ids = set(type_row_ids)
+    if not ids:
+        return {}
+    rows = db.execute(  # query-order-ok: fills a dict keyed by row id
+        select(ProjectDecisionType.id, func.coalesce(ProjectDecisionType.name_override, DecisionTypeDefinition.name))
+        .outerjoin(DecisionTypeDefinition, DecisionTypeDefinition.id == ProjectDecisionType.org_type_id)
+        .where(ProjectDecisionType.id.in_(ids))
+    ).tuples().all()
+    return {row_id: name for row_id, name in rows if name is not None}
+
+
+def resolve_decision_type(db: Session, project: Project, type_id: uuid.UUID) -> uuid.UUID:
+    """The project row a Decision stores for an entry chosen from the project's effective list.
+
+    Args:
+        db: An active database session.
+        project: The Decision's project.
+        type_id: An `EffectiveType.id` of the project's list.
+
+    Returns:
+        The `ProjectDecisionType` id (a passthrough row is created the first time an organisation type is chosen).
+
+    Raises:
+        ValueError: If the id is not an enabled type of the project's list.
+    """
+    return DECISION_TYPES.usable_row_id(db, project.id, project.organization_id, type_id)
 
 
 def decision_record_subtypes(
@@ -198,12 +219,11 @@ def decision_record_subtypes(
     Returns:
         `{decision id: Decision Type name}`.
     """
-    rows = db.execute(  # query-order-ok: fills a dict keyed by decision id
-        select(Decision.id, DecisionTypeDefinition.name)
-        .join(DecisionTypeDefinition, DecisionTypeDefinition.id == Decision.decision_type_id)
-        .where(Decision.id.in_(record_ids), Decision.project_id == project_id)
-    ).tuples()
-    return {decision_id: name for decision_id, name in rows}
+    decisions = db.execute(  # query-order-ok: fills a dict keyed by decision id
+        select(Decision.id, Decision.decision_type_id).where(Decision.id.in_(record_ids), Decision.project_id == project_id)
+    ).tuples().all()
+    names = decision_type_names(db, [type_id for _id, type_id in decisions])
+    return {decision_id: names.get(type_id, "") for decision_id, type_id in decisions}
 
 
 def decision_subtype_options(db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None) -> list[str]:
@@ -220,19 +240,17 @@ def decision_subtype_options(db: Session, organization_id: uuid.UUID, project_id
     """
     if project_id is None:
         return list_decision_type_names_for_organization(db, organization_id)
-    return [t.name for t in resolve_effective_decision_types(db, project_id)]
+    return [e.name for e in DECISION_TYPES.resolve_effective(db, project_id, organization_id)]
 
 
 def list_decision_type_names_for_organization(db: Session, organization_id: uuid.UUID) -> list[str]:
-    """Returns the distinct `DecisionTypeDefinition.name` values in use anywhere
-    in `organization_id`, sorted: this module's
-    `ModuleDefinition.subtype_providers["decision"]`, which fills the Role
-    Management sub-type picker and validates a permission sub-type at write time.
+    """The Decision type names a role scoped to a type may name in `organization_id`, sorted: this module's
+    `ModuleDefinition.subtype_providers["decision"]`, which fills the Role Management sub-type picker and validates a
+    permission sub-type at write time.
 
-    A flat union across the organisation's projects, not the per-project
-    hierarchy fallback: a permission `subtype` is compared as a plain string
-    with a decision's own type name, so only the set of names is needed. A role
-    scoped to a name absent from a project never matches there.
+    A flat union, not each project's own list: a permission `subtype` is compared as a plain string with a Decision's
+    type name, so only the set of names is needed. A role scoped to a name absent from a project never matches there.
+    The union is the organisation's types and every name a project gave a type of its own or a type's override.
 
     Args:
         db: An active database session.
@@ -241,12 +259,15 @@ def list_decision_type_names_for_organization(db: Session, organization_id: uuid
     Returns:
         Sorted, deduplicated Decision Type names.
     """
-    names = db.scalars(
-        select(DecisionTypeDefinition.name)
-        .join(Project, Project.id == DecisionTypeDefinition.project_id)
-        .where(Project.organization_id == organization_id)
-        .distinct()
-    ).all()
+    names = set(db.scalars(
+        select(DecisionTypeDefinition.name).where(DecisionTypeDefinition.organization_id == organization_id)
+    ).all())
+    names.update(name for name in db.scalars(
+        select(ProjectDecisionType.name_override)
+        .join(Project, Project.id == ProjectDecisionType.project_id)
+        .where(Project.organization_id == organization_id, ProjectDecisionType.name_override.is_not(None))
+        .order_by(ProjectDecisionType.name_override)
+    ).all() if name)
     return sorted(names)
 
 
@@ -296,15 +317,16 @@ def seed_decision_templates(db: Session, organization_id: uuid.UUID, selected_ke
 # --- approval, rejection, and supersession workflow --------------
 
 # Legal `DecisionStatus` transitions: forward through the in-flight states;
-# `REJECTED` from `PROPOSED` or `UNDER_REVIEW`; `SUPERSEDED` only from
-# `APPROVED`, via `_maybe_supersede`/`_supersede_predecessors`.
+# `REJECTED` from `UNDER_REVIEW`; `ABANDONED` from a working state; `WITHDRAWN` only from `APPROVED`
+# (Withdraw, or the supersession of `_maybe_supersede`/`_supersede_predecessors`), and a Withdrawn or Rejected
+# Decision returns to `DRAFT` (Restart), an Abandoned one too, or, Withdrawn, to `APPROVED` (Reinstate).
 _ALLOWED_TRANSITIONS: dict[DecisionStatus, frozenset[DecisionStatus]] = {
-    DecisionStatus.DRAFT: frozenset({DecisionStatus.PROPOSED}),
-    DecisionStatus.PROPOSED: frozenset({DecisionStatus.UNDER_REVIEW, DecisionStatus.REJECTED}),
-    DecisionStatus.UNDER_REVIEW: frozenset({DecisionStatus.APPROVED, DecisionStatus.REJECTED}),
-    DecisionStatus.APPROVED: frozenset({DecisionStatus.SUPERSEDED}),
-    DecisionStatus.REJECTED: frozenset(),
-    DecisionStatus.SUPERSEDED: frozenset(),
+    DecisionStatus.DRAFT: frozenset({DecisionStatus.UNDER_REVIEW, DecisionStatus.ABANDONED}),
+    DecisionStatus.UNDER_REVIEW: frozenset({DecisionStatus.APPROVED, DecisionStatus.REJECTED, DecisionStatus.ABANDONED}),
+    DecisionStatus.APPROVED: frozenset({DecisionStatus.WITHDRAWN}),
+    DecisionStatus.REJECTED: frozenset({DecisionStatus.DRAFT}),
+    DecisionStatus.WITHDRAWN: frozenset({DecisionStatus.APPROVED}),
+    DecisionStatus.ABANDONED: frozenset({DecisionStatus.DRAFT}),
 }
 
 # The `RequirementLinkTypeDefinition` name of the typed supersession link
@@ -345,20 +367,39 @@ def _transition_status(
     return decision
 
 
-def propose_decision(db: Session, decision: Decision, actor_id: uuid.UUID) -> Decision:
-    """`DRAFT` -> `PROPOSED`: the decision is ready for others to review."""
-    return _transition_status(db, decision, DecisionStatus.PROPOSED, actor_id, action="proposed")
+def apply_status(db: Session, decision: Decision, new_status: DecisionStatus) -> None:
+    """Moves a Decision to `new_status` without an audit event: the move `services.withdrawal` makes, which records its own.
+
+    Args:
+        db: Active session (not committed).
+        decision: The Decision.
+        new_status: The state to enter.
+
+    Raises:
+        ValueError: When the move is not in `_ALLOWED_TRANSITIONS` or a project setting refuses it.
+    """
+    if new_status not in _ALLOWED_TRANSITIONS[decision.status]:
+        raise ValueError(f"Cannot move from '{decision.status.value}' to '{new_status.value}'.")
+    check_move(
+        db, decision.project_id, DECISION_ARTEFACT_TYPE, decision.status.value, new_status.value, record_id=decision.id,
+    )
+    decision.status = new_status
+    db.flush()
 
 
 def submit_decision_for_review(db: Session, decision: Decision, actor_id: uuid.UUID) -> Decision:
-    """`PROPOSED` -> `UNDER_REVIEW`: formal review/approval has started."""
+    """`DRAFT` -> `UNDER_REVIEW`: the decision is ready for others to review and formal approval has started."""
     return _transition_status(db, decision, DecisionStatus.UNDER_REVIEW, actor_id, action="submitted_for_review")
+
+
+# The released `propose` call is the same move as submitting for review.
+propose_decision = submit_decision_for_review
 
 
 def reject_decision(
     db: Session, decision: Decision, actor_id: uuid.UUID, *, comment: str | None = None, via_mcp: bool = False,
 ) -> Decision:
-    """`PROPOSED`/`UNDER_REVIEW` -> `REJECTED`. Rejected Decisions remain
+    """`UNDER_REVIEW` -> `REJECTED`. Rejected Decisions remain
     queryable (§13/10.6) — never hard-deleted, same as
     every other soft-delete convention in this codebase; this is a status
     value, not an archive. `via_mcp` — see `_transition_status`'s own
@@ -373,7 +414,7 @@ def approve_decision(
 ) -> Decision:
     """`UNDER_REVIEW` -> `APPROVED`. Also flips any predecessor Decision
     this one already supersedes (a `create_supersession` link created
-    before this approval) to `SUPERSEDED` —
+    before this approval) to `WITHDRAWN` (Superseded) —
     see `_supersede_predecessors`. `via_mcp` — see `_transition_status`'s
     own docstring."""
     _transition_status(
@@ -404,28 +445,50 @@ def _get_or_create_link_type(
 
 
 def _maybe_supersede(db: Session, *, new_decision: Decision, old_decision: Decision, actor_id: uuid.UUID) -> None:
-    """Flips `old_decision` to `SUPERSEDED` if both halves of the
+    """Withdraws `old_decision` with the reason Superseded if both halves of the
     supersession condition are already true at this exact moment: the
     supersession link exists (implied — this is only ever called once it
     does) and `new_decision` is already `APPROVED`. A no-op otherwise
     (including if `old_decision` isn't currently `APPROVED` — superseding
     only ever overwrites a previously-approved decision's status, never a
-    `DRAFT`/`REJECTED`/already-`SUPERSEDED` one)."""
+    `DRAFT`/`REJECTED`/already-`WITHDRAWN` one)."""
     if new_decision.status == DecisionStatus.APPROVED and old_decision.status == DecisionStatus.APPROVED:
-        old_decision.status = DecisionStatus.SUPERSEDED
-        log_event(
-            db, entity_type=DECISION_ARTEFACT_TYPE, entity_id=old_decision.id, action="superseded",
-            actor_id=actor_id, project_id=old_decision.project_id,
-            detail={"superseded_by_decision_id": str(new_decision.id)},
-        )
-        db.flush()
+        _withdraw_superseded(db, old_decision, new_decision, actor_id)
+
+
+def _withdraw_superseded(db: Session, old_decision: Decision, new_decision: Decision, actor_id: uuid.UUID) -> None:
+    """Moves `old_decision` to Withdrawn with the reason Superseded, naming `new_decision` as its successor (the overlay and
+    the audit event are `services.withdrawal.record_withdrawal`)."""
+    from app.services import withdrawal
+    from app.services.end_reasons import REASON_SUPERSEDED, resolve_reason
+
+    actor = db.get(User, actor_id)
+    if actor is None:
+        raise ValueError("The superseding user does not exist.")
+    previous = old_decision.status.value
+    old_decision.status = DecisionStatus.WITHDRAWN
+    db.flush()
+    project = db.get(Project, old_decision.project_id)
+    if project is None:
+        raise ValueError("The Decision's project does not exist.")
+    owner = withdrawal.RecordOwner(organization_id=project.organization_id, project_id=project.id)
+    withdrawal.record_withdrawal(
+        db, actor, DECISION_ARTEFACT_TYPE, old_decision.id, owner,
+        previous_state=previous, target_state=DecisionStatus.WITHDRAWN.value, previous_version_id=None,
+        reason=resolve_reason(
+            db, None, REASON_SUPERSEDED, STATE_KIND_WITHDRAWN,
+            organization_id=owner.organization_id, project_id=owner.project_id,
+        ),
+        note=None,
+        successor=(DECISION_ARTEFACT_TYPE, new_decision.id),
+    )
 
 
 def _supersede_predecessors(db: Session, decision: Decision, actor_id: uuid.UUID) -> None:
     """Called once `decision` itself reaches `APPROVED` (from
-    `approve_decision`): flips every still-`APPROVED` Decision it already
+    `approve_decision`): withdraws every still-`APPROVED` Decision it already
     supersedes (an outgoing `"Supersedes"`-typed link created earlier, back
-    when this Decision wasn't approved yet) to `SUPERSEDED` — the other
+    when this Decision wasn't approved yet) with the reason Superseded — the other
     direction of the supersession condition than `_maybe_
     supersede` handles."""
     organization_id = _project_organization_id(db, decision.project_id)
@@ -449,19 +512,14 @@ def _supersede_predecessors(db: Session, decision: Decision, actor_id: uuid.UUID
         .order_by(Decision.unique_code, Decision.id)
     ).all()
     for predecessor in predecessors:
-        predecessor.status = DecisionStatus.SUPERSEDED
-        log_event(
-            db, entity_type=DECISION_ARTEFACT_TYPE, entity_id=predecessor.id, action="superseded",
-            actor_id=actor_id, project_id=predecessor.project_id,
-            detail={"superseded_by_decision_id": str(decision.id)},
-        )
+        _withdraw_superseded(db, predecessor, decision, actor_id)
     db.flush()
 
 
 def create_supersession(db: Session, *, new_decision: Decision, old_decision: Decision, actor_id: uuid.UUID):
     """Records that `new_decision` supersedes `old_decision`: creates the typed
     `"Supersedes"` `ArtefactLink` (§13/10.6), then flips `old_decision` to
-    `SUPERSEDED` at once if `new_decision` is already `APPROVED`
+    `WITHDRAWN` (Superseded) at once if `new_decision` is already `APPROVED`
     (`_maybe_supersede`), otherwise when it reaches `APPROVED`.
 
     Args:
@@ -475,18 +533,18 @@ def create_supersession(db: Session, *, new_decision: Decision, old_decision: De
 
     Raises:
         ValueError: if the Decisions are the same row or in different
-            projects, `old_decision` is already `SUPERSEDED`, `new_decision`
-            is `REJECTED`/`SUPERSEDED` (it can never reach `APPROVED`), or
+            projects, `old_decision` is already `WITHDRAWN`, `new_decision`
+            is `REJECTED`/`WITHDRAWN` (it can never reach `APPROVED`), or
             the supersession link already exists.
     """
     if new_decision.id == old_decision.id:
         raise ValueError("A Decision cannot supersede itself.")
     if new_decision.project_id != old_decision.project_id:
         raise ValueError("A Decision can only supersede another Decision in the same project.")
-    if old_decision.status == DecisionStatus.SUPERSEDED:
-        raise ValueError("This Decision has already been superseded.")
-    if new_decision.status in (DecisionStatus.REJECTED, DecisionStatus.SUPERSEDED):
-        # A supersession from a REJECTED/SUPERSEDED Decision (terminal, no
+    if old_decision.status == DecisionStatus.WITHDRAWN:
+        raise ValueError("This Decision has already been superseded or withdrawn.")
+    if new_decision.status in (DecisionStatus.REJECTED, DecisionStatus.WITHDRAWN):
+        # A supersession from a REJECTED/WITHDRAWN Decision (terminal, no
         # outgoing transitions) would never resolve into the status change its
         # name implies and would mislead the relationship graph.
         raise ValueError(
@@ -660,9 +718,9 @@ def create_decision_decision_link(
 
 def resolve_decision_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
     """Resolves a `FileAsset` id to the project of the Decision it is attached
-    to, directly (`DecisionFile`) or through a `DecisionComment`
-    (`DecisionCommentFile`): this module's
-    `ModuleDefinition.resolve_file_owner_project_id` hook.
+    to directly (`DecisionFile`): this module's
+    `ModuleDefinition.resolve_file_owner_project_id` hook (a comment's files are resolved by the download
+    endpoint).
 
     Returns:
         The owning project's id, or `None`.
@@ -671,13 +729,6 @@ def resolve_decision_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UU
     if direct_link is not None:
         decision = db.get(Decision, direct_link.decision_id)
         return decision.project_id if decision is not None else None
-
-    comment_link = db.scalar(select(DecisionCommentFile).where(DecisionCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(DecisionComment, comment_link.comment_id)
-        if comment is not None:
-            decision = db.get(Decision, comment.decision_id)
-            return decision.project_id if decision is not None else None
 
     return None
 

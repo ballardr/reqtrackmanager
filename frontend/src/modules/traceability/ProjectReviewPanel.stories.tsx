@@ -68,6 +68,18 @@ export const UseInheritedValueFollowsTheParentProject: Story = {
   },
 };
 
+/** A project allowed its own policy can remove a type's own row from the row menu, confirming first. */
+export const RemovingAnOwnRowFromTheMenu: Story = {
+  play: async ({ canvasElement }) => {
+    spyOn(api, "put").mockResolvedValue(buildProjectReview());
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Actions for Requirement" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Remove own review settings" }));
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${projectReviewUrl}/requirement`, { settings: null }));
+  },
+};
+
 export const AReaderWhoCannotManageSeesNoEditControls: Story = {
   beforeEach: () => mockGets(reads(false)),
   play: async ({ canvasElement }) => {

@@ -22,10 +22,11 @@ from sqlalchemy.orm import Session
 from app.models.enums import PermissionLevel
 from app.models.project import Project
 from app.models.user import User
+from app.modules.registry import dropped_states
 from app.modules.stakeholders import groups as grp
 from app.modules.stakeholders._stakeholder_shared import get_stakeholder_in_scope, require_stakeholder_manage
 from app.modules.stakeholders.enums import StakeholderScope
-from app.modules.stakeholders.models import Stakeholder, StakeholderGroup, StakeholderGroupMember
+from app.modules.stakeholders.models import Stakeholder, StakeholderGroup, StakeholderGroupMember, StakeholderVersion
 from app.modules.stakeholders.schemas import (
     GroupFromTextOut,
     GroupTextProposalOut,
@@ -35,12 +36,15 @@ from app.modules.stakeholders.schemas import (
     StakeholderGroupUpdate,
 )
 from app.modules.stakeholders.service import (
+    STAKEHOLDER_ARTEFACT_TYPE,
     get_current_stakeholder_version,
     hidden_stakeholder_ids,
     list_project_visible_stakeholders,
 )
+from app.schemas.project import OrderMove
 from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
+from app.services.ended_filter import live_versioned
 from app.services.ordering import move_ordered
 from app.services.permissions import encode_permission
 from app.services.rbac import get_effective_permissions, permission_satisfied
@@ -218,16 +222,15 @@ def update_group(
     return groups_out(db, ctx, [group])[0]
 
 
-def move_group(db: Session, ctx: GroupContext, group_id: uuid.UUID, direction: str, actor: User) -> StakeholderGroupOut:
-    """Swaps the group's sort order with its neighbour among its siblings."""
+def move_group(db: Session, ctx: GroupContext, group_id: uuid.UUID, move: OrderMove, actor: User) -> StakeholderGroupOut:
+    """Moves the group among its siblings; a move that leaves the order as it was records nothing."""
     group = _get_group(db, ctx, group_id)
-    if direction not in ("up", "down"):
-        raise HTTPException(422, "direction must be 'up' or 'down'.")
-    move_ordered(
+    result = move_ordered(
         db, StakeholderGroup, grp.sibling_filters(group.scope, ctx.organization_id, ctx.project_id, group.parent_group_id),
-        group.id, direction,
+        group.id, move,
     )
-    _log(db, ctx, actor, group.id, "reordered", direction=direction)
+    if result.moved:
+        _log(db, ctx, actor, group.id, "reordered", **result.detail)
     db.commit()
     db.refresh(group)
     return groups_out(db, ctx, [group])[0]
@@ -251,10 +254,11 @@ def list_members(db: Session, ctx: GroupContext, group_id: uuid.UUID, direct_onl
     ids = {group.id} if direct_only else {group.id, *grp.descendant_ids(universe, group.id)}
     direct = grp.member_ids(db, {group.id})
     hidden = _hidden(db, ctx)
+    dropped = dropped_states(STAKEHOLDER_ARTEFACT_TYPE)
     out = []
     for sid in grp.member_ids(db, ids) - hidden:
         stakeholder = db.get(Stakeholder, sid)
-        if stakeholder is None or stakeholder.is_archived:
+        if stakeholder is None or get_current_stakeholder_version(db, sid).status.value in dropped:
             continue
         out.append(StakeholderGroupMemberOut(
             stakeholder_id=sid, name=get_current_stakeholder_version(db, sid).name, scope=stakeholder.scope,
@@ -315,7 +319,7 @@ def _text_stakeholders(db: Session, ctx: GroupContext) -> list[Stakeholder]:
 
     return list(db.scalars(select(Stakeholder).where(
         Stakeholder.organization_id == ctx.organization_id, Stakeholder.scope == StakeholderScope.ORGANIZATION,
-        Stakeholder.is_archived.is_(False),
+        live_versioned(STAKEHOLDER_ARTEFACT_TYPE, Stakeholder, StakeholderVersion, StakeholderVersion.stakeholder_id),
     ).order_by(Stakeholder.created_at, Stakeholder.id)))
 
 

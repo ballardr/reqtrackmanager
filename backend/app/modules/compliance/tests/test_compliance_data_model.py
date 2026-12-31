@@ -46,7 +46,7 @@ def test_compliance_module_is_registered_with_org_and_project_roles():
         "identifiers of) plus the write tools declared by docs/decisions.md's 'Compliance MCP write tools + "
         "generalized AI approval gate' entry, excluding the review-outcome tools (complete_project_review/"
         "complete_standard_review) and the requirement traceability-link tools (the generic artefact-link "
-        "tools cover links) — see module.py's docstring"
+        "tools cover links), plus the two report tools (the assessment report and the roll-up report) — see module.py's docstring"
     )
     assert {tool.name for tool in definition.mcp_tools} >= {
         "submit_requirement_for_approval", "approve_requirement", "reject_requirement",
@@ -176,7 +176,7 @@ def test_standard_version_requirement_hierarchy_and_required_action_roundtrip(cl
     db = SessionLocal()
     try:
         reloaded_standard = must_get(db, ComplianceStandard, standard_id)
-        assert reloaded_standard.is_archived is False
+        assert reloaded_standard.is_withdrawn is False
         assert [v.id for v in reloaded_standard.versions] == [version_id]
 
         reloaded_version = must_get(db, ComplianceStandardVersion, version_id)

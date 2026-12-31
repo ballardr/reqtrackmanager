@@ -17,7 +17,7 @@
  * returned: it means "show the message", which only the page that calls this can do.
  */
 import type { Notification } from "../api/types";
-import { getArtefactPath } from "./artefactPaths";
+import { getArtefactPath, getOrgArtefactPath } from "./artefactPaths";
 import { installedModules } from "./registry";
 
 type TargetResolver = (n: Notification) => string | null;
@@ -29,8 +29,11 @@ function entityOf(n: Notification, type: string): string | null {
 
 /** Core's target kinds; keep in step with `CORE_TARGET_KINDS` in `backend/app/services/notification_targets.py`. */
 const CORE_TARGETS: Record<string, TargetResolver> = {
-  record: (n) =>
-    n.project_id && n.entity_type && n.entity_id ? getArtefactPath(n.entity_type, n.project_id, n.entity_id) : null,
+  record: (n) => {
+    if (!n.entity_type || !n.entity_id) return null;
+    if (n.project_id) return getArtefactPath(n.entity_type, n.project_id, n.entity_id);
+    return n.organization_id ? getOrgArtefactPath(n.entity_type, n.organization_id, n.entity_id) : null;
+  },
   delivery_status: (n) => (n.project_id ? `/projects/${n.project_id}/stage-phases?view=stages` : null),
   project: (n) => (n.project_id ? `/projects/${n.project_id}` : null),
   project_members: (n) => (n.project_id ? `/projects/${n.project_id}/admin/members` : null),

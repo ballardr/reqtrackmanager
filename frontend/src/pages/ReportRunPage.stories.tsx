@@ -43,6 +43,6 @@ export const AnUnknownReportSaysSo: Story = {
     spyOn(api, "get").mockRejectedValue(new ApiError(404, "Report not found."));
   },
   play: async () => {
-    await expect(await screen.findByRole("alert")).toHaveTextContent("This report is not in your list of background reports.");
+    await expect(await screen.findByRole("alert")).toHaveTextContent("This file is not in your list of background reports and exports.");
   },
 };

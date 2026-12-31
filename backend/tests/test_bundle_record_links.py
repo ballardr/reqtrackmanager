@@ -7,6 +7,8 @@ standard clause behind it, is linked in a chain, so each type is the source of o
 links are then compared by the two records' names, because every copy numbers its records afresh.
 """
 
+# module-ownership-ok: bundles carry the links of every linkable type; a compliance record is one link in the chain
+
 from __future__ import annotations
 
 import io

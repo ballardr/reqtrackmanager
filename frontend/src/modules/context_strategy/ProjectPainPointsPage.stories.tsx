@@ -7,6 +7,7 @@ import { buildProject, buildScoringScheme, buildUser, withRouter, withStatefulAu
 import { scoreValue, scoringSummary } from "./painPointScoringFixtures";
 import { ProjectPainPointsPage } from "./ProjectPainPointsPage";
 import type { EffectivePainPointType, PainPoint, PainPointScoringSummary, PainPointSubmissionSettings } from "./types";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
 const PROJECT_ID = "project-1";
@@ -18,10 +19,10 @@ const TYPES: EffectivePainPointType[] = [
 function painPoint(overrides: Partial<PainPoint> = {}): PainPoint {
   return {
     id: "pain-point-1", project_id: PROJECT_ID, unique_code: "PP-001", pain_point_type_id: "type-operator", pain_point_type_name: "Operator",
-    creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null,
+    creator_id: "user-1",
     title: "Report delays under poor connectivity", description: "Field reports queue for days.",
     source: "Operator interviews", impact: "Decisions are made on stale data.", evidence: "12 reports last month.",
-    priority: "high", status: "submitted", owner: null, date_identified: "2026-01-05", is_intentional: false, is_locked: false,
+    priority: "high", status: "under_review", owner: null, date_identified: "2026-01-05", is_intentional: false, is_locked: false,
     created_at: "2026-01-05T09:00:00Z", updated_at: "2026-01-05T09:00:00Z",
     ...overrides,
   };
@@ -72,7 +73,7 @@ export default meta;
 type Story = StoryObj<typeof ProjectPainPointsPage>;
 
 export const ListsPainPoints: Story = {
-  beforeEach: () => mockPageApis([painPoint(), painPoint({ id: "pain-point-2", title: "Competitive pricing pressure", status: "triaged" })]),
+  beforeEach: () => mockPageApis([painPoint(), painPoint({ id: "pain-point-2", title: "Competitive pricing pressure", status: "under_review" })]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Report delays under poor connectivity")).toBeInTheDocument());
@@ -81,6 +82,12 @@ export const ListsPainPoints: Story = {
     await expect(canvas.getByRole("columnheader", { name: "Code" })).toBeInTheDocument();
     await expect(canvas.getAllByText(/PP-001/).length).toBeGreaterThan(0);
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListsPainPoints,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Pain points"),
 };
 
 /** Where submission is restricted to managers (the platform default), a member sees why instead of a New button. */
@@ -128,7 +135,7 @@ export const ShowsScoresAndBlockerAndSorts: Story = {
     await expect(within(cells[0]).getByText("Intentional")).toBeInTheDocument();
     await expect(within(cells[cells.length - 1]).queryByText("Blocker")).not.toBeInTheDocument();
     // Scoped to the table: the Scoring filter's "Not scored" option has the same text.
-    await expect(within(canvas.getByRole("table", { name: "Pain Points" })).getByText("Not scored")).toBeInTheDocument();
+    await expect(within(canvas.getByRole("table", { name: "Pain points" })).getByText("Not scored")).toBeInTheDocument();
 
     const titles = () => canvas.getAllByRole("button", { name: /problem/ }).map((b) => b.textContent?.replace("Intentional", "").replace("Blocker", ""));
     const scoreHeader = canvas.getByRole("button", { name: "Score" });
@@ -198,16 +205,16 @@ export const HideIntentionalFilter: Story = {
 export const OpensOnOpenPainPointsByDefault: Story = {
   beforeEach: () => mockPageApis([
     painPoint({ id: "pp-open", title: "Still open problem" }),
-    painPoint({ id: "pp-done", title: "Already addressed problem", status: "addressed" }),
+    painPoint({ id: "pp-done", title: "Already completed problem", status: "completed" }),
   ]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Still open problem")).toBeInTheDocument());
-    await expect(canvas.queryByText("Already addressed problem")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Already completed problem")).not.toBeInTheDocument();
     const openOnly = canvas.getByRole("checkbox", { name: "Open only" });
     await expect(openOnly).toBeChecked();
     await userEvent.click(openOnly);
-    await expect(await canvas.findByText("Already addressed problem")).toBeInTheDocument();
+    await expect(await canvas.findByText("Already completed problem")).toBeInTheDocument();
   },
 };
 
@@ -216,11 +223,11 @@ export const AStatusLinkStartsWithOpenOnlyOff: Story = {
   parameters: { query: "?status=addressed" },
   beforeEach: () => mockPageApis([
     painPoint({ id: "pp-open", title: "Still open problem" }),
-    painPoint({ id: "pp-done", title: "Already addressed problem", status: "addressed" }),
+    painPoint({ id: "pp-done", title: "Already completed problem", status: "completed" }),
   ]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("Already addressed problem")).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByText("Already completed problem")).toBeInTheDocument());
     await expect(canvas.queryByText("Still open problem")).not.toBeInTheDocument();
     await expect(canvas.getByRole("checkbox", { name: "Open only" })).not.toBeChecked();
   },
@@ -229,17 +236,17 @@ export const AStatusLinkStartsWithOpenOnlyOff: Story = {
 /** `open=0` turns the default off. */
 export const OpenZeroShowsEverything: Story = {
   parameters: { query: "?open=0" },
-  beforeEach: () => mockPageApis([painPoint({ id: "pp-done", title: "Already addressed problem", status: "addressed" })]),
+  beforeEach: () => mockPageApis([painPoint({ id: "pp-done", title: "Already completed problem", status: "completed" })]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("Already addressed problem")).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByText("Already completed problem")).toBeInTheDocument());
     await expect(canvas.getByRole("checkbox", { name: "Open only" })).not.toBeChecked();
   },
 };
 
 /** When only the default hides everything, the empty state says why. */
 export const EmptyBecauseOfOpenOnlySaysSo: Story = {
-  beforeEach: () => mockPageApis([painPoint({ id: "pp-done", title: "Already addressed problem", status: "addressed" })]),
+  beforeEach: () => mockPageApis([painPoint({ id: "pp-done", title: "Already completed problem", status: "completed" })]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText(/^No open Pain Points\. Untick Open only/)).toBeInTheDocument());
@@ -277,7 +284,7 @@ export const OpensPreFilteredFromAReportFigure: Story = {
         painPoint({ id: "pp-block", title: "Blocking problem" }),
         painPoint({ id: "pp-fine", title: "Fine problem" }),
         painPoint({ id: "pp-int", title: "Intentional blocker", is_intentional: true }),
-        painPoint({ id: "pp-closed", title: "Closed blocker", status: "closed" }),
+        painPoint({ id: "pp-closed", title: "Closed blocker", status: "completed" }),
       ],
       [
         scoringSummary({ pain_point_id: "pp-block", is_blocker: true, blocker_labels: ["Pilot"], counted: 1, score: scoreValue({ raw: 10 }) }),
@@ -332,11 +339,11 @@ export const IgnoresUnknownFilterValues: Story = {
   },
 };
 
-/** Export and Import are on the title row; Export carries the page's filters (the server applies the same rules). */
+/** Export and Import are on the title row; Export carries the page's filters (the server applies the same rules), and an older status spelling in the link (`triaged`) is sent as its current status. */
 export const ExportCarriesThePageFilters: Story = {
   parameters: { query: "?status=triaged&intentional=hide&q=pric" },
   beforeEach: () => {
-    mockPageApis([painPoint({ title: "Competitive pricing pressure", status: "triaged" })]);
+    mockPageApis([painPoint({ title: "Competitive pricing pressure", status: "under_review" })]);
     spyOn(api, "getForBlob").mockResolvedValue(new Blob(["code\n"], { type: "text/csv" }));
   },
   play: async ({ canvasElement }) => {
@@ -345,7 +352,7 @@ export const ExportCarriesThePageFilters: Story = {
     await expect((await openListMenu(canvas)).getByRole("menuitem", { name: "Import from CSV" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await chooseExport(canvas, "CSV");
-    await waitFor(() => expect(api.getForBlob).toHaveBeenCalledWith("/api/v1/projects/project-1/records/pain_point/export?status=triaged&search=pric&hide_intentional=true&sort=code&order=asc"));
+    await waitFor(() => expect(api.getForBlob).toHaveBeenCalledWith("/api/v1/projects/project-1/records/pain_point/export?status=under_review&search=pric&hide_intentional=true&sort=code&order=asc"));
   },
 };
 
@@ -373,7 +380,7 @@ export const ScorerEditsScoresInTheGrid: Story = {
     );
     await expect(await within(document.body).findByText("1 saved.")).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "List view" }));
-    await canvas.findByRole("table", { name: "Pain Points" });
+    await canvas.findByRole("table", { name: "Pain points" });
   },
 };
 
@@ -382,7 +389,7 @@ export const NoGridViewWithoutTheScoringGrant: Story = {
   beforeEach: () => mockPageApis([painPoint()], [], { canScore: false }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("table", { name: "Pain Points" });
+    await canvas.findByRole("table", { name: "Pain points" });
     await expect(canvas.queryByRole("button", { name: "Grid view" })).not.toBeInTheDocument();
   },
 };
@@ -392,7 +399,7 @@ export const TypeColumnIsOptionalAndOnByDefault: Story = {
   beforeEach: () => mockPageApis([painPoint()]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const table = await canvas.findByRole("table", { name: "Pain Points" });
+    const table = await canvas.findByRole("table", { name: "Pain points" });
     for (const name of ["Title", "Code", "Type", "Priority", "Status"]) {
       await expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     }

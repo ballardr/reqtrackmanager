@@ -18,11 +18,12 @@ import {
   type ProjectCodeKind,
 } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
-import { toErrorMessage, useToast } from "../context/ToastContext";
+import { anyChanged } from "../utils/anyChanged";
 import { describeCodePolicy } from "../utils/codePolicy";
 import { CheckboxField, TextField } from "./FormFields";
 import { FormGrid } from "./FormGrid";
 import { LabeledSelect } from "./LabeledSelect";
+import { SettingsForm } from "./SettingsForm";
 
 /**
  * @param org The organisation whose policy is edited.
@@ -30,36 +31,30 @@ import { LabeledSelect } from "./LabeledSelect";
  */
 export function ProjectCodePolicyPanel({ org, onSaved }: { org: Organization; onSaved: (org: Organization) => void }) {
   const strings = useStrings();
-  const { showToast } = useToast();
   const [kind, setKind] = useState<ProjectCodeKind>(org.project_code_policy.kind);
   const [minLength, setMinLength] = useState(String(org.project_code_policy.min_length));
   const [maxLength, setMaxLength] = useState(String(org.project_code_policy.max_length));
   const [assignment, setAssignment] = useState<ProjectCodeAssignment>(org.project_code_policy.assignment);
   const [locked, setLocked] = useState(org.project_code_policy.locked);
   const [enforce, setEnforce] = useState(org.enforce_code_everywhere);
-  const [saving, setSaving] = useState(false);
 
   const min = Number(minLength);
   const max = Number(maxLength);
   const valid = Number.isInteger(min) && Number.isInteger(max) && min >= 1 && max >= min && max <= 10;
 
   async function save() {
-    setSaving(true);
-    try {
-      const saved = await api.put<Organization>(`/api/v1/orgs/${org.id}/code-policy`, {
-        kind, min_length: min, max_length: max, assignment, locked, enforce_code_everywhere: enforce,
-      });
-      showToast(strings.orgAdmin.codePolicySaved);
-      onSaved(saved);
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    } finally {
-      setSaving(false);
-    }
+    onSaved(await api.put<Organization>(`/api/v1/orgs/${org.id}/code-policy`, {
+      kind, min_length: min, max_length: max, assignment, locked, enforce_code_everywhere: enforce,
+    }));
   }
 
+  const stored = org.project_code_policy;
+  const changed = anyChanged([
+    [kind, stored.kind], [min, stored.min_length], [max, stored.max_length], [assignment, stored.assignment], [locked, stored.locked],
+    [enforce, org.enforce_code_everywhere],
+  ]);
   return (
-    <div className="stack">
+    <SettingsForm dirty={valid && changed} onSave={save} successMessage={strings.orgAdmin.codePolicySaved} saveName={strings.orgAdmin.saveCodePolicy}>
       <FormGrid minColumn="10rem">
         <LabeledSelect help={strings.help.codeCharacters}
           label={strings.orgAdmin.codeKind}
@@ -105,11 +100,6 @@ export function ProjectCodePolicyPanel({ org, onSaved }: { org: Organization; on
         checked={enforce}
         onChange={setEnforce}
       />
-      <div className="row">
-        <button type="button" className="btn btn-primary" onClick={save} disabled={!valid || saving}>
-          {strings.common.save}
-        </button>
-      </div>
-    </div>
+    </SettingsForm>
   );
 }

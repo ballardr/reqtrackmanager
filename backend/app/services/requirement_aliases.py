@@ -32,18 +32,18 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.metrics import requirements_created_total
-from app.models.change_request import ReviewComment
-from app.models.enums import LinkFlow, PrincipalType, ReviewTargetType
+from app.models.enums import ArtefactType, LinkFlow, PrincipalType
 from app.models.file import FileAsset, RequirementFile
 from app.models.organization import Organization
 from app.models.project import Project, ProjectCategory, ProjectComponent
+from app.models.record_comment import RecordComment
 from app.models.requirement import Requirement
 from app.models.requirement_alias import RequirementAlias
 from app.models.user import User
@@ -54,6 +54,7 @@ from app.services.link_authoring import create_link_for_artefact, usable_options
 from app.services.link_graph import ArtefactResolver
 from app.services.placements import MAX_PLACEMENTS_PER_RECORD, PlacementPair, placement_text, resolve_pairs
 from app.services.project_hierarchy import get_project_chain_ids
+from app.services.refusal_detail import message_of
 from app.services.relationships import create_link, get_links_touching_many
 from app.services.requirements import (
     create_requirement,
@@ -241,13 +242,36 @@ class CodeMatch:
         return self.alias is not None and self.alias.is_retired
 
 
+def _scalar_by_code(db: Session, model: type[Requirement] | type[RequirementAlias], project_id: uuid.UUID, code: str) -> Any:
+    """The one row of `model` a code names in the project.
+
+    The exact lookup (the code as typed or in capitals, which the unique index serves) runs first; a case-insensitive
+    lookup runs only when it finds none, because a component or category prefix keeps the case it was created in
+    (`ENG-Fn-001`).
+
+    Args:
+        db: The session.
+        model: `Requirement` or `RequirementAlias`; both carry `project_id` and `unique_code`.
+        project_id: The project that owns the code.
+        code: The code, trimmed.
+
+    Returns:
+        The row, or `None`.
+    """
+    row = db.scalar(select(model).where(model.project_id == project_id, model.unique_code.in_({code, code.upper()})))
+    if row is not None:
+        return row
+    return db.scalar(select(model).where(model.project_id == project_id, func.upper(model.unique_code) == code.upper()))
+
+
 def find_by_code(db: Session, project_id: uuid.UUID, code: str) -> CodeMatch | None:
-    """The requirement a code names in the project, primary or alias, retired aliases included."""
-    code = code.strip().upper()
-    requirement = db.scalar(select(Requirement).where(Requirement.project_id == project_id, Requirement.unique_code == code))
+    """The requirement a code names in the project, primary or alias, retired aliases included; the case of the code
+    is not significant."""
+    code = code.strip()
+    requirement = _scalar_by_code(db, Requirement, project_id, code)
     if requirement is not None:
         return CodeMatch(requirement, None)
-    alias = db.scalar(select(RequirementAlias).where(RequirementAlias.project_id == project_id, RequirementAlias.unique_code == code))
+    alias = _scalar_by_code(db, RequirementAlias, project_id, code)
     if alias is None:
         return None
     requirement = db.get(Requirement, alias.requirement_id)
@@ -256,22 +280,24 @@ def find_by_code(db: Session, project_id: uuid.UUID, code: str) -> CodeMatch | N
 
 def find_many_by_code(db: Session, project_id: uuid.UUID, codes: Sequence[str]) -> dict[str, Requirement]:
     """The requirements the codes name in the project (`{UPPER code: requirement}`), alias codes included, in two
-    statements."""
+    statements; the case of a code is not significant."""
     wanted = sorted({c.strip().upper() for c in codes if c and c.strip()})
     if not wanted:
         return {}
     found: dict[str, Requirement] = {
-        r.unique_code: r
-        for r in db.scalars(select(Requirement).where(Requirement.project_id == project_id, Requirement.unique_code.in_(wanted)))
+        r.unique_code.upper(): r
+        for r in db.scalars(
+            select(Requirement).where(Requirement.project_id == project_id, func.upper(Requirement.unique_code).in_(wanted)),
+        )
     }
     rest = [c for c in wanted if c not in found]
     if rest:
         for alias, requirement in db.execute(  # query-order-ok: fills a dict keyed by code
             select(RequirementAlias, Requirement)
             .join(Requirement, Requirement.id == RequirementAlias.requirement_id)
-            .where(RequirementAlias.project_id == project_id, RequirementAlias.unique_code.in_(rest))
+            .where(RequirementAlias.project_id == project_id, func.upper(RequirementAlias.unique_code).in_(rest))
         ).tuples():
-            found[alias.unique_code] = requirement
+            found[alias.unique_code.upper()] = requirement
     return found
 
 
@@ -515,7 +541,7 @@ def _copy_links(
                 db.flush()
             result.links_copied += 1
         except HTTPException as exc:
-            result.skipped.append(SkippedItem("link", label, str(exc.detail)))
+            result.skipped.append(SkippedItem("link", label, message_of(exc)))
         except Exception as exc:  # a rule error from `create_link` for a type pair the copy cannot take
             logger.info("link not copied on make independent: %s", exc)
             result.skipped.append(SkippedItem("link", label, str(exc)))
@@ -524,13 +550,17 @@ def _copy_links(
 def _copy_comments(db: Session, *, original: Requirement, copy: Requirement, original_code: str, result: IndependentResult) -> None:
     """Copies the original's discussion as new comments that keep their author and time and say where they came from."""
     comments = db.scalars(
-        select(ReviewComment)
-        .where(ReviewComment.target_type == ReviewTargetType.REQUIREMENT, ReviewComment.target_id == original.id)
-        .order_by(ReviewComment.created_at)
+        select(RecordComment)
+        .where(
+            RecordComment.artefact_type == ArtefactType.REQUIREMENT.value, RecordComment.record_id == original.id,
+            RecordComment.pin_id.is_(None),
+        )
+        .order_by(RecordComment.created_at, RecordComment.id)
     ).all()
     for comment in comments:
-        db.add(ReviewComment(
-            target_type=ReviewTargetType.REQUIREMENT, target_id=copy.id, author_id=comment.author_id,
+        db.add(RecordComment(
+            project_id=copy.project_id, artefact_type=ArtefactType.REQUIREMENT.value, record_id=copy.id,
+            author_id=comment.author_id,
             body=f"*Copied from {original_code}.*\n\n{comment.body}", created_at=comment.created_at,
             updated_at=comment.updated_at, edited_at=comment.edited_at,
         ))
@@ -638,7 +668,7 @@ def make_independent(
             created.link.note = f"Made independent from {original_code}"
         result.related_link_made = True
     except HTTPException as exc:
-        result.skipped.append(SkippedItem("link", original_code, str(exc.detail)))
+        result.skipped.append(SkippedItem("link", original_code, message_of(exc)))
     place = placement_text(db, [pair])[0]
     _audit(db, project, actor.id, original, "alias_made_independent", {
         "code": alias_code, "place": place, "new_requirement_id": str(copy.id),

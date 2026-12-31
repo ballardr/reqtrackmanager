@@ -6,7 +6,7 @@ sidebar_position: 10
 
 A **state machine diagram** records the behaviour of an element of the product: the **states** it can be in and the **transitions** between them. For example, a pump's "Operating modes" diagram has the states Idle, Running and Fault, and a transition from Running to Fault on the event `overpressure`. Requirements, risks and decisions can then name a single state, such as "the Fault state of the pump", instead of describing it in prose.
 
-A state machine diagram belongs to one element and is listed with the block diagrams on the **Diagrams** tab of System Architecture. Creating a diagram starts with a **Type** choice (Block diagram or State machine diagram); the type cannot change afterwards. The record has the code `SMD-001`, and each state has its own code (`STE-001`), so both can be linked, tagged and searched like any other record.
+A state machine diagram belongs to one element and is listed with the block diagrams on the **Diagrams** tab of System Architecture. Creating a diagram starts with a **Type** choice (Block diagram or State machine diagram); the type cannot change afterwards. The record has the code `SMD-001`, and each state has its own code (`STE-001`), so both can be linked, tagged and searched like any other record. The **States** tab lists every state of the project with its code, state machine diagram, element, name and kind.
 
 An element's page has a **Diagrams** card directly under its details. It lists the block diagrams that draw the element (**Placed** when it has its own box, **Inside** when only a parent is drawn) and the state machine diagrams that describe it, each linking to its editor, and a connection's page lists the diagrams that draw its line (**Drawn**, or **Rolled up** when the line joins parents of its ends). **New state machine diagram** is on the element's card.
 
@@ -94,9 +94,27 @@ A note is text placed on this state machine diagram only, with a tone and any nu
 
 Choose **Add note** in the **Add to diagram** menu, or turn on **Note** in the toolbar beside **Comment** and click empty canvas to place a note there; Escape or the same button turns the mode off, and Note and Comment are never on together. A note is part of the drawing, so it is saved with **Save**, and **Undo** and **Redo** act on it. The **Delete** key removes a selected note or leader at once (no question is asked, as Undo brings it back). Deleting the state or transition a leader points at removes that leader and keeps the note. A note is a remark about the drawing: the checks do not read it, and it does not change the behaviour described. The **Outline** lists the notes and what each leader points at.
 
+## Approving a state machine diagram with its parts
+
+A diagram is made of elements and connections that each have their own state. **Activate directly** (or approving from Under review) on a state machine diagram whose element or connections are still in Draft or Under review opens **Approve this state machine diagram**, which lists each with the state it moves to.
+
+- **Approve with N parts** moves the diagram and every listed part to Active in one action. If any part cannot be moved, nothing changes; a part that you do not have the right to approve is named on the list and the action is unavailable.
+- **Approve state machine diagram only** approves the diagram and leaves the parts as they are.
+- A part another diagram also uses is approved too and shows the codes of the other diagrams that use it.
+- The parts are the element the diagram describes and the connections that start or end at it; organisation elements and elements of another project are never moved.
+- **Withdraw** on a diagram offers, under **Also withdraw these parts**, the Active parts that no other live diagram uses (all ticked). The reason and note apply to each; parts another diagram still uses are listed as kept in force.
+
+Each part keeps its own audit event, and the diagram's history records how many parts moved with it.
+
+## Copying a state machine diagram
+
+**Copy** in the diagram's **actions** menu makes a new draft diagram with its own states (new codes), transitions and notes. See [Copying a record](../../workflows/copying-a-record.md).
+
 ## Undo and Redo
 
 **Undo** and **Redo** act on the unsaved drawing (positions, sizes, nesting, attach points and vertices). The keys are Cmd+Z and Cmd+Shift+Z on a Mac, and Ctrl+Z with Ctrl+Shift+Z or Ctrl+Y elsewhere. They work when the cursor is not in a text box and no dialog is open. A state or transition added from the diagram is created at once, so Undo does not remove it.
+
+**Save** stores the drawing. **Auto-save** (a personal setting that applies to every diagram, workflow and overview editor, on until you turn it off) saves a few seconds after editing stops, and the status line beside the toolbar says where the work is. With it off, changes stay as a draft in this browser, restored when you open the diagram again, until you choose **Save** or press Cmd+S (Mac) or Ctrl+S. If someone else saved the state machine diagram first, the editor says so and offers **Reload state machine diagram**, which discards your unsaved changes.
 
 **Delete** (or Backspace, which is the key labelled Delete on a Mac) deletes the selected state or transition after asking, in the same confirmation as the **Delete** button: a state names what goes with it and needs its code typed, and **Cancel** keeps everything. A selected note or note line is removed at once and **Undo** puts it back. The key works wherever the cursor is except in a text box or while a dialog is open; after adding a state and typing its name, press **Escape** to leave the text box with the state still selected, then Delete.
 

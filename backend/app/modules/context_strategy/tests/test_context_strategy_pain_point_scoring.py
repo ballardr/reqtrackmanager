@@ -1,5 +1,5 @@
 """
-Tests for per-persona Pain Point scoring and the intentional flag through the
+Tests for per-persona Pain point scoring and the intentional flag through the
 real HTTP endpoints.
 
 Covers the `is_intentional` round trip, the all-personas XOR per-persona rule,
@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
+from tests.record_urls import end_record
 
 CS = "context_strategy"
 SH = "stakeholders"
@@ -352,7 +353,6 @@ def test_locked_pain_point_cannot_be_rescored(client, admin_token):
     levels = _levels(client, token, pid)
     pp = _pain_point(client, token, pid)
     base = f"{_cs(pid)}/pain-points/{pp['id']}"
-    assert client.post(base + "/triage", json={}, headers=auth_headers(token)).status_code == 200
     assert client.post(base + "/reject", json={"comment": "no"}, headers=auth_headers(token)).status_code == 200
     assert _put(client, token, pid, pp["id"], [_entry(levels, severity="Minor")]).status_code == 409
 
@@ -398,7 +398,7 @@ def test_list_uses_project_default_model_and_respects_archive(client, admin_toke
     levels = _levels(client, token, pid)
     scored, archived = _pain_point(client, token, pid), _pain_point(client, token, pid, title="Old")
     _put(client, token, pid, scored["id"], [_entry(levels, severity="Blocker", frequency="Constant", confidence="High")])
-    assert client.post(f"{_cs(pid)}/pain-points/{archived['id']}/archive", headers=auth_headers(token)).status_code == 200
+    assert end_record(client, f"{_cs(pid)}/pain-points/{archived['id']}", auth_headers(token)).status_code == 200
 
     default = client.get(_cs(pid) + "/pain-point-scores", headers=auth_headers(token)).json()
     assert default["model_key"] == "sxfxc" and default["model_source"] == "system"

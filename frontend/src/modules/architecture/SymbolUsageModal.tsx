@@ -9,7 +9,9 @@
 import { useEffect, useState } from "react";
 
 import { CellText } from "../../components/CellText";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { Modal } from "../../components/Modal";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage } from "../../context/ToastContext";
@@ -40,6 +42,7 @@ function count(n: number, noun: string): string {
 export function SymbolUsageModal({ scope, symbol, onClose }: { scope: TypesScope; symbol: SymbolLibraryRow; onClose: () => void }) {
   const [usage, setUsage] = useState<SymbolUsage | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const scopeId = scope.kind === "project" ? scope.projectId : scope.organizationId;
 
   useEffect(() => {
@@ -62,11 +65,18 @@ export function SymbolUsageModal({ scope, symbol, onClose }: { scope: TypesScope
       {error ? <div role="alert" style={{ color: "var(--color-danger)" }}>{error}</div>
         : usage === null ? <Spinner />
           : (
-            <DirectoryTable
-              ariaLabel={`Where ${symbol.name} is used`} columns={columns} rows={table.rows} rowKey={(o) => `${o.kind}:${o.name}`}
-              sort={table.sort} onSort={table.onSort}
-              emptyState={<p className="text-muted">No element type or element uses this symbol.</p>}
-            />
+            <FilteredRows
+              sectionKey="architecture.symbolUsage" rows={table.rows} noun="owners" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+              searchPlaceholder="Search by project or element type" searchText={(o) => [o.name, ...o.element_types]}
+            >
+              {(matching) => (
+                <DirectoryTable
+                  ariaLabel={`Where ${symbol.name} is used`} columns={columns} rows={matching} rowKey={(o) => `${o.kind}:${o.name}`}
+                  sort={table.sort} onSort={table.onSort}
+                  emptyState={<p className="text-muted">No element type or element uses this symbol.</p>}
+                />
+              )}
+            </FilteredRows>
           )}
     </Modal>
   );

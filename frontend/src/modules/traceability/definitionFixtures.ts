@@ -7,17 +7,18 @@ const KINDS = [
   ["traceability_matrix", "traceability matrices"], ["governance_profile", "governance profiles"],
 ] as const;
 
-/** Every kind allowed, with no exemption, for a person who manages every kind. */
+/** Every kind allowed by the general setting, with no exemption, for a person who manages every kind. */
 export function buildDefinitionControl(overrides: Partial<DefinitionControl> = {}): DefinitionControl {
   return {
-    settings: KINDS.map(([kind, label]) => ({ kind, label, allowed: true, inherit: false, can_change: true, inheritable: kind !== "governance_profile" })),
+    general: { allowed: true, inherit: false, can_change: true },
+    settings: KINDS.map(([kind, label]) => ({ kind, label, own: false, allowed: true, inherit: false, can_change: true, inheritable: kind !== "governance_profile" })),
     exemptions: [],
     ...overrides,
   };
 }
 
 export const DEFINITION_EXEMPTION: DefinitionControl["exemptions"][number] = {
-  project_id: "proj-2", project_name: "Signalling upgrade", allows: true, include_children: true, inherit: false,
+  project_id: "proj-2", project_name: "Signalling upgrade", project_code: "SIG", allows: true, include_children: true, inherit: false,
   kinds: ["approval", "traceability_rule"], reason: "Safety case needs its own approvers.",
 };
 

@@ -135,12 +135,6 @@ def test_update_open_question_keeps_every_field_left_out(workspace):
             {"objective": "Enter two markets"},
         ),
         (
-            "/future-states", "update_future_state",
-            {"title": "Live", "current_state": "Pilot", "desired_state": "General release", "target_date": "2027-01-15",
-             "outcomes": "Revenue", "assumptions": "Staffing"},
-            {"outcomes": "Revenue and retention"},
-        ),
-        (
             "/guiding-principles", "update_guiding_principle",
             {"name": "Simple", "principle_statement": "Prefer the simpler design", "rationale": "Cost", "priority": "high"},
             {"rationale": "Cost and risk"},

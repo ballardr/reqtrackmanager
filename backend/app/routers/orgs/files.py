@@ -41,6 +41,7 @@ from app.services.project_files import (
     FileFilters,
     organization_file_projects,
     organization_file_rows,
+    sorted_file_rows,
 )
 from app.services.rbac import require_org_role
 
@@ -59,7 +60,7 @@ def search_organization_files(
     current_user: User = Depends(_MEMBER),
     db: Session = Depends(get_db),
 ):
-    """The files of the projects the caller may open, newest first, each row labelled with its project.
+    """The files of the projects the caller may open, newest first unless `sort` names a column, each row labelled with its project.
 
     Pagination and `X-Total-Count` follow the project Files page; `X-Projects-Truncated: true` says the cap on the
     number of projects covered cut the list short.
@@ -71,7 +72,7 @@ def search_organization_files(
     projects, truncated = organization_file_projects(
         db, current_user.id, organization_id, include_archived=body.include_archived
     )
-    rows = organization_file_rows(db, projects, filters, only=body.project_ids)
+    rows = sorted_file_rows(organization_file_rows(db, projects, filters, only=body.project_ids), body.sort, body.order)
     response.headers["X-Total-Count"] = str(len(rows))
     response.headers["X-Projects-Truncated"] = "true" if truncated else "false"
     return rows[offset:offset + limit] if limit is not None else rows

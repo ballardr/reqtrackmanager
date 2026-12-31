@@ -4,11 +4,11 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../api/client";
 import type { OrgGroup, OrgUser, Principal } from "../api/types";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../testing/storybook-helpers";
+import { ArtefactCommentsSection } from "./ArtefactCommentsSection";
 import { DetailLayout } from "./DetailLayout";
-import { useWatchingTab } from "../hooks/useWatchingTab";
 import { clickThatCloses } from "../testing/clickThatCloses";
 
-const RECORD = "/api/v1/projects/project-1/requirements/req-1";
+const RECORD = "/api/v1/projects/project-1/artefacts/decision/decision-1";
 
 const PLATFORM: Principal = { type: "org_group", id: "group-1", label: "Platform Team", member_count: 4, exists: true };
 const ALEX: Principal = { type: "user", id: "user-2", label: "Alex Morgan", member_count: null, exists: true };
@@ -21,9 +21,13 @@ const ORG_GROUPS: OrgGroup[] = [
   { manager_count: 0, id: "group-2", name: "Safety Board", member_user_ids: [], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 
-function mockApis(watching: Principal[]) {
+function mockApis(watching: Principal[], subscription: { subscribed?: boolean; canManage?: boolean } = {}) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === `${RECORD}/watchers`) return watching as never;
+    if (path === `${RECORD}/subscription`) {
+      return { subscribed: subscription.subscribed ?? false, can_manage_watchers: subscription.canManage ?? true, organization_id: "org-1" } as never;
+    }
+    if (path.endsWith("/enabled-modules")) return [] as never;
     if (path.endsWith("/orgs/org-1/groups")) return ORG_GROUPS as never;
     if (path.endsWith("/projects/project-1/groups")) return [] as never;
     if (path.includes("/users/search")) return { members: [SAM], external: null } as never;
@@ -31,11 +35,13 @@ function mockApis(watching: Principal[]) {
   });
 }
 
-/** The tab exactly as a record page mounts it: in the aside card of `DetailLayout`, beside Links. */
-function Harness({ canManage }: { canManage: boolean }) {
-  const tab = useWatchingTab({ recordPath: RECORD, organizationId: "org-1", projectId: "project-1", canManage });
+/** The tab exactly as a record page gets it: `DetailLayout` draws it in the aside card, beside Links, for a page that names its record. */
+function Harness() {
   return (
-    <DetailLayout contained={false} aside={<div>Links content</div>} extraTabs={tab ? [tab] : []}>
+    <DetailLayout
+      contained={false} aside={<div>Links content</div>}
+      record={{ projectId: "project-1", artefactType: "decision", artefactId: "decision-1" }}
+    >
       <h1 style={{ margin: 0 }}>Record</h1>
     </DetailLayout>
   );
@@ -44,7 +50,6 @@ function Harness({ canManage }: { canManage: boolean }) {
 const meta: Meta<typeof Harness> = {
   title: "Components/WatchingPanel",
   component: Harness,
-  args: { canManage: true },
   decorators: [withStatefulAuth(buildUser()), withToast(), withRouter("/")],
 };
 export default meta;
@@ -128,8 +133,7 @@ export const ManagerRemovesAWatcher: Story = {
 
 /** A reader sees who is watching but can neither add nor remove. */
 export const ReaderSeesButCannotChange: Story = {
-  args: { canManage: false },
-  beforeEach: () => mockApis([PLATFORM]),
+  beforeEach: () => mockApis([PLATFORM], { canManage: false }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("tab", { name: "Watching (1)" }));
@@ -139,13 +143,93 @@ export const ReaderSeesButCannotChange: Story = {
   },
 };
 
-/** With no one watching, a reader gets no Watching tab at all (Links alone, as before the tab existed). */
-export const ReaderSeesNoTabWhenNoOneWatches: Story = {
-  args: { canManage: false },
-  beforeEach: () => mockApis([]),
+/** A reader of an unwatched record still has the tab, because every viewer may subscribe. */
+export const ReaderSeesTheTabWhenNoOneWatches: Story = {
+  beforeEach: () => mockApis([], { canManage: false }),
   play: async ({ canvasElement }) => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    await expect(within(canvasElement).queryByRole("tab", { name: /Watching/ })).not.toBeInTheDocument();
-    await expect(within(canvasElement).getByText("Links content")).toBeVisible();
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("tab", { name: "Watching" }));
+    await expect(canvas.getByText("No one is watching.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Subscribe" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Add watching user or group" })).not.toBeInTheDocument();
+  },
+};
+
+/** Subscribe puts the viewer's own subscription; the button becomes Unsubscribe and the viewer appears in the list. */
+export const ViewerSubscribes: Story = {
+  beforeEach: () => {
+    mockApis([], { canManage: false });
+    spyOn(api, "put").mockResolvedValue(undefined as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("tab", { name: "Watching" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Subscribe" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${RECORD}/subscription`));
+  },
+};
+
+/** A subscribed viewer sees Unsubscribe, which deletes their own subscription. */
+export const ViewerUnsubscribes: Story = {
+  beforeEach: () => {
+    mockApis([ALEX], { subscribed: true, canManage: false });
+    spyOn(api, "delete").mockResolvedValue(undefined as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("tab", { name: "Watching (1)" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Unsubscribe" }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`${RECORD}/subscription`));
+  },
+};
+
+/** A first comment subscribes its author on the server, so the tab reads the state again after the thread posts one. */
+export const FirstCommentUpdatesTheTab: Story = {
+  render: () => (
+    <DetailLayout
+      contained={false} aside={<div>Links content</div>}
+      record={{ projectId: "project-1", artefactType: "decision", artefactId: "decision-1" }}
+    >
+      <ArtefactCommentsSection comments={[]} onPost={async (body) => ({
+        id: "c-1", author_id: "user-1", author_display_name: "Alex Morgan", body, created_at: "2026-02-02T10:00:00Z", edited_at: null, attachments: [],
+      })} />
+    </DetailLayout>
+  ),
+  beforeEach: () => mockApis([], { canManage: false }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("tab", { name: "Watching" });
+    // The server subscribes the author while it stores the comment.
+    mockApis([ALEX], { subscribed: true, canManage: false });
+    await userEvent.type(canvas.getByRole("textbox", { name: "Add a comment" }), "First thoughts");
+    await userEvent.click(canvas.getByRole("button", { name: /^Add comment$/ }));
+    await waitFor(() => expect(canvas.getByRole("tab", { name: "Watching (1)" })).toBeInTheDocument());
+  },
+};
+
+/** A record the organisation owns has no project: the tab reads and writes under the organisation's address. */
+export const OrganisationRecordUsesTheOrganisationAddress: Story = {
+  render: () => (
+    <DetailLayout
+      contained={false} aside={<div>Links content</div>}
+      organizationRecord={{ organizationId: "org-1", artefactType: "strategy", artefactId: "strategy-1" }}
+    >
+      <h1 style={{ margin: 0 }}>Record</h1>
+    </DetailLayout>
+  ),
+  beforeEach: () => {
+    const root = "/api/v1/orgs/org-1/artefacts/strategy/strategy-1";
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path === `${root}/watchers`) return [ALEX] as never;
+      if (path === `${root}/subscription`) return { subscribed: false, can_manage_watchers: false, organization_id: "org-1" } as never;
+      return [] as never;
+    });
+    spyOn(api, "put").mockResolvedValue(undefined as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("tab", { name: "Watching (1)" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Subscribe" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/v1/orgs/org-1/artefacts/strategy/strategy-1/subscription"));
   },
 };

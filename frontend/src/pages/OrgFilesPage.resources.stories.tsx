@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { expectTableOnPage } from "../testing/listTable";
 import { api } from "../api/client";
 import type { OrgResource } from "../api/types";
 import { withPictureFiles } from "../testing/pictureFiles";
+import { expectTilesShowTheRows } from "../testing/tileView";
 import { buildUser, withRouter, withStatefulAuth } from "../testing/storybook-helpers";
 import { OrgFilesPage } from "./OrgFilesPage";
 
@@ -57,7 +59,14 @@ export const SharedResourcesForAManager: Story = {
     await expect(canvas.getByText("Alex Morgan")).toBeInTheDocument();
     await expect(canvas.getByText("Upload shared resource")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Delete glossary.txt" })).toBeInTheDocument();
+    await expectTableOnPage(canvasElement);
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...SharedResourcesForAManager,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Shared resources"),
 };
 
 /** Anyone else sees the same list read-only: no upload control and no Actions column. */

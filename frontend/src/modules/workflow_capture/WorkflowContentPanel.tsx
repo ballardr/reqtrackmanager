@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/WorkflowContentPanel
  *
- * The "Approval" group of Workflow Settings on Project Admin and Organisation Admin: what content a workflow needs
+ * The "Approval" group of Workflow settings on Project Admin and Organisation Admin: what content a workflow needs
  * before it may be submitted or approved. A project follows its parent project or the organisation until it sets its
  * own rule; the organisation sets the default and may stop projects choosing. A change saves at once and confirms with a
  * toast; the server enforces who may change it. The layout is `WorkflowTierSettings`.
@@ -34,6 +34,7 @@ export function ProjectWorkflowContentPanel({
       load={async () => read(await client.project(projectId))}
       save={async (value) => read(await client.setProject(projectId, value))}
       lockedNote="The organisation does not let projects change the content rule."
+      lockKey="workflow_capture:content_rule"
     />
   );
 }

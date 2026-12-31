@@ -122,7 +122,7 @@ def _parse_level(raw: Any, position: int, vocab: Vocabulary | None) -> Level:
     if direction not in DIRECTIONS:
         raise RuleTreeError("The direction must be outgoing, incoming or either.", path)
     return Level(
-        targets=rule_tree.parse_targets(entry.get("targets"), path, vocab),
+        targets=rule_tree.parse_targets(entry.get("targets"), path, vocab, conditions=False),
         link_types=rule_tree.parse_link_types(entry.get("link_types"), path, vocab), direction=direction,
         label=_optional_text(entry.get("label"), path, "A column heading", high=MAX_LABEL),
         projects=rule_tree.parse_projects(entry.get("projects") or None, path),

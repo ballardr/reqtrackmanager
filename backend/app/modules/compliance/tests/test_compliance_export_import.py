@@ -332,7 +332,7 @@ def test_org_export_import_round_trips_standards_and_mappings(client, admin_toke
     new_versions_a = client.get(f"{_base(new_org['id'])}/standards/{new_standard_a['id']}/versions", headers=auth_headers(admin_token)).json()
     assert len(new_versions_a) == 1
     new_version_a = new_versions_a[0]
-    assert new_version_a["status"] == "published"
+    assert new_version_a["status"] == "active"
     assert new_version_a["summary"] == "Org-bundle version summary."
 
     new_requirements_a = client.get(

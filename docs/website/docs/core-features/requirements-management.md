@@ -13,7 +13,7 @@ Open a project's **Requirements** page (or click **New requirement** on the proj
 | Status, target version, and category filters; click a status badge to filter, click again to clear |
 | ![Requirements list showing status badges, filters, and search](../../static/img/screenshots/requirements-list.png) |
 
-While the project's current stage is still in scoping, requirements within a component/category can be **reordered** with up/down arrows.
+While the project's current stage has an open status, requirements within a component/category can be **reordered** with [the drag handle](./search-filtering-and-view-mode.md#changing-the-order-of-a-list) of the list or the tile.
 
 ## Requirement types
 
@@ -97,7 +97,7 @@ Separately from approval, a project manager can mark an approved requirement **C
 
 ## CSV import and export
 
-Open the **List actions** menu on the Requirements page, choose **Import from CSV**, pick a file, then map its columns to the requirement's fields (name, component and category — matched by prefix within that component — plus optional reasoning, level, target version, owner, reviewer, tags and custom fields). **Preview** shows what would be created, what would change (before and after) and which rows have errors before anything is written; **Apply** then runs the valid rows through the same rules as editing by hand. A row with a code (`SW-PERF-014`) updates that requirement and a row without one creates a new one. **Export** downloads the list as currently filtered in the same format, so requirements round-trip to and from a spreadsheet: edit a cell, import the file and the preview shows exactly what will change. Owners and reviewers are one column each: an email address for a person, or `Name (Organisation group)` / `Name (Project group)` for a group. **Export → Download import template** gives a starter CSV with the project's own column names.
+Open the **List actions** menu on the Requirements page, choose **Import from CSV**, pick a file, then map its columns to the requirement's fields (name, component and category — matched by prefix within that component — plus optional reasoning, level, target version, owner, reviewer, tags and custom fields). **Preview** shows what would be created, what would change (before and after) and which rows have errors before anything is written; **Apply** then runs the valid rows through the same rules as editing manually. A row with a code (`SW-PERF-014`) updates that requirement and a row without one creates a new one. **Export** downloads the list as currently filtered in the same format, so requirements round-trip to and from a spreadsheet: edit a cell, import the file and the preview shows exactly what will change. Owners and reviewers are one column each: an email address for a person, or `Name (Organisation group)` / `Name (Project group)` for a group. **Export → Download import template** gives a starter CSV with the project's own column names.
 
 ## Where this fits
 

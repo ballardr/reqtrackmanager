@@ -6,7 +6,9 @@ import { api } from "../api/client";
 import type { ProjectMemberRoleVisibility } from "../api/memberRoleVisibility";
 import type { ClientConfig, ManagedGroup, ModuleNavEntry, Organization, Project, ProjectListItem, PublicPolicy, ServerAccess, ServerSettings, SystemVersion } from "../api/types";
 import { ThemeProvider } from "../context/ThemeContext";
+import { groupedModules } from "../testing/navGroupFixtures";
 import { buildProjectVisibility } from "../testing/memberRoleVisibilityFixtures";
+import { buttonChromeViolations } from "../testing/buttonChrome";
 import { roundButtonViolations } from "../testing/roundButtons";
 import { buildProject, buildPublicPolicy, buildUser, withAuth, withRouter, withStatefulAuth } from "../testing/storybook-helpers";
 import { Layout } from "./Layout";
@@ -503,6 +505,40 @@ export const HidesPrimaryNavEntryOfDisabledSubComponent: Story = {
   },
 };
 
+/** Members of a page group are one rail entry named for the group; it opens the first member and stays active on every member's page. */
+export const FoldsAPageGroupIntoOneRailEntry: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter(`/projects/${PROJECT.id}/modules/context_strategy/guiding-principles`)],
+  beforeEach: () => {
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, groupedModules(PROJECT.id));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const strategy = await canvas.findByRole("link", { name: "Strategy" });
+    await expect(strategy).toHaveAttribute("href", `/projects/${PROJECT.id}/modules/context_strategy/strategies`);
+    await expect(strategy).toHaveClass("active");
+    await expect(canvas.getByRole("link", { name: "Decisions" })).toHaveAttribute("href", `/projects/${PROJECT.id}/modules/decisions`);
+    await expect(canvas.getByRole("link", { name: "Decisions" })).not.toHaveClass("active");
+    await expect(canvas.getByRole("link", { name: "Pain points" })).toBeInTheDocument();
+    for (const member of ["Strategies", "Guiding principles", "Open questions"]) {
+      await expect(canvas.queryByRole("link", { name: member })).not.toBeInTheDocument();
+    }
+  },
+};
+
+/** A group with one member in effect is that member's own entry under its own name. */
+export const ShowsALoneGroupMemberUnderItsOwnName: Story = {
+  ...FoldsAPageGroupIntoOneRailEntry,
+  beforeEach: () => {
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, groupedModules(PROJECT.id, ["strategy"], false));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("link", { name: "Guiding principles" });
+    await expect(canvas.getByRole("link", { name: "Open questions" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("link", { name: "Strategy" })).not.toBeInTheDocument();
+  },
+};
+
 /** One page serving several sub-components (`nav_sub_components_any`), as the People page does. */
 function anyOfModule(disabled: string[]): ModuleNavEntry {
   return {
@@ -776,5 +812,43 @@ export const HeaderFitsNarrowScreens: Story = {
       await waitFor(() => expect(controlsOutsideHeader(canvasElement)).toEqual([]));
       await expect(canvas.getByRole("link", { name: /Programme Office — Preferences/ })).toBeVisible();
     }
+  },
+};
+
+/** The header's search, notifications, help and Sign out controls have no outline at rest, and the
+ * rail's collapse toggle is a filled disc with a shadow instead of an outline (style guide "Pattern: button chrome"). */
+export const HeaderControlsAreQuiet: Story = {
+  decorators: [withStatefulAuth(buildUser({ display_name: "Alex Morgan" })), withRouter("/projects")],
+  beforeEach: () => {
+    mockLayoutApis();
+  },
+  play: async ({ canvasElement }) => {
+    await page.viewport(1280, 800);
+    const canvas = within(canvasElement);
+    await canvas.findByRole("button", { name: "Sign out" });
+    for (const name of ["Sign out", "Notifications", "Help (opens in a new tab)", "Search"]) {
+      const control = canvas.getByRole(name === "Help (opens in a new tab)" ? "link" : "button", { name });
+      const style = getComputedStyle(control);
+      await expect(style.borderTopColor).toBe("rgba(0, 0, 0, 0)");
+      await expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    }
+    const toggle = canvas.getByRole("button", { name: "Collapse navigation" });
+    await expect(getComputedStyle(toggle).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+    await expect(getComputedStyle(toggle).boxShadow).not.toBe("none");
+    await expect(buttonChromeViolations(canvasElement)).toEqual([]);
+  },
+};
+
+export const HeaderControlsAreQuietDark: Story = { ...HeaderControlsAreQuiet, globals: { theme: "dark" } };
+
+/** On a phone the account link is a bare icon: no outline, the same tint on hover. */
+export const HeaderControlsAreQuietOnAPhone: Story = {
+  ...HeaderControlsAreQuiet,
+  play: async ({ canvasElement }) => {
+    await page.viewport(390, 800);
+    const canvas = within(canvasElement);
+    const account = await canvas.findByRole("link", { name: /Alex Morgan — Preferences/ });
+    await expect(getComputedStyle(account).borderTopWidth).toBe("0px");
+    await expect(buttonChromeViolations(canvasElement)).toEqual([]);
   },
 };

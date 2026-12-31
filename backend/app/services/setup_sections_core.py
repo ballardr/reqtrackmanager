@@ -96,7 +96,7 @@ def vocabulary_section(
         db = scope.db
         if scope.project is None:
             model = vocabulary.org_model
-            entries = db.scalars(select(model).where(model.organization_id == scope.organization.id).order_by(model.sort_order)).all()
+            entries = db.scalars(select(model).where(model.organization_id == scope.organization.id).order_by(model.sort_order, model.id)).all()
             return [
                 {"name": r.name, "is_active": r.is_active, **{c: getattr(r, c) for c in vocabulary.extra_columns}} for r in entries
             ]

@@ -14,13 +14,15 @@ import { scoreColumnId, type RequestListFilters } from "./requestListState";
 /**
  * @param filters The list state, which holds the column choice.
  * @param scheme The scoring scheme in effect (the names of the score columns).
+ * @param empty Whether the list holds no request at all, which leaves nothing to choose a column for.
  * @param contributed The columns modules add to the list, chosen beside the list's own.
  */
 export function RequestColumnChooser({
-  filters, scheme, contributed,
+  filters, scheme, empty, contributed,
 }: {
   filters: RequestListFilters;
   scheme: ScoringScheme | null;
+  empty: boolean;
   contributed?: {
     all: ChooserColumn[];
     visible: string[];
@@ -29,6 +31,7 @@ export function RequestColumnChooser({
     isDefault: boolean;
   };
 }) {
+  if (empty) return null;
   const modelLabel = (id: string) => {
     const model = scheme?.models.find((m) => scoreColumnId(m.key) === id);
     return model ? `Score (${modelShortName(model.label)})` : id;

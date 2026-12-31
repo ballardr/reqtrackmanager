@@ -1,11 +1,11 @@
 """
 Module: modules.decisions.models
 
-Decision Management's data model: `DecisionTypeDefinition` (project-scoped,
-seeded), `DecisionTemplateDefinition` (org-scoped creation-time guidance
+Decision Management's data model: `DecisionTypeDefinition` (the organisation's type list) with
+`ProjectDecisionType` (a project's view of it), `DecisionTemplateDefinition` (org-scoped creation-time guidance
 preset), `Decision` (`unique_code` uses the registered `"decision"` type) and
-the module-local `DecisionComment`/`DecisionCommentFile`/`DecisionFile`, which
-only ever target a `Decision`.
+the module-local `DecisionFile`, which only ever targets a `Decision`. A decision's comments are the
+shared `record_comments` rows (`services.record_comments`).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,21 +25,55 @@ from app.modules.decisions.enums import DecisionStatus
 
 
 class DecisionTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
-    """A project-defined decision type (e.g. "Architecture", "Strategy").
-    Exact shape of `ActionTypeDefinition` — see module docstring.
+    """The organisation's base Decision type list (Architecture, Design, ... by default) every project in the
+    organisation sees; a project renames, reorders, disables, hides or adds to it (`ProjectDecisionType`).
 
     Attributes:
-        project_id: The owning project.
-        name: Display name, unique within the project.
-        sort_order: Display/picker order among the project's decision types.
+        organization_id: The owning organisation.
+        name: Display name, unique per organisation.
+        sort_order: Display/picker order.
+        is_active: Soft-disable: an inactive type drops out of every project's effective list without being deleted.
     """
 
     __tablename__ = "decision_type_definitions"
-    __table_args__ = (UniqueConstraint("project_id", "name"),)
+    __table_args__ = (UniqueConstraint("organization_id", "name", name="uq_decision_type_definitions_org_name"),)
 
-    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"))
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE")
+    )
     name: Mapped[str] = mapped_column(String(100))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ProjectDecisionType(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """A project's view of one Decision type: an organisation type (a passthrough, with an optional rename, reorder or
+    disable) or a type of the project's own. A Decision references this row.
+
+    Attributes:
+        project_id: The owning project.
+        org_type_id: The organisation type this row stands for, or `NULL` for a project-local type.
+        name_override: Replaces the organisation type's name here; the type's only name when `org_type_id` is `NULL`
+            (enforced by a CHECK).
+        display_order_override: Replaces the organisation type's `sort_order` here.
+        is_enabled: Whether the type is offered when creating a Decision here.
+    """
+
+    __tablename__ = "project_decision_types"
+    __table_args__ = (
+        UniqueConstraint("project_id", "org_type_id", name="uq_project_decision_types_project_org_type"),
+        CheckConstraint(
+            "org_type_id IS NOT NULL OR name_override IS NOT NULL", name="ck_project_decision_types_local_has_name"
+        ),
+    )
+
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"))
+    org_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("decision_type_definitions.id", ondelete="SET NULL"), nullable=True
+    )
+    name_override: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    display_order_override: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 class DecisionTemplateDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
@@ -84,7 +118,7 @@ class Decision(UUIDPKMixin, TimestampMixin, Base):
         unique_code: Project-scoped identifier (e.g. `"DEC-003"`), from
             `services.sequences.generate_unique_code`.
         title: Short display title.
-        decision_type_id: FK to `DecisionTypeDefinition`.
+        decision_type_id: FK to `ProjectDecisionType` (the project's row for the type).
         status: Lifecycle state (`DecisionStatus`).
         decision_date: Date the decision was made, which may precede approval.
         decision_maker_type / decision_maker_id: Optional principal (user,
@@ -101,7 +135,6 @@ class Decision(UUIDPKMixin, TimestampMixin, Base):
         document: The decision written out in full, in Markdown, beside the
             structured fields; content-locked with them once approved or superseded.
         creator_id: Who created this record.
-        is_archived / archived_at / archived_by: Soft-delete.
     """
 
     __tablename__ = "decisions"
@@ -116,7 +149,7 @@ class Decision(UUIDPKMixin, TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(300))
     decision_statement: Mapped[str] = mapped_column(Text)
     decision_type_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("decision_type_definitions.id")
+        UUID(as_uuid=True), ForeignKey("project_decision_types.id")
     )
     status: Mapped[DecisionStatus] = mapped_column(str_enum(DecisionStatus, 20), default=DecisionStatus.DRAFT)
     decision_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -133,48 +166,12 @@ class Decision(UUIDPKMixin, TimestampMixin, Base):
     constraints: Mapped[str | None] = mapped_column(Text, nullable=True)
     document: Mapped[str | None] = mapped_column(Text, nullable=True)
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
-
-
-class DecisionComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on a `Decision`, with a direct `decision_id`
-    FK instead of a polymorphic target.
-
-    Attributes:
-        decision_id: The commented-on Decision.
-        author_id: Who wrote the comment.
-        body: Comment text.
-        edited_at: Set only when the body changes after creation; `None` for a
-            never-edited comment.
-    """
-
-    __tablename__ = "decision_comments"
-
-    decision_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("decisions.id", ondelete="CASCADE"))
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class DecisionCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `DecisionComment` — module-local analogue of
-    `CommentFile`."""
-
-    __tablename__ = "decision_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("decision_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
 class DecisionFile(UUIDPKMixin, Base):
     """Links a directly-uploaded file to a `Decision` — module-local
-    analogue of `RequirementFile` (direct attachment, as opposed to a
-    `DecisionCommentFile` attached to one discussion comment)."""
+    analogue of `RequirementFile` (a direct attachment, as opposed to a
+    file attached to one discussion comment)."""
 
     __tablename__ = "decision_files"
     __table_args__ = (UniqueConstraint("decision_id", "file_id"),)

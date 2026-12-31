@@ -40,7 +40,7 @@ from app.schemas.scoring import (
     ScoringSchemeOut,
     ScoringThresholdsIn,
 )
-from app.services import scoring, scoring_custom
+from app.services import configuration_enforcement, scoring, scoring_custom
 from app.services.lookups import project_or_404
 from app.services.rbac import require_project_manage, require_project_view_or_manage
 
@@ -88,6 +88,7 @@ def set_project_default_scoring_model(
     registered = _load_scheme(db, project_id, scheme_key)
     scoring.set_default_model(db, project.organization_id, _effective(db, project, registered).scheme, payload.model,
                               project_id=project.id, actor_id=current_user.id)
+    configuration_enforcement.require_locked_values_held(db, project, "core:scoring_default_model")
     db.commit()
     return scoring.build_scheme_config(db, project.organization_id, registered, project)
 

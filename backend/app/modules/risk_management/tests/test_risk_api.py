@@ -31,6 +31,7 @@ from app.modules.risk_management.tests._helpers import (
 )
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project
+from tests.record_urls import end_record, restore_record
 
 
 def _risks(project_id) -> str:
@@ -106,9 +107,9 @@ def test_partial_update_versions_history_and_clearing(client, admin_token):
 def test_status_is_not_editable_through_update(client, admin_token):
     _, project, token = setup(client, admin_token, "Risk Status Co")
     risk = create_risk(client, token, project["id"])
-    resp = client.put(f"{_risks(project['id'])}/{risk['id']}", json={"status": "closed", "title": "Renamed"}, headers=auth_headers(token))
+    resp = client.put(f"{_risks(project['id'])}/{risk['id']}", json={"status": "completed", "title": "Renamed"}, headers=auth_headers(token))
     assert resp.status_code == 200 and resp.json()["status"] == "identified" and resp.json()["title"] == "Renamed"
-    resp = client.post(_risks(project["id"]), json={**PAYLOAD, "status": "closed"}, headers=auth_headers(token))
+    resp = client.post(_risks(project["id"]), json={**PAYLOAD, "status": "completed"}, headers=auth_headers(token))
     assert resp.json()["status"] == "identified"
 
 
@@ -144,10 +145,10 @@ def test_archive_and_unarchive(client, admin_token):
     h = auth_headers(token)
     risk = create_risk(client, token, project["id"])
     url = f"{_risks(project['id'])}/{risk['id']}"
-    assert client.post(url + "/archive", headers=h).json()["is_archived"] is True
+    assert end_record(client, url, h).json()["state"] == "abandoned"
     assert client.get(_risks(project["id"]), headers=h).json() == []
     assert len(client.get(_risks(project["id"]) + "?include_archived=true", headers=h).json()) == 1
-    assert client.post(url + "/unarchive", headers=h).json()["is_archived"] is False
+    assert restore_record(client, url, h).json()["state"] == "identified"
     assert len(client.get(_risks(project["id"]), headers=h).json()) == 1
 
 
@@ -189,7 +190,7 @@ def test_owner_must_belong_to_the_organisation(client, admin_token):
 
 
 def test_default_types_are_seeded_and_a_risk_can_use_one(client, admin_token):
-    _, project, token = setup(client, admin_token, "Risk Types Co")
+    _, project, token = setup(client, admin_token, "Risk types Co")
     h = auth_headers(token)
     effective = client.get(project_base(project["id"]) + "/risk-types", headers=h).json()
     assert [t["name"] for t in effective][:3] == ["Safety", "Technical", "Reliability"] and len(effective) == 12
@@ -200,7 +201,7 @@ def test_default_types_are_seeded_and_a_risk_can_use_one(client, admin_token):
     assert client.post(_risks(project["id"]), json={**PAYLOAD, "risk_type_id": str(uuid.uuid4())}, headers=h).status_code == 400
 
     # Another organisation's type (a real id, but not this project's to use) is rejected too.
-    other_org, other_project, other_token = setup(client, admin_token, "Risk Types Other Co")
+    other_org, other_project, other_token = setup(client, admin_token, "Risk types Other Co")
     foreign = client.get(project_base(other_project["id"]) + "/risk-types", headers=auth_headers(other_token)).json()[0]["id"]
     assert client.post(_risks(project["id"]), json={**PAYLOAD, "risk_type_id": foreign}, headers=h).status_code == 400
     assert client.put(f"{_risks(project['id'])}/{risk['id']}", json={"risk_type_id": foreign}, headers=h).status_code == 400
@@ -289,7 +290,8 @@ def test_any_member_proposes_but_only_a_manager_edits(client, admin_token):
 
     type_id = client.get(project_base(project["id"]) + "/risk-types", headers=h).json()[0]["id"]
     for method, path, body in (
-        ("put", url, {"title": "x"}), ("post", url + "/archive", None), ("post", url + "/unarchive", None),
+        ("put", url, {"title": "x"}),
+        ("post", f"/api/v1/projects/{project['id']}/artefacts/risk/{risk['id']}/archive", {}),
         ("post", project_base(project["id"]) + "/risk-types", {"name": "Local"}),
         ("put", f"{project_base(project['id'])}/risk-types/{type_id}", {"name": "Renamed"}),
         ("delete", f"{project_base(project['id'])}/risk-types/{uuid.uuid4()}", None),
@@ -388,8 +390,8 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
     risk = create_risk(client, token, project["id"])
     url = f"{_risks(project['id'])}/{risk['id']}"
     client.put(url, json={"cause": "x"}, headers=h)
-    client.post(url + "/archive", headers=h)
-    client.post(url + "/unarchive", headers=h)
+    end_record(client, url, h)
+    restore_record(client, url, h)
     comment = client.post(url + "/comments", json={"body": "a"}, headers=h).json()
     client.patch(f"{url}/comments/{comment['id']}", json={"body": "b"}, headers=h)
     local = client.post(project_base(project["id"]) + "/risk-types", json={"name": "Audited"}, headers=h).json()
@@ -398,7 +400,7 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
     with SessionLocal() as db:
         actions = {e.action for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_id == risk["id"]))}
         type_actions = {e.action for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "project_risk_type"))}
-    assert actions >= {"created", "updated", "archived", "unarchived", "comment_added", "comment_edited"}
+    assert actions >= {"created", "updated", "abandoned", "restarted", "comment_added", "comment_edited"}
     assert type_actions >= {"created", "updated", "deleted"}
 
 

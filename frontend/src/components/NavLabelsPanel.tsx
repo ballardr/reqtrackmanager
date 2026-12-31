@@ -7,7 +7,7 @@
  * name, an input for the name to show instead and a restore control. A name covers the navigation entry, the page
  * title and the back link of that entry's records; record nouns keep the terminology setting.
  *
- * Edits are a draft saved together with one button (one request replaces the whole set), so the panel shows what a
+ * Edits are a draft saved together with one Save (one request replaces the whole set), so the panel shows what a
  * save will do; "Restore" clears a row's draft and takes effect on save. A core entry's built-in name comes from
  * the string table (so it follows the project's terminology), a module entry's from the server's catalogue. After
  * a project save the navigation refreshes at once (`refreshNavLabels`).
@@ -22,9 +22,9 @@ import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage } from "../context/ToastContext";
 import type { Strings } from "../i18n/strings";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
-import { useMutation } from "../hooks/useMutation";
 import { FieldHelp } from "./FieldHelp";
 import { InlineTextInput } from "./FormFields";
+import { SettingsForm } from "./SettingsForm";
 
 /** Where the panel reads and writes: an organisation's defaults, or one project's own names. */
 export type NavLabelScope = { kind: "organisation"; organizationId: string } | { kind: "project"; projectId: string };
@@ -56,7 +56,6 @@ function coreLabel(key: string, strings: Strings): string | undefined {
  */
 export function NavLabelsPanel({ scope }: { scope: NavLabelScope }) {
   const strings = useStrings();
-  const run = useMutation();
   const [items, setItems] = useState<NavLabelItem[] | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -77,10 +76,9 @@ export function NavLabelsPanel({ scope }: { scope: NavLabelScope }) {
 
   async function save() {
     const names = Object.fromEntries(Object.entries(draft).filter(([, value]) => value.trim() !== ""));
-    if (await run(() => api.put(path, { names }), "save", strings.navLabels.noun)) {
-      if (scope.kind === "project") refreshNavLabels(scope.projectId);
-      await reload();
-    }
+    await api.put(path, { names });
+    if (scope.kind === "project") refreshNavLabels(scope.projectId);
+    await reload();
   }
 
   if (loadError) return <div style={{ color: "var(--color-danger)" }}>{loadError}</div>;
@@ -89,7 +87,7 @@ export function NavLabelsPanel({ scope }: { scope: NavLabelScope }) {
   const current = Object.fromEntries(Object.entries(draft).filter(([, value]) => value.trim() !== "").map(([k, v]) => [k, v.trim()]));
   const dirty = JSON.stringify(Object.entries(current).sort()) !== JSON.stringify(Object.entries(saved).sort());
   return (
-    <div className="stack">
+    <SettingsForm dirty={dirty} onSave={save} successMessage={strings.navLabels.saved} saveName={strings.navLabels.save}>
       <table className="table" aria-label={strings.navLabels.heading}>
         <thead>
           <tr>
@@ -136,9 +134,6 @@ export function NavLabelsPanel({ scope }: { scope: NavLabelScope }) {
           })}
         </tbody>
       </table>
-      <button className="btn btn-primary" type="button" disabled={!dirty} onClick={() => void save()} style={{ alignSelf: "flex-start" }}>
-        {strings.navLabels.save}
-      </button>
-    </div>
+    </SettingsForm>
   );
 }

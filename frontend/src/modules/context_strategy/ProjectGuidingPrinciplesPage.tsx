@@ -11,9 +11,12 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import type { Project } from "../../api/types";
 import { api } from "../../api/client";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
+import { useNavGroupTabs } from "../../hooks/useNavGroupTabs";
 import { ListPageLayout } from "../../components/ListPageLayout";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { Spinner } from "../../components/Spinner";
@@ -31,6 +34,7 @@ import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { addSortParams, useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { SortField } from "../../components/SortField";
 import { sortRows } from "../../utils/sortRows";
 import { rowProjectId } from "../../api/projectScope";
@@ -42,10 +46,13 @@ import { TagFilterField } from "../../components/TagFilterField";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 export function ProjectGuidingPrinciplesPage() {
   const strings = useStrings();
   const { projectId } = useParams<{ projectId: string }>();
+  const groupTabs = useNavGroupTabs(projectId ?? "");
   const navigate = useNavigate();
   const commitQuickLinks = useCommitQuickLinks(projectId ?? "", "guiding_principle");
   const commitTags = useCommitTags(projectId ?? "", "guiding_principle");
@@ -56,10 +63,12 @@ export function ProjectGuidingPrinciplesPage() {
 
   // Filters live in the URL so the list comes back as it was left after a visit to a record.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(GUIDING_PRINCIPLE_STATUS_LABEL) as GuidingPrincipleStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(GUIDING_PRINCIPLE_STATUS_LABEL) as GuidingPrincipleStatus[], LEGACY_STATUS_PARAMS);
   const [priorityFilter, setPriorityFilter] = useUrlChoice("priority", Object.keys(GUIDING_PRINCIPLE_PRIORITY_LABEL) as GuidingPrinciplePriority[]);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("guiding_principles", GUIDING_PRINCIPLE_SORT_KEYS, "code");
+  const viewMode = useViewMode("context_strategy.guiding_principles", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -69,7 +78,7 @@ export function ProjectGuidingPrinciplesPage() {
   async function reloadGuidingPrinciples() {
     if (!projectId) return;
     try {
-      setGuidingPrinciples(await projectGuidingPrincipleApi.list(projectId, { include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope }));
+      setGuidingPrinciples(await projectGuidingPrincipleApi.list(projectId, { include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope }));
       setLoadError(null);
     } catch (err) {
       setLoadError(toErrorMessage(err, "The Context & Strategy module is not enabled for this project's organisation, or you do not have access to it."));
@@ -81,7 +90,7 @@ export function ProjectGuidingPrinciplesPage() {
     api.get<Project>(`/api/v1/projects/${projectId}`).then(setProject);
   }, [projectId]);
 
-  useLoadOnChange(reloadGuidingPrinciples, [projectId, includeArchived, tagFilter.query, projectScope.scope]);
+  useLoadOnChange(reloadGuidingPrinciples, [projectId, listEnded, tagFilter.query, projectScope.scope]);
 
   /** The list's filters by the names its export takes; the server applies the same rules the page does. */
   function filterParams(): URLSearchParams {
@@ -106,7 +115,7 @@ export function ProjectGuidingPrinciplesPage() {
     { key: "version", label: "Version", sortable: true, optional: true, defaultHidden: true, render: (g) => `v${g.version_number}` },
   ];
 
-  const shown = useOptionalColumns("context_guiding_principles", columns, { projectId, artefactType: "guiding_principle", rows: guidingPrinciples, rowId: (g) => g.id });
+  const shown = useOptionalColumns("context_guiding_principles", columns, { empty: usePageListEmpty(guidingPrinciples), records: { projectId, artefactType: "guiding_principle", rows: guidingPrinciples, rowId: (g) => g.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -120,10 +129,12 @@ export function ProjectGuidingPrinciplesPage() {
   });
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
-        title="Guiding Principle"
+        title="Guiding principles"
         columnChooser={shown.chooser}
+        tabs={groupTabs.tabs}
+        contentProps={groupTabs.contentProps}
         records={{ projectId, recordType: "guiding_principle", filters: filterParams().toString(), onImported: reloadGuidingPrinciples }}
         actions={
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>
@@ -152,12 +163,13 @@ export function ProjectGuidingPrinciplesPage() {
             <ProjectScopeFilter scope={projectScope} />
             {projectId && <TagFilterField projectId={projectId} artefactType="guiding_principle" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="code" titleKey="name" />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >
-        <DirectoryTable
-          ariaLabel="Guiding Principles"
+        <RecordList
+          view={viewMode} tile={{ name: (g) => g.name, extra: (g) => <ProjectScopeLabel row={g} /> }}
+          ariaLabel="Guiding principles"
           columns={shown.columns}
           rows={sortRows(filtered, listSort.sort, GUIDING_PRINCIPLE_SORT_VALUES)}
           sort={listSort.sort}

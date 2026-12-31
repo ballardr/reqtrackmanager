@@ -44,7 +44,7 @@ async function rowAction(page: Page, group: string, item: string) {
 
 async function openOrgGroups(page: Page) {
   await page.goto("/org-resources");
-  await selectOrgResourcesGroup(page, "Stakeholder Groups");
+  await selectOrgResourcesGroup(page, "Stakeholder groups");
 }
 
 test.describe("Stakeholders & Personas: Stakeholder groups", () => {

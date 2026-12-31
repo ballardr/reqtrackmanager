@@ -947,7 +947,7 @@ def _restore(config: BackupConfig, deps: RestoreDeps, options: RestoreOptions, r
                         # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
                         conn.execute(text(f"DROP DATABASE IF EXISTS {_quote(admin, scratch_db)} WITH (FORCE)"))
                 except SQLAlchemyError:
-                    report.warnings.append(f"the scratch database {scratch_db} could not be removed; drop it by hand")
+                    report.warnings.append(f"the scratch database {scratch_db} could not be removed; drop it manually")
             admin.dispose()
             shutil.rmtree(scratch, ignore_errors=True)
 

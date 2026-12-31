@@ -54,11 +54,6 @@ export function ComplianceOrgSettingsPanel({ orgId }: { orgId: string }) {
 
   return (
     <div className="stack">
-      <p className="text-muted">
-        Every standard in this organisation must always have at least one Standards Manager. Where roles are
-        SSO-managed, designate a fallback group here instead of assigning managers one at a time — every current
-        member of this group counts as a Standards Manager for any standard with no explicit manager of its own.
-      </p>
       <LabeledSelect help={COMPLIANCE_HELP.defaultManagersGroup}
         label="Default compliance-managers group"
         value={settings.default_standards_manager_group_id ?? ""}

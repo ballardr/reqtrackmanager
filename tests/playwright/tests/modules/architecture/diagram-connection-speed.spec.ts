@@ -80,8 +80,8 @@ async function slowdown(page: Page): Promise<number> {
 
 /**
  * Job to be done: an architect who joins two elements sees the line at once. The line is drawn from the create response,
- * with no save of the diagram first when nothing is unsaved and no read of the diagram before it shows; the budget holds
- * for a small and for a large diagram.
+ * with no save of the diagram first when nothing is unsaved, no read of the diagram before it shows and no wait for the
+ * Selection card; the budget holds for a small and for a large diagram.
  *
  * Disposable org, admin and project via `setUpOrg` with System Architecture on; the elements, connections and diagram are
  * created through the API as setup, the behaviour under test through the UI.
@@ -116,13 +116,18 @@ for (const [label, elementCount] of [["small", 2], ["large", 60]] as const) {
     await expect(page.getByLabel(second, { exact: true })).toBeVisible();
     const before = await page.locator(".react-flow__edge").count();
 
-    // The browser stamps both moments on one clock: the end of the create response and the first frame holding the new line.
+    // The browser stamps every moment on one clock: the end of the create response, the first change holding the new line
+    // and the first holding its Selection card.
     await page.evaluate((expected) => {
-      const w = window as unknown as { __lineAt?: number };
+      const w = window as unknown as { __lineAt?: number; __cardAt?: number };
       w.__lineAt = undefined;
+      w.__cardAt = undefined;
       const seen = () => document.querySelectorAll(".react-flow__edge").length >= expected;
+      const carded = () => [...document.querySelectorAll("h2, h3")].some((heading) => /CON-\d+/.test(heading.textContent ?? ""));
       const watcher = new MutationObserver(() => {
-        if (w.__lineAt === undefined && seen()) { w.__lineAt = performance.now(); watcher.disconnect(); }
+        if (w.__lineAt === undefined && seen()) w.__lineAt = performance.now();
+        if (w.__cardAt === undefined && carded()) w.__cardAt = performance.now();
+        if (w.__lineAt !== undefined && w.__cardAt !== undefined) watcher.disconnect();
       });
       watcher.observe(document.body, { childList: true, subtree: true });
     }, before + 1);
@@ -132,7 +137,13 @@ for (const [label, elementCount] of [["small", 2], ["large", 60]] as const) {
     await release();
     expect((await created).status()).toBe(201);
     await expect(page.locator(".react-flow__edge")).toHaveCount(before + 1, { timeout: 10_000 });
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => (window as unknown as { __cardAt?: number }).__cardAt !== undefined);
+    // Drawing the card takes longer than drawing the line on any machine, so the line never waits for it.
+    const lead = await page.evaluate(() => {
+      const w = window as unknown as { __lineAt: number; __cardAt: number };
+      return w.__cardAt - w.__lineAt;
+    });
+    expect(lead, "the line shows before the Selection card").toBeGreaterThan(0);
     const shown = await page.evaluate(() => {
       const w = window as unknown as { __lineAt?: number };
       const post = performance.getEntriesByType("resource")

@@ -53,8 +53,18 @@ from app.modules.architecture.baseline_snapshot import SNAPSHOT_PROVIDERS
 from app.modules.architecture.collections import COLLECTION_ENTITY_TYPE
 from app.modules.architecture.comments import RECORD_COMMENTS
 from app.modules.architecture.configuration import CONFIGURATION_SECTIONS
+from app.modules.architecture.diagram_copy import (
+    copy_diagram_parts,
+    copy_state_machine_parts,
+    create_diagram_copy,
+    create_state_machine_copy,
+)
+from app.modules.architecture.interface_declarations import INTERFACE_GAPS, NO_SCREEN
+from app.modules.architecture.lifecycle_parts import LIFECYCLE_PARTS
 from app.modules.architecture.lifecycles import LIFECYCLES
 from app.modules.architecture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.architecture.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_VOCABULARIES
+from app.modules.architecture.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.architecture.mcp_tools import build_mcp_tools
 from app.modules.architecture.models import (
     ArchitectureCollectionGrant,
@@ -115,7 +125,12 @@ from app.modules.registry import (
     OverviewWidgetType,
     PerfDatasetGenerator,
     PrincipalReference,
+    RecordCopier,
+    RetiredArtefactType,
+    SeedHook,
+    with_mcp_parts,
 )
+from app.modules.seams import PageRead
 from app.services.report_framework import report_mcp_tools
 
 _BOTH = (ELEMENT_ARTEFACT_TYPE, CONNECTION_ARTEFACT_TYPE)
@@ -180,6 +195,14 @@ def _artefact_ids_in_organization(db: Session, organization_id):
 
 MODULE_DEFINITION = ModuleDefinition(
     key=ARCHITECTURE_MODULE_KEY,
+    record_page_reads=(
+        PageRead(
+            "/api/v1/projects/{project_id}/modules/architecture/requirements/{requirement_id}/allocation",
+            artefact_types=("requirement",),
+        ),
+    ),
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     name="System Architecture",
     description=(
         "Record the structure of the product: the elements it is made of (systems, services, boards), the typed "
@@ -202,10 +225,18 @@ MODULE_DEFINITION = ModuleDefinition(
         "architecture_domain": "structure",
     },
     artefact_types=_ALL,
+    # The name other modules' link types reserved for an element; a link type, rule or file may still carry it.
+    retired_artefact_types={"system_element": RetiredArtefactType(into=ELEMENT_ARTEFACT_TYPE)},
     lifecycles=LIFECYCLES,
+    lifecycle_parts=LIFECYCLE_PARTS,
+    approved_change={
+        "architecture_element": "in_place", "architecture_connection": "in_place", "architecture_diagram": "in_place",
+        "architecture_state_machine_diagram": "in_place",
+    },
     no_lifecycle={
         "architecture_state": "A state is a drawn part of a state machine diagram and follows the status of its diagram.",
     },
+    status_follows={"architecture_state": STATE_MACHINE_ARTEFACT_TYPE},
     default_code_prefixes={
         ELEMENT_ARTEFACT_TYPE: ELEMENT_CODE_PREFIX, CONNECTION_ARTEFACT_TYPE: CONNECTION_CODE_PREFIX,
         DIAGRAM_ARTEFACT_TYPE: DIAGRAM_CODE_PREFIX, STATE_MACHINE_ARTEFACT_TYPE: STATE_MACHINE_CODE_PREFIX,
@@ -228,6 +259,10 @@ MODULE_DEFINITION = ModuleDefinition(
     mcp_tools=build_mcp_tools(_PROJECT_ROUTER_PREFIX)
     + report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_kept_typed=MCP_KEPT_TYPED,
+    mcp_retire_report_tools=True,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={
         "port_id": "get_element",
@@ -240,7 +275,19 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     record_comments=RECORD_COMMENTS,
     not_importable=NOT_IMPORTABLE,
+    record_copiers={
+        DIAGRAM_ARTEFACT_TYPE: RecordCopier(create=create_diagram_copy, copy_parts=copy_diagram_parts),
+        STATE_MACHINE_ARTEFACT_TYPE: RecordCopier(create=create_state_machine_copy, copy_parts=copy_state_machine_parts),
+    },
+    not_copyable={
+        STATE_ARTEFACT_TYPE: "A state is a part of its state machine diagram; copying the diagram copies its states.",
+    },
     scaling_probes=SCALING_PROBES,
+    seed_hooks=(
+        SeedHook("demo", "late_records", "app.modules.architecture.seed_demo:seed_late_records", 80),
+        SeedHook("demo", "summary", "app.modules.architecture.seed_demo:seed_summary", 80),
+        SeedHook("e2e", "late_records", "app.modules.architecture.seed_e2e:seed_late_records", 40),
+    ),
     perf_generators={
         ELEMENT_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_elements, order=190),
         CONNECTION_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_connections, order=195),
@@ -332,7 +379,7 @@ MODULE_DEFINITION = ModuleDefinition(
             scope="project",
         ),
         ModuleRoleDefinition(
-            role_key=ARCHITECTURE_ORG_ADMIN_ROLE, name="Architecture Org Admin",
+            role_key=ARCHITECTURE_ORG_ADMIN_ROLE, name="Architecture Organisation Admin",
             description="Manages the organisation's default element types and connection types.",
             scope="org",
         ),

@@ -28,9 +28,11 @@ import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { useProjectPeople } from "../../hooks/useProjectPeople";
 import { projectGovernanceApi } from "./api";
 import { reviewValuesOf, sourceLabel } from "./policyText";
-import { PolicyTable } from "./PolicyTable";
+import { PolicyTable } from "../../components/PolicyTable";
 import { ReviewSettingsModal } from "./ReviewSettingsModal";
 import type { ProjectReview, ProjectReviewType, ReviewSettingsValues } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 
 /**
  * @param row A record type's review policy for the project.
@@ -46,6 +48,7 @@ function projectSetting(row: ProjectReviewType, allowed: boolean): string {
  * @param projectId The project whose review policy is shown.
  */
 export function ProjectReviewPanel({ projectId }: { projectId: string }) {
+  const exportItems = usePolicyKindExport("project", projectId, [POLICY_KIND.review], "review policy");
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectReview | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -90,7 +93,9 @@ export function ProjectReviewPanel({ projectId }: { projectId: string }) {
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
       <PolicyTable
+        menu={data.can_manage && <ListMenuItems items={exportItems} />}
         ariaLabel="Review policy by record type" chooserKey="governance_project_review" rows={data.types} emptyText="No record type has a review schedule."
+        given={(row) => row.specific} onAdd={definition.allowed && data.can_manage ? setEditing : undefined}
         columns={[
           {
             key: "interval", label: "Interval (days)", width: "9rem", sortValue: (row) => row.effective.interval_days,
@@ -110,8 +115,9 @@ export function ProjectReviewPanel({ projectId }: { projectId: string }) {
           },
         ]}
         rowMenu={data.can_manage ? (row) => {
-          if (definition.allowed) return [{ label: "Edit review settings", onSelect: () => setEditing(row) }];
-          return row.own === null ? null : [{ label: "Remove own review settings", danger: true, onSelect: () => setRemoving(row) }];
+          const remove = row.own === null ? [] : [{ label: "Remove own review settings", danger: true, onSelect: () => setRemoving(row) }];
+          if (definition.allowed) return [{ label: "Edit review settings", onSelect: () => setEditing(row) }, ...remove];
+          return remove.length > 0 ? remove : null;
         } : undefined}
         rowMenuLabel={(row) => `Actions for ${row.label}`}
       />

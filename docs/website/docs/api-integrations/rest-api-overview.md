@@ -20,7 +20,7 @@ Every endpoint is mounted under `/api/v1/...`. Most routes are further scoped by
 | Prefix | Covers |
 | --- | --- |
 | `/api/v1/auth` | Login, signup, password/2FA management, OIDC callback |
-| `/api/v1/me/pats` | The caller's own Personal Access Tokens |
+| `/api/v1/me/pats` | The caller's own Personal access tokens |
 | `/api/v1/orgs/{organization_id}/...` | Organisation-scoped resources — users, groups, branding, SSO/SCIM configuration |
 | `/api/v1/projects/{project_id}/...` | Project-scoped resources — requirements, change requests, reports, files, actions |
 | `/api/v1/system/...` | Server-admin-only deployment-wide settings |
@@ -82,13 +82,15 @@ A rejected request follows FastAPI's default shapes:
   {"detail": "Could not validate credentials.", "code": "invalid_token"}
   ```
 
-- **A 422 validation error** — `{"detail": [...]}`, an array of Pydantic error objects, each with `type`/`loc`/`msg`/`input`:
+- **A 422 validation error** — `{"detail": [...], "message": "..."}`. `detail` is an array of Pydantic error objects, each with `type`/`loc`/`msg`/`input`; `message` says the same in sentences to show to a person:
 
   ```json
   {"detail": [
     {"type": "missing", "loc": ["body", "password"], "msg": "Field required", "input": "***"}
-  ]}
+  ], "message": "Password: a value is required."}
   ```
+
+  **Names and titles** are stored without the spaces around them. A blank one, or one longer than its limit, is refused with this error (`"Name can have at most 100 characters."`).
 
   Worth knowing if you're scripting against this: a 422 on a field named `password`, `new_password`, `totp_secret`, `code`, `smtp_password`, or `oidc_client_secret` has its echoed `input` redacted to `"***"` rather than reflecting back whatever value was submitted — a deliberate hardening measure (see `backend/app/main.py`'s `redact_sensitive_validation_errors`) so a failed-validation response body never leaks a submitted secret.
 

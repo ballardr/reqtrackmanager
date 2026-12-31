@@ -62,6 +62,7 @@ import { TreeRow } from "../../components/TreeRow";
 import { treeGuides } from "../../components/treeGuides";
 import { useToast } from "../../context/ToastContext";
 import { useListSort } from "../../hooks/useListSort";
+import type { SortState } from "../../components/sortState";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { markdownPlainText } from "../../utils/markdownPlain";
 import { sortRows } from "../../utils/sortRows";
@@ -144,7 +145,8 @@ function outlineRows(content: WorkflowContent, folded: ReadonlySet<string>): Ste
  * @param highlightStepId A step to mark; it is brought into view when no step panel is open.
  * @param openStepId A step to show beside the page.
  * @param onOpenStep Opens a step beside the page, or closes it with `null`.
- * @param menu Rows of the card's actions menu that the page supplies (the step export and import).
+ * @param menu Rows of the card's actions menu that the page supplies (the step export and import), or a function that gives them for the
+ *   sort in force, so an export follows the order shown.
  * @param bare Draws no card around the outline (a version's content in a dialog).
  * @param context Words only a screen reader hears, telling these cards from those of another workflow ("of WFL-001").
  */
@@ -158,7 +160,7 @@ export function WorkflowOutline({
   highlightStepId?: string | null;
   openStepId?: string | null;
   onOpenStep?: (stepId: string | null) => void;
-  menu?: ReactNode;
+  menu?: ReactNode | ((sort: SortState) => ReactNode);
   bare?: boolean;
   context?: string;
 }) {
@@ -362,7 +364,7 @@ export function WorkflowOutline({
       render: (s: Step) => <ActionMenu size="sm" triggerLabel={`Actions for ${s.unique_code ? code(s.unique_code) : s.name}`} items={stepMenu(s)} />,
     }] : []),
   ];
-  const shown = useOptionalColumns("workflow_outline", columns);
+  const shown = useOptionalColumns("workflow_outline", columns, { empty: content.steps.length === 0 });
   // The graph's pointer and focus handling, row shading and fading run only while its column is drawn.
   const flowing = graph !== null && shown.columns.some((c) => c.key === "flow");
 
@@ -402,6 +404,7 @@ export function WorkflowOutline({
           onFocus={flowing ? (e) => point(e.target) : undefined} onBlur={flowing ? () => point(null) : undefined}
           onClick={flowing && editing ? (e) => openConnection(e.target) : undefined}
         >
+          {/* filter-not-needed: the steps of one workflow, read in order with the flow drawn beside them */}
           <DirectoryTable
             ariaLabel="Steps"
             columns={shown.columns}
@@ -462,7 +465,7 @@ export function WorkflowOutline({
               <Plus aria-hidden="true" /> New step
             </button>
           )}
-          {menu}
+          {typeof menu === "function" ? menu(listSort.sort) : menu}
           {shown.chooser}
         </span>
       }

@@ -7,6 +7,7 @@
  * - Mandatory-justification rules here only disable Save until filled; the backend enforces them
  *   (`project_router.py::update_requirement_applicability` and `update_requirement_assessment` return 400), and any 400 still
  *   surfaces as a toast.
+ * - Evidence is linked through `EvidenceLinker`, for the requirement and, in its own group, for each required action.
  * - Evidence: besides linking existing evidence, "Upload new evidence" reuses `EvidenceFormModal` to create an `Evidence`
  *   record, links it to this assessment, then reuses `FileAttachmentList` and `ResourcePickerModal` (as `EvidenceDetailPage.tsx`
  *   does) to attach the file. The create form stages files before save, so `createAndLinkEvidence` uploads them in the same
@@ -30,6 +31,7 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as complianceApi from "./api";
 import { ApplicabilityBadge } from "./ApplicabilityBadge";
 import { EvidenceFormModal } from "./EvidenceFormModals";
+import { EvidenceLinker } from "./EvidenceLinker";
 import {
   COMPLIANCE_APPLICABILITY_LABEL,
   COMPLIANCE_APPROVAL_STATE_LABEL,
@@ -45,8 +47,9 @@ import {
   userDisplayName,
 } from "./types";
 import { TextAreaField } from "../../components/FormFields";
-import { InlineSelect, LabeledSelect } from "../../components/LabeledSelect";
+import { LabeledSelect } from "../../components/LabeledSelect";
 import { useResetOnChange } from "../../hooks/useResetOnChange";
+import { useEndStateActions } from "../../hooks/useEndStateActions";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { COMPLIANCE_HELP } from "./help";
 import { MarkdownView } from "../../components/MarkdownView";
@@ -81,6 +84,10 @@ export function RequirementAssessmentPanel({
   onChanged: () => void;
 }) {
   const { showToast } = useToast();
+  const endActions = useEndStateActions({
+    artefactType: "project_compliance_requirement", recordId: pcr.id, projectId, onChanged,
+    stateLabels: COMPLIANCE_APPROVAL_STATE_LABEL, refreshKey: pcr.approval_state,
+  }, "Assessment");
 
   const [applicability, setApplicability] = useState<ComplianceApplicability>(pcr.explicit_applicability ?? "applicable");
   const [applicabilityJustification, setApplicabilityJustification] = useState(pcr.justification);
@@ -95,8 +102,7 @@ export function RequirementAssessmentPanel({
   const [actionDefs, setActionDefs] = useState<ComplianceRequiredAction[] | null>(null);
   const [assessments, setAssessments] = useState<ComplianceRequiredActionAssessment[] | null>(null);
   const [linkedEvidence, setLinkedEvidence] = useState<ComplianceEvidence[] | null>(null);
-  const [allEvidence, setAllEvidence] = useState<ComplianceEvidence[] | null>(null);
-  const [linkEvidenceId, setLinkEvidenceId] = useState("");
+  const [projectEvidence, setProjectEvidence] = useState<ComplianceEvidence[] | null>(null);
   const [history, setHistory] = useState<ComplianceAuditEvent[] | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
@@ -119,7 +125,7 @@ export function RequirementAssessmentPanel({
       complianceApi.listEvidence(projectId),
     ]);
     setLinkedEvidence(linked);
-    setAllEvidence(all.filter((e) => !e.is_archived));
+    setProjectEvidence(all);
   }
 
   useResetOnChange([pcr.id], () => {
@@ -240,11 +246,9 @@ export function RequirementAssessmentPanel({
     }
   }
 
-  async function linkEvidence() {
-    if (!linkEvidenceId) return;
+  async function linkEvidence(evidenceId: string) {
     try {
-      await complianceApi.linkEvidenceToRequirement(projectId, linkEvidenceId, pcr.id);
-      setLinkEvidenceId("");
+      await complianceApi.linkEvidenceToRequirement(projectId, evidenceId, pcr.id);
       showToast("Evidence linked.");
       await reloadEvidence();
     } catch (err) {
@@ -255,6 +259,26 @@ export function RequirementAssessmentPanel({
   async function unlinkEvidence(evidenceId: string) {
     try {
       await complianceApi.unlinkEvidenceFromRequirement(projectId, evidenceId, pcr.id);
+      showToast("Evidence unlinked.");
+      await reloadEvidence();
+    } catch (err) {
+      showToast(toErrorMessage(err, "Could not unlink evidence."), "error");
+    }
+  }
+
+  async function linkActionEvidence(assessmentId: string, evidenceId: string) {
+    try {
+      await complianceApi.linkEvidenceToActionAssessment(projectId, evidenceId, assessmentId);
+      showToast("Evidence linked.");
+      await reloadEvidence();
+    } catch (err) {
+      showToast(toErrorMessage(err, "Could not link evidence."), "error");
+    }
+  }
+
+  async function unlinkActionEvidence(assessmentId: string, evidenceId: string) {
+    try {
+      await complianceApi.unlinkEvidenceFromActionAssessment(projectId, evidenceId, assessmentId);
       showToast("Evidence unlinked.");
       await reloadEvidence();
     } catch (err) {
@@ -288,16 +312,14 @@ export function RequirementAssessmentPanel({
     }
   }
 
-  const linkableEvidence = (allEvidence ?? []).filter(
-    (e) => !(linkedEvidence ?? []).some((linked) => linked.id === e.id)
-  );
+  const openEvidence = (projectEvidence ?? []).filter((e) => !e.is_ended);
 
   return (
     <SidePanel
       title={`${requirement.reference ? `${requirement.reference} — ` : ""}${requirement.name}`}
       onClose={onClose}
     >
-      <div className="stack">
+      <div className="stack" data-form-conformance-ok="a detail panel whose sections (applicability, assessment, links, approval) each save on their own button">
         {requirement.description && <MarkdownView className="text-muted" text={requirement.description} />}
 
         <section className="stack">
@@ -418,6 +440,14 @@ export function RequirementAssessmentPanel({
                         Links
                       </button>
                     </div>
+                    <EvidenceLinker
+                      noun={`required action ${def?.name ?? ""}`.trim()}
+                      linked={(projectEvidence ?? []).filter((e) => e.linked_required_action_assessment_ids.includes(assessment.id))}
+                      candidates={openEvidence}
+                      emptyText="No evidence linked to this required action yet."
+                      onLink={(evidenceId) => linkActionEvidence(assessment.id, evidenceId)}
+                      onUnlink={(evidenceId) => unlinkActionEvidence(assessment.id, evidenceId)}
+                    />
                     {linksOpenFor === assessment.id && (
                       <ArtefactLinksPanel
                         projectId={projectId}
@@ -436,31 +466,16 @@ export function RequirementAssessmentPanel({
           <h3 style={{ margin: 0 }}>Evidence</h3>
           {linkedEvidence === null ? (
             <Spinner />
-          ) : linkedEvidence.length === 0 ? (
-            <p className="text-muted" style={{ margin: 0 }}>No evidence linked yet.</p>
           ) : (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-              {linkedEvidence.map((e) => (
-                <li key={e.id} className="row" style={{ justifyContent: "space-between", padding: "var(--space-1) 0" }}>
-                  <span>{e.title}</span>
-                  <button className="btn btn-danger" onClick={() => unlinkEvidence(e.id)} aria-label={`Unlink ${e.title}`}>Unlink</button>
-                </li>
-              ))}
-            </ul>
+            <EvidenceLinker
+              noun="this requirement"
+              linked={linkedEvidence}
+              candidates={openEvidence}
+              onLink={linkEvidence}
+              onUnlink={unlinkEvidence}
+              extra={<button className="btn" onClick={() => setCreatingEvidence(true)}>Upload new evidence</button>}
+            />
           )}
-          <div className="row" style={{ gap: "var(--space-3)", flexWrap: "wrap" }}>
-            {linkableEvidence.length > 0 && (
-              <>
-                <InlineSelect
-                  ariaLabel="Link existing evidence" value={linkEvidenceId} placeholder="Select evidence to link…"
-                  onChange={setLinkEvidenceId}
-                  options={linkableEvidence.map((e) => ({ value: e.id, label: e.title }))}
-                />
-                <button className="btn" disabled={!linkEvidenceId} onClick={linkEvidence}>Link</button>
-              </>
-            )}
-            <button className="btn" onClick={() => setCreatingEvidence(true)}>Upload new evidence</button>
-          </div>
         </section>
 
         <section className="stack">
@@ -486,6 +501,14 @@ export function RequirementAssessmentPanel({
               </div>
             </div>
           )}
+          {endActions.items.length > 0 && (
+            <div className="row">
+              {endActions.items.map((item) => (
+                <button key={item.key} className={item.danger ? "btn btn-danger" : "btn"} onClick={item.onSelect}>{item.label}</button>
+              ))}
+            </div>
+          )}
+          {endActions.dialog}
           {pcr.approval_decided_at && (
             <p className="text-muted" style={{ margin: 0, fontSize: "0.85rem" }}>
               Decided {new Date(pcr.approval_decided_at).toLocaleString()} by {userDisplayName(orgUsers, pcr.approval_decided_by)}
@@ -540,6 +563,7 @@ export function RequirementAssessmentPanel({
             <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => setShowNewEvidenceResourcePicker(true)}>
               <FolderOpen /> Link from shared resources
             </button>
+            {/* toolbar-row-ok: closes the dialog */}
             <div className="row" style={{ justifyContent: "flex-end" }}>
               <button className="btn btn-primary" onClick={() => setNewEvidence(null)}>Done</button>
             </div>

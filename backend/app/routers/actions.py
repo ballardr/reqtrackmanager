@@ -6,8 +6,7 @@ review, test) with its own project-scoped identity, independent of any one
 requirement (see `models.requirement_action`'s module docstring). Also
 carries the action's own discussion thread and direct file attachments,
 each a close mirror of the equivalent requirement endpoints in
-`routers.requirements` (comments/reactions reuse the same generic
-`ReviewComment`/`CommentFile` machinery via `ReviewTargetType.ACTION`).
+`routers.requirements` (comments, files and reactions are the shared comment kit of `services.core_comments`).
 
 Requirement<->action linking itself (create-and-link, list-for-requirement,
 unlink) lives in `routers.requirements` instead, alongside the requirement
@@ -17,7 +16,6 @@ section.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -26,16 +24,22 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models.change_request import ReviewComment
-from app.models.enums import ArtefactType, ProjectRole, RequirementActionOutcome, ReviewTargetType
-from app.models.file import CommentFile, FileAsset, RequirementActionFile
+from app.models.enums import ArtefactType, ProjectRole, RequirementActionOutcome
+from app.models.file import FileAsset, RequirementActionFile
 from app.models.project import Project
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
-from app.schemas.action import LinkedRequirementOut, RequirementActionCreate, RequirementActionOut, RequirementActionUpdate
+from app.schemas.action import (
+    ActionResultIn,
+    LinkedRequirementOut,
+    RequirementActionCreate,
+    RequirementActionOut,
+    RequirementActionUpdate,
+)
 from app.schemas.file import FileAssetOut
 from app.schemas.requirement import CommentCreate, CommentOut, CommentUpdate
-from app.services import engagement
+from app.services import action_results, engagement, withdrawal
+from app.services import module_attachments as att
 from app.services.actions import (
     action_to_out,
     assignee_labels,
@@ -47,11 +51,14 @@ from app.services.actions import (
     create_action as create_action_record,
 )
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
+from app.services.core_comments import ACTION_COMMENTS as COMMENTS
 from app.services.files import delete_file, upload_file
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import get_effective_project_roles, require_project_manage, require_project_view
 from app.services.relationships import get_all_links as get_all_artefact_links
+from app.services.requirement_state import live_requirement
 from app.services.tags import TagFilter
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/actions", tags=["actions"])
@@ -91,21 +98,24 @@ def create_action(
 @router.get("", response_model=list[RequirementActionOut])
 def list_actions(
     project_id: UUID, outcome_status: RequirementActionOutcome | None = None,
-    action_type_id: UUID | None = None, include_archived: bool = False, tag_filter: TagFilter = Depends(),
+    action_type_id: UUID | None = None, open_only: bool = False, include_archived: bool = False, tag_filter: TagFilter = Depends(),
     project_scope: ProjectScope = Depends(),
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Lists the project's actions; `tag`/`tag_mode` narrow to actions carrying those tags and
-    `project_scope` widens the list to the parent and/or child projects the caller can open."""
+    """Lists the project's actions, leaving out withdrawn ones unless `include_archived`; `tag`/`tag_mode` narrow
+    to actions carrying those tags and `project_scope` widens the list to the parent and/or child projects the caller can open."""
 
     def rows_for(pid: UUID) -> list[RequirementActionOut]:
         actions = list_actions_filtered(
-            db, pid, outcome_status=outcome_status, action_type_id=action_type_id, include_archived=include_archived,
+            db, pid, outcome_status=outcome_status, action_type_id=action_type_id,
+            open_only=open_only or not include_archived,
         )
         actions = tag_filter.keep(db, pid, "requirement_action", actions)
-        counts = engagement.get_comment_counts(db, ReviewTargetType.ACTION, [a.id for a in actions])
+        ids = [a.id for a in actions]
+        counts = engagement.get_comment_counts(db, ArtefactType.REQUIREMENT_ACTION.value, ids)
         labels = assignee_labels(db, actions)
-        return [action_to_out(db, a, counts.get(a.id, 0), labels) for a in actions]
+        results, uses = action_results.results_of(db, ids), action_results.uses_of(db, ids)
+        return [action_to_out(db, a, counts.get(a.id, 0), labels, results, uses) for a in actions]
 
     return project_scope.collect(db, project_or_404(db, project_id), current_user.id, "requirement_action", rows_for)
 
@@ -146,7 +156,7 @@ def list_linked_requirements(
         .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
         .where(
             Requirement.id.in_(requirement_ids), Requirement.project_id == project_id,
-            Requirement.is_archived.is_(False), RequirementVersion.valid_to.is_(None),
+            RequirementVersion.valid_to.is_(None), live_requirement(),
         )
         .order_by(Requirement.unique_code)
     ).all()
@@ -158,11 +168,8 @@ def update_action(
     project_id: UUID, action_id: UUID, payload: RequirementActionUpdate,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Edits an action's fields. Setting `outcome_status` to something other
-    than its current value stamps/clears `completed_at`/`completed_by` per
-    `services.actions.apply_outcome_transition` (leaving it unset in the
-    payload — `None` — makes this a no-op on outcome, editing only the
-    other fields)."""
+    """Edits an action's fields. A legacy `outcome_status` is applied as a result on every requirement the action
+    serves (`services.action_results.apply_legacy_outcome`); leaving it unset changes no result."""
     _require_edit_role(db, current_user, project_id)
     action = get_requirement_action_in_project(db, project_id, action_id)
     project = project_or_404(db, project_id)
@@ -176,23 +183,57 @@ def update_action(
     return action_to_out(db, action)
 
 
+@router.put("/{action_id}/results", response_model=RequirementActionOut)
+def record_action_result(
+    project_id: UUID, action_id: UUID, payload: ActionResultIn,
+    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+):
+    """Records (or replaces) the action's result for one requirement it serves; `requirement_id` is omitted for an
+    action that serves none.
+
+    Raises:
+        HTTPException: 400 for a requirement the action does not serve; 403 without an action-editing role.
+    """
+    _require_edit_role(db, current_user, project_id)
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    action_results.record_result(
+        db, project_or_404(db, project_id), current_user, action, requirement_id=payload.requirement_id,
+        result=payload.result, note=payload.note,
+    )
+    db.commit()
+    db.refresh(action)
+    return action_to_out(db, action)
+
+
+@router.delete("/{action_id}/results", response_model=RequirementActionOut)
+def clear_action_result(
+    project_id: UUID, action_id: UUID, requirement_id: UUID | None = None,
+    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+):
+    """Clears the action's result for one requirement (`requirement_id` omitted for the action's unlinked result).
+    Clearing a result that does not exist changes nothing.
+
+    Raises:
+        HTTPException: 403 without an action-editing role.
+    """
+    _require_edit_role(db, current_user, project_id)
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    action_results.clear_result(db, project_or_404(db, project_id), current_user, action, requirement_id=requirement_id)
+    db.commit()
+    db.refresh(action)
+    return action_to_out(db, action)
+
+
 @router.post("/{action_id}/archive", response_model=RequirementActionOut)
 def archive_action(
     project_id: UUID, action_id: UUID,
     current_user: User = Depends(get_current_user), project: Project = Depends(require_project_manage),
     db: Session = Depends(get_db),
 ):
-    """Archives (soft-deletes) an action, preserving its history — mirrors
-    `routers.requirements::delete_requirement`'s archive-not-delete
-    behaviour (C-A-06), gated the same way (managers/administrators)."""
+    """The released archive call, accepted as a withdrawal with the reason Retired, gated as before (managers and
+    administrators); an action that is already withdrawn is left as it is."""
     action = get_requirement_action_in_project(db, project_id, action_id)
-    if action.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This action is already archived.")
-    action.is_archived = True
-    action.archived_at = datetime.now(UTC)
-    action.archived_by = current_user.id
-    log_event(db, entity_type="requirement_action", entity_id=action.id, action="archived",
-              actor_id=current_user.id, project_id=project_id, organization_id=project.organization_id)
+    withdrawal.archive_record(db, current_user, "requirement_action", action.id)
     db.commit()
     db.refresh(action)
     return action_to_out(db, action)
@@ -204,25 +245,16 @@ def unarchive_action(
     current_user: User = Depends(get_current_user), project: Project = Depends(require_project_manage),
     db: Session = Depends(get_db),
 ):
-    """Restores an archived action to the active list, undoing `archive_action`
-    — same permission gate, mirroring `routers.projects::unarchive_project`
-. Unlike `archive_action`'s 409-on-
-    already-archived, calling this on an action that isn't archived is a
-    harmless no-op rather than an error, matching `unarchive_project`'s own
-    idempotent shape.
-    """
+    """The released unarchive call, accepted as Reinstate inside the reinstate window and otherwise as Restart (a copy that
+    carries the action's links); an action that is not withdrawn is left as it is."""
     action = get_requirement_action_in_project(db, project_id, action_id)
-    action.is_archived = False
-    action.archived_at = None
-    action.archived_by = None
-    log_event(db, entity_type="requirement_action", entity_id=action.id, action="unarchived",
-              actor_id=current_user.id, project_id=project_id, organization_id=project.organization_id)
+    withdrawal.unarchive_record(db, current_user, "requirement_action", action.id)
     db.commit()
     db.refresh(action)
     return action_to_out(db, action)
 
 
-# --- Discussion thread (C-R-01) — direct mirror of the requirement's own ----
+# --- Discussion thread (C-R-01), the shared comment kit ------------------------------------------
 
 
 @router.post("/{action_id}/comments", response_model=CommentOut, status_code=status.HTTP_201_CREATED)
@@ -230,20 +262,10 @@ def add_comment(
     project_id: UUID, action_id: UUID, payload: CommentCreate,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Adds a discussion thread comment to an action (C-R-01). Unlike the
-    requirement equivalent, this doesn't notify subscribers: actions have
-    no subscription mechanism of their own (no `PUT .../subscription`
-    endpoint exists for them)."""
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = ReviewComment(
-        target_type=ReviewTargetType.ACTION, target_id=action_id, author_id=current_user.id, body=payload.body,
-    )
-    db.add(comment)
-    db.flush()
-    engagement.audit_comment(db, comment, action="comment_added", actor_id=current_user.id, project_id=project_id)
-    db.commit()
-    db.refresh(comment)
-    return engagement.comment_to_out(db, comment, current_user.id)
+    """Adds a discussion thread comment to an action (C-R-01). Unlike the requirement equivalent, this notifies no one:
+    actions have no subscription mechanism of their own."""
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    return att.add_comment(db, COMMENTS, action, current_user, payload.body, project_id=project_id)
 
 
 @router.get("/{action_id}/comments", response_model=list[CommentOut])
@@ -251,13 +273,7 @@ def list_comments(
     project_id: UUID, action_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    get_requirement_action_in_project(db, project_id, action_id)
-    comments = db.scalars(
-        select(ReviewComment)
-        .where(ReviewComment.target_type == ReviewTargetType.ACTION, ReviewComment.target_id == action_id)
-        .order_by(ReviewComment.created_at)
-    ).all()
-    return engagement.comments_to_out(db, list(comments), current_user.id)
+    return att.list_comments(db, COMMENTS, get_requirement_action_in_project(db, project_id, action_id), current_user)
 
 
 @router.patch("/{action_id}/comments/{comment_id}", response_model=CommentOut)
@@ -265,46 +281,25 @@ def edit_comment(
     project_id: UUID, action_id: UUID, comment_id: UUID, payload: CommentUpdate,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Edits a comment's body — author-only, same reasoning as
-    `routers.requirements::edit_comment`."""
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_type != ReviewTargetType.ACTION or comment.target_id != action_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may edit it.")
-    comment.body = payload.body
-    comment.edited_at = datetime.now(UTC)
-    engagement.audit_comment(db, comment, action="comment_edited", actor_id=current_user.id, project_id=project_id)
-    db.commit()
-    db.refresh(comment)
-    return engagement.comment_to_out(db, comment, current_user.id)
+    """Edits a comment's body: author-only, same reasoning as `routers.requirements::edit_comment`."""
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    return att.edit_comment(db, COMMENTS, action, comment_id, current_user, payload.body, project_id=project_id)
 
 
-@router.put("/{action_id}/comments/{comment_id}/reaction", status_code=status.HTTP_204_NO_CONTENT)
-def react_to_comment(
+@router.delete("/{action_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_comment(
     project_id: UUID, action_id: UUID, comment_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_id != action_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    engagement.audit_comment(db, comment, action="comment_reacted", actor_id=current_user.id, project_id=project_id)
-    engagement.add_reaction(db, comment_id, current_user.id)
+    """The comment's author, or a manager of the project; its files are deleted with it."""
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    att.delete_comment(db, COMMENTS, action, comment_id, current_user, project_id=project_id)
 
 
-@router.delete("/{action_id}/comments/{comment_id}/reaction", status_code=status.HTTP_204_NO_CONTENT)
-def unreact_to_comment(
-    project_id: UUID, action_id: UUID, comment_id: UUID,
-    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
-):
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_id != action_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    engagement.audit_comment(db, comment, action="comment_reaction_removed", actor_id=current_user.id, project_id=project_id)
-    engagement.remove_reaction(db, comment_id, current_user.id)
+add_reaction_routes(
+    router, COMMENTS, record_param="action_id", view=require_project_view,
+    get_record=lambda db, ids, _user: get_requirement_action_in_project(db, ids["project_id"], ids["action_id"]),
+)
 
 
 @router.post("/{action_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)
@@ -312,27 +307,14 @@ async def upload_comment_attachment(
     project_id: UUID, action_id: UUID, comment_id: UUID, file: UploadFile = File(...),
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Uploads a file attached to a discussion comment — author-only, same
-    reasoning as `routers.requirements::upload_comment_attachment`."""
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_type != ReviewTargetType.ACTION or comment.target_id != action_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may attach a file to it.")
+    """Uploads a file attached to a discussion comment: author-only, same reasoning as
+    `routers.requirements::upload_comment_attachment`."""
     project = project_or_404(db, project_id)
-    data = await file.read()
-    asset = upload_file(
-        db, organization_id=project.organization_id, uploaded_by=current_user.id,
-        filename=file.filename or "file", content_type=file.content_type or "application/octet-stream", data=data,
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    return await att.attach_to_comment(
+        db, COMMENTS, action, comment_id, current_user, file, organization_id=project.organization_id,
+        project_id=project_id,
     )
-    db.flush()
-    db.add(CommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=current_user.id))
-    log_event(db, entity_type="requirement_action", entity_id=action_id, action="comment_file_attached",
-              actor_id=current_user.id, project_id=project_id, detail={"filename": asset.filename})
-    db.commit()
-    db.refresh(asset)
-    return asset
 
 
 @router.delete("/{action_id}/comments/{comment_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -340,21 +322,8 @@ def remove_comment_attachment(
     project_id: UUID, action_id: UUID, comment_id: UUID, file_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_type != ReviewTargetType.ACTION or comment.target_id != action_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may remove its attachments.")
-    link = db.scalar(select(CommentFile).where(CommentFile.comment_id == comment.id, CommentFile.file_id == file_id))
-    if link is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this comment.")
-    asset = db.get(FileAsset, file_id)
-    db.delete(link)
-    if asset is not None:
-        delete_file(db, asset)  # the stored object goes too, not only the row
-    engagement.audit_comment(db, comment, action="comment_attachment_removed", actor_id=current_user.id, project_id=project_id)
-    db.commit()
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    att.remove_comment_attachment(db, COMMENTS, action, comment_id, file_id, current_user, project_id=project_id)
 
 
 # --- Direct file attachments (separate from comment attachments) -----------
@@ -407,7 +376,7 @@ def unlink_action_file(
 ):
     """Removes a file from an action. Direct attachments are always deleted
     outright (unlike requirement attachments, actions have no shared
-    org-resource-linking path — see §4.5's endpoint list)."""
+    org-resource-linking path)."""
     _require_edit_role(db, current_user, project_id)
     action = get_requirement_action_in_project(db, project_id, action_id)
     link = db.scalar(

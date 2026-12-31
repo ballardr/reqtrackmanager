@@ -24,7 +24,7 @@ sidebar_position: 12
 | ![Add component side panel with the name Software Design and the suggested prefix SD](../../static/img/screenshots/structure-add-component.png) |
 
 - **Add component** (the primary button) and each component's **Add category** open a small form. The **prefix** is suggested from the name, for example `SW` for "Software" and `SWD` for "Software Design", and is yours to edit: if it is already used by a sibling the suggestion takes the next free number (`SW2`), and a name with no letters or digits suggests nothing. A prefix is unique among the project's components, and a category's prefix is unique within its component.
-- A row's actions menu edits it, moves it up or down, and deletes it. A category can also be **moved to another component**: its requirements, their aliases and other placed records move with it and sit in the new component. Codes already issued never change, and new requirements take the new component's prefix.
+- A row's actions menu edits or deletes it, and [its drag handle](../core-features/search-filtering-and-view-mode.md#changing-the-order-of-a-list) changes its order. A category can also be **moved to another component**: its requirements, their aliases and other placed records move with it and sit in the new component. Codes already issued never change, and new requirements take the new component's prefix.
 - Renaming or changing a prefix never changes already-issued requirement IDs, only new ones.
 - Deleting a category that holds nothing needs only a confirmation; if requirements or other placed records are in it, the dialog asks which category to move them to. A component is deleted only after its categories are deleted or moved.
 - A requirement's form chooses its component and its category as one pair from this tree, and the Requirements list filters by the same tree (see [Components on every record](../core-features/components-on-records.md)).
@@ -43,7 +43,7 @@ sidebar_position: 12
 
 ## Link types
 
-**Project Admin → Fields & actions → Link types** lists the organisation's link types (and any a parent project defined) with a **Hide** toggle each, and lets the project add link types of its own. The organisation can switch this off, which shows the list read-only. See [Links and traceability → Link types for one project](../core-features/links-and-traceability.md#link-types-for-one-project).
+**Project Admin → Fields & actions → Link types** lists the organisation's link types (and any a parent project defined) in a table with an **Enabled** switch each, and lets the project add link types of its own. The organisation can switch this off, which shows the list read-only. See [Links and traceability → Link types for one project](../core-features/links-and-traceability.md#link-types-for-one-project).
 
 ## Traceability rules and governance policy
 
@@ -63,7 +63,7 @@ With the [Traceability & Governance module](../modules/traceability-governance-m
 
 ## Navigation names
 
-Under **Project Admin → Settings**, below Terminology, **Navigation names** renames an entry of the project navigation (for example Decisions to ADRs). The new name is shown in the navigation, as the page title and as the back link from that entry's records; the nouns inside sentences are unchanged, and are set under Terminology. Each row shows the built-in name and a box for the name to use instead. A name inherited from a parent project or from the organisation appears in the box as a grey suggestion with its source, and is replaced by typing your own. **Restore** empties a row, and **Save names** applies the change at once. A name has at most 40 characters of plain text, and only project managers can change it.
+Under **Project Admin → Settings**, below Terminology, **Navigation names** renames an entry of the project navigation (for example Decisions to ADRs). The new name is shown in the navigation, as the page title and as the back link from that entry's records; the nouns inside sentences are unchanged, and are set under Terminology. Each row shows the built-in name and a box for the name to use instead. A name inherited from a parent project or from the organisation appears in the box as a grey suggestion with its source, and is replaced by typing your own. **Restore** empties a row, and **Save**, in the heading of the group, stores the names together. Related lists that share one navigation entry (for example Strategies and Guiding principles under Strategy) have a row for the entry itself, named by the group, while each list keeps its own row for its tab and page title. A name has at most 40 characters of plain text, and only project managers can change it.
 
 ## Project groups
 
@@ -77,7 +77,7 @@ A group with managers is marked with their number beside its roles, because whoe
 
 ## Who can see members' roles
 
-**Project Admin → Settings** has the group **Who can see members' roles**, with the setting **Members' roles are visible to**; it is saved as soon as it is changed. **Project managers only** (the default) lets only project managers, project administrators and organisation administrators see each member's roles. **All project members** lets everyone who can view the project open **Project Admin**, which then shows only the **Members** list: each member's name, handle and roles (the project roles, highest first, then the roles of enabled modules), never an email address or how the access was granted. A project with no value of its own follows its parent project, then the organisation; **Use inherited value** goes back to that. The organisation can limit every project to project managers, in which case the choice is unavailable and says so. Group roles and group members stay visible to every viewer. Someone who cannot see the roles does not see **Project Admin** in the navigation.
+**Project Admin → Settings** has the group **Who can see members' roles**, with the setting **Members' roles are visible to**, stored with the group's **Save**. **Project managers only** (the default) lets only project managers, project administrators and organisation administrators see each member's roles. **All project members** lets everyone who can view the project open **Project Admin**, which then shows only the **Members** list: each member's name, handle and roles (the project roles, highest first, then the roles of enabled modules), never an email address or how the access was granted. A project with no value of its own follows its parent project, then the organisation; **Use inherited value** goes back to that. The organisation can limit every project to project managers, in which case the choice is unavailable and says so. Group roles and group members stay visible to every viewer. Someone who cannot see the roles does not see **Project Admin** in the navigation.
 
 ## Converting inherited access
 
@@ -89,12 +89,12 @@ The picker used to add someone (or an organisation-level group) directly to the 
 
 ## Modules
 
-**Project Admin → Modules** has one on/off switch per module (sub-components behind a collapsed summary). A new project starts with the organisation's defaults; later changes to those defaults don't affect it. A hint shows when this project differs from the organisation's default for new projects. A module or sub-component the organisation has turned **Off** is greyed out with an explanation — only an org admin can make it available again. A module or sub-component that is **kept on**, for example by an [Enforced governance profile](../modules/traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on), shows as on with its switch unavailable, and names what keeps it on.
+**Project Admin → Modules** has one on/off switch per module (sub-components behind a collapsed summary). A new project starts with the organisation's defaults; later changes to those defaults don't affect it. A hint shows when this project differs from the organisation's default for new projects. A module or sub-component the organisation has turned **Off** is unavailable, with an explanation — only an org admin can make it available again. A module or sub-component that is **kept on**, for example by an [Enforced governance profile](../modules/traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on), shows as on with its switch unavailable. The row says how many rules or profiles keep it on; point at the switch, or move to it with the keyboard, to read their names and who can change it. The switch of a component is unavailable while its module is off. A module that a governance policy only requires stays switchable and shows **Required by** with the policy that asks for it ([Configuration requirements](../modules/traceability-governance-module/configuration-requirements.md)).
 
 | Project admin: Modules |
 | --- |
 | One switch per module; sub-components collapsed behind a summary |
-| ![Project admin Modules tab: Compliance, Decision Management and Context & Strategy each with one switch, Context & Strategy's sub-components collapsed](../../static/img/screenshots/project-admin-modules.png) |
+| ![Project admin Modules page with one switch for each module; several state that Blocking traceability rules keep them on](../../static/img/screenshots/project-admin-modules.png) |
 
 See [Administering an organisation → Modules](./administering-an-organisation.md#modules) for the organisation's availability settings, and [Modules → Overview](../modules/overview.md) for the full gating mechanics.
 

@@ -22,7 +22,7 @@ import { useCallback, useState } from "react";
 
 import { Badge } from "../../components/Badge";
 import { FieldCaption } from "../../components/FieldHelp";
-import { InlineMessage } from "../../components/InlineMessage";
+import { Notice } from "../../components/Notice";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { LoadFailed } from "../../components/LoadFailed";
 import { RemovableChip } from "../../components/RemovableChip";
@@ -142,7 +142,7 @@ export function ProjectHealthSettingsPanel({ projectId }: { projectId: string })
         ) : (
           <span className="text-muted">No runner is set.</span>
         )}
-        {!runnerChanged && <InlineMessage tone="warning">{saved.runner_problem}</InlineMessage>}
+        {!runnerChanged && <Notice tone="warning">{saved.runner_problem}</Notice>}
       </div>
     </SettingsForm>
   );

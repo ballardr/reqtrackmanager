@@ -23,7 +23,7 @@ const meta: Meta<typeof ExceptionRequestModal> = {
       if (path.endsWith(`/projects/${RULE_PROJECT_ID}`)) return { id: RULE_PROJECT_ID, organization_id: "org-1" };
       return [];
     });
-    spyOn(api, "post").mockResolvedValue(buildException({ status: "requested" }));
+    spyOn(api, "post").mockResolvedValue(buildException({ status: "under_review" }));
     spyOn(api, "patch").mockResolvedValue(buildException());
   },
 };

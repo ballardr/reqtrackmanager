@@ -187,7 +187,7 @@ export function ReportPackVariablesEditor({
               />
               {v.type !== "bool" && (
                 <ToggleField helpNotNeeded
-                  label={text.variableMultiple} checked={v.multiple === true} disabled={disabled}
+                  label={text.variableMultiple} checked={v.multiple === true} unavailableReason={disabled ? text.variablesReadOnly : null}
                   onChange={(multiple) => patch(draft.uid, { multiple: multiple || undefined })}
                 />
               )}

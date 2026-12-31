@@ -80,7 +80,7 @@ def _definition(**overrides) -> ModuleDefinition:
         baseline_check_providers=(
             BaselineCheckProvider(key="fake_check", name="Fake check", artefact_types=("decision",), check=_check, sub_component="checks"),
         ),
-        review_adapters={"decision": ReviewAdapter(schedule="review_record", due_reviews=_due)},
+        review_adapters={"fake_reviewed": ReviewAdapter(schedule="review_record", due_reviews=_due)},
         record_subtypes={"fake_subtyped": _subtypes},
     )
     defaults.update(overrides)
@@ -195,7 +195,7 @@ def test_whole_module_off_removes_every_registration(client, admin_token, org_id
     try:
         assert governance_seams.resolve_policy(db, project_id, GovernanceSeam.APPROVAL, "decision") is None
         assert governance_seams.baseline_checks_for_project(db, project_id) == []
-        assert governance_seams.review_adapter_for_project(db, project_id, "decision") is None
+        assert governance_seams.review_adapter_for_project(db, project_id, "fake_reviewed") is None
         assert resolve_record_subtypes(db, project_id, "decision", [RECORD_ID]) == {}
     finally:
         db.close()
@@ -222,7 +222,7 @@ def test_review_adapter_is_returned_for_a_type_of_an_enabled_module(client, admi
     project_id = uuid_lib.UUID(create_project(client, admin_token, org_id, "Seam Review Project")["id"])
     db = SessionLocal()
     try:
-        adapter = governance_seams.review_adapter_for_project(db, project_id, "decision")
+        adapter = governance_seams.review_adapter_for_project(db, project_id, "fake_reviewed")
         assert adapter is not None and adapter.schedule == "review_record"
         assert list(adapter.due_reviews(db, project_id, date(2026, 1, 1))) == [DueReview(RECORD_ID, date(2026, 1, 1))]
         assert governance_seams.review_adapter_for_project(db, project_id, "risk") is None

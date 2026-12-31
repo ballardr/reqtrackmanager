@@ -1,38 +1,38 @@
 """
 Module: routers.change_requests.comments
 
-Discussion-thread comments on a change request (C-R-01): adding, listing, editing, attaching/removing a
-file and reacting/unreacting, notifying subscribers of a new comment. Subscription (`PUT`/`DELETE
-/{cr_id}/subscription`) lives in `subscriptions.py`. `_get_cr_in_project` comes from `_shared.py` and
-`CAN_SUBMIT_ROLES` from `core.py`.
+Discussion-thread comments on a change request (C-R-01): adding, listing, editing, deleting, attaching and removing a
+file, and reacting, notifying subscribers of a new comment. The comments are the shared `record_comments` rows
+(`services.core_comments`, `services.module_attachments`); this file keeps the change request's own paths and gate.
+Subscription (`PUT`/`DELETE /{cr_id}/subscription`) lives in `subscriptions.py`. `_get_cr_in_project` comes from
+`_shared.py` and `CAN_SUBMIT_ROLES` from `change_request_list`.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.change_request import ReviewComment
-from app.models.enums import ReviewTargetType
-from app.models.file import CommentFile, FileAsset
-from app.models.notification import NotificationType
-from app.models.project import Project
 from app.models.user import User
 from app.routers.change_requests._shared import _get_cr_in_project
 from app.schemas.file import FileAssetOut
 from app.schemas.requirement import CommentCreate, CommentOut, CommentUpdate
-from app.services import engagement, notifications
-from app.services.audit import log_event
+from app.services import module_attachments as att
 from app.services.change_request_list import CAN_SUBMIT_ROLES
-from app.services.files import delete_file, upload_file
+from app.services.comment_reaction_routes import add_reaction_routes
+from app.services.core_comments import CHANGE_REQUEST_COMMENTS as COMMENTS
+from app.services.lookups import project_or_404
 from app.services.rbac import get_effective_project_roles, require_project_view
 
 router = APIRouter(tags=["change-requests-comments"])
+
+add_reaction_routes(
+    router, COMMENTS, record_param="cr_id", view=require_project_view,
+    get_record=lambda db, ids, _user: _get_cr_in_project(db, ids["project_id"], ids["cr_id"]),
+)
 
 
 def _require_submit_role(db: Session, user: User, project_id: UUID) -> None:
@@ -52,27 +52,8 @@ def add_comment(
 ):
     """Adds a discussion thread comment on a change request (C-R-01), notifying subscribers."""
     _require_submit_role(db, current_user, project_id)
-    _get_cr_in_project(db, project_id, cr_id)
-    comment = ReviewComment(
-        target_type=ReviewTargetType.CHANGE_REQUEST, target_id=cr_id, author_id=current_user.id, body=payload.body,
-    )
-    db.add(comment)
-    db.flush()
-    engagement.audit_comment(db, comment, action="comment_added", actor_id=current_user.id, project_id=project_id)
-
-    for subscriber_id in engagement.get_subscriber_ids(db, "change_request", cr_id, exclude_user_id=current_user.id):
-        subscriber = db.get(User, subscriber_id)
-        if subscriber is not None:
-            notifications.notify(
-                db, subscriber, notification_type=NotificationType.COMMENT_ADDED,
-                title="New comment on a change request you follow",
-                body=payload.body[:200],
-                project_id=project_id, entity_type="change_request", entity_id=str(cr_id),
-                actor_id=current_user.id,
-            )
-    db.commit()
-    db.refresh(comment)
-    return engagement.comment_to_out(db, comment, current_user.id)
+    change_request = _get_cr_in_project(db, project_id, cr_id)
+    return att.add_comment(db, COMMENTS, change_request, current_user, payload.body, project_id=project_id)
 
 
 @router.get("/{cr_id}/comments", response_model=list[CommentOut])
@@ -80,13 +61,7 @@ def list_comments(
     project_id: UUID, cr_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    _get_cr_in_project(db, project_id, cr_id)
-    comments = db.scalars(
-        select(ReviewComment)
-        .where(ReviewComment.target_type == ReviewTargetType.CHANGE_REQUEST, ReviewComment.target_id == cr_id)
-        .order_by(ReviewComment.created_at)
-    ).all()
-    return engagement.comments_to_out(db, list(comments), current_user.id)
+    return att.list_comments(db, COMMENTS, _get_cr_in_project(db, project_id, cr_id), current_user)
 
 
 @router.post("/{cr_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)
@@ -94,32 +69,14 @@ async def upload_comment_attachment(
     project_id: UUID, cr_id: UUID, comment_id: UUID, file: UploadFile = File(...),
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Uploads a file attached to a discussion comment on a change request
-    — see `routers/requirements.py::upload_comment_attachment`'s docstring
-    for why this is never subject to a lock (comments aren't governed
-    content), and is author-only (attaching to composing/editing your own
-    comment only)."""
-    project = db.get(Project, project_id)
-    if project is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
-    _get_cr_in_project(db, project_id, cr_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_type != ReviewTargetType.CHANGE_REQUEST or comment.target_id != cr_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may attach a file to it.")
-    data = await file.read()
-    asset = upload_file(
-        db, organization_id=project.organization_id, uploaded_by=current_user.id,
-        filename=file.filename or "file", content_type=file.content_type or "application/octet-stream", data=data,
+    """Uploads a file attached to a discussion comment on a change request. Never subject to a lock (a thread is not
+    governed content), and author-only (attaching to composing or editing your own comment only)."""
+    project = project_or_404(db, project_id)
+    change_request = _get_cr_in_project(db, project_id, cr_id)
+    return await att.attach_to_comment(
+        db, COMMENTS, change_request, comment_id, current_user, file, organization_id=project.organization_id,
+        project_id=project_id,
     )
-    db.flush()
-    db.add(CommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=current_user.id))
-    log_event(db, entity_type="change_request", entity_id=cr_id, action="comment_file_attached",
-              actor_id=current_user.id, project_id=project_id, detail={"filename": asset.filename})
-    db.commit()
-    db.refresh(asset)
-    return asset
 
 
 @router.delete("/{cr_id}/comments/{comment_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -127,23 +84,9 @@ def remove_comment_attachment(
     project_id: UUID, cr_id: UUID, comment_id: UUID, file_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Removes a file from a change-request comment — see
-    `routers/requirements.py::remove_comment_attachment`'s docstring."""
-    _get_cr_in_project(db, project_id, cr_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_type != ReviewTargetType.CHANGE_REQUEST or comment.target_id != cr_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may remove its attachments.")
-    link = db.scalar(select(CommentFile).where(CommentFile.comment_id == comment.id, CommentFile.file_id == file_id))
-    if link is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this comment.")
-    asset = db.get(FileAsset, file_id)
-    db.delete(link)
-    if asset is not None:
-        delete_file(db, asset)  # the stored object goes too, not only the row
-    engagement.audit_comment(db, comment, action="comment_attachment_removed", actor_id=current_user.id, project_id=project_id)
-    db.commit()
+    """Removes a file from a change-request comment: author-only; the stored file is deleted with the link."""
+    change_request = _get_cr_in_project(db, project_id, cr_id)
+    att.remove_comment_attachment(db, COMMENTS, change_request, comment_id, file_id, current_user, project_id=project_id)
 
 
 @router.patch("/{cr_id}/comments/{comment_id}", response_model=CommentOut)
@@ -151,43 +94,16 @@ def edit_comment(
     project_id: UUID, cr_id: UUID, comment_id: UUID, payload: CommentUpdate,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Edits a change-request comment's body — see
-    `routers/requirements.py::edit_comment`'s docstring."""
-    _get_cr_in_project(db, project_id, cr_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_type != ReviewTargetType.CHANGE_REQUEST or comment.target_id != cr_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may edit it.")
-    comment.body = payload.body
-    comment.edited_at = datetime.now(UTC)
-    engagement.audit_comment(db, comment, action="comment_edited", actor_id=current_user.id, project_id=project_id)
-    db.commit()
-    db.refresh(comment)
-    return engagement.comment_to_out(db, comment, current_user.id)
+    """Edits a change-request comment's body: author-only, and it stamps `edited_at`."""
+    change_request = _get_cr_in_project(db, project_id, cr_id)
+    return att.edit_comment(db, COMMENTS, change_request, comment_id, current_user, payload.body, project_id=project_id)
 
 
-@router.put("/{cr_id}/comments/{comment_id}/reaction", status_code=status.HTTP_204_NO_CONTENT)
-def react_to_comment(
+@router.delete("/{cr_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_comment(
     project_id: UUID, cr_id: UUID, comment_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    _get_cr_in_project(db, project_id, cr_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_id != cr_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    engagement.audit_comment(db, comment, action="comment_reacted", actor_id=current_user.id, project_id=project_id)
-    engagement.add_reaction(db, comment_id, current_user.id)
-
-
-@router.delete("/{cr_id}/comments/{comment_id}/reaction", status_code=status.HTTP_204_NO_CONTENT)
-def unreact_to_comment(
-    project_id: UUID, cr_id: UUID, comment_id: UUID,
-    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
-):
-    _get_cr_in_project(db, project_id, cr_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_id != cr_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    engagement.audit_comment(db, comment, action="comment_reaction_removed", actor_id=current_user.id, project_id=project_id)
-    engagement.remove_reaction(db, comment_id, current_user.id)
+    """The comment's author, or a manager of the project; its files are deleted with it."""
+    change_request = _get_cr_in_project(db, project_id, cr_id)
+    att.delete_comment(db, COMMENTS, change_request, comment_id, current_user, project_id=project_id)

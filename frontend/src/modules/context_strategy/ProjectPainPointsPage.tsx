@@ -32,7 +32,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import type { Project } from "../../api/types";
 import { api } from "../../api/client";
 import { projectScoringApi, type ScoringScheme } from "../../api/scoring";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { BadgeList } from "../../components/BadgeList";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { ListPageLayout } from "../../components/ListPageLayout";
@@ -40,11 +42,12 @@ import { RecordGrid } from "../../components/RecordGrid";
 import { ScoringModelSwitcher } from "../../components/ScoringModelSwitcher";
 import { SettingsPopoverButton } from "../../components/SettingsPopoverButton";
 import { Spinner } from "../../components/Spinner";
-import { ViewToggle, useViewMode } from "../../components/ViewToggle";
+import { useViewMode } from "../../components/ViewToggle";
 import { toErrorMessage } from "../../context/ToastContext";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { projectPainPointApi } from "./api";
 import { PainPointFormModal } from "./PainPointFormModal";
 import { BlockerBadge, PainPointScoreBadge } from "./PainPointScoreBadges";
@@ -75,6 +78,8 @@ import { TagFilterField } from "../../components/TagFilterField";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 const SCHEME_KEY = "pain_point";
 const DEFAULT_ROLLUP: PainPointRollup = "weighted_average";
@@ -99,9 +104,10 @@ export function ProjectPainPointsPage() {
   const [submission, setSubmission] = useState<PainPointSubmissionSettings | null>(null);
 
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(PAIN_POINT_STATUS_LABEL) as PainPointStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(PAIN_POINT_STATUS_LABEL) as PainPointStatus[], LEGACY_STATUS_PARAMS);
   const [priorityFilter, setPriorityFilter] = useUrlChoice("priority", Object.keys(PAIN_POINT_PRIORITY_LABEL) as PainPointPriority[]);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
   const [intentional, setIntentional] = useUrlChoice("intentional", INTENTIONAL_FILTERS);
@@ -132,7 +138,7 @@ export function ProjectPainPointsPage() {
   async function reloadPainPoints() {
     if (!projectId) return;
     try {
-      setPainPoints(await projectPainPointApi.list(projectId, { include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope }));
+      setPainPoints(await projectPainPointApi.list(projectId, { include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope }));
       setLoadError(null);
     } catch (err) {
       setLoadError(toErrorMessage(err, "The Context & Strategy module is not enabled for this project's organisation, or you do not have access to it."));
@@ -146,7 +152,7 @@ export function ProjectPainPointsPage() {
     void projectPainPointApi.getSubmissionSettings(projectId).then(setSubmission).catch(() => setSubmission(null));
   }, [projectId]);
 
-  useLoadOnChange(reloadPainPoints, [projectId, includeArchived, tagFilter.query, projectScope.scope]);
+  useLoadOnChange(reloadPainPoints, [projectId, listEnded, tagFilter.query, projectScope.scope]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -160,10 +166,10 @@ export function ProjectPainPointsPage() {
   useEffect(() => {
     if (!projectId) return;
     projectPainPointApi
-      .listScores(projectId, { model_key: modelParam || undefined, rollup, include_archived: includeArchived })
+      .listScores(projectId, { model_key: modelParam || undefined, rollup, include_archived: listEnded })
       .then(setScoring)
       .catch(() => setScoring(null));
-  }, [projectId, modelParam, rollup, includeArchived, scoresVersion]);
+  }, [projectId, modelParam, rollup, listEnded, scoresVersion]);
   const model = modelParam || scoring?.model_key || null;
 
   const summaryById = new Map<string, PainPointScoringSummary>((scoring?.items ?? []).map((i) => [i.pain_point_id, i]));
@@ -224,7 +230,7 @@ export function ProjectPainPointsPage() {
     },
   ];
 
-  const shown = useOptionalColumns("context_pain_points", columns, { projectId, artefactType: "pain_point", rows: painPoints, rowId: (p) => p.id });
+  const shown = useOptionalColumns("context_pain_points", columns, { empty: usePageListEmpty(painPoints), records: { projectId, artefactType: "pain_point", rows: painPoints, rowId: (p) => p.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -242,7 +248,7 @@ export function ProjectPainPointsPage() {
     if (onlyIntentional) params.set("only_intentional", "true");
     if (blockersOnly) params.set("blockers_only", "true");
     if (scoredFilter) params.set("scored", scoredFilter);
-    if (blockersOnly || scoredFilter) {
+    if (blockersOnly || scoredFilter || listSort.sort.key === "score") {
       if (modelParam) params.set("model_key", modelParam);
       params.set("rollup", rollup);
     }
@@ -278,9 +284,9 @@ export function ProjectPainPointsPage() {
   // Scoring is the manager tier, and so is editing a Pain Point: the same grant opens the grid.
   const canScore = scoringTargets?.can_score === true;
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
-        title="Pain Point"
+        title="Pain points"
         records={{ projectId, recordType: "pain_point", filters: filterParams().toString(), onImported: reloadPainPoints }}
         columnChooser={canScore && viewMode === "grid" ? null : shown.chooser}
         actions={
@@ -331,25 +337,31 @@ export function ProjectPainPointsPage() {
             <ProjectScopeFilter scope={projectScope} />
             {projectId && <TagFilterField projectId={projectId} artefactType="pain_point" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >
-          {canScore && (
-            <div className="row" style={{ justifyContent: "flex-end", alignItems: "center" }}>
-              <div ref={setToolbarHost} className="row" style={{ alignItems: "center" }} />
-              <ViewToggle mode={viewMode} onChange={setViewMode} showTilesOption={false} showGridOption />
-            </div>
-          )}
-          {canScore && viewMode === "grid" ? (
-            <RecordGrid
-              projectId={projectId} toolbarHost={toolbarHost} recordType="pain_point" filters={filterParams().toString()} contextKeys={["title"]}
-              recordHref={(row) => `/projects/${row.project_id ?? projectId}/modules/context_strategy/pain-points/${row.id}`}
-              onSaved={() => { setScoresVersion((n) => n + 1); void reloadPainPoints(); }}
-            />
-          ) : (
-          <DirectoryTable
-            ariaLabel="Pain Points"
+          <RecordList
+            view={[viewMode, setViewMode]}
+            tile={{
+              name: (p) => p.title,
+              extra: (p) => (
+                <BadgeList>
+                  {p.from_project_id && <ProjectScopeLabel row={p} />}
+                  {p.is_intentional && <Badge tone="info">Intentional</Badge>}
+                  {summaryById.get(p.id) && <BlockerBadge summary={summaryById.get(p.id)!} />}
+                </BadgeList>
+              ),
+            }}
+            tools={canScore && <div ref={setToolbarHost} className="row" style={{ alignItems: "center" }} />}
+            grid={canScore && (
+              <RecordGrid
+                projectId={projectId} toolbarHost={toolbarHost} recordType="pain_point" filters={filterParams().toString()} contextKeys={["title"]}
+                recordHref={(row) => `/projects/${row.project_id ?? projectId}/modules/context_strategy/pain-points/${row.id}`}
+                onSaved={() => { setScoresVersion((n) => n + 1); void reloadPainPoints(); }}
+              />
+            )}
+            ariaLabel="Pain points"
             columns={shown.columns}
             rows={rows}
             sort={listSort.sort}
@@ -360,14 +372,13 @@ export function ProjectPainPointsPage() {
             emptyState={
               <p className="text-muted">
                 {emptyBecauseOfOpenOnly
-                  ? "No open Pain Points. Untick Open only to include rejected, duplicate, addressed and closed ones."
+                  ? "No open Pain Points. Untick Open only to include rejected, duplicate, completed, withdrawn and abandoned ones."
                   : painPoints.length > 0
                     ? "No Pain Points match these filters."
                     : "No Pain Points recorded for this project yet."}
               </p>
             }
           />
-          )}
       </ListPageLayout>
 
       {creating && (

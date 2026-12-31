@@ -17,7 +17,6 @@ from app.modules.risk_management.enums import RiskReviewOutcome, RiskStatus, Tre
 from app.modules.risk_management.models import (
     ProjectRiskType,
     Risk,
-    RiskComment,
     RiskReview,
     RiskTreatmentAssessment,
     RiskTypeDefinition,
@@ -32,7 +31,7 @@ from app.services.perf_dataset.context import PerfProjectContext, insert_rows, u
 from app.services.perf_dataset.core import extra_versions
 from app.services.perf_dataset.records import (
     RecordBatch,
-    add_comments,
+    add_record_comments,
     add_tags,
     at_between,
     created_at,
@@ -45,7 +44,7 @@ from app.services.scoring import list_levels
 _STATUS_MIX = (
     (RiskStatus.IDENTIFIED, 0.2), (RiskStatus.ASSESSED, 0.2), (RiskStatus.TREATMENT_PLANNED, 0.1),
     (RiskStatus.TREATMENT_IN_PROGRESS, 0.15), (RiskStatus.MITIGATED, 0.1), (RiskStatus.ACCEPTED, 0.1),
-    (RiskStatus.CLOSED, 0.1), (RiskStatus.REALISED, 0.05),
+    (RiskStatus.COMPLETED, 0.1), (RiskStatus.REALISED, 0.05),
 )
 _VERDICT_MIX = (
     (None, 0.4), (TreatmentAssessmentStatus.EFFECTIVE, 0.35), (TreatmentAssessmentStatus.INEFFECTIVE, 0.1),
@@ -79,12 +78,10 @@ def generate_risks(ctx: PerfProjectContext) -> dict[str, int]:
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         final_status = pick_weighted(rng, _STATUS_MIX)
-        archived = rng.random() < 0.03
         record_id = batch.new_id()
         title = textgen.title(rng)
         batch.add(
-            {"id": record_id, "is_archived": archived, "archived_at": created + timedelta(days=60) if archived else None,
-             "archived_by": creator if archived else None, "review_due_notified_for": None, "review_overdue_notified_for": None},
+            {"id": record_id, "review_due_notified_for": None, "review_overdue_notified_for": None},
             creator=creator, at=created, title=title,
         )
         extra = extra_versions(rng, ctx.spec.ratios.versions_per_requirement)
@@ -147,7 +144,7 @@ def generate_risks(ctx: PerfProjectContext) -> dict[str, int]:
     ctx.add_count("artefact_links", insert_rows(db, ArtefactLink, links))
     ctx.add_count("risk_treatment_assessments", insert_rows(db, RiskTreatmentAssessment, assessments))
     ctx.add_count("risk_reviews", insert_rows(db, RiskReview, reviews))
-    add_comments(ctx, batch, RiskComment, "risk_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [("requirement_action", 0.3), ("change_request", 0.1)])
     return {table: ctx.counts.get(table, 0) - start.get(table, 0) for table in ctx.counts}

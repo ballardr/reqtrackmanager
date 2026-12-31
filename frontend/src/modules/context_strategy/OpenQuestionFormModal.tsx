@@ -8,7 +8,7 @@
  *
  * `owner` is not a field: assignment is a manager-tier action, as in `PainPointFieldValues`, done through
  * `OpenQuestionDetailPage.tsx`'s `RecordPrincipalField`. `due_date` is a field: it is plain content with no
- * manager-tier capability of its own, a nullable date like `FutureStateFormModal`'s `target_date`.
+ * manager-tier capability of its own, a nullable date like `StrategyFormModal`'s `target_date`.
  */
 import { useState } from "react";
 

@@ -7,7 +7,8 @@ column of these tables that is in neither.
 
 Design decisions:
 - Markdown is the default reading; a column stays plain only for a stated reason.
-- A comment or short note is bounded by `NOTE_LIMIT`, a described record by the default limit.
+- A described record is bounded by the default limit; the comments of every type are the shared `record_comments` rows,
+  declared once in `services.long_text_core`.
 
 Dependencies: this module's models and `modules.registry` (the declaration shapes).
 """
@@ -15,25 +16,15 @@ Dependencies: this module's models and `modules.registry` (the declaration shape
 from __future__ import annotations
 
 from app.modules.context_strategy.models import (
-    FutureStateComment,
-    FutureStateVersion,
-    GuidingPrincipleComment,
     GuidingPrincipleVersion,
     OpenQuestion,
-    OpenQuestionComment,
     PainPoint,
-    PainPointComment,
-    StrategyComment,
     StrategyVersion,
 )
 from app.modules.registry import MarkdownField, MarkdownImages, markdown_columns
-from app.services.long_text_core import _CHANGE_NOTE, _PICKER, NOTE_LIMIT
+from app.services.long_text_core import _CHANGE_NOTE, _PICKER
 
 MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
-    *markdown_columns(
-        FutureStateVersion, "current_state", "desired_state", "outcomes", "success_measures", "constraints", "assumptions",
-        images=MarkdownImages("future_state", FutureStateVersion.future_state_id),
-    ),
     *markdown_columns(
         GuidingPrincipleVersion, "principle_statement", "rationale",
         images=MarkdownImages("guiding_principle", GuidingPrincipleVersion.guiding_principle_id),
@@ -47,17 +38,11 @@ MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
     *markdown_columns(
         StrategyVersion,
         "objective", "current_state", "desired_future_state", "rationale", "expected_outcomes", "constraints", "measures_of_success",
-        images=MarkdownImages("strategy", StrategyVersion.strategy_id),
+        "assumptions", images=MarkdownImages("strategy", StrategyVersion.strategy_id),
     ),
-    *markdown_columns(FutureStateComment, "body", limit=NOTE_LIMIT),
-    *markdown_columns(GuidingPrincipleComment, "body", limit=NOTE_LIMIT),
-    *markdown_columns(OpenQuestionComment, "body", limit=NOTE_LIMIT),
-    *markdown_columns(PainPointComment, "body", limit=NOTE_LIMIT),
-    *markdown_columns(StrategyComment, "body", limit=NOTE_LIMIT),
 )
 
 PLAIN_TEXT_FIELDS: dict[str, str] = {
-    "future_state_versions.change_note": _CHANGE_NOTE,
     "guiding_principle_versions.change_note": _CHANGE_NOTE,
     "strategy_versions.change_note": _CHANGE_NOTE,
     "pain_point_type_definitions.definition": _PICKER,

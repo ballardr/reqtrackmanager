@@ -16,6 +16,8 @@ import path from "node:path";
 import { expect } from "@playwright/test";
 
 import { dismissAnnouncement, OUT_DIR, type Ctx } from "./context";
+import { PAGE_SHOTS } from "./manifestPages";
+import { REPORT_SHOTS } from "./manifestReports";
 
 /** One image. */
 export interface Shot {
@@ -87,7 +89,7 @@ const canvasReady = async (ctx: Ctx): Promise<void> => {
   await ctx.page.waitForTimeout(1000);
 };
 
-/** The Workflow Settings page of the Falcon-3 project with exactly the named cards open (a card's state is remembered). */
+/** The Workflow settings page of the Falcon-3 project with exactly the named cards open (a card's state is remembered). */
 const settingsCards = async (ctx: Ctx, open: string[]): Promise<void> => {
   const id = await ctx.idOf("projects", DRONE);
   await ctx.page.goto(`/projects/${id}/admin/workflow-capture-settings`);
@@ -101,6 +103,30 @@ const settingsCards = async (ctx: Ctx, open: string[]): Promise<void> => {
 };
 
 /** A workflow of the Falcon-3 project opened from the Workflows list on one of its tabs, then framed by `after`. */
+/** Gives a kind of policy its own row in the open Project policies section. */
+const addPolicyKind = async (ctx: Ctx, label: string): Promise<void> => {
+  await ctx.page.getByRole("button", { name: "Add kind" }).click();
+  const dialog = ctx.page.getByRole("dialog", { name: "Add kind" });
+  await dialog.getByRole("combobox", { name: /Kind of policy/ }).selectOption({ label });
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+};
+
+/** Removes the organisation's refusal of project-defined traceability rules, where one is saved. */
+const allowProjectRules = async (ctx: Ctx): Promise<void> => {
+  await ctx.orgAdmin("Project policies", "Governance");
+  const actions = ctx.page.getByRole("button", { name: "Actions for traceability rules" });
+  if (!(await actions.count())) return;
+  await actions.click();
+  await ctx.page.getByRole("menuitem", { name: "Remove kind row" }).click();
+  await ctx.page.getByRole("button", { name: "Save" }).click();
+  // The confirmation is shown only when the change has an effect. The later images need it saved, so the page is read again.
+  const confirm = ctx.page.getByRole("dialog").getByRole("button", { name: "Save change" });
+  await confirm.waitFor({ timeout: 5000 }).then(() => confirm.click(), () => undefined);
+  await ctx.settle();
+  await ctx.orgAdmin("Project policies", "Governance");
+  await expect(actions).toHaveCount(0);
+};
+
 const workflowPage = (
   file: string, title: string | RegExp, options: { tab: string; wide?: boolean; height?: number; after?: (ctx: Ctx) => Promise<void> },
 ): Shot => ({
@@ -147,7 +173,7 @@ export const SHOTS: Shot[] = [
   railPage("feedback-request-list", "Enhancement requests"),
   railPage("risk-register", "Risks"),
   railPage("risk-matrix", "Risks", async (ctx) => {
-    await ctx.page.getByRole("tab", { name: "Matrix" }).click();
+    await ctx.page.getByRole("button", { name: "Matrix view" }).click();
   }),
   railPage("architecture-elements", "System Architecture", async (ctx) => {
     await ctx.page.getByRole("tab", { name: "Elements" }).click();
@@ -171,17 +197,27 @@ export const SHOTS: Shot[] = [
   record("markdown-diagram", "Decisions", /Migrate firmware OTA update channel/),
   record("links-cross-project", "Decisions", /Fuse IMU and GPS/, { project: AVIONICS }),
   record("strategy-detail", "Strategy", /win the populated-corridor inspection contract/),
-  record("future-state-detail", "Future State", /certified and contracted for populated-corridor routes/),
-  record("guiding-principle-detail", "Guiding Principle", /captured once, at the point of inspection/),
-  record("open-question-detail", "Open Question", /standardise on a single battery vendor/),
+  record("future-state-detail", "Strategy", /certified and contracted for populated-corridor routes/),
+  record("guiding-principle-detail", "Strategy", /captured once, at the point of inspection/, {
+    before: async (ctx) => ctx.page.getByRole("tab", { name: "Guiding principles" }).click(),
+  }),
+  record("open-question-detail", "Decisions", /standardise on a single battery vendor/, {
+    before: async (ctx) => ctx.page.getByRole("tab", { name: "Open questions" }).click(),
+  }),
   record("pain-point-detail", "Pain Point", /Field inspectors re-key paper reports/),
   record("pain-point-scoring-panel", "Pain Point", /Pilots cannot tell which redundant flight controller/, {
     after: async (ctx) => ctx.scrollTo("Scoring"),
   }),
   record("engagement-detail", "Engagements", /Launch-site pilot focus group/),
   record("feedback-request-detail-full", "Enhancement requests", /Export the inspection log as a spreadsheet/),
-  record("risk-detail", "Risks", /Flight controller fails in flight/),
-  record("risk-treatments-reviews", "Risks", /Flight controller fails in flight/, { after: async (ctx) => ctx.scrollTo("Treatments") }),
+  // The Risks page keeps the view used last, which the matrix entry changes.
+  record("risk-detail", "Risks", /Flight controller fails in flight/, {
+    before: async (ctx) => ctx.page.getByRole("button", { name: "List view" }).click(),
+  }),
+  record("risk-treatments-reviews", "Risks", /Flight controller fails in flight/, {
+    before: async (ctx) => ctx.page.getByRole("button", { name: "List view" }).click(),
+    after: async (ctx) => ctx.scrollTo("Treatments"),
+  }),
   record("architecture-block-diagram", "System Architecture", /Airframe data flow/, {
     before: async (ctx) => ctx.page.getByRole("tab", { name: "Diagrams" }).click(),
     after: async (ctx) => ctx.settle(),
@@ -236,7 +272,7 @@ export const SHOTS: Shot[] = [
     run: async (ctx) => {
       await ctx.orgAdmin("Profiles", "Governance");
       await ctx.open(/Regulated programmes/);
-      await ctx.page.getByRole("tab", { name: "Required groups" }).click();
+      await ctx.page.getByRole("tab", { name: "Required setup" }).click();
       await ctx.shot("governance-required-groups");
     },
   },
@@ -284,6 +320,7 @@ export const SHOTS: Shot[] = [
     file: "governance-project-policies-confirm",
     run: async (ctx) => {
       await ctx.orgAdmin("Project policies", "Governance");
+      await addPolicyKind(ctx, "Traceability rules");
       await ctx.page.getByRole("checkbox", { name: /their own traceability rules/i }).uncheck();
       await ctx.page.getByRole("button", { name: "Save" }).click();
       await ctx.page.getByRole("dialog").waitFor();
@@ -294,20 +331,16 @@ export const SHOTS: Shot[] = [
     // Runs after the entry above has left the change unsaved; this one saves it, captures the project's screen and puts it back.
     file: "governance-project-policy-refused",
     run: async (ctx) => {
+      await allowProjectRules(ctx);
       await ctx.orgAdmin("Project policies", "Governance");
-      const rules = ctx.page.getByRole("checkbox", { name: /their own traceability rules/i });
-      await rules.uncheck();
+      await addPolicyKind(ctx, "Traceability rules");
+      await ctx.page.getByRole("checkbox", { name: /their own traceability rules/i }).uncheck();
       await ctx.page.getByRole("button", { name: "Save" }).click();
       await ctx.page.getByRole("dialog").getByRole("button", { name: "Save change" }).click();
       await ctx.settle();
       await ctx.admin(DRONE, "Traceability rules", "Governance");
       await ctx.shot("governance-project-policy-refused");
-      await ctx.orgAdmin("Project policies", "Governance");
-      await ctx.page.getByRole("checkbox", { name: /their own traceability rules/i }).check();
-      await ctx.page.getByRole("button", { name: "Save" }).click();
-      const dialog = ctx.page.getByRole("dialog");
-      if (await dialog.isVisible({ timeout: 3000 }).catch(() => false)) await dialog.getByRole("button", { name: "Save change" }).click();
-      await ctx.settle();
+      await allowProjectRules(ctx);
     },
   },
   {
@@ -394,14 +427,6 @@ export const SHOTS: Shot[] = [
     },
   },
   {
-    // Needs the profile the previous entry creates.
-    file: "governance-own-profiles",
-    run: async (ctx) => {
-      await ctx.admin(DRONE, "Own profiles", "Governance");
-      await ctx.shot("governance-own-profiles");
-    },
-  },
-  {
     file: "governance-project-profiles",
     run: async (ctx) => {
       await ctx.admin(DRONE, "Profiles", "Governance");
@@ -443,7 +468,7 @@ export const SHOTS: Shot[] = [
     file: "stage-workflow-editor",
     run: async (ctx) => {
       await ctx.orgAdmin("Workflow");
-      await ctx.page.getByRole("button", { name: "Edit workflow Hardware design gates" }).click();
+      await ctx.page.getByRole("button", { name: "Edit workflow Safety-critical delivery" }).click();
       await ctx.settle();
       await ctx.shot("stage-workflow-editor");
     },
@@ -492,7 +517,7 @@ export const SHOTS: Shot[] = [
   adminPage("project-admin-structure", "Structure"),
   adminPage("project-admin-lifecycles", "Lifecycles"),
   adminPage("project-admin-modules", "Modules"),
-  adminPage("pain-point-scoring-project", "Pain Point Scoring", { parent: "Pain Points" }),
+  adminPage("pain-point-scoring-project", "Pain point scoring", { parent: "Pain points" }),
   adminPage("project-external-systems", "Fields & actions", { after: async (ctx) => ctx.scrollTo("External systems") }),
   adminPage("project-record-codes", "Project settings", { after: async (ctx) => ctx.scrollTo("Record codes") }),
   // Workflow Capture
@@ -582,4 +607,9 @@ export const SHOTS: Shot[] = [
       await ctx.shot("workflow-settings-step-types", ctx.page.locator(".card").filter({ has: ctx.page.getByRole("button", { name: "Common step types section" }) }));
     },
   },
+
+  // Pages outside a project, preferences, dialogs and traceability
+  ...PAGE_SHOTS,
+  // Reports, layouts and packs
+  ...REPORT_SHOTS,
 ];

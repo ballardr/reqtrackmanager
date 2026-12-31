@@ -6,14 +6,14 @@ sidebar_position: 6
 
 ## Discussion is not the change log
 
-A requirement or change request has two distinct records of activity, kept deliberately separate:
+Every record, of any type, has two separate records of activity:
 
 - **The change log** — the formal, versioned history described in [Requirements, versions, and the lifecycle](./requirements-versions-and-lifecycle.md): who changed what, and when, as part of the governed content itself.
-- **The discussion thread** — informal comments (which can carry their own file attachments) for the conversation *around* a requirement or change request: clarifying questions, context, back-and-forth that isn't itself part of the approved content.
+- **The discussion thread** — informal comments (which can carry their own file attachments) for the conversation *around* the record: clarifying questions, context, back-and-forth that isn't itself part of the approved content.
 
 ```mermaid
 flowchart TB
-    Item["Requirement or change request"] --> ChangeLog["Change log\n(formal, versioned, part of governed content)"]
+    Item["A record"] --> ChangeLog["Change log\n(formal, versioned, part of governed content)"]
     Item --> Discussion["Discussion thread\n(informal comments, can attach files)"]
     Item --> Audit["Audit trail\n(security & admin events)"]
 ```
@@ -22,7 +22,7 @@ One consequence of the split: a discussion comment can still be added to a *lock
 
 ## Notifications
 
-In-app and email notifications tell people what changed without forcing them to poll the app for it — project joins, stage transitions, change-request activity, permission grants, and more. Each notification type can be configured per person as in-app, email, or both, and email delivery can be instant or batched into a daily digest, so nobody has to choose between "know everything immediately" and "get one email a day."
+In-app and email notifications tell people what changed without forcing them to poll the app for it — stage transitions, change request activity, comments and mentions, changes to a record they follow, roles granted and removed, and more. A person follows a record with **Subscribe** on its **Watching** tab. Each notification type can be configured per person as in-app, email, or both, and email delivery can be instant or batched into a daily digest, so nobody has to choose between "know everything immediately" and "get one email a day."
 
 ## Audit
 

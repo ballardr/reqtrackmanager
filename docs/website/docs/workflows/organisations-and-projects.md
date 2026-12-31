@@ -41,6 +41,16 @@ Every project has a short **code** (for example `ACME`) that qualifies its recor
 
 A project can also have a **Project report name**: a short name (up to 255 characters, like the project name) some reports print in headers, footers and titles when it is set, so a long project name does not have to fit. It is set when the project is created or in the project's admin **Overview**, and left blank it changes nothing. Only a report that writes `{{project_report_name}}` uses it, and that placeholder prints the project's name when none is set; every screen, list and link keeps the project's name, and a child project does not take its parent's. See [Custom reports → Designing a layout](../core-features/custom-reports/designing-a-layout.md#the-project-report-name).
 
+The dialog has two steps when you may choose the project's modules: **Details**, then **Modules**. **Create** on the Details step creates the project with the modules it starts with; **Next** opens the Modules step, which lists every module the organisation has on (with its components) and starts from the chosen template's switches, otherwise the organisation's defaults. A module that an Enforced governance profile keeps on is locked on and names the profile, and a module that another policy requires says so without being locked. **Back** keeps what was typed. The step is absent when you will not manage the new project (for example a project creator using a template that already has managers); the switches can be changed later under [Administering a project → Modules](./administering-a-project.md#modules).
+
+```mermaid
+flowchart LR
+    D["Details"] -->|"Create"| P["Project with the starting modules"]
+    D -->|"Next"| M["Modules"]
+    M -->|"Back"| D
+    M -->|"Create"| C["Project with the chosen modules"]
+```
+
 A new project copies the organisation's current module and sub-component defaults (for every module the organisation has available). A project created from a template takes the template's own module switches instead, within what the organisation allows (see [Core Features → Project templates](../core-features/project-templates.md#what-a-template-carries-over)). Changing an organisation default later doesn't affect it; turning a module **Off** at organisation level does. See [Modules → Overview → Gating](../modules/overview.md#gating-entitlement--enablement--overrides) and [Administering a project → Modules](./administering-a-project.md#modules).
 
 ## Favouriting a project

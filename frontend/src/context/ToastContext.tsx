@@ -2,6 +2,9 @@ import { Check, TriangleAlert, X } from "lucide-react";
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { ApiError } from "../api/client";
+import { t } from "../i18n/strings";
+
 export type ToastKind = "success" | "error";
 
 /** What a toast can carry beyond its one line of text. */
@@ -126,7 +129,9 @@ export function useToast(): ToastContextValue {
 }
 
 /** Common shorthand: report the message from a caught error (falling back
- * to a generic one) as an error-kind toast. */
+ * to a generic one) as an error-kind toast. A refused governance action that the page's refusal notice shows is
+ * reported by a line that points to the notice, not by the reasons themselves. */
 export function toErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError && err.refusal && err.refusalShown) return t().refusal.toast[err.refusal.kind];
   return err instanceof Error ? err.message : fallback;
 }

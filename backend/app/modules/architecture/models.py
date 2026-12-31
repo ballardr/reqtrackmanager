@@ -39,12 +39,10 @@ whichever tier owns it, so hiding a default never changes a record that holds it
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
-    DateTime,
     Float,
     ForeignKey,
     Index,
@@ -60,6 +58,7 @@ from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 from app.database import Base
 from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
+from app.models.column_info import OPTIONAL_NAME
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.architecture.enums import DISPLAY_NOTE_MAX, NOTE_TITLE_MAX, SYMBOL_LABEL_LENGTH
 
@@ -409,7 +408,6 @@ class ArchitectureElement(UUIDPKMixin, TimestampMixin, Base):
         status: A `RecordStatus` value.
         version: Optimistic counter, starting at 1 and advanced by every change to the element or its ports.
         creator_id: Who created the record.
-        is_archived / archived_at / archived_by: Soft-delete.
     """
 
     __tablename__ = "architecture_elements"
@@ -451,9 +449,6 @@ class ArchitectureElement(UUIDPKMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20), default="draft")
     version: Mapped[int] = mapped_column(Integer, default=1)
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
 class ArchitecturePort(UUIDPKMixin, TimestampMixin, Base):
@@ -500,7 +495,7 @@ class ArchitectureConnection(UUIDPKMixin, TimestampMixin, Base):
         folder_id: The project's connection folder the connection is listed in, or `None` for the top level.
         status: A `RecordStatus` value.
         version: Optimistic counter.
-        creator_id / is_archived / archived_at / archived_by: As for `ArchitectureElement`.
+        creator_id: As for `ArchitectureElement`.
     """
 
     __tablename__ = "architecture_connections"
@@ -513,7 +508,7 @@ class ArchitectureConnection(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
     unique_code: Mapped[str] = mapped_column(String(64))
-    name: Mapped[str] = mapped_column(String(200), default="")
+    name: Mapped[str] = mapped_column(String(200), default="", info=OPTIONAL_NAME)
     connection_type_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("architecture_connection_types.id"), index=True
     )
@@ -537,9 +532,6 @@ class ArchitectureConnection(UUIDPKMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20), default="draft")
     version: Mapped[int] = mapped_column(Integer, default=1)
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
 class ArchitectureCollection(UUIDPKMixin, TimestampMixin, Base):
@@ -654,7 +646,7 @@ class ArchitectureDiagram(UUIDPKMixin, TimestampMixin, Base):
         folder_id: The project's diagram folder the diagram is listed in, or `None` for the top level.
         status: A `RecordStatus` value.
         version: Optimistic counter.
-        creator_id / is_archived / archived_at / archived_by: As for `ArchitectureElement`.
+        creator_id: As for `ArchitectureElement`.
     """
 
     __tablename__ = "architecture_diagrams"
@@ -682,9 +674,6 @@ class ArchitectureDiagram(UUIDPKMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20), default="draft")
     version: Mapped[int] = mapped_column(Integer, default=1)
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
 class ArchitectureDiagramPlacement(UUIDPKMixin, TimestampMixin, Base):
@@ -756,7 +745,7 @@ class ArchitectureDiagramNote(UUIDPKMixin, TimestampMixin, Base):
     height: Mapped[float] = mapped_column(Float, default=60.0)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     tone: Mapped[str] = mapped_column(String(16), default="neutral", server_default="neutral")
-    title: Mapped[str] = mapped_column(String(NOTE_TITLE_MAX), default="", server_default="")
+    title: Mapped[str] = mapped_column(String(NOTE_TITLE_MAX), default="", server_default="", info=OPTIONAL_NAME)
     text_align: Mapped[str] = mapped_column(String(16), default="left", server_default="left")
     size_mode: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
 
@@ -1004,9 +993,10 @@ class ArchitectureStateMachineDiagram(UUIDPKMixin, TimestampMixin, Base):
             while a state machine diagram describes it.
         line_hops: When true a transition that crosses another is drawn with a small arc over it (the later by id hops).
         line_shape: A `LineShape` value: how a transition or leader with no shape of its own is drawn.
+        folder_id: The folder of the project's diagram tree (shared with block diagrams), or `None` for the top level.
         status: A `RecordStatus` value.
         version: Optimistic counter.
-        creator_id / is_archived / archived_at / archived_by: As for `ArchitectureElement`.
+        creator_id: As for `ArchitectureElement`.
     """
 
     __tablename__ = "architecture_state_machine_diagrams"
@@ -1026,12 +1016,12 @@ class ArchitectureStateMachineDiagram(UUIDPKMixin, TimestampMixin, Base):
     )
     line_hops: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     line_shape: Mapped[str] = mapped_column(String(16), default="curved", server_default="curved")
+    folder_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("architecture_folders.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     status: Mapped[str] = mapped_column(String(20), default="draft")
     version: Mapped[int] = mapped_column(Integer, default=1)
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
 class ArchitectureState(UUIDPKMixin, TimestampMixin, Base):
@@ -1084,7 +1074,7 @@ class ArchitectureState(UUIDPKMixin, TimestampMixin, Base):
     entry_action: Mapped[str] = mapped_column(Text, default="")
     exit_action: Mapped[str] = mapped_column(Text, default="")
     activity: Mapped[str] = mapped_column(Text, default="")
-    label: Mapped[str] = mapped_column(String(SYMBOL_LABEL_LENGTH), default="", server_default="")
+    label: Mapped[str] = mapped_column(String(SYMBOL_LABEL_LENGTH), default="", server_default="", info=OPTIONAL_NAME)
     label_position: Mapped[str] = mapped_column(String(16), default="inside", server_default="inside")
     x: Mapped[float] = mapped_column(Float, default=0.0)
     y: Mapped[float] = mapped_column(Float, default=0.0)

@@ -1,0 +1,513 @@
+{
+  "format": "reqtrack-governance-policies",
+  "version": 1,
+  "source": {
+    "level": "organisation",
+    "project_code": null,
+    "scope": "own"
+  },
+  "profiles": [
+    {
+      "name": "Product traceability",
+      "description": "How product records trace to the people, problems and decisions behind them.",
+      "mode": "default",
+      "target_kind": "selected_projects",
+      "targets": [],
+      "exemptions": [],
+      "policies": {
+        "traceability:configuration_requirements": [
+          {
+            "kind": "configuration_requirements",
+            "requirement": "type",
+            "key": "decision",
+            "sub_component": "Architecture",
+            "level": "warning",
+            "enforcement": "apply"
+          },
+          {
+            "kind": "configuration_requirements",
+            "requirement": "type",
+            "key": "decision",
+            "sub_component": "Product",
+            "level": "warning",
+            "enforcement": "apply"
+          },
+          {
+            "kind": "configuration_requirements",
+            "requirement": "type",
+            "key": "requirement",
+            "sub_component": "Business Requirement",
+            "level": "warning",
+            "enforcement": "apply"
+          },
+          {
+            "kind": "configuration_requirements",
+            "requirement": "type",
+            "key": "requirement",
+            "sub_component": "Product Requirement",
+            "level": "warning",
+            "enforcement": "apply"
+          },
+          {
+            "kind": "configuration_requirements",
+            "requirement": "type",
+            "key": "strategy",
+            "sub_component": "Product",
+            "level": "warning",
+            "enforcement": "apply"
+          }
+        ],
+        "traceability:traceability_rules": [
+          {
+            "kind": "traceability_rules",
+            "name": "Product requirements have a source",
+            "description": "A Product Requirement derives from a Business Requirement, or a Product strategy, a Product decision or a Pain Point drives it.",
+            "source_type": "requirement",
+            "source_subtype": "Product Requirement",
+            "level": "required",
+            "enabled": true,
+            "sort_order": 0,
+            "applies_when": null,
+            "requires": {
+              "op": "any",
+              "children": [
+                {
+                  "op": "link",
+                  "link_types": {
+                    "mode": "any"
+                  },
+                  "direction": "outgoing",
+                  "targets": [
+                    {
+                      "artefact_type": "requirement",
+                      "subtype": "Business Requirement"
+                    }
+                  ],
+                  "min": 1,
+                  "max": null,
+                  "label": ""
+                },
+                {
+                  "op": "link",
+                  "link_types": {
+                    "mode": "any"
+                  },
+                  "direction": "incoming",
+                  "targets": [
+                    {
+                      "artefact_type": "strategy",
+                      "subtype": "Product"
+                    }
+                  ],
+                  "min": 1,
+                  "max": null,
+                  "label": ""
+                },
+                {
+                  "op": "link",
+                  "link_types": {
+                    "mode": "any"
+                  },
+                  "direction": "incoming",
+                  "targets": [
+                    {
+                      "artefact_type": "decision",
+                      "subtype": "Product"
+                    }
+                  ],
+                  "min": 1,
+                  "max": null,
+                  "label": ""
+                },
+                {
+                  "op": "link",
+                  "link_types": {
+                    "mode": "any"
+                  },
+                  "direction": "incoming",
+                  "targets": [
+                    {
+                      "artefact_type": "pain_point",
+                      "subtype": null
+                    }
+                  ],
+                  "min": 1,
+                  "max": null,
+                  "label": ""
+                }
+              ]
+            },
+            "enforce_at": null,
+            "refuse_link": true,
+            "refuse_move": false,
+            "refuse_move_states": null
+          },
+          {
+            "kind": "traceability_rules",
+            "name": "Product decisions name a stakeholder",
+            "description": "At least one Stakeholder was consulted on, reviews or approves a Product decision.",
+            "source_type": "decision",
+            "source_subtype": "Product",
+            "level": "required",
+            "enabled": true,
+            "sort_order": 1,
+            "applies_when": null,
+            "requires": {
+              "op": "link",
+              "link_types": {
+                "mode": "any"
+              },
+              "direction": "incoming",
+              "targets": [
+                {
+                  "artefact_type": "stakeholder",
+                  "subtype": null
+                }
+              ],
+              "min": 1,
+              "max": null,
+              "label": ""
+            },
+            "enforce_at": null,
+            "refuse_link": true,
+            "refuse_move": false,
+            "refuse_move_states": null
+          },
+          {
+            "kind": "traceability_rules",
+            "name": "Architecture decisions serve a product requirement",
+            "description": "An Architecture decision names the Product Requirement it answers.",
+            "source_type": "decision",
+            "source_subtype": "Architecture",
+            "level": "required",
+            "enabled": true,
+            "sort_order": 2,
+            "applies_when": null,
+            "requires": {
+              "op": "link",
+              "link_types": {
+                "mode": "any"
+              },
+              "direction": "outgoing",
+              "targets": [
+                {
+                  "artefact_type": "requirement",
+                  "subtype": "Product Requirement"
+                }
+              ],
+              "min": 1,
+              "max": null,
+              "label": ""
+            },
+            "enforce_at": null,
+            "refuse_link": true,
+            "refuse_move": false,
+            "refuse_move_states": null
+          },
+          {
+            "kind": "traceability_rules",
+            "name": "Architecture decisions follow an engagement",
+            "description": "The people an Architecture decision affects are engaged before it is approved: an Engagement that covers the Field Inspector persona or includes the Regulators has taken place. The link is made from the decision.",
+            "source_type": "decision",
+            "source_subtype": "Architecture",
+            "level": "required",
+            "enabled": true,
+            "sort_order": 3,
+            "applies_when": null,
+            "requires": {
+              "op": "link",
+              "link_types": {
+                "mode": "any"
+              },
+              "direction": "outgoing",
+              "targets": [
+                {
+                  "artefact_type": "engagement",
+                  "subtype": null,
+                  "conditions": [
+                    {
+                      "key": "engagement_covers_persona",
+                      "references": [
+                        {
+                          "type": "persona",
+                          "name": "Field Inspector",
+                          "owner": "organisation"
+                        }
+                      ]
+                    },
+                    {
+                      "key": "engagement_has_taken_place"
+                    }
+                  ]
+                },
+                {
+                  "artefact_type": "engagement",
+                  "subtype": null,
+                  "conditions": [
+                    {
+                      "key": "engagement_includes_group",
+                      "references": [
+                        {
+                          "type": "stakeholder_group",
+                          "name": "Regulators",
+                          "owner": "organisation"
+                        }
+                      ]
+                    },
+                    {
+                      "key": "engagement_has_taken_place"
+                    }
+                  ]
+                }
+              ],
+              "min": 1,
+              "max": null,
+              "label": ""
+            },
+            "enforce_at": null,
+            "refuse_link": true,
+            "refuse_move": true,
+            "refuse_move_states": [
+              "approved"
+            ]
+          },
+          {
+            "kind": "traceability_rules",
+            "name": "Product strategies lead to a decision",
+            "description": "A Product strategy is usually followed by a Product decision that carries it out.",
+            "source_type": "strategy",
+            "source_subtype": "Product",
+            "level": "informational",
+            "enabled": true,
+            "sort_order": 4,
+            "applies_when": null,
+            "requires": {
+              "op": "link",
+              "link_types": {
+                "mode": "any"
+              },
+              "direction": "incoming",
+              "targets": [
+                {
+                  "artefact_type": "decision",
+                  "subtype": "Product"
+                }
+              ],
+              "min": 1,
+              "max": null,
+              "label": ""
+            },
+            "enforce_at": null,
+            "refuse_link": true,
+            "refuse_move": false,
+            "refuse_move_states": null
+          },
+          {
+            "kind": "traceability_rules",
+            "name": "Pain points name a persona",
+            "description": "A Pain Point names the Persona who experiences it.",
+            "source_type": "pain_point",
+            "source_subtype": null,
+            "level": "required",
+            "enabled": true,
+            "sort_order": 5,
+            "applies_when": null,
+            "requires": {
+              "op": "link",
+              "link_types": {
+                "mode": "any"
+              },
+              "direction": "incoming",
+              "targets": [
+                {
+                  "artefact_type": "persona",
+                  "subtype": null
+                }
+              ],
+              "min": 1,
+              "max": null,
+              "label": ""
+            },
+            "enforce_at": null,
+            "refuse_link": true,
+            "refuse_move": false,
+            "refuse_move_states": null
+          },
+          {
+            "kind": "traceability_rules",
+            "name": "Pain points come from people",
+            "description": "A Pain Point is usually raised by an Engagement or an Enhancement Request.",
+            "source_type": "pain_point",
+            "source_subtype": null,
+            "level": "informational",
+            "enabled": true,
+            "sort_order": 6,
+            "applies_when": null,
+            "requires": {
+              "op": "link",
+              "link_types": {
+                "mode": "any"
+              },
+              "direction": "incoming",
+              "targets": [
+                {
+                  "artefact_type": "engagement",
+                  "subtype": null
+                },
+                {
+                  "artefact_type": "enhancement_request",
+                  "subtype": null
+                }
+              ],
+              "min": 1,
+              "max": null,
+              "label": ""
+            },
+            "enforce_at": null,
+            "refuse_link": true,
+            "refuse_move": false,
+            "refuse_move_states": null
+          },
+          {
+            "kind": "traceability_rules",
+            "name": "Enhancement requests name a stakeholder",
+            "description": "An Enhancement Request names the Stakeholder who asked for it.",
+            "source_type": "enhancement_request",
+            "source_subtype": null,
+            "level": "required",
+            "enabled": true,
+            "sort_order": 7,
+            "applies_when": null,
+            "requires": {
+              "op": "link",
+              "link_types": {
+                "mode": "any"
+              },
+              "direction": "outgoing",
+              "targets": [
+                {
+                  "artefact_type": "stakeholder",
+                  "subtype": null
+                }
+              ],
+              "min": 1,
+              "max": null,
+              "label": ""
+            },
+            "enforce_at": null,
+            "refuse_link": true,
+            "refuse_move": false,
+            "refuse_move_states": null
+          },
+          {
+            "kind": "traceability_rules",
+            "name": "Completed questions are resolved by a decision",
+            "description": "An Open Question is completed by a Decision that resolves it, so the change to Completed is refused until one is linked. A question that is no longer needed is withdrawn instead.",
+            "source_type": "open_question",
+            "source_subtype": null,
+            "level": "required",
+            "enabled": true,
+            "sort_order": 8,
+            "applies_when": {
+              "op": "condition",
+              "field": "status",
+              "operator": "equals",
+              "value": "completed"
+            },
+            "requires": {
+              "op": "link",
+              "link_types": {
+                "mode": "types",
+                "ids": [
+                  "Resolves"
+                ]
+              },
+              "direction": "incoming",
+              "targets": [
+                {
+                  "artefact_type": "decision",
+                  "subtype": null
+                }
+              ],
+              "min": 1,
+              "max": null,
+              "label": ""
+            },
+            "enforce_at": null,
+            "refuse_link": true,
+            "refuse_move": true,
+            "refuse_move_states": [
+              "completed"
+            ]
+          },
+          {
+            "kind": "traceability_rules",
+            "name": "Architecture diagrams have a reason",
+            "description": "A System Architecture Diagram shows a Product Requirement or an Architecture decision. The link is made from the diagram.",
+            "source_type": "architecture_diagram",
+            "source_subtype": null,
+            "level": "required",
+            "enabled": true,
+            "sort_order": 9,
+            "applies_when": null,
+            "requires": {
+              "op": "link",
+              "link_types": {
+                "mode": "any"
+              },
+              "direction": "outgoing",
+              "targets": [
+                {
+                  "artefact_type": "requirement",
+                  "subtype": "Product Requirement"
+                },
+                {
+                  "artefact_type": "decision",
+                  "subtype": "Architecture"
+                }
+              ],
+              "min": 1,
+              "max": null,
+              "label": ""
+            },
+            "enforce_at": null,
+            "refuse_link": true,
+            "refuse_move": false,
+            "refuse_move_states": null
+          },
+          {
+            "kind": "traceability_rules",
+            "name": "State machine diagrams belong to an architecture diagram",
+            "description": "A State Machine Diagram details something a System Architecture Diagram shows. The link is made from the State Machine Diagram.",
+            "source_type": "architecture_state_machine_diagram",
+            "source_subtype": null,
+            "level": "required",
+            "enabled": true,
+            "sort_order": 10,
+            "applies_when": null,
+            "requires": {
+              "op": "link",
+              "link_types": {
+                "mode": "any"
+              },
+              "direction": "outgoing",
+              "targets": [
+                {
+                  "artefact_type": "architecture_diagram",
+                  "subtype": null
+                }
+              ],
+              "min": 1,
+              "max": null,
+              "label": ""
+            },
+            "enforce_at": null,
+            "refuse_link": true,
+            "refuse_move": false,
+            "refuse_move_states": null
+          }
+        ]
+      }
+    }
+  ]
+}

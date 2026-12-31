@@ -5,7 +5,8 @@
 #                         (real Chromium) with coverage, run as three `frontend-shard` jobs whose
 #                         blob reports `frontend` merges (it keeps the required check name).
 #   2. backend-tests    - the dev/test Docker Compose services backend pytest needs (db, storage,
-#                         mailhog, backend); pytest with coverage and JUnit reporting, ruff, mypy.
+#                         mailhog, backend); pytest with coverage and JUnit reporting, then the tests that
+#                         skipped for want of the whole repository, with the checkout mounted; ruff, mypy.
 #   3. e2e-tests        - three shards on the full dev/test stack (adds frontend, mcp-server,
 #                         keycloak): the mcp-server integration suite (shard 1) and each shard's
 #                         share of Playwright; `e2e-suite` reports the combined result under the
@@ -60,7 +61,7 @@ permissions:
 
 env:
   # Pinned once; used by image-scan (amd64 images) and docker-build's arm64 legs so both apply the same scanner.
-  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.75.0
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0
 
 jobs:
   # Security-specific scans (docs/development.md, "Security scanning"). Each fails the run on a high finding, and a
@@ -76,13 +77,13 @@ jobs:
       # High severity only; the pinned version keeps a new rule from failing an unrelated change.
       - name: Bandit (Python, high severity)
         run: |
-          python3 -m pip install --quiet bandit==1.8.6
+          python3 -m pip install --quiet bandit==1.9.4
           python3 -m bandit -r backend/app mcp-server/server.py converter/converter.py converter/diagram_worker.py scripts \
             --severity-level high -x '*/tests/*' -q
 
       - name: Semgrep (Python, TypeScript and React, error severity)
         run: |
-          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.108.0 semgrep scan \
+          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.190.0 semgrep scan \
             --config p/python --config p/flask --config p/jwt --config p/javascript --config p/typescript --config p/react \
             --severity ERROR --error --metrics=off \
             --exclude tests --exclude node_modules --exclude storybook-static --exclude dist --exclude coverage \
@@ -99,12 +100,12 @@ jobs:
 
       - name: Gitleaks over the whole history
         run: |
-          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo \
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo \
             --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
 
       - name: Gitleaks over the working tree
         run: |
-          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 dir /repo \
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /repo \
             --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
 
   # The Storybook suite (616 files, ~5k tests, each a real Chromium test) is split over three jobs; each writes a
@@ -317,7 +318,7 @@ jobs:
         run: python3 ../scripts/junit_timing_summary.py vitest-report.xml --title "Storybook" --budget-minutes 8 >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish frontend test results
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         if: always()
         continue-on-error: true
         with:
@@ -449,6 +450,33 @@ jobs:
           docker compose cp backend:/app/pytest-report.xml ./pytest-report.xml
           docker compose cp backend:/app/htmlcov ./htmlcov
 
+      # The image holds only backend/, so every test that reads another part of the repository (the front end's sources,
+      # the check scripts, this file) skips itself above. They run here with the checkout mounted read-only, in the same
+      # image plus the git their checkers list files with; scripts/checkout_tests.py picks them from the report of the
+      # run above and fails the step if one still finds no repository.
+      - name: Backend tests that read the whole repository
+        run: |
+          python3 scripts/checkout_tests.py select tests/container/pytest-report.xml > "$RUNNER_TEMP/checkout-tests.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/checkout-tests.txt") tests need the whole repository"
+          docker build -t container-backend-checkout:ci - <<'DOCKERFILE'
+          FROM container-backend:latest
+          USER root
+          RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+          USER app
+          DOCKERFILE
+          mkdir -m 777 "$RUNNER_TEMP/checkout-report"
+          docker run --rm --network container_default \
+            -v "$PWD:/repo:ro" -w /repo/backend \
+            -v "$RUNNER_TEMP/checkout-tests.txt:/checkout-tests.txt:ro" \
+            -v "$RUNNER_TEMP/checkout-report:/report" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+            -e DATABASE_URL=postgresql://reqtrack:reqtrack@db:5432/reqtrack_test \
+            -e JWT_SECRET=test-secret-not-for-production \
+            -e APP_SECRET_ENCRYPTION_KEY=test-encryption-key-not-for-production \
+            --entrypoint python container-backend-checkout:ci \
+            -m pytest @/checkout-tests.txt -n 4 -q -p no:cacheprovider --junitxml=/report/report.xml
+          python3 scripts/checkout_tests.py verify "$RUNNER_TEMP/checkout-report/report.xml"
+
       # Duration and slowest tests in the job summary, so a slower suite is seen on the run that slowed it. The budget is
       # the target, a warning and never a failure (see scripts/junit_timing_summary.py).
       - name: Backend test timing
@@ -527,7 +555,7 @@ jobs:
       # "Run backend tests with coverage" step above, is the pass/fail gate. These three are reporting
       # conveniences, and a GitHub API or artifact-service failure in one must not fail the job.
       - name: Publish backend test results
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         if: always()
         continue-on-error: true
         with:
@@ -776,7 +804,7 @@ jobs:
         run: python3 scripts/junit_timing_summary.py tests/playwright/playwright-report*.xml --title "E2E shard ${{ matrix.shard }}" --budget-minutes 25 >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish E2E test results
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         if: always()
         continue-on-error: true
         with:
@@ -1491,16 +1519,46 @@ jobs:
       - name: Check comments describe the code
         working-directory: .
         run: python3 scripts/check_comment_style.py
+      - name: Check module files live in their module
+        working-directory: .
+        run: python3 scripts/check_module_ownership.py
       - name: Check multi-row queries are ordered
         working-directory: .
         run: python3 scripts/check_query_order.py
       - name: Check workflow positions are called statuses
         working-directory: .
         run: python3 scripts/check_status_wording.py
+      - name: Check module labels are in sentence case
+        working-directory: .
+        run: python3 scripts/check_label_case.py
+      - name: Check related settings share one Save
+        working-directory: .
+        run: python3 scripts/check_settings_save.py
+      - name: Check list pages follow the shared layout, width and views
+        working-directory: .
+        run: python3 scripts/check_list_page_layout.py
+      - name: Check explanations are in help, not permanent text
+        working-directory: .
+        run: python3 scripts/check_long_explanations.py
+      - name: Check every unavailable switch says why
+        working-directory: .
+        run: python3 scripts/check_unavailable_reason.py
+      - name: Check the order of rows is changed with the drag handle
+        working-directory: .
+        run: python3 scripts/check_row_order.py
+      - name: Check text a person reads uses formal terms
+        working-directory: .
+        run: python3 scripts/check_formal_wording.py
+      - name: Check every module screen is opened by a browser specification
+        working-directory: .
+        run: python3 scripts/check_route_specs.py
       - name: Check health probes use 127.0.0.1
         working-directory: .
         run: python3 scripts/check_health_probes.py
       - run: npm ci
+      - name: Check every Mermaid diagram is valid
+        working-directory: .
+        run: node scripts/check_mermaid.mjs
       - run: npm run typecheck
       # The agent-skill downloads are built from mcp-server/skill and backend/mcp_skill_reference, not committed.
       - name: Build agent-skill downloads
@@ -1541,7 +1599,7 @@ jobs:
         run: python3 mcp-server/scripts/build_skill_zip.py
       - run: npm run build
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: docs/website/build
 

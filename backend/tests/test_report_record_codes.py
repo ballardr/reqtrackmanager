@@ -70,6 +70,12 @@ def test_report_context_qualifies_a_project_outside_the_scope_only_when_its_code
     assert context.code("DEC-001", "elsewhere", "OUT") == "OUT-DEC-001"
 
 
+# Reports whose rows name profiles and policy settings, never a record, each with its reason.
+NAMES_NO_RECORDS = {
+    ("traceability", "governance-policy"): "its rows are governance profiles, policy rows and exemptions, not records",
+}
+
+
 def test_every_registered_report_declares_the_record_types_it_names():
     """A report that lists records must say which, so a new one cannot skip the shared code and Tags helpers
     unnoticed; each declared type is a registered artefact type."""
@@ -77,6 +83,9 @@ def test_every_registered_report_declares_the_record_types_it_names():
     reports = get_all_reports()
     assert reports, "no reports are registered"
     for module_key, report in reports:
+        if (module_key, report.slug) in NAMES_NO_RECORDS:
+            assert not report.record_types, f"{module_key} report '{report.slug}' names records; drop its exemption"
+            continue
         assert report.record_types, f"{module_key} report '{report.slug}' declares no record_types"
         assert set(report.record_types) <= registered, (
             f"{module_key} report '{report.slug}' names unregistered types {set(report.record_types) - registered}"

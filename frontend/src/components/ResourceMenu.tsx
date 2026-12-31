@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { useStickyViewportTop } from "../hooks/useStickyViewportTop";
+import { BackLink } from "./BackLink";
 import { InlineSelect, type InlineSelectOption } from "./LabeledSelect";
 import { PageTitle } from "./PageTitle";
 
@@ -30,6 +31,8 @@ export interface ResourceMenuGroupDef<K extends string> {
   /** Sub-pages. A group with two or more is an expandable entry (a second level, never a third) whose header only
    * expands and collapses; a group without them is a plain link. */
   children?: ResourceMenuChildDef[];
+  /** Draws a faint line above the entry, where a different kind of entry starts (the modules' after the page's own). */
+  dividerBefore?: boolean;
 }
 
 /** One focusable row of the menu as currently shown: a plain group link, an expandable group's header, or a sub-page. */
@@ -67,6 +70,7 @@ type VisibleRow =
  * (`useNarrowViewport`), with a dropdown here because exactly one group is always the current page.
  */
 export function ResourceMenu<K extends string>({
+  back,
   title,
   subtitle,
   titleAdornment,
@@ -75,6 +79,8 @@ export function ResourceMenu<K extends string>({
   active,
   children,
 }: {
+  /** The page this one is reached from, as a link above the title; omitted for a page the navigation leads to directly. */
+  back?: { to: string; label: string };
   /** The entity being administered (an organisation or project name), rendered as the page's `<h1>` above the menu and
    * content grid. Optional so a non-entity-scoped menu need not invent one; every entity-scoped consumer passes it, since
    * a menu with no other page chrome gives no way to tell which entity is shown. */
@@ -187,6 +193,7 @@ export function ResourceMenu<K extends string>({
 
   return (
     <div className="stack">
+      {back && <div><BackLink {...back} /></div>}
       {title && <PageTitle title={title} switcher={titleAdornment} subtitle={subtitle} />}
       {groups.length <= 1 && !groups[0]?.children?.length ? (
         children
@@ -216,13 +223,14 @@ export function ResourceMenu<K extends string>({
               <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "0.15rem" }}>
                 {groups.map((g) => {
                   const rowIndex = rows.findIndex((r) => r.id === `g:${g.key}`);
+                  const itemClass = g.dividerBefore ? "resource-menu-divided" : undefined;
                   if (!g.children?.length) {
-                    return <li key={g.key}>{renderLink({ id: `g:${g.key}`, kind: "link", key: g.key, href: g.href }, g.label, rowIndex)}</li>;
+                    return <li key={g.key} className={itemClass}>{renderLink({ id: `g:${g.key}`, kind: "link", key: g.key, href: g.href }, g.label, rowIndex)}</li>;
                   }
                   const open = isOpen(g);
                   const listId = `resource-menu-${g.key}`;
                   return (
-                    <li key={g.key}>
+                    <li key={g.key} className={itemClass}>
                       <button
                         ref={(el) => {
                           rowRefs.current[`g:${g.key}`] = el;

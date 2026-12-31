@@ -47,7 +47,7 @@ flowchart LR
 
 A child project with no override of its own therefore inherits its parent project's. The Persona page shows the weight in use, whether it is the project's own ("Custom") or inherited, and offers **Set override** and **Use inherited value**.
 
-[Pain Point scoring](../context-strategy-module/pain-point-scoring.md#how-personas-combine) uses the weight in use when it combines per-Persona scores, and [Persona validation](./reports.md#persona-validation-s2) shows it beside each Persona's evidence.
+[Pain point scoring](../context-strategy-module/pain-point-scoring.md#how-personas-combine) uses the weight in use when it combines per-Persona scores, and [Persona validation](./reports.md#persona-validation-s2) shows it beside each Persona's evidence.
 
 | A Persona opened from a project |
 | --- |
@@ -65,7 +65,7 @@ The **Owner** and **Champion** of a Persona, the **Owner** of a [Stakeholder](./
 
 ## Lifecycle
 
-A Persona moves **Draft → Active → Retired**, and a Retired Persona can be reactivated. There is no approval step: the Persona Owner makes each change directly, with an optional comment, and can create a Persona already Active with [**Save and activate**](./people-page.md#save-and-activate). Every edit creates a new version, so the full history of a Persona is kept. **Archive** is separate from Retired: it hides a Persona from the default list without changing its status, and is reversible.
+A Persona moves **Draft → Active → Withdrawn**, with a withdrawal reason such as Retired. A Withdrawn Persona can be reinstated inside the reinstate window, or restarted as a new Draft copy at any time; a Draft that is no longer wanted is **Abandoned** with a reason and restarted as the same Draft. There is no approval step: the Persona Owner makes each change directly, with an optional comment, and can create a Persona already Active with [**Save and activate**](./people-page.md#save-and-activate). Every edit creates a new version, so the full history of a Persona is kept.
 
 ## Persona types
 

@@ -180,9 +180,9 @@ test.describe("Report picker, folders and placements", () => {
     });
   });
 
-  test("an organisation moves and hides upstream reports and a project overrides that", async ({ page, request }) => {
+  test("an organisation moves and hides upstream reports and its projects follow", async ({ page, request }) => {
     const { org, projects } = await setup(page, request);
-    const [alpha, beta] = projects;
+    const [alpha] = projects;
 
     await test.step("the organisation moves one module report to a nested folder and hides another", async () => {
       await page.goto(`/orgs/${org.id}/resources/reports`);
@@ -220,6 +220,18 @@ test.describe("Report picker, folders and placements", () => {
       await page.keyboard.press("Escape");
       expect(await listReports(page)).not.toContain("Approval ageing");
     });
+  });
+
+  test("a project overrides what the organisation moved and hid, and can follow it again", async ({ page, request }) => {
+    const { org, headers, projects } = await setup(page, request);
+    const [alpha, beta] = projects;
+    const placements = `${API}/orgs/${org.id}/report-placements`;
+    const reports: { report_key: string; title: string }[] = await (await request.get(placements, { headers })).json();
+    for (const [title, change] of [["Decision register", { folder: "Governance/Decisions" }], ["Approval ageing", { hidden: true }]] as const) {
+      const report_key = reports.find((report) => report.title === title)!.report_key;
+      const placed = await request.put(placements, { headers, data: { report_key, ...change } });
+      expect(placed.ok(), await placed.text()).toBeTruthy();
+    }
 
     await test.step("a project shows what the organisation hid, and names who hid it", async () => {
       await page.goto(`/projects/${alpha.id}/admin`);
