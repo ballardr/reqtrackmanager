@@ -699,8 +699,7 @@ def delete_element(db: Session, owner: ElementOwner, actor: User, element_id: uu
         raise RuleError("This element is shared with other projects or groups; revoke the sharing first, or retire it instead.", 409)
     if _linked_from_elsewhere(db, element):
         raise RuleError("A record of another project links to this element; retire or archive it instead.", 409)
-    _forget(db, ELEMENT_ARTEFACT_TYPE, element.id)
-    notify_record_deleted(db, ELEMENT_ARTEFACT_TYPE, element.id, actor.id)
+    _forget(db, ELEMENT_ARTEFACT_TYPE, element.id, actor.id)
     db.delete(element)
     db.flush()
     _audit_element(db, element.id, "deleted", actor, owner)
@@ -718,14 +717,16 @@ def _linked_from_elsewhere(db: Session, element: ArchitectureElement) -> bool:
     return db.scalar(select(ArtefactLink.id).where(end).limit(1)) is not None
 
 
-def _forget(db: Session, artefact_type: str, record_id: uuid.UUID) -> None:
-    """Removes the links, tags, places, external references and comments that refer to a record being deleted."""
+def _forget(db: Session, artefact_type: str, record_id: uuid.UUID, actor_id: uuid.UUID) -> None:
+    """Removes the links, tags, places, external references and comments that refer to a record being deleted, and tells
+    every module that it goes."""
     for link in get_all_links(db, artefact_type, record_id, include_cross_project=True):
         delete_link(db, link)
     tag_service.forget_record_tags(db, artefact_type, record_id)
     placement_service.forget_record_placements(db, artefact_type, record_id)
     forget_record_references(db, artefact_type, record_id)
     comment_service.forget_record_comments(db, artefact_type, record_id)
+    notify_record_deleted(db, artefact_type, record_id, actor_id)
 
 
 # --- Ports -----------------------------------------------------------------
@@ -964,7 +965,7 @@ def delete_connection(db: Session, project: Project, actor: User, connection_id:
         RuleError: 404 if absent.
     """
     connection = get_connection(db, project.id, connection_id, lock=True)
-    _forget(db, CONNECTION_ARTEFACT_TYPE, connection.id)
+    _forget(db, CONNECTION_ARTEFACT_TYPE, connection.id, actor.id)
     db.delete(connection)
     db.flush()
     _audit_connection(db, connection.id, "deleted", actor, project.id)

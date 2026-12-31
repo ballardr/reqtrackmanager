@@ -453,3 +453,28 @@ def test_a_cross_level_treatment_goes_dormant_when_the_projects_are_unnested(cli
     assert resp.status_code == 200, resp.text
     body = _treatments(client, token, child["id"], risk["id"])
     assert body["items"] == [] and body["effective_count"] == 0
+
+
+def test_a_risk_treatment_rests_on_what_its_action_says(client, admin_token):
+    org, project, token = setup(client, admin_token, f"Treatment Edit {uuid.uuid4().hex[:8]}")
+    risk = create_risk(client, token, project["id"])
+    action_id = create_action(client, token, project["id"])
+    link = generic_link(
+        client, token, project["id"], risk["id"], link_type_id(client, token, org["id"], "Treated by"), "outgoing",
+        "requirement_action", action_id,
+    )
+    assert link.status_code == 201, link.text
+    treatments = f"{project_base(project['id'])}/risks/{risk['id']}/treatments"
+    [row] = client.get(treatments, headers=auth_headers(token)).json()["items"]
+    assert assess(client, token, project["id"], risk["id"], row["link_id"]).status_code == 200
+    add_effective_treatment(client, token, org, project, risk["id"])
+    url = f"/api/v1/projects/{project['id']}/actions/{action_id}"
+    type_id = client.get(url, headers=auth_headers(token)).json()["action_type_id"]
+    edited = client.patch(
+        url, json={"action_type_id": type_id, "title": "Treatment action", "description": "A different treatment"},
+        headers=auth_headers(token),
+    )
+    assert edited.status_code == 200, edited.text
+    states = {t["link_id"]: t["status"] for t in client.get(treatments, headers=auth_headers(token)).json()["items"]}
+    assert states.pop(row["link_id"]) == "needs_reassessment"
+    assert set(states.values()) == {"effective"}, "a treatment resting on another record keeps its verdict"

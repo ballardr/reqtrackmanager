@@ -3541,6 +3541,10 @@ class NotificationTypeDefinition:
     target_kinds: tuple[str, ...] = ()
 
 
+#: A record named by its registered type and id.
+RecordRef = tuple[str, uuid.UUID]
+
+
 @dataclass(frozen=True)
 class ArtefactChange:
     """One change to an artefact, handed to every module's
@@ -3549,7 +3553,7 @@ class ArtefactChange:
     Attributes:
         artefact_type: The changed artefact's registered type (e.g. `"requirement"`).
         artefact_id: Its id.
-        project_id: The project that owns it.
+        project_id: The project that owns it, or `None` for a record the organisation owns.
         kind: What happened: `"content_changed"` (a new version altered what the
             artefact says), `"archived"`, `"withdrawn"` (it left force) or `"reinstated"` (it is back in force, or a draft
             again).
@@ -3559,7 +3563,7 @@ class ArtefactChange:
 
     artefact_type: str
     artefact_id: uuid.UUID
-    project_id: uuid.UUID
+    project_id: uuid.UUID | None
     kind: Literal["content_changed", "archived", "withdrawn", "reinstated"]
     summary: str
     actor_id: uuid.UUID | None
@@ -4092,6 +4096,10 @@ class ModuleDefinition:
             changing request's transaction (never commit) when any artefact changes
             (`services.artefact_changes.notify_artefact_changed`), so a module can
             react to another module's change without importing it. Keep it cheap.
+        artefact_dependents: `(db, {(artefact type, id)}) -> the ones this module has something resting on`, asked once
+            for all the records a transaction edited, or for the one that ended or returned, so the hook above runs only
+            where it has work (`services.artefact_changes.modules_affected`). Declared beside `on_artefact_changed`;
+            without it the hook gets every change.
         on_record_deleted: Optional `(db, artefact_type, artefact_id, actor_id)` hook
             called inside the transaction that deletes a record for good
             (`services.artefact_changes.notify_record_deleted`), so a module drops a
@@ -4256,6 +4264,7 @@ class ModuleDefinition:
     notification_targets: dict[str, tuple[str, ...]] = field(default_factory=dict)
     notification_target_kinds: tuple[str, ...] = field(default=())
     on_artefact_changed: Callable[[Session, ArtefactChange], None] | None = None
+    artefact_dependents: Callable[[Session, set[RecordRef]], set[RecordRef]] | None = None
     on_record_deleted: Callable[[Session, str, uuid.UUID, uuid.UUID], None] | None = None
     principal_references: tuple[PrincipalReference, ...] = field(default=())
     default_code_prefixes: dict[str, str] = field(default_factory=dict)

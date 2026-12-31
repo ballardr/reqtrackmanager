@@ -85,9 +85,9 @@ def test_every_registered_type_is_copied_through_a_copier_or_its_table_or_gives_
         assert via_table or (copier is not None and copier.create is not None) or artefact_type in reasons, artefact_type
     assert not set(copiers) & set(reasons), "a type with a copier gives no reason"
     for artefact_type, copier in copiers.items():
-        assert copier.create is not None or (providers[artefact_type].create is not None and copier.target), (
-            f"{artefact_type}: a copier with no create names a target over the table's create"
-        )
+        assert copier.create is not None or (
+            providers[artefact_type].create is not None and (copier.target or copier.copy_parts is not None)
+        ), f"{artefact_type}: a copier with no create adds a target or parts to the table's create"
     for artefact_type, reason in reasons.items():
         assert artefact_type in registered and reason.strip(), artefact_type
     for artefact_type in copiers:

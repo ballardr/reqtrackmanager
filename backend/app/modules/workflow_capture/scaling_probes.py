@@ -69,6 +69,6 @@ SCALING_PROBES = {
     ),
     STEP_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/steps", create=_create_steps,
-        writes=WriteCeilings(create=41, tags=45, steps=(WriteStep("", 33, _quoting(name=_RENAMED), method="PUT"),)),
+        writes=WriteCeilings(create=41, tags=45, steps=(WriteStep("", 34, _quoting(name=_RENAMED), method="PUT"),)),
     ),
 }

@@ -2,8 +2,8 @@
 Module: modules.decisions.module
 
 Registers Decision Management through `MODULE_DEFINITION`: its two sub-components (Decisions and Options comparisons,
-each usable alone), the module roles of each with the setting that lets the Decision roles also carry the comparison
-roles (`role_links`), org and project routers, file-owner
+each usable alone; a comparison marks the scores that rest on a record when it changes), the module roles of each with
+the setting that lets the Decision roles also carry the comparison roles (`role_links`), org and project routers, file-owner
 resolution, the nav entry, four reports and subtype providers (rights per
 Decision type and comparison type). The default Decision and comparison types are seeded for each new organisation (a project hides, renames, reorders
 or adds to them); the ADR packs are an org-creation choice. MCP: read tools plus `approve_decision`/
@@ -23,10 +23,14 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules.decisions import activity_links as _activity_links
 from app.modules.decisions import export as bundle_export
+from app.modules.decisions.comparisons.baseline_snapshot import COMPARISON_SNAPSHOTS
 from app.modules.decisions.comparisons.configuration_settings import CONFIGURATION_SETTINGS
+from app.modules.decisions.comparisons.copying import copy_comparison_parts
 from app.modules.decisions.comparisons.mcp_tools import COMPARISON_TOOLS
 from app.modules.decisions.comparisons.models import OptionsComparison
 from app.modules.decisions.comparisons.perf_dataset import generate_comparisons
+from app.modules.decisions.comparisons.references import forget_record
+from app.modules.decisions.comparisons.scoring import artefact_dependents, on_artefact_changed
 from app.modules.decisions.comparisons.service import (
     COMPARISON_CODE_PREFIX,
     comparison_record_subtypes,
@@ -83,6 +87,7 @@ from app.modules.registry import (
     OrgCreationChoiceOption,
     PerfDatasetGenerator,
     PrincipalReference,
+    RecordCopier,
     SeedHook,
     with_mcp_parts,
 )
@@ -236,6 +241,16 @@ def _list_decision_summaries(db: Session, project_id: UUID) -> list[ArtefactSumm
     return _decision_summaries(db, rows)
 
 
+#: How the History page classifies the changes of a comparison's parts.
+_ACTIVITY_ACTION_KINDS = dict.fromkeys(
+    (
+        "scoring_changed", "criterion_added", "criterion_updated", "criterion_removed", "criteria_reordered", "weights_changed",
+        "weight_judgements_changed", "option_added", "options_added", "option_updated", "option_removed", "options_reordered",
+        "scores_changed", "option_judgements_changed", "scores_confirmed", "needs_reassessment", "named_record_deleted",
+    ),
+    "edited",
+)
+
 # Hand-written agent usage guidance, embedded in the MCP skill (see ModuleDefinition.mcp_guidance).
 _MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="utf-8")
 
@@ -304,6 +319,12 @@ MODULE_DEFINITION = ModuleDefinition(
     no_record_attachments=NO_RECORD_ATTACHMENTS,
     report_starter_sections=REPORT_STARTER_SECTIONS,
     record_tables=RECORD_TABLES,
+    record_copiers={COMPARISON_ARTEFACT_TYPE: RecordCopier(copy_parts=copy_comparison_parts)},
+    baseline_snapshots={COMPARISON_ARTEFACT_TYPE: COMPARISON_SNAPSHOTS},
+    activity_action_kinds=_ACTIVITY_ACTION_KINDS,
+    artefact_dependents=artefact_dependents,
+    on_artefact_changed=on_artefact_changed,
+    on_record_deleted=forget_record,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
     not_creatable_from_links={

@@ -25,19 +25,17 @@ from collections.abc import Callable, Sequence
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_request_channel
 from app.models.enums import PrincipalType
-from app.models.file import FileAsset
 from app.models.project import Project
 from app.models.user import User
-from app.modules.decisions.comparisons import edits, service
+from app.modules.decisions.comparisons import attachments, edits, service
 from app.modules.decisions.comparisons.configuration_settings import CONCLUDED_COUNTS_KEY
 from app.modules.decisions.comparisons.enums import ComparisonStatus
-from app.modules.decisions.comparisons.models import ComparisonFile, OptionsComparison
+from app.modules.decisions.comparisons.models import OptionsComparison
 from app.modules.decisions.comparisons.schemas import (
     REASON_LIMIT,
     ComparisonApprove,
@@ -52,9 +50,7 @@ from app.modules.decisions.comparisons.schemas import (
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE, COMPARISON_SUBCOMPONENT_KEY, DECISIONS_MODULE_KEY
 from app.schemas.file import FileAssetOut
 from app.services import approval_separation, configuration_enforcement
-from app.services.audit import log_event
 from app.services.client_date import effective_today
-from app.services.files import delete_file, upload_file
 from app.services.lifecycles import lifecycle_for, next_states
 from app.services.lookups import project_or_404
 from app.services.principals import label_of, principal_labels, principal_ref
@@ -116,19 +112,6 @@ def comparisons_out(db: Session, project_id: UUID, comparisons: Sequence[Options
         )
         for c in comparisons
     ]
-
-
-def _comparison(db: Session, project_id: UUID, comparison_id: UUID, *, lock: bool = False) -> OptionsComparison:
-    """The comparison of this project, with its row locked for a change.
-
-    Raises:
-        HTTPException: 404 when it is not one of the project's.
-    """
-    query = select(OptionsComparison).where(OptionsComparison.id == comparison_id, OptionsComparison.project_id == project_id)
-    comparison = db.scalar(query.with_for_update() if lock else query)
-    if comparison is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comparison not found.")
-    return comparison
 
 
 def _saved(db: Session, comparison: OptionsComparison) -> ComparisonOut:
@@ -208,7 +191,7 @@ def get_comparison(
     project_id: UUID, comparison_id: UUID, _: User = Depends(require_view), db: Session = Depends(get_db),
 ):
     """One comparison."""
-    return comparisons_out(db, project_id, [_comparison(db, project_id, comparison_id)])[0]
+    return comparisons_out(db, project_id, [edits.comparison_or_404(db, project_id, comparison_id)])[0]
 
 
 @router.put(_COMPARISON, response_model=ComparisonOut)
@@ -218,7 +201,7 @@ def update_comparison(
 ):
     """Edits a draft or a comparison in progress. Its owner or a Comparison Lead may. 409 when the comparison is locked or
     `row_version` is out of date."""
-    comparison = _comparison(db, project_id, comparison_id, lock=True)
+    comparison = edits.comparison_or_404(db, project_id, comparison_id, lock=True)
     project = project_or_404(db, project_id)
     service.require_edit(db, current_user, project, comparison)
     edits.check_version(comparison, payload.row_version)
@@ -236,7 +219,7 @@ def start_comparison(
     current_user: User = Depends(require_view), db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
 ):
     """Moves a draft to In progress. Its owner or a Comparison Lead may."""
-    comparison = _comparison(db, project_id, comparison_id, lock=True)
+    comparison = edits.comparison_or_404(db, project_id, comparison_id, lock=True)
     service.require_edit(db, current_user, project_or_404(db, project_id), comparison)
     edits.check_version(comparison, payload.row_version)
     return _move(db, comparison, lambda: service.start(db, comparison, current_user, via_mcp=channel == "mcp"))
@@ -248,7 +231,7 @@ def conclude_comparison(
     current_user: User = Depends(require_view), db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
 ):
     """Moves a comparison in progress to Concluded and locks its content. Its owner or a Comparison Lead may."""
-    comparison = _comparison(db, project_id, comparison_id, lock=True)
+    comparison = edits.comparison_or_404(db, project_id, comparison_id, lock=True)
     service.require_edit(db, current_user, project_or_404(db, project_id), comparison)
     edits.check_version(comparison, payload.row_version)
     return _move(db, comparison, lambda: service.conclude(db, comparison, current_user, via_mcp=channel == "mcp"))
@@ -264,7 +247,7 @@ def approve_comparison(
     project = project_or_404(db, project_id)
     if channel == "mcp":
         require_ai_approvals_enabled(db, project)
-    comparison = _comparison(db, project_id, comparison_id, lock=True)
+    comparison = edits.comparison_or_404(db, project_id, comparison_id, lock=True)
     service.require_approver(db, current_user, project, comparison)
     edits.check_version(comparison, payload.row_version)
     comment = (payload.comment or "").strip() or None
@@ -287,7 +270,7 @@ def return_comparison(
     project = project_or_404(db, project_id)
     if channel == "mcp":
         require_ai_approvals_enabled(db, project)
-    comparison = _comparison(db, project_id, comparison_id, lock=True)
+    comparison = edits.comparison_or_404(db, project_id, comparison_id, lock=True)
     service.require_approver(db, current_user, project, comparison)
     edits.check_version(comparison, payload.row_version)
     edits.check_markdown({"reason": payload.reason}, {"reason": REASON_LIMIT})
@@ -305,7 +288,7 @@ def reopen_comparison(
     """Reopens a concluded or approved comparison with a reason; it then needs its own conclusion and approval. Its owner
     or a Comparison Lead may."""
     project = project_or_404(db, project_id)
-    comparison = _comparison(db, project_id, comparison_id, lock=True)
+    comparison = edits.comparison_or_404(db, project_id, comparison_id, lock=True)
     service.require_edit(db, current_user, project, comparison)
     if channel == "mcp" and comparison.status is ComparisonStatus.APPROVED:
         require_ai_approvals_enabled(db, project)
@@ -326,19 +309,12 @@ async def upload_comparison_file(
 ):
     """Attaches a file to a comparison that is a draft or in progress. Its owner or a Comparison Lead may."""
     project = project_or_404(db, project_id)
-    service.require_edit(db, current_user, project, _comparison(db, project_id, comparison_id))
+    service.require_edit(db, current_user, project, edits.comparison_or_404(db, project_id, comparison_id))
     data = await file.read()
-    comparison = _comparison(db, project_id, comparison_id, lock=True)
+    comparison = edits.comparison_or_404(db, project_id, comparison_id, lock=True)
     edits.require_unlocked(comparison)
-    asset = upload_file(
-        db, organization_id=project.organization_id, uploaded_by=current_user.id, filename=file.filename or "file",
-        content_type=file.content_type or "application/octet-stream", data=data,
-    )
-    db.flush()
-    db.add(ComparisonFile(comparison_id=comparison.id, file_id=asset.id, linked_by=current_user.id, created_at=asset.created_at))
-    log_event(
-        db, entity_type=COMPARISON_ARTEFACT_TYPE, entity_id=comparison.id, action="file_attached", actor_id=current_user.id,
-        project_id=project_id, detail={"filename": asset.filename},
+    asset = attachments.attach(
+        db, project, comparison, current_user, filename=file.filename, content_type=file.content_type, data=data,
     )
     db.commit()
     db.refresh(asset)
@@ -350,12 +326,7 @@ def list_comparison_files(
     project_id: UUID, comparison_id: UUID, _: User = Depends(require_view), db: Session = Depends(get_db),
 ):
     """The files attached to the comparison as a whole."""
-    comparison = _comparison(db, project_id, comparison_id)
-    return db.scalars(
-        select(FileAsset).join(ComparisonFile, ComparisonFile.file_id == FileAsset.id)
-        .where(ComparisonFile.comparison_id == comparison.id, ComparisonFile.option_id.is_(None))
-        .order_by(FileAsset.created_at, FileAsset.id)
-    ).all()
+    return attachments.files_of(db, edits.comparison_or_404(db, project_id, comparison_id))
 
 
 @router.delete(f"{_COMPARISON}/files/{{file_id}}", status_code=status.HTTP_204_NO_CONTENT)
@@ -365,23 +336,10 @@ def remove_comparison_file(
 ):
     """Removes a file from a comparison that is a draft or in progress. Its owner or a Comparison Lead may."""
     project = project_or_404(db, project_id)
-    comparison = _comparison(db, project_id, comparison_id, lock=True)
+    comparison = edits.comparison_or_404(db, project_id, comparison_id, lock=True)
     service.require_edit(db, current_user, project, comparison)
     edits.require_unlocked(comparison)
-    link = db.scalar(select(ComparisonFile).where(
-        ComparisonFile.comparison_id == comparison.id, ComparisonFile.option_id.is_(None), ComparisonFile.file_id == file_id,
-    ))
-    if link is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this comparison.")
-    asset = db.get(FileAsset, file_id)
-    db.delete(link)
-    db.flush()
-    if asset is not None:
-        delete_file(db, asset)
-    log_event(
-        db, entity_type=COMPARISON_ARTEFACT_TYPE, entity_id=comparison.id, action="file_unlinked", actor_id=current_user.id,
-        project_id=project_id, detail={"file_id": str(file_id)},
-    )
+    attachments.detach(db, comparison, current_user, file_id)
     db.commit()
 
 

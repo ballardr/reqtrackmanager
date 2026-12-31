@@ -63,6 +63,10 @@ TIER_ORDER = {"exact": 0, "literal": 1, "catalogue": 2, "dynamic": 3, "suffix": 
 SERVER_ADDRESSED = {
     "app.services.report_framework": "api/reports.ts",
 }
+#: Operations whose address a screen builds and hands to a shared control that makes the call. Value: the file naming it.
+HANDED_ADDRESS = {
+    "POST /api/v1/projects/{project_id}/components/{component_id}/stages/{stage_id}/transition": "components/ComponentTracksList.tsx",
+}
 SETTINGS_PATH = re.compile(
     r"(settings|polic(?:y|ies)|profiles?|configuration|stale-policy|lifecycle|defaults|branding|code-prefix|nav-labels"
     r"|terminology|advanced|preferences|scoring-schemes)"
@@ -256,8 +260,8 @@ def verdicts(
         follower = SERVER_ADDRESSED.get(operation.endpoint) or (
             "api/reports.ts"
             if operation.endpoint == "app.routers.custom_reports"
-            and operation.path.endswith(("/run", "/variables"))
-            else None
+            and operation.path.endswith(("/run", "/runs", "/variables"))
+            else HANDED_ADDRESS.get(operation.key)
         )
         if not best_tier and follower and follower in fe.reachable:
             best_tier, files = "catalogue", {follower}

@@ -117,6 +117,9 @@ services:
       HEAVY_WORK_WAIT_SECONDS: ${HEAVY_WORK_WAIT_SECONDS:-5}
       # Items that one pairwise comparison may hold; the calculation grows with the cube of the number.
       PAIRWISE_MAX_ITEMS: ${PAIRWISE_MAX_ITEMS:-200}
+      # Options, and evaluation criteria, that one options comparison may hold.
+      ASSESSMENT_MAX_ITEMS: ${ASSESSMENT_MAX_ITEMS:-1500}
+      ASSESSMENT_MAX_CRITERIA: ${ASSESSMENT_MAX_CRITERIA:-100}
       # What one write request keeps of its configuration and permission lookups (results, and rows in total); 0 results
       # switches reuse off.
       LOOKUP_CACHE_MAX_ENTRIES: ${LOOKUP_CACHE_MAX_ENTRIES:-128}

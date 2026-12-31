@@ -8,7 +8,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 
 ## Status / Resume Here
 
-4 / 17 phases complete. Phase 4 is next.
+5 / 17 phases complete. Phase 5 is next.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -16,7 +16,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 | 1 | Pairwise comparison (AHP): core engine, judging component, criteria weights in Pain Point and Enhancement Request scoring models | [x] Complete (2026-12-31) |
 | 2 | Skeleton and data model: sub-components, roles and their linking, shared assessment parts in core, tables, migrations | [x] Complete (2026-12-31) |
 | 3 | Comparison record API: lifecycle, codes, types, links, search, record table, copy, audit | [x] Complete (2026-12-31) |
-| 4 | Options, evaluation criteria, weights, scores, ranking and sensitivity API | [ ] |
+| 4 | Options, evaluation criteria, weights, scores, ranking and sensitivity API | [x] Complete (2026-12-31) |
 | 5 | Independent scoring: evaluators, sealed scores, moderation, agreed scores | [ ] |
 | 6 | AI-assisted judging: basis of each value, proposals and confirmation, judging questions | [ ] |
 | 7 | Conclusion and approval: recommended options, optional approval, creating and linking the Decision, starting from other records | [ ] |
@@ -335,6 +335,15 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 ### Phase 4 — Options, criteria, scores and ranking
 - **Why:** choosing between architectures, designs or products is a common reason for a Decision, and without structure the reasoning ends up in a spreadsheet the Decision cannot cite. **Risk:** a failed must-have hidden by a total; weights changed unseen; per-cell queries; a reference exposing a record the viewer may not read. **Outcome:** endpoints for the comparison, options, criteria, scores and references (a bulk score write for the matrix); all three weighting methods; criteria scored on the scale or pairwise; ranking, option states and sensitivity through one pure module over `compute_score`; the links kept in step; the reassessment mark through `on_artefact_changed`; the bundle entries of all of these.
 - **Tests:** pairwise and scale criteria mixed in one total; an option added to a pairwise criterion needs only its own connection; Pain Points, Findings, Enhancement Requests and requirements as options, added in bulk, their own score and priority unchanged afterwards; an existing rating shown and absent from the total; a record used as both option and criterion source; a comparison of 1,500 options by 50 criteria ranked correctly across pages, in the same number of statements as a small one; the ceiling enforced on the API, bulk add and import, and following the setting when it is changed; a comparison whose options name no record, and one mixing external and record options, each with every optional module off; a `url` with another scheme refused; an option's file refused to another project's user; a worked example with known totals; direct and ranked weights, including ties and the switch; equal totals share a rank; missing score is incomplete, never zero; failed mandatory criterion ruled out despite the highest total; only mandatory criteria; zero total weight refused; sensitivity against the shared fixture, including the case where nothing alters the result; score outside the scale refused, and a scale change that would strand a score refused with the cells named; weight change before and after the first score; link created, kept while another reference uses it, a person's own link kept; reassessment set and cleared, also when concluded; locked when concluded; another project's user refused; an unreadable referenced record not disclosed; audit events without rationale; statement count equal at two matrix sizes.
+
+- **Close-out (2026-12-31).** Built; decisions, the defects found and the checks are in `docs/decisions.md`, "Options comparison: options, criteria, scores, ranking and reassessment". For the next phases:
+  - **Phase 5** adds the evaluator routes. Agreed scores are already refused, and nothing is calculated, while evaluators' scores are withheld; every read goes through `comparisons/matrix.py`. It adds evaluators and their opened scores to `comparisons/part_export.py`.
+  - **Phase 6** adds the next question and confirmation of proposals. `POST .../scores/confirm` clears the reassessment mark only.
+  - **Phases 9 and 10** remove the comparison entries from `INTERFACE_GAPS` and show the `notices` each write returns (a link left out, weights changed after scoring).
+  - **Phase 10** holds the browser calculation to `frontend/src/utils/assessmentCases.json`, which holds 13 worked rankings with their sensitivity.
+  - **Phase 11** checks the bundle as a whole and sends the "needs reassessment" notification; only the mark and its audit event exist.
+  - **Phase 12** adds MCP tools for the parts, whose routes are complete.
+  - **Phase 13** adds comparisons to the seeds and large matrices to the performance dataset.
 
 ### Phase 5 — Independent scoring
 - **Why:** when evaluators see each other's scores first, the later ones follow the earlier ones, and formal tender evaluation expects separate scores and a recorded moderation. **Risk:** a sealed score leaking through a total, a count, an audit event or an export; a comparison stuck on an absent evaluator. **Outcome:** evaluators with assigned criteria, submission, opening, moderation, agreed scores, spread and the state rules of section 3.3, all reading scores through one function; their bundle entries, sealed scores left out.

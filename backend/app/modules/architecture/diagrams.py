@@ -345,7 +345,7 @@ def delete_diagram(db: Session, project_id: uuid.UUID, actor: User, diagram_id: 
         RuleError: 404 if absent.
     """
     diagram = get_diagram(db, project_id, diagram_id, lock=True)
-    _forget(db, DIAGRAM_ARTEFACT_TYPE, diagram.id)
+    _forget(db, DIAGRAM_ARTEFACT_TYPE, diagram.id, actor.id)
     db.delete(diagram)
     db.flush()
     _audit(db, diagram.id, "deleted", actor, project_id)

@@ -40,6 +40,7 @@ from app.modules.stakeholders.schemas import (
 )
 from app.modules.stakeholders.service import get_current_persona_version
 from app.schemas.project import OrderMove
+from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
 from app.services.external_references import forget_record_references
 from app.services.ordering import move_ordered
@@ -284,6 +285,7 @@ def delete_finding(db: Session, finding: ResearchFinding, actor: User, project: 
     forget_record_tags(db, FINDING_ARTEFACT_TYPE, finding.id)
     forget_record_placements(db, FINDING_ARTEFACT_TYPE, finding.id)
     forget_record_references(db, FINDING_ARTEFACT_TYPE, finding.id)
+    notify_record_deleted(db, FINDING_ARTEFACT_TYPE, finding.id, actor.id)
     finding_id = finding.id
     db.delete(finding)
     log_event(

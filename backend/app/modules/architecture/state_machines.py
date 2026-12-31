@@ -328,8 +328,8 @@ def delete_state_machine(db: Session, project: Any, actor: User, diagram_id: uui
     diagram = get_state_machine(db, Viewer.of_user(actor, project), project.id, diagram_id, lock=True)
     # query-order-ok: forgets every state of the diagram
     for state_id in db.scalars(select(ArchitectureState.id).where(ArchitectureState.state_machine_diagram_id == diagram.id)):
-        _forget(db, STATE_ARTEFACT_TYPE, state_id)
-    _forget(db, STATE_MACHINE_ARTEFACT_TYPE, diagram.id)
+        _forget(db, STATE_ARTEFACT_TYPE, state_id, actor.id)
+    _forget(db, STATE_MACHINE_ARTEFACT_TYPE, diagram.id, actor.id)
     db.delete(diagram)
     db.flush()
     _audit_machine(db, diagram.id, "deleted", actor, project.id)
@@ -543,7 +543,7 @@ def delete_state(db: Session, project: Any, actor: User, state_id: uuid.UUID, ve
     if db.scalar(select(ArchitectureState.id).where(ArchitectureState.parent_state_id == state.id).limit(1)):
         raise RuleError("This state contains other states; move or delete them first.", 409)
     impact = impact_of_state(db, state)
-    _forget(db, STATE_ARTEFACT_TYPE, state.id)
+    _forget(db, STATE_ARTEFACT_TYPE, state.id, actor.id)
     db.delete(state)
     diagram.version += 1
     db.flush()

@@ -6,15 +6,17 @@ Tells interested modules that an artefact changed, so a dependent can be flagged
 for reassessment when the requirement mitigating a risk changes.
 
 Responsibilities: `notify_record_deleted` tells modules a record is being deleted for good;
-`notify_artefact_changed` hands an `ArtefactChange` to every registered module's
-`on_artefact_changed` hook inside the caller's transaction; `requirement_content_changed` says whether a new
-requirement version altered what it says (not owner, review date or status).
+`notify_artefact_changed` hands an `ArtefactChange` to the
+`on_artefact_changed` hook of each module concerned, inside the caller's transaction; `modules_affected` asks which modules have something resting
+on a set of records; `requirement_content_changed` says whether a new requirement version altered what it says (not
+owner, review date or status).
 
 Design decisions:
 - A generic hook on `ModuleDefinition`, not an import of a module (Modular Feature System Boundary).
 - Hooks run synchronously and must not commit, so a change and its flags are one atomic unit. A hook that
   raises is logged and skipped, so a dependent's bookkeeping never fails the triggering edit.
-- Only content edits and archival raise the hook; status, owner and review-date edits do not, so flags stay
+- Content edits of every other type are found and announced by `services.content_changes`.
+- Only content edits, archival, withdrawal and reinstatement raise the hook; status, owner and review-date edits do not, so flags stay
   rare enough to merit attention.
 
 Dependencies: `app.modules.registry`.
@@ -24,11 +26,12 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Collection
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.modules.registry import ArtefactChange, get_module_registry
+from app.modules.registry import ArtefactChange, RecordRef, get_module_registry
 
 logger = logging.getLogger(__name__)
 
@@ -36,8 +39,29 @@ logger = logging.getLogger(__name__)
 REQUIREMENT_CONTENT_FIELDS: tuple[str, ...] = ("name", "description", "reasoning", "clarification", "level")
 
 
-def notify_artefact_changed(db: Session, change: ArtefactChange) -> None:
-    """Calls every registered module's `on_artefact_changed` hook with `change`.
+def modules_affected(db: Session, refs: set[RecordRef]) -> dict[str, set[RecordRef]]:
+    """Which modules have something resting on which of `refs`, asked once per module however many records there are.
+
+    Args:
+        db: The changing session (read only).
+        refs: The changed records, as `(artefact type, id)`.
+
+    Returns:
+        `{module key: its records}`; a module with a hook and no `artefact_dependents` gets every record, and one with
+        nothing resting on them is left out.
+    """
+    affected: dict[str, set[RecordRef]] = {}
+    for definition in get_module_registry().values():
+        if definition.on_artefact_changed is None:
+            continue
+        found = refs if definition.artefact_dependents is None else definition.artefact_dependents(db, refs) & refs
+        if found:
+            affected[definition.key] = found
+    return affected
+
+
+def notify_artefact_changed(db: Session, change: ArtefactChange, only: Collection[str] | None = None) -> None:
+    """Calls the `on_artefact_changed` hook of each module that has something resting on the changed record.
 
     Does not commit. A hook that raises is logged and skipped so the change that
     triggered it still goes through.
@@ -45,9 +69,13 @@ def notify_artefact_changed(db: Session, change: ArtefactChange) -> None:
     Args:
         db: The caller's session (the hooks join its transaction).
         change: What changed.
+        only: The keys of the modules to tell, when the caller has asked for many records at once (`modules_affected`);
+            asked here when omitted.
     """
+    if only is None:
+        only = modules_affected(db, {(change.artefact_type, change.artefact_id)})
     for definition in get_module_registry().values():
-        if definition.on_artefact_changed is None:
+        if definition.on_artefact_changed is None or definition.key not in only:
             continue
         try:
             with db.begin_nested():

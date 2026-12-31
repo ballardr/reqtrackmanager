@@ -106,6 +106,7 @@ from app.schemas.principal import PrincipalRef
 from app.services import placements as placement_service
 from app.services import record_comments as comment_service
 from app.services import tags as tag_service
+from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import change_detail, log_event
 from app.services.external_references import forget_record_references
 from app.services.files import delete_file
@@ -554,8 +555,9 @@ def steps_in_use(db: Session, steps: Sequence[WorkflowStep]) -> list[tuple[uuid.
     return sorted(((i, live[i]) for i in used if i in live), key=lambda pair: pair[1])
 
 
-def forget_record(db: Session, artefact_type: str, record_id: uuid.UUID) -> None:
-    """Removes the links, tags, places, external references, review date and comments that refer to a record being deleted."""
+def forget_record(db: Session, artefact_type: str, record_id: uuid.UUID, actor_id: uuid.UUID) -> None:
+    """Removes the links, tags, places, external references, review date and comments that refer to a record being deleted,
+    and tells every module that it goes."""
     for link in get_all_links(db, artefact_type, record_id, include_cross_project=True):
         delete_link(db, link)
     tag_service.forget_record_tags(db, artefact_type, record_id)
@@ -563,9 +565,10 @@ def forget_record(db: Session, artefact_type: str, record_id: uuid.UUID) -> None
     forget_record_references(db, artefact_type, record_id)
     forget_record_review(db, artefact_type, record_id)
     comment_service.forget_record_comments(db, artefact_type, record_id)
+    notify_record_deleted(db, artefact_type, record_id, actor_id)
 
 
-def _forget_steps(db: Session, workflow_id: uuid.UUID, *, delete_links: bool) -> int:
+def _forget_steps(db: Session, workflow_id: uuid.UUID, actor_id: uuid.UUID, *, delete_links: bool) -> int:
     """Prepares the deletion of every step of the workflow, deleted ones included.
 
     Returns:
@@ -582,7 +585,7 @@ def _forget_steps(db: Session, workflow_id: uuid.UUID, *, delete_links: bool) ->
         if used:
             raise StepsInUse(used)
     for step in steps:
-        forget_record(db, STEP_ARTEFACT_TYPE, step.id)
+        forget_record(db, STEP_ARTEFACT_TYPE, step.id, actor_id)
     return len(steps)
 
 
@@ -602,8 +605,8 @@ def delete_workflow(
     if workflow.approved_version_id is not None:
         raise RuleError("An approved version is still in use: discard the revision or archive the workflow first.", 409)
     calls.require_not_called(db, actor, owner, [workflow.id], remedy="deleting the workflow", within_workflow=workflow.id)
-    step_count = _forget_steps(db, workflow.id, delete_links=delete_links)
-    forget_record(db, WORKFLOW_ARTEFACT_TYPE, workflow.id)
+    step_count = _forget_steps(db, workflow.id, actor.id, delete_links=delete_links)
+    forget_record(db, WORKFLOW_ARTEFACT_TYPE, workflow.id, actor.id)
     links = list(db.scalars(
         select(WorkflowFile).where(WorkflowFile.workflow_id == workflow.id).order_by(WorkflowFile.id)
     ))

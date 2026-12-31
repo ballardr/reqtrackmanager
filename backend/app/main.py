@@ -104,7 +104,16 @@ from app.routers import (
     withdrawal,
     ws,
 )
-from app.services import after_commit, markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys, validation_messages
+from app.services import (
+    after_commit,
+    content_changes,
+    markdown_fields,
+    pubsub,
+    reading_terms,
+    report_font_catalogue,
+    secret_keys,
+    validation_messages,
+)
 from app.services.bootstrap import run_bootstrap
 from app.services.client_date import reset_client_date, set_client_date
 from app.services.disk_monitor import run_disk_monitor_loop
@@ -218,6 +227,7 @@ async def lifespan(_: FastAPI):
 
 
 markdown_fields.install()
+content_changes.install()
 
 app = FastAPI(
     title="ReqTrackManager API",

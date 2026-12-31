@@ -30,7 +30,6 @@ NO_SCREEN: dict[str, str] = {
     "DELETE /scim/v2/Groups/{group_id}": "Inbound provisioning by an identity provider over SCIM; no person calls it.",
     "DELETE /scim/v2/Users/{user_id}": "Inbound provisioning by an identity provider over SCIM; no person calls it.",
     "GET /api/v1/auth/oidc/callback": "Redirect target of the identity provider; the sign-in screen starts the flow and receives its result.",
-    "GET /api/v1/files/{file_id}": "Served to the browser as an image, download or attachment address, never read as data by a screen.",
     "GET /api/v1/system/modules/mcp-families": "Read by the MCP server at start-up; no person calls it.",
     "GET /api/v1/system/modules/mcp-record-types": "Read by the MCP server at start-up; no person calls it.",
     "GET /api/v1/system/modules/mcp-tools": "Read by the MCP server at start-up; no person calls it.",
@@ -94,6 +93,51 @@ NO_SCREEN: dict[str, str] = {
     ),
     "GET /api/v1/system/modules": (
         "The module registry for API and agent clients; the server Modules tab reads each module's state through the module defaults routes."
+    ),
+    "GET /api/v1/orgs/{organization_id}/custom-roles/{role_id}": (
+        "One custom role for API clients; the settings screen reads every role of the organisation in one list."
+    ),
+    "GET /api/v1/orgs/{organization_id}/records/by-code/{qualified_code}": (
+        "Finds a record by its qualified code for the agent tools; people use the search."
+    ),
+    "POST /api/v1/orgs/{organization_id}/artefacts/{artefact_type}/{record_id}/archive": (
+        "The released call, kept for API and agent clients; people withdraw the record with a reason."
+    ),
+    "POST /api/v1/projects/{project_id}/artefacts/{artefact_type}/{record_id}/archive": (
+        "The released call, kept for API and agent clients; people withdraw the record with a reason."
+    ),
+    "POST /api/v1/projects/{project_id}/actions/{action_id}/archive": (
+        "The released call, kept for API and agent clients; people withdraw the action with a reason."
+    ),
+    "POST /api/v1/projects/{project_id}/actions/{action_id}/unarchive": (
+        "The released call, kept for API and agent clients; people reinstate the action."
+    ),
+    "POST /api/v1/projects/{project_id}/requirements/{requirement_id}/unarchive": (
+        "The released call, kept for API and agent clients; people reinstate the requirement."
+    ),
+    "POST /api/v1/projects/{project_id}/change-requests/{cr_id}/withdraw": (
+        "The released call, kept for API and agent clients; people abandon the change request with a reason."
+    ),
+    "POST /api/v1/projects/{project_id}/artefacts/{artefact_type}/{artefact_id}/tags": (
+        "Adds one tag, for API and agent clients; the record page saves the whole set of tags."
+    ),
+    "DELETE /api/v1/projects/{project_id}/artefacts/{artefact_type}/{artefact_id}/tags/{tag_id}": (
+        "Removes one tag, for API and agent clients; the record page saves the whole set of tags."
+    ),
+    "POST /api/v1/projects/{project_id}/artefacts/{record_type}": (
+        "Creates a record of any type for the agent tools; each type has its own create form."
+    ),
+    "POST /api/v1/projects/{project_id}/materialize-inherited-access/group/{org_group_id}": (
+        "Converts one group's inherited access, for API clients; the member list converts a person's access or everyone's."
+    ),
+    "GET /api/v1/projects/{project_id}/modules/{module_key}/enablement": (
+        "One module's state for API clients; the Modules screen reads every module of the project in one list."
+    ),
+    "POST /api/v1/projects/{project_id}/requirements/{requirement_id}/links": (
+        "A typed create for API and agent clients; people link through the shared Links panel."
+    ),
+    "DELETE /api/v1/projects/{project_id}/requirements/{requirement_id}/links/{link_id}": (
+        "A typed removal for API and agent clients; people remove links in the shared Links panel."
     ),
 }
 """Core operations people never reach through a screen, each with its reason."""

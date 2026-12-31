@@ -8,7 +8,7 @@ Responsibilities:
 - `filter_comparisons` and `search_comparisons`: the rows a list keeps.
 - `stage_comparison` and `stage_comparison_update`: validate, check the person's right to a comparison of that type,
   write and record one audit event.
-- `check_version`: refuses a save based on an earlier state of the record.
+- `comparison_or_404` and `check_version`: finds a project's comparison, and refuses a save based on an earlier state of the record.
 
 Design decisions:
 - Nothing here commits.
@@ -51,6 +51,19 @@ WORKING_STATUSES = frozenset({ComparisonStatus.DRAFT, ComparisonStatus.IN_PROGRE
 
 #: The Markdown fields an edit may change, with the most characters each holds.
 MARKDOWN_LIMITS: dict[str, int] = {"question": 50_000, "summary": 50_000, "recommendation": 50_000}
+
+
+def comparison_or_404(db: Session, project_id: uuid.UUID, comparison_id: uuid.UUID, *, lock: bool = False) -> OptionsComparison:
+    """The comparison of this project, with its row locked for a change.
+
+    Raises:
+        HTTPException: 404 when it is not one of the project's.
+    """
+    query = select(OptionsComparison).where(OptionsComparison.id == comparison_id, OptionsComparison.project_id == project_id)
+    comparison = db.scalar(query.with_for_update() if lock else query)
+    if comparison is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comparison not found.")
+    return comparison
 
 
 def is_locked(comparison: OptionsComparison) -> bool:

@@ -1096,9 +1096,10 @@ to changes elsewhere, without editing a core file.
 
 ```mermaid
 flowchart LR
-    ED["Edit or archive a requirement<br/>(core service)"] --> N["notify_artefact_changed"]
+    ED["Edit of any registered record<br/>(content_changes)"] --> N["notify_artefact_changed"]
+    AR["Archive or withdraw<br/>(core service)"] --> N
     N -- "ArtefactChange" --> H["each module's on_artefact_changed"]
-    H --> V["flag dependents<br/>(Risk: verdict -> needs_reassessment)"]
+    H --> V["flag dependents<br/>(a Risk verdict, a comparison's scores)"]
     H --> NO["notifications.notify(type=module key)"]
     SJ["scheduled_jobs<br/>(daily sweep)"] --> NO
     NO --> P["preferences list<br/>core + registered types"]
@@ -1134,16 +1135,24 @@ flowchart LR
 - **`on_artefact_changed`** is called with an `ArtefactChange` (`artefact_type`,
   `artefact_id`, `project_id`, `kind` of `content_changed` or `archived`,
   `summary`, `actor_id`) by `services.artefact_changes.notify_artefact_changed`,
-  inside the changing request's transaction (never commit). It is raised today
-  for requirements (a content edit, or archival); any artefact owner can call
-  `notify_artefact_changed` the same way, with no import of the consuming module.
+  inside the changing request's transaction (never commit). An edit of the title or a
+  descriptive text field of any registered type is announced by
+  `services.content_changes`, which reads the fields from the type's search provider and
+  the edits from the session, so an owning module calls nothing. A requirement's content
+  edits come from its own version path. Archival, withdrawal and reinstatement are
+  announced too; a status, owner or date is not.
   A hook that raises is logged and rolled back to a savepoint, so a dependent's
   bookkeeping can never fail the edit. Risk uses it to detect that the artefact
   behind an effective treatment verdict changed; it flags, it does not rewrite.
+- **`artefact_dependents(db, refs)`**, declared beside `on_artefact_changed`, returns which
+  of the changed records the module has something resting on. It is asked once for all the
+  records a transaction edited, and the hook runs for those records only.
 - **`on_record_deleted(db, artefact_type, record_id, actor_id)`** is for a module that
   holds another module's record id in a column. The owner of a record that is deleted for
   good calls `services.artefact_changes.notify_record_deleted` in the same transaction;
-  each hook clears its references and audits that, and never commits.
+  each hook clears its references and audits that, and never commits. **Every deletion for
+  good makes this call**, also for a record removed with its parent. The deletion may be the
+  erasure of a person, so a module that keeps a record's title beside its id removes the title.
 - **`link_detail_providers`** is for a module that keeps a link through an action of its
   own (a link type with `dedicated_endpoint`). Given those links in one batch, the provider
   returns a short line for each, which the link graph sends as `detail` and the Links panel
@@ -5264,10 +5273,17 @@ A module that scores items against criteria builds its own tables from core part
 | Settings, criterion, score, pairwise judgement, evaluator, record reference: column mixins, value sets and check constraints | `models/assessment.py` |
 | Weight shares, rank-order weights, totals, states and ranks, spread, the basis of a value | `services/assessment.py` |
 | Weights from pairwise judgements | `services/pairwise.py` |
+| How far a weight can move before the leading items change | `services/sensitivity.py` |
+| Links that follow a field naming other records | `services/reference_links.py` |
+| Results the server and the browser must both reproduce | `frontend/src/utils/assessmentCases.json`, written by `backend/scripts/generate_assessment_cases.py` |
 
 - The module declares the keys to its record, items, criteria and evaluators; the mixins name none of them.
 - A cell is unique for each evaluator, with nulls treated as equal; no evaluator means the agreed score.
 - **Every read of scores or option judgements applies `readable_scores`.** While scores are sealed it matches only the reader's own evaluators, so a sealed score never leaves the database.
+- `ReassessmentMixin` holds the mark set by `on_artefact_changed` when a record a value rests on changes.
+- `add_links` leaves out a link that a rule refuses and reports it; the record stays named. `remove_links` removes only links the caller made.
+- `ASSESSMENT_MAX_ITEMS` and `ASSESSMENT_MAX_CRITERIA` are read at each change and each import; the message names the setting.
+- Files of a part share the record's file table: pass `only=` to `export_file_links` and `prime_file_links`, and `columns=` to `import_file_links`.
 - An item with a missing value is incomplete and has no rank; a failed mandatory criterion rules it out whatever its total.
 
 ## Where to go next

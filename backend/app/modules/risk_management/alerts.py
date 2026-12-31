@@ -21,6 +21,7 @@ from app.models.user import User
 from app.modules.registry import (
     ArtefactChange,
     NotificationTypeDefinition,
+    RecordRef,
     is_module_subcomponent_enabled,
 )
 from app.modules.risk_management.enums import ENDED_STATUSES, TreatmentAssessmentStatus
@@ -81,6 +82,29 @@ def _notify(
         )
 
 
+def artefact_dependents(db: Session, refs: set[RecordRef]) -> set[RecordRef]:
+    """The `refs` that an effective treatment verdict rests on. A risk is never the dependency of a treatment, so risks are
+    left out.
+
+    Args:
+        db: Active session (read only).
+        refs: Changed records, as `(artefact type, id)`.
+    """
+    ids = [record_id for artefact_type, record_id in refs if artefact_type != RISK_ARTEFACT_TYPE]
+    if not ids:
+        return set()
+    links = db.execute(  # query-order-ok: collected into a set
+        select(ArtefactLink.source_type, ArtefactLink.source_id, ArtefactLink.target_type, ArtefactLink.target_id)
+        .join(RiskTreatmentAssessment, RiskTreatmentAssessment.link_id == ArtefactLink.id)
+        .where(
+            RiskTreatmentAssessment.status == TreatmentAssessmentStatus.EFFECTIVE,
+            or_(ArtefactLink.source_id.in_(ids), ArtefactLink.target_id.in_(ids)),
+        )
+    ).all()
+    ends = {(link.source_type, link.source_id) for link in links} | {(link.target_type, link.target_id) for link in links}
+    return {ref for ref in ends & refs if ref[0] != RISK_ARTEFACT_TYPE}
+
+
 def on_artefact_changed(db: Session, change: ArtefactChange) -> None:
     """`ModuleDefinition.on_artefact_changed`: flags every effective treatment
     verdict resting on the changed artefact for reassessment and notifies each
@@ -122,8 +146,13 @@ def on_artefact_changed(db: Session, change: ArtefactChange) -> None:
             )
         count = len(flagged)
         # The stored reason is only shown with a treatment the viewer can already see. A notification goes to the
-        # owner whatever they may view, so a change in another project is described without naming it.
-        said = reason if change.project_id == risk.project_id else "A linked artefact in another project changed."
+        # owner whatever they may view, so a change outside the risk's project is described without naming it.
+        if change.project_id == risk.project_id:
+            said = reason
+        elif change.project_id is None:
+            said = "A linked artefact of the organisation changed."
+        else:
+            said = "A linked artefact in another project changed."
         _notify(
             db, risk_recipients(db, risk, version), risk, version, kind=TREATMENT_REASSESSMENT_TYPE,
             title=f"{count} treatment{'s' if count != 1 else ''} need{'' if count != 1 else 's'} reassessment",

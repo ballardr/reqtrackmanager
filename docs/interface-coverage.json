@@ -2,17 +2,17 @@
   {
     "address": "/confirm-email",
     "role": "Signed-in user",
-    "operations": 4
+    "operations": 5
   },
   {
     "address": "/favourites",
     "role": "Signed-in user",
-    "operations": 7
+    "operations": 8
   },
   {
     "address": "/forgot-password",
     "role": "Signed-in user",
-    "operations": 3
+    "operations": 4
   },
   {
     "address": "/help",
@@ -27,12 +27,12 @@
   {
     "address": "/login/:slug",
     "role": "Signed-in user",
-    "operations": 10
+    "operations": 9
   },
   {
     "address": "/my-groups/:kind?/:groupId?",
     "role": "Signed-in user",
-    "operations": 74
+    "operations": 73
   },
   {
     "address": "/my-reviews",
@@ -52,7 +52,7 @@
   {
     "address": "/oidc-complete",
     "role": "Signed-in user",
-    "operations": 8
+    "operations": 7
   },
   {
     "address": "/org-files",
@@ -72,7 +72,7 @@
   {
     "address": "/orgs/:orgId/admin/:group?/:section?",
     "role": "Organisation administrator",
-    "operations": 434
+    "operations": 417
   },
   {
     "address": "/orgs/:orgId/admin/architecture/architecture-connection-types",
@@ -97,7 +97,7 @@
   {
     "address": "/orgs/:orgId/admin/decision-types",
     "role": "Organisation administrator",
-    "operations": 39
+    "operations": 37
   },
   {
     "address": "/orgs/:orgId/admin/governance/governance-health",
@@ -107,7 +107,7 @@
   {
     "address": "/orgs/:orgId/admin/governance/governance-profiles",
     "role": "Organisation administrator",
-    "operations": 97
+    "operations": 96
   },
   {
     "address": "/orgs/:orgId/admin/governance/governance-project-policies",
@@ -157,12 +157,12 @@
   {
     "address": "/orgs/:orgId/admin/stakeholders/stakeholders-persona-types",
     "role": "Organisation administrator",
-    "operations": 209
+    "operations": 202
   },
   {
     "address": "/orgs/:orgId/admin/stakeholders/stakeholders-stakeholder-types",
     "role": "Organisation administrator",
-    "operations": 209
+    "operations": 202
   },
   {
     "address": "/orgs/:orgId/admin/workflow-capture-settings",
@@ -177,7 +177,7 @@
   {
     "address": "/orgs/:orgId/overview/:group?",
     "role": "Organisation member",
-    "operations": 122
+    "operations": 105
   },
   {
     "address": "/orgs/:orgId/report-layouts/:layoutId",
@@ -202,7 +202,7 @@
   {
     "address": "/orgs/:orgId/resources/decision-templates",
     "role": "Organisation member",
-    "operations": 38
+    "operations": 37
   },
   {
     "address": "/orgs/:orgId/resources/product-feedback-inbox",
@@ -212,7 +212,7 @@
   {
     "address": "/orgs/:orgId/resources/stakeholders-org-groups",
     "role": "Organisation member",
-    "operations": 227
+    "operations": 222
   },
   {
     "address": "/orgs/:orgId/resources/workflows",
@@ -222,17 +222,17 @@
   {
     "address": "/orgs/:organizationId/modules/context_strategy/guiding-principles/:guidingPrincipleId",
     "role": "Organisation member",
-    "operations": 47
+    "operations": 51
   },
   {
     "address": "/orgs/:organizationId/modules/context_strategy/strategies/:strategyId",
     "role": "Organisation member",
-    "operations": 31
+    "operations": 35
   },
   {
     "address": "/orgs/:organizationId/modules/product_feedback/requests/:requestId",
     "role": "Organisation member",
-    "operations": 125
+    "operations": 129
   },
   {
     "address": "/orgs/:organizationId/modules/stakeholders/personas/:personaId",
@@ -272,7 +272,7 @@
   {
     "address": "/projects/:projectId",
     "role": "Project member",
-    "operations": 38
+    "operations": 19
   },
   {
     "address": "/projects/:projectId/actions",
@@ -292,7 +292,7 @@
   {
     "address": "/projects/:projectId/admin/decision-types",
     "role": "Project administrator",
-    "operations": 38
+    "operations": 37
   },
   {
     "address": "/projects/:projectId/admin/governance/governance-approval",
@@ -412,7 +412,7 @@
   {
     "address": "/projects/:projectId/modules/stakeholders/engagements/:engagementId",
     "role": "Project member",
-    "operations": 21
+    "operations": 20
   },
   {
     "address": "/projects/:projectId/modules/stakeholders/needs/:needId",
@@ -452,7 +452,7 @@
   {
     "address": "/projects/:projectId/requirements",
     "role": "Project member",
-    "operations": 49
+    "operations": 48
   },
   {
     "address": "/projects/:projectId/requirements/:requirementId",
@@ -467,12 +467,12 @@
   {
     "address": "/projects/:projectId/stage-phases",
     "role": "Project member",
-    "operations": 8
+    "operations": 9
   },
   {
     "address": "/report-runs/:runId",
     "role": "Signed-in user",
-    "operations": 75
+    "operations": 77
   },
   {
     "address": "/reset-password",

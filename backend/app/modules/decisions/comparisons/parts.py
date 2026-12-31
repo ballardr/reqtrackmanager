@@ -1,0 +1,706 @@
+"""
+Module: modules.decisions.comparisons.parts
+
+Every change to the parts of a comparison: its scoring settings, evaluation criteria, weights, options and the order of each.
+Scores and judgements are written by `scoring`.
+
+Responsibilities:
+- `Work`: one person's change to one comparison, already checked for the right to edit and the lock.
+- Settings, criteria, weights, options, orders: validate, write, keep the links in step and record one audit event.
+- `refresh_weights`: keeps the stored weights of a ranked or pairwise weighting equal to what they are derived from.
+- `note_weight_change`: marks that weights changed after scoring started.
+
+Design decisions:
+- Nothing here commits.
+- An option and a criterion are always looked up through their comparison, because the tables do not say that the two ends of
+  a score belong together.
+- A ranked or pairwise weight is stored as a percentage beside the entered ones, so changing to direct weights starts from
+  the derived values, and a small weight keeps its digits.
+- A change that would leave a score with no meaning (a scale it falls outside, a kind that holds another sort of value) is
+  refused with the cells named, or needs the person to ask for the scores to be deleted.
+- An audit event holds names, scores and weights, and never a description, a rationale or the title of a named record.
+- The ceilings are the server's (`assessment_max_items`, `assessment_max_criteria`, `pairwise_max_items`) and are read at
+  each change, so raising one takes effect at once. A comparison that is over a lowered ceiling stays readable.
+
+Dependencies: `edits`, `matrix`, `references`, `services.assessment`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from fastapi import HTTPException, status
+from sqlalchemy import ColumnElement, and_, delete, exists, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.code_rules import leading_code
+from app.config import get_settings
+from app.models.assessment import CriterionKind, ScoreMethod, WeightingMethod
+from app.models.enums import ArtefactType
+from app.models.file import FileAsset
+from app.models.project import Project
+from app.models.user import User
+from app.modules.decisions.comparisons import edits, matrix
+from app.modules.decisions.comparisons.models import (
+    ComparisonCriterion,
+    ComparisonFile,
+    ComparisonOption,
+    ComparisonOptionJudgement,
+    ComparisonReference,
+    ComparisonScore,
+    OptionsComparison,
+)
+from app.modules.decisions.comparisons.part_schemas import (
+    CriterionCreate,
+    CriterionUpdate,
+    OptionCreate,
+    OptionFields,
+    OptionsFromRecords,
+    OptionUpdate,
+    RecordRefIn,
+    ScoringUpdate,
+    WeightsUpdate,
+)
+from app.modules.decisions.comparisons.references import CRITERION_LABEL_LIMIT, Names, Role, release_references, set_references
+from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE, DECISION_ARTEFACT_TYPE
+from app.modules.registry import ArtefactSummary, RecordRef
+from app.services.assessment import AssessmentError, basis_of, rank_order_weights, weight_shares
+from app.services.audit import log_event
+from app.services.files import delete_file
+from app.services.lifecycles import approved_states_in
+
+#: The most characters of each Markdown field of a part.
+PART_MARKDOWN = {"description": 50_000, "rationale": 50_000}
+#: The record types whose approved records bind the project, so a criterion made from one is mandatory unless said otherwise.
+_BINDING_TYPES = frozenset({ArtefactType.REQUIREMENT.value, DECISION_ARTEFACT_TYPE})
+#: The most cells a refusal names, and the most characters of a name an audit event keeps.
+_NAMED_CELLS = 5
+_AUDIT_NAME = 80
+
+
+def _refuse(code: int, message: str) -> HTTPException:
+    return HTTPException(code, message)
+
+
+def unprocessable(message: str) -> HTTPException:
+    """A 422 with a sentence for the person."""
+    return _refuse(status.HTTP_422_UNPROCESSABLE_CONTENT, message)
+
+
+def conflict(message: str) -> HTTPException:
+    """A 409 with a sentence for the person."""
+    return _refuse(status.HTTP_409_CONFLICT, message)
+
+
+def audit_name(label: str) -> str:
+    """A part's name as an audit event keeps it: the code alone when the name is a record's code and title, because the event
+    outlives the record and the title may name a person."""
+    code = leading_code(label)
+    if code is not None:
+        return code
+    return label if len(label) <= _AUDIT_NAME else f"{label[:_AUDIT_NAME - 1]}…"
+
+
+@dataclass
+class Work:
+    """One person's change to a comparison whose row is locked, that is still being worked on and that they may edit.
+
+    Attributes:
+        db: Active session; nothing is committed.
+        project / comparison: The comparison and its project.
+        actor: The person.
+        via_ai: The request came from an AI client.
+        notices: What the person should know about the change.
+    """
+
+    db: Session
+    project: Project
+    comparison: OptionsComparison
+    actor: User
+    via_ai: bool = False
+    notices: list[str] = field(default_factory=list)
+    _names: Names | None = None
+
+    @property
+    def names(self) -> Names:
+        """The person's view of the records, read when first needed."""
+        if self._names is None:
+            self._names = Names(self.db, self.project, self.actor.id)
+        return self._names
+
+    def record(self, action: str, detail: dict[str, Any]) -> None:
+        """Counts the change in the comparison's version and records its audit event."""
+        self.comparison.row_version += 1
+        log_event(
+            self.db, entity_type=COMPARISON_ARTEFACT_TYPE, entity_id=self.comparison.id, action=action, actor_id=self.actor.id,
+            project_id=self.project.id, detail=detail,
+        )
+        self.db.flush()
+
+    def stamp(self) -> dict[str, Any]:
+        """The basis columns of a value recorded in this change."""
+        return {
+            "basis": basis_of(None, via_ai_client=self.via_ai), "recorded_by_id": self.actor.id, "recorded_at": datetime.now(UTC),
+            "confirmed_by_id": None, "confirmed_at": None,
+        }
+
+    def references(self, role: Role, wanted: dict[uuid.UUID, Sequence[RecordRefIn]]) -> bool:
+        """`set_references` for this change; returns whether anything changed."""
+        changed, notices = set_references(self.db, self.project, self.comparison, self.actor.id, self.names, role, wanted)
+        self.notices += notices
+        return changed
+
+
+def text_or_none(value: str | None) -> str | None:
+    """The text as it was written, or `None` for a blank one."""
+    return value if value and value.strip() else None
+
+
+# --- looking up parts -------------------------------------------------------------------------------------------------
+
+
+def option_or_404(db: Session, comparison_id: uuid.UUID, option_id: uuid.UUID) -> ComparisonOption:
+    """An option of this comparison.
+
+    Raises:
+        HTTPException: 404.
+    """
+    option = db.scalar(select(ComparisonOption).where(
+        ComparisonOption.id == option_id, ComparisonOption.comparison_id == comparison_id,
+    ))
+    if option is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Option not found.")
+    return option
+
+
+def criterion_or_404(db: Session, comparison_id: uuid.UUID, criterion_id: uuid.UUID) -> ComparisonCriterion:
+    """A criterion of this comparison.
+
+    Raises:
+        HTTPException: 404.
+    """
+    criterion = db.scalar(select(ComparisonCriterion).where(
+        ComparisonCriterion.id == criterion_id, ComparisonCriterion.comparison_id == comparison_id,
+    ))
+    if criterion is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Evaluation criterion not found.")
+    return criterion
+
+
+def options_by_id(db: Session, comparison_id: uuid.UUID, ids: Collection[uuid.UUID]) -> dict[uuid.UUID, ComparisonOption]:
+    """The given options, all of them of this comparison.
+
+    Raises:
+        HTTPException: 404 when one is not.
+    """
+    found = {o.id: o for o in db.scalars(select(ComparisonOption).where(  # query-order-ok: a map
+        ComparisonOption.comparison_id == comparison_id, ComparisonOption.id.in_(ids),
+    ))}
+    if len(found) != len(set(ids)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Option not found.")
+    return found
+
+
+# --- ceilings and scoring state ---------------------------------------------------------------------------------------
+
+
+def _check_pairs(count: int, what: str) -> None:
+    ceiling = get_settings().pairwise_max_items
+    if count > ceiling:
+        raise unprocessable(f"One pairwise comparison may hold at most {ceiling:,} {what} on this server.")
+
+
+def check_option_count(count: int, *, in_pairs: bool) -> None:
+    """Refuses more options than the server allows.
+
+    Args:
+        count: The options the comparison would have.
+        in_pairs: Whether a criterion compares them in pairs, which has a lower ceiling of its own.
+
+    Raises:
+        HTTPException: 422 naming the ceiling.
+    """
+    ceiling = get_settings().assessment_max_items
+    if count > ceiling:
+        raise unprocessable(f"A comparison may hold at most {ceiling:,} options on this server.")
+    if in_pairs:
+        _check_pairs(count, "options")
+
+
+def check_criterion_count(criteria: int, weighted: int, method: WeightingMethod) -> None:
+    """Refuses more criteria than the server allows.
+
+    Raises:
+        HTTPException: 422 naming the ceiling.
+    """
+    ceiling = get_settings().assessment_max_criteria
+    if criteria > ceiling:
+        raise unprocessable(f"A comparison may hold at most {ceiling:,} evaluation criteria on this server.")
+    if method is WeightingMethod.PAIRWISE:
+        _check_pairs(weighted, "criteria")
+
+
+def _count(db: Session, comparison_id: uuid.UUID) -> int:
+    return db.scalar(select(func.count()).select_from(ComparisonOption).where(ComparisonOption.comparison_id == comparison_id)) or 0
+
+
+def _values_of(criterion: ColumnElement[bool]) -> tuple[Any, Any]:
+    """Whether scores, and pairwise answers, exist for the criteria the condition selects, whoever gave them."""
+    ids = select(ComparisonCriterion.id).where(criterion)
+    return (
+        exists().where(
+            ComparisonScore.criterion_id.in_(ids), or_(ComparisonScore.score.is_not(None), ComparisonScore.result.is_not(None)),
+        ),
+        exists().where(ComparisonOptionJudgement.criterion_id.in_(ids)),
+    )
+
+
+def scoring_started(db: Session, comparison_id: uuid.UUID) -> bool:
+    """Whether any option has been scored or judged."""
+    return bool(db.scalar(select(or_(*_values_of(ComparisonCriterion.comparison_id == comparison_id)))))
+
+
+def note_weight_change(work: Work) -> None:
+    """Marks the comparison when scoring has started, so a reader sees that the weights changed afterwards."""
+    if scoring_started(work.db, work.comparison.id):
+        work.comparison.weights_changed_at = datetime.now(UTC)
+        work.comparison.weights_changed_by_id = work.actor.id
+
+
+def refresh_weights(work: Work, criteria: Sequence[ComparisonCriterion]) -> None:
+    """Derives the stored weights again where they come from an order or from pairwise answers.
+
+    Weights whose answers do not connect every criterion keep their last values, which no result uses until they do.
+    """
+    weighted = [c for c in criteria if c.kind is CriterionKind.WEIGHTED]
+    method = work.comparison.weighting_method
+    if not weighted or method is WeightingMethod.DIRECT:
+        return
+    if method is WeightingMethod.RANKED:
+        last = max((c.importance_rank or 0 for c in weighted), default=0) + 1
+        for criterion in weighted:
+            if criterion.importance_rank is None:
+                criterion.importance_rank = last
+        derived = {key: float(w) for key, w in rank_order_weights({str(c.id): c.importance_rank or last for c in weighted}).items()}
+    else:
+        keys = [str(c.id) for c in weighted]
+        result = matrix.judged(keys, matrix.weight_judgements(work.db, [c.id for c in weighted]))
+        if result is None or result.weights is None:
+            return
+        derived = result.weights
+    for criterion in weighted:
+        criterion.weight = (Decimal(str(derived[str(criterion.id)])) * 100).quantize(Decimal("0.000001"))
+    work.db.flush()
+
+
+# --- settings ---------------------------------------------------------------------------------------------------------
+
+
+def _stranded(work: Work, low: int, high: int) -> str | None:
+    """Names the scores a new scale leaves outside it, or `None`. While scores are withheld only their existence is said."""
+    outside = or_(ComparisonScore.score < low, ComparisonScore.score > high)
+    in_comparison = ComparisonCriterion.comparison_id == work.comparison.id
+    joined = select(func.count()).select_from(ComparisonScore).join(
+        ComparisonCriterion, ComparisonCriterion.id == ComparisonScore.criterion_id
+    )
+    found = work.db.scalar(joined.where(in_comparison, outside)) or 0
+    if not found:
+        return None
+    if matrix.is_withheld(work.comparison):
+        return "scores already given are outside it"
+    cells = work.db.execute(
+        select(ComparisonOption.label, ComparisonCriterion.label, ComparisonScore.score)
+        .join(ComparisonOption, ComparisonOption.id == ComparisonScore.option_id)
+        .join(ComparisonCriterion, ComparisonCriterion.id == ComparisonScore.criterion_id)
+        .where(in_comparison, outside)
+        .order_by(ComparisonOption.position, ComparisonCriterion.position, ComparisonScore.id).limit(_NAMED_CELLS)
+    ).all()
+    named = "; ".join(f"{audit_name(option)} under {audit_name(criterion)} ({score.normalize():f})" for option, criterion, score in cells)
+    more = f"; and {found - len(cells)} more" if found > len(cells) else ""
+    return f"these scores are outside it: {named}{more}"
+
+
+def update_scoring(work: Work, payload: ScoringUpdate) -> None:
+    """Changes the scale and the weighting method.
+
+    Changing to ranked weights starts from the order of the present weights, and changing to direct ones from their values.
+
+    Raises:
+        HTTPException: 422 for a scale without two points, one that leaves a score outside it, or more criteria than one
+            pairwise set may hold.
+    """
+    comparison = work.comparison
+    before = {
+        "scale_min": comparison.scale_min, "scale_max": comparison.scale_max, "weighting_method": comparison.weighting_method.value,
+    }
+    after = {
+        "scale_min": payload.scale_min, "scale_max": payload.scale_max, "weighting_method": payload.weighting_method.value,
+    }
+    if before == after:
+        return
+    if payload.scale_max <= payload.scale_min:
+        raise unprocessable("The highest score must be greater than the lowest.")
+    if (payload.scale_min, payload.scale_max) != (comparison.scale_min, comparison.scale_max):
+        stranded = _stranded(work, payload.scale_min, payload.scale_max)
+        if stranded is not None:
+            raise unprocessable(f"The scale cannot be changed to {payload.scale_min} to {payload.scale_max}, because {stranded}.")
+    comparison.scale_min, comparison.scale_max = payload.scale_min, payload.scale_max
+    if payload.weighting_method is not comparison.weighting_method:
+        criteria = matrix.criteria_of(work.db, comparison.id)
+        weighted = [c for c in criteria if c.kind is CriterionKind.WEIGHTED]
+        check_criterion_count(0, len(weighted), payload.weighting_method)
+        comparison.weighting_method = payload.weighting_method
+        if payload.weighting_method is WeightingMethod.RANKED:
+            places = {w: place for place, w in enumerate(sorted({c.weight for c in weighted}, reverse=True), 1)}
+            for criterion in weighted:
+                criterion.importance_rank = places[criterion.weight]
+        refresh_weights(work, criteria)
+        note_weight_change(work)
+    work.record("scoring_changed", {"before": before, "after": after})
+
+
+# --- criteria ---------------------------------------------------------------------------------------------------------
+
+
+def _weight_text(criterion: ComparisonCriterion) -> str:
+    return f"{criterion.weight.normalize():f}"
+
+
+def _binding(work: Work, sources: Collection[tuple[RecordRef, ArtefactSummary]]) -> bool:
+    """Whether a source is an approved requirement or an approved decision."""
+    for (artefact_type, _), summary in sources:
+        if artefact_type in _BINDING_TYPES:
+            approved = approved_states_in(work.db, summary.project_id or work.project.id, artefact_type)
+            if approved is not None and summary.status in approved:
+                return True
+    return False
+
+
+def _check_usable(criteria: Iterable[ComparisonCriterion]) -> None:
+    """Refuses weights that are all zero.
+
+    Raises:
+        HTTPException: 422.
+    """
+    try:
+        weight_shares({str(c.id): c.weight for c in criteria if c.kind is CriterionKind.WEIGHTED})
+    except AssessmentError as exc:
+        raise unprocessable(str(exc)) from exc
+
+
+def _check_method(work: Work, kind: CriterionKind, method: ScoreMethod) -> None:
+    if method is ScoreMethod.PAIRWISE:
+        if kind is CriterionKind.MANDATORY:
+            raise unprocessable("A mandatory criterion is passed or failed, so options cannot be compared in pairs under it.")
+        _check_pairs(_count(work.db, work.comparison.id), "options")
+
+
+def add_criterion(work: Work, payload: CriterionCreate) -> ComparisonCriterion:
+    """Adds a criterion last.
+
+    Raises:
+        HTTPException: 404 for a source the person may not view; 422 for no label and no source, weights that are all zero, a
+            method the kind cannot use, too long a text or too many criteria.
+    """
+    edits.check_markdown(payload.model_dump(include={"description"}), PART_MARKDOWN)
+    refs = [(s.type, s.id) for s in payload.sources]
+    seen = work.names.require(refs)
+    if payload.label is None and not refs:
+        raise unprocessable("A criterion needs a label or a source record.")
+    kind = payload.kind or (
+        CriterionKind.MANDATORY if payload.score_method is ScoreMethod.SCALE and _binding(work, seen.items()) else CriterionKind.WEIGHTED
+    )
+    _check_method(work, kind, payload.score_method)
+    criteria = matrix.criteria_of(work.db, work.comparison.id)
+    weighted = sum(c.kind is CriterionKind.WEIGHTED for c in criteria) + (kind is CriterionKind.WEIGHTED)
+    check_criterion_count(len(criteria) + 1, weighted, work.comparison.weighting_method)
+    if payload.weight is not None and work.comparison.weighting_method is not WeightingMethod.DIRECT:
+        raise unprocessable("These weights are calculated, so a criterion cannot be given one.")
+    criterion = ComparisonCriterion(
+        id=uuid.uuid4(), comparison_id=work.comparison.id, label=payload.label or work.names.label(seen[refs[0]])[:CRITERION_LABEL_LIMIT],
+        description=text_or_none(payload.description), kind=kind, score_method=payload.score_method,
+        weight=payload.weight if payload.weight is not None else Decimal(1), position=max((c.position for c in criteria), default=-1) + 1,
+        lowest_meaning=text_or_none(payload.lowest_meaning), highest_meaning=text_or_none(payload.highest_meaning), **work.stamp(),
+    )
+    if kind is CriterionKind.WEIGHTED and payload.weight is not None:
+        _check_usable([*criteria, criterion])
+    work.db.add(criterion)
+    work.db.flush()
+    refresh_weights(work, [*criteria, criterion])
+    if refs:
+        work.references(Role.SOURCE, {criterion.id: payload.sources})
+    note_weight_change(work)
+    work.record("criterion_added", {
+        "criterion": audit_name(criterion.label), "kind": kind.value, "score_method": payload.score_method.value,
+        "weight": _weight_text(criterion), "sources": len(refs),
+    })
+    return criterion
+
+
+def update_criterion(work: Work, criterion: ComparisonCriterion, payload: CriterionUpdate) -> None:
+    """Edits a criterion.
+
+    Raises:
+        HTTPException: 409 when a new kind or method cannot keep the values already given and the person did not ask for them
+            to be deleted; 404 for a source the person may not view; 422 as `add_criterion`.
+    """
+    edits.check_markdown(payload.model_dump(include={"description"}), PART_MARKDOWN)
+    db = work.db
+    method = payload.score_method if payload.kind is CriterionKind.WEIGHTED else ScoreMethod.SCALE
+    if payload.kind is CriterionKind.MANDATORY or criterion.score_method is not payload.score_method:
+        _check_method(work, payload.kind, payload.score_method)
+    values = {
+        "label": payload.label, "description": text_or_none(payload.description), "kind": payload.kind, "score_method": method,
+        "lowest_meaning": text_or_none(payload.lowest_meaning), "highest_meaning": text_or_none(payload.highest_meaning),
+    }
+    changed = sorted(key for key, value in values.items() if getattr(criterion, key) != value)
+    detail: dict[str, Any] = {"criterion": audit_name(criterion.label), "fields": changed}
+    reworked = {"kind", "score_method"} & set(changed)
+    after = {"kind": payload.kind.value, "score_method": method.value}
+    if reworked:
+        scored, answered = db.execute(select(*_values_of(ComparisonCriterion.id == criterion.id))).one()
+        if (scored or answered) and not payload.discard_scores:
+            raise conflict(
+                "This criterion has scores that its new kind or scoring method cannot keep. Ask for them to be deleted to change it."
+            )
+        db.execute(delete(ComparisonOptionJudgement).where(ComparisonOptionJudgement.criterion_id == criterion.id))
+        db.execute(delete(ComparisonScore).where(ComparisonScore.criterion_id == criterion.id))
+        detail |= {
+            "before": {key: getattr(criterion, key).value for key in sorted(reworked)},
+            "after": {key: value for key, value in after.items() if key in reworked}, "scores_deleted": bool(scored or answered),
+        }
+        note_weight_change(work)
+        if scored or answered:
+            work.comparison.weights_changed_at = datetime.now(UTC)
+            work.comparison.weights_changed_by_id = work.actor.id
+    for key in changed:
+        setattr(criterion, key, values[key])
+    if "kind" in reworked:
+        criteria = matrix.criteria_of(db, work.comparison.id)
+        check_criterion_count(0, sum(c.kind is CriterionKind.WEIGHTED for c in criteria), work.comparison.weighting_method)
+        refresh_weights(work, criteria)
+    if payload.sources is not None and work.references(Role.SOURCE, {criterion.id: payload.sources}):
+        detail["fields"] = [*changed, "sources"]
+    if detail["fields"]:
+        work.record("criterion_updated", detail)
+
+
+def remove_criterion(work: Work, criterion: ComparisonCriterion) -> None:
+    """Deletes a criterion with its scores and answers, and the links its sources made."""
+    rows = list(work.db.scalars(
+        select(ComparisonReference).where(ComparisonReference.criterion_id == criterion.id).order_by(ComparisonReference.id)
+    ))
+    note_weight_change(work)
+    work.notices += release_references(work.db, work.project, work.comparison, work.actor.id, Role.SOURCE, rows)
+    detail = {"criterion": audit_name(criterion.label), "kind": criterion.kind.value, "weight": _weight_text(criterion)}
+    work.db.delete(criterion)
+    work.db.flush()
+    refresh_weights(work, matrix.criteria_of(work.db, work.comparison.id))
+    work.record("criterion_removed", detail)
+
+
+def reorder(work: Work, table: type[ComparisonOption] | type[ComparisonCriterion], ids: Sequence[uuid.UUID]) -> None:
+    """Puts every option, or every criterion, in the order of `ids`.
+
+    Raises:
+        HTTPException: 409 when `ids` is not exactly the comparison's options or criteria.
+    """
+    found: Iterable[Any] = work.db.scalars(select(table).where(table.comparison_id == work.comparison.id))  # query-order-ok: a map
+    rows = {row.id: row for row in found}
+    if len(ids) != len(rows) or set(ids) != set(rows):
+        raise conflict("The list has changed since it was read. Reload it and set the order again.")
+    if all(rows[row_id].position == place for place, row_id in enumerate(ids)):
+        return
+    for place, row_id in enumerate(ids):
+        rows[row_id].position = place
+    work.record("options_reordered" if table is ComparisonOption else "criteria_reordered", {"count": len(ids)})
+
+
+# --- weights ----------------------------------------------------------------------------------------------------------
+
+
+def update_weights(work: Work, payload: WeightsUpdate) -> None:
+    """Sets weights, or places in the order of importance, of some or all weighted criteria.
+
+    Raises:
+        HTTPException: 404 for a criterion of another comparison; 409 when the weights come from pairwise answers; 422 for a
+            mandatory criterion, one named twice, a value the weighting method does not use, or weights that are all zero.
+    """
+    method = work.comparison.weighting_method
+    if method is WeightingMethod.PAIRWISE:
+        raise conflict("These weights come from pairwise judgements. Change the weighting method to set them directly.")
+    criteria = matrix.criteria_of(work.db, work.comparison.id)
+    by_id = {c.id: c for c in criteria}
+    if len({entry.criterion_id for entry in payload.weights}) != len(payload.weights):
+        raise unprocessable("A criterion is named more than once.")
+    before = {c.id: (_weight_text(c), c.importance_rank) for c in criteria}
+    for entry in payload.weights:
+        criterion = by_id.get(entry.criterion_id)
+        if criterion is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Evaluation criterion not found.")
+        if criterion.kind is CriterionKind.MANDATORY:
+            raise unprocessable(f'"{audit_name(criterion.label)}" is mandatory and has no weight.')
+        if method is WeightingMethod.DIRECT:
+            if entry.weight is None or entry.importance_rank is not None:
+                raise unprocessable("Each criterion needs a weight, because the weights are entered directly.")
+            if criterion.weight != entry.weight:
+                criterion.weight = entry.weight
+                for key, value in work.stamp().items():
+                    setattr(criterion, key, value)
+        else:
+            if entry.importance_rank is None or entry.weight is not None:
+                raise unprocessable("Each criterion needs a place in the order of importance, because the weights are ranked.")
+            if criterion.importance_rank != entry.importance_rank:
+                criterion.importance_rank = entry.importance_rank
+                for key, value in work.stamp().items():
+                    setattr(criterion, key, value)
+    if method is WeightingMethod.DIRECT:
+        _check_usable(criteria)
+    refresh_weights(work, criteria)
+    changes = [
+        {"criterion": audit_name(c.label), "from": before[c.id][0], "to": _weight_text(c)}
+        for c in criteria if (_weight_text(c), c.importance_rank) != before[c.id]
+    ]
+    if changes:
+        note_weight_change(work)
+        work.record("weights_changed", {"weighting_method": method.value, "changes": changes})
+
+
+# --- options ----------------------------------------------------------------------------------------------------------
+
+
+def _in_pairs(db: Session, comparison_id: uuid.UUID) -> bool:
+    """Whether a criterion of the comparison compares the options in pairs."""
+    return bool(db.scalar(select(exists().where(and_(
+        ComparisonCriterion.comparison_id == comparison_id, ComparisonCriterion.kind == CriterionKind.WEIGHTED,
+        ComparisonCriterion.score_method == ScoreMethod.PAIRWISE,
+    )))))
+
+
+def _room_for(work: Work, adding: int) -> int:
+    """The position of the first of `adding` new options.
+
+    Raises:
+        HTTPException: 422 when they are too many.
+    """
+    count, last = work.db.execute(
+        select(func.count(), func.max(ComparisonOption.position)).where(ComparisonOption.comparison_id == work.comparison.id)
+    ).one()
+    check_option_count(count + adding, in_pairs=_in_pairs(work.db, work.comparison.id))
+    return 0 if last is None else last + 1
+
+
+def _option_values(payload: OptionFields) -> dict[str, Any]:
+    edits.check_markdown(payload.model_dump(include={"description"}), PART_MARKDOWN)
+    return {
+        "description": text_or_none(payload.description), "supplier": payload.supplier, "external_reference": payload.external_reference,
+        "url": payload.url,
+    }
+
+
+def add_option(work: Work, payload: OptionCreate) -> ComparisonOption:
+    """Adds an option last.
+
+    Raises:
+        HTTPException: 404 for a record the person may not view; 422 for no label and no record, too long a text or too many
+            options.
+    """
+    values = _option_values(payload)
+    if payload.label is None and payload.record is None:
+        raise unprocessable("An option needs a label or a record.")
+    label = payload.label
+    if payload.record is not None:
+        ref = (payload.record.type, payload.record.id)
+        seen = work.names.require([ref])
+        label = label or work.names.label(seen[ref])
+    option = ComparisonOption(
+        id=uuid.uuid4(), comparison_id=work.comparison.id, label=label, position=_room_for(work, 1), **values,
+    )
+    work.db.add(option)
+    work.db.flush()
+    if payload.record is not None:
+        work.references(Role.OPTION, {option.id: [payload.record]})
+    work.record("option_added", {"option": audit_name(option.label), "names_record": payload.record is not None})
+    return option
+
+
+def add_options_from_records(work: Work, payload: OptionsFromRecords) -> tuple[list[ComparisonOption], int]:
+    """Adds one option for each record that is not an option already, named by the record's code and title and nothing else,
+    because a record's text may quote people.
+
+    Returns:
+        `(the options added, how many records were options already)`.
+
+    Raises:
+        HTTPException: 404 when any record is hidden from the person or does not exist, in which case none is added; 422 for
+            too many options.
+    """
+    refs = list(dict.fromkeys((r.type, r.id) for r in payload.records))
+    ceiling = get_settings().assessment_max_items
+    if len(refs) > ceiling:
+        raise unprocessable(f"A comparison may hold at most {ceiling:,} options on this server.")
+    seen = work.names.require(refs)
+    present = {
+        (record_type, record_id) for record_type, record_id in work.db.execute(  # query-order-ok: a set
+            select(ComparisonReference.record_type, ComparisonReference.record_id)
+            .join(ComparisonOption, ComparisonOption.id == ComparisonReference.option_id)
+            .where(ComparisonOption.comparison_id == work.comparison.id)
+        )
+    }
+    new = [ref for ref in refs if ref not in present]
+    if not new:
+        return [], len(refs)
+    first = _room_for(work, len(new))
+    options = [
+        ComparisonOption(id=uuid.uuid4(), comparison_id=work.comparison.id, label=work.names.label(seen[ref]), position=first + n)
+        for n, ref in enumerate(new)
+    ]
+    work.db.add_all(options)
+    work.db.flush()
+    work.references(Role.OPTION, {
+        option.id: [RecordRefIn(type=ref[0], id=ref[1])] for option, ref in zip(options, new, strict=True)
+    })
+    work.record("options_added", {"count": len(new), "record_types": sorted({ref[0] for ref in new})})
+    return options, len(refs) - len(new)
+
+
+def update_option(work: Work, option: ComparisonOption, payload: OptionUpdate) -> None:
+    """Edits an option. The record it names is kept unless the request says otherwise.
+
+    Raises:
+        HTTPException: 404 for a record the person may not view; 422 for too long a text.
+    """
+    values = {"label": payload.label, **_option_values(payload)}
+    changed = sorted(key for key, value in values.items() if getattr(option, key) != value)
+    detail: dict[str, Any] = {"option": audit_name(option.label), "fields": changed}
+    for key in changed:
+        setattr(option, key, values[key])
+    if "record" in payload.model_fields_set and work.references(
+        Role.OPTION, {option.id: [] if payload.record is None else [payload.record]}
+    ):
+        detail["fields"] = [*changed, "record"]
+    if detail["fields"]:
+        work.record("option_updated", detail)
+
+
+def remove_option(work: Work, option: ComparisonOption) -> None:
+    """Deletes an option with its scores, answers and files, and the link its record made."""
+    rows = list(work.db.scalars(
+        select(ComparisonReference).where(ComparisonReference.option_id == option.id).order_by(ComparisonReference.id)
+    ))
+    work.notices += release_references(work.db, work.project, work.comparison, work.actor.id, Role.OPTION, rows)
+    assets = list(work.db.scalars(
+        select(FileAsset).join(ComparisonFile, ComparisonFile.file_id == FileAsset.id)
+        .where(ComparisonFile.option_id == option.id).order_by(FileAsset.created_at, FileAsset.id)
+    ))
+    label = audit_name(option.label)
+    work.db.delete(option)
+    work.db.flush()
+    for asset in assets:
+        delete_file(work.db, asset)
+    work.record("option_removed", {"option": label, "files": len(assets)})

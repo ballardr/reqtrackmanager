@@ -289,10 +289,7 @@ def _announce(
     db: Session, owner: RecordOwner, artefact_type: str, record_id: uuid.UUID,
     kind: Literal["withdrawn", "reinstated"], summary: str, user: User,
 ) -> None:
-    """Tells the modules a record changed state (`services.artefact_changes`); a record the organisation owns has no
-    project to name, so it announces nothing."""
-    if owner.project_id is None:
-        return
+    """Tells the modules a record changed state (`services.artefact_changes`)."""
     notify_artefact_changed(db, ArtefactChange(
         artefact_type=artefact_type, artefact_id=record_id, project_id=owner.project_id,
         kind=kind, summary=summary, actor_id=user.id,

@@ -2,15 +2,16 @@
 Module: modules.decisions.comparisons.export
 
 The options comparison part of the organisation and project bundles: the comparison types, the project's setting, and the
-comparisons with their attached files, tags, places, review dates, references and links.
+comparisons with their parts, attached files, tags, places, review dates, references and links.
 
 Design decisions:
 - The status and the conclusion are imported as exported, because a bundle is a backup. The approver and the person who
   concluded travel by e-mail address; one the target cannot match is left empty with a warning.
 - Types travel by name and people as principals; a code is information only and an import numbers afresh.
 - An instant travels in UTC and a due date as a plain date.
+- Options, criteria, scores and pairwise answers are written by `part_export`.
 
-Dependencies: `services.bundle_common`, `services.vocabulary_bundle`, `service`.
+Dependencies: `part_export`, `services.bundle_common`, `services.vocabulary_bundle`, `service`.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from app.models.assessment import ScoringMode, WeightingMethod
 from app.models.file import FileAsset
 from app.models.project import Project
 from app.models.user import User
-from app.modules.decisions.comparisons import service
+from app.modules.decisions.comparisons import part_export, service
 from app.modules.decisions.comparisons.enums import ComparisonStatus
 from app.modules.decisions.comparisons.models import ComparisonFile, OptionsComparison, ProjectComparisonSettings
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE
@@ -77,7 +78,9 @@ def export_project(db: Session, project: Project, assets: dict[uuid.UUID, FileAs
     prime_record_placements(db, COMPARISON_ARTEFACT_TYPE, ids)
     prime_record_reviews(db, COMPARISON_ARTEFACT_TYPE, ids)
     prime_record_references(db, COMPARISON_ARTEFACT_TYPE, ids)
-    prime_file_links(db, ComparisonFile, "comparison_id", ids)
+    of_the_whole = ComparisonFile.option_id.is_(None)
+    prime_file_links(db, ComparisonFile, "comparison_id", ids, only=of_the_whole)
+    parts = part_export.export_parts(db, project, records, assets)
     setting = db.scalar(select(ProjectComparisonSettings).where(ProjectComparisonSettings.project_id == project.id))
     return {
         TYPES_KEY: export_project_list(db, project, service.COMPARISON_TYPES),
@@ -100,7 +103,8 @@ def export_project(db: Session, project: Project, assets: dict[uuid.UUID, FileAs
                 "placements": record_placements(db, COMPARISON_ARTEFACT_TYPE, c.id),
                 "review": record_review_entry(db, COMPARISON_ARTEFACT_TYPE, c.id),
                 "external_references": record_references(db, COMPARISON_ARTEFACT_TYPE, c.id),
-                "attachments": export_file_links(db, ComparisonFile, "comparison_id", c.id, assets),
+                "attachments": export_file_links(db, ComparisonFile, "comparison_id", c.id, assets, only=of_the_whole),
+                **parts[c.id],
             }
             for c in records
         ],
@@ -109,7 +113,8 @@ def export_project(db: Session, project: Project, assets: dict[uuid.UUID, FileAs
 
 
 def reset_for_template(data: dict[str, Any]) -> None:
-    """Turns the comparisons of a project template into fresh drafts: no due date, conclusion or approval."""
+    """Turns the comparisons of a project template into fresh drafts: no due date, conclusion or approval. The options, criteria,
+    weights and scores stay, because a template may hold them on purpose."""
     fresh_drafts(
         data.get(RECORDS_KEY) or [], status=ComparisonStatus.DRAFT.value,
         clear=(
@@ -119,6 +124,7 @@ def reset_for_template(data: dict[str, Any]) -> None:
     )
     for entry in data.get(RECORDS_KEY) or []:
         entry["rescored_after_opening"] = False
+        part_export.reset_parts(entry)
 
 
 def _actor(users: UserResolver, entry: dict[str, Any], name: str, context: str) -> uuid.UUID | None:
@@ -154,6 +160,7 @@ def import_project(
     db.flush()
 
     by_ref: dict[str, uuid.UUID] = {}
+    parts = part_export.PartImport(db, project, file_bytes_by_ref, current_user, users, warnings)
     for entry in entries:
         context = f"Options comparison {entry['ref']}"
         creator_id = users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
@@ -205,6 +212,8 @@ def import_project(
             entries=entry.get("attachments", []), file_bytes_by_ref=file_bytes_by_ref, current_user=current_user,
             users=users, context=context,
         )
+        parts.restore(comparison, entry, context)
+    parts.finish()
     import_artefact_links(
         db, project, data.get(LINKS_KEY) or [], {COMPARISON_ARTEFACT_TYPE: by_ref}, current_user, users, warnings,
         context="Options comparisons",

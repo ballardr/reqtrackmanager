@@ -29526,3 +29526,66 @@ flowchart LR
 | Storybook guards for record addresses and link creators | 24 passed |
 | `mypy`, `ruff`, comment style, document links, query order, governed records, create forms, interface coverage | No findings |
 | Full backend, Storybook and Playwright suites | Not run; they belong to the local CI review |
+
+## Options comparison: options, criteria, scores, ranking and reassessment (2026-12-31)
+
+A comparison has its parts: options, evaluation criteria, weights, scores, pairwise answers and the records they name, with totals, ranks and sensitivity calculated on each read. They have an API and no screen yet.
+
+```mermaid
+flowchart LR
+    REC["Edit of any registered record"] --> CC["content_changes<br/>(before the commit)"]
+    CC -- "which of these do you rest on?" --> DEP["artefact_dependents"]
+    DEP -- "only those" --> HOOK["on_artefact_changed"]
+    HOOK --> CMP["Comparison:<br/>scores need reassessment"]
+    HOOK --> RSK["Risk:<br/>verdict needs reassessment"]
+```
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| An edit of the title or descriptive text of any registered type is announced, and scores that rest on the record are marked. Risk treatment verdicts that rest on it are marked too, and their owners notified | A mark that worked for requirements only would leave most scores silently out of date | User |
+| Where a project requires a change request to link an approved requirement, a comparison may still name it. No link is created and the response says so. A link refused by a governance rule is treated the same way | Naming a record in a comparison does not change the record, and the link rule is not bypassed | User (change request), Agent (governance rule, by the same reasoning) |
+| Content changes are read from the database session and announced in the same transaction, with one question per module | No edit path can be left out, a change and its marks are stored together, and an import costs what one edit costs | Agent |
+| Every write to a part locks the comparison and raises its version. Only a write of a whole set (settings, weights, an order) must quote the version | Two people may score different cells at once; two people replacing one set may not | Agent |
+| One request writes at most 1,000 values | One request must not hold the lock for long | Agent |
+| Options judged in pairs: the largest connected group is scored against its best, and the others are incomplete | An added option must not remove every other option's result | Agent |
+| Weights judged in pairs give no total until every weighted criterion is connected | A missing weight belongs in every total | Agent |
+| Derived weights are stored as percentages. A change to ranked starts from the present order, and a change to direct from the derived values | Changing the method must not lose work | Agent |
+| Changing a criterion's kind or method deletes its scores only with explicit consent. A scale that would strand scores is refused with the cells named. A total weight of zero is refused | A score must always mean something | Agent |
+| A record the reader may not view is only counted. An editor who cannot see a source or evidence keeps it when changing the others | Nothing is disclosed, and nothing is removed unknowingly | Agent |
+| One link stands for all references in one role to one record. Evidence creates no link, and a link a person made is never removed | A record used in many cells would otherwise have many links | Agent |
+| Scores are marked in every state. Confirming one is allowed after conclusion or approval and does not change the version | A Decision may rest on them, and confirming changes no content | Agent |
+| Agreed scores cannot be written, and nothing is calculated, while evaluators' scores are withheld | A total or a missing cell would disclose them | Agent |
+| Bundle: parts refer to each other by position and to records by portable key. An unresolved record is left out with a warning, and withheld scores are never exported. A template keeps scores and clears marks, recommendations and who recorded them | The existing bundle rules, applied to parts | Agent |
+| A copy takes settings, options, criteria, weights and the records the person may view, and no scores, answers or files. Pairwise weights become direct weights | A copy is a new assessment, and the pairwise answers are not copied | Agent |
+| A baseline keeps the whole matrix without people or identifiers, and named records as type and code. It needs the right to manage comparisons | A baseline is kept for good, so it holds nothing that may have to be erased | Agent |
+| `ASSESSMENT_MAX_ITEMS` (1,500) and `ASSESSMENT_MAX_CRITERIA` (100) apply to the API, to bulk additions and to imports | One request or file must not exhaust the server | User (configurable, 1,500), Agent (criteria figure) |
+
+**Access review.** Identified: a part of another comparison or project; a named record the reader may not view; a file of an option read elsewhere; a write after conclusion; withheld scores reached through a total, bundle or audit event; personal data that outlives an erasure; an unsafe address. Each is tried by `test_comparison_matrix.py` or `test_comparison_references.py`. Remediated:
+
+| Found | Fix |
+| --- | --- |
+| Erasing a Stakeholder would have left the name in the comparison: in the reference, in an option or criterion named after the record, in audit events and in baselines | On deletion for good only the code stays. Audit events and baselines hold the code from the start |
+| Findings, engagements, workflows, steps, connections, diagrams and diagram states were deleted for good without telling other modules, so a reference to one could not be cleared. This defect was in released code | Each deletion calls `notify_record_deleted` |
+
+Two limits are accepted. Text that a person typed, such as a rationale that names someone, is not rewritten by an erasure. An option added from a record takes the record's code and title as its name, so everyone who reads the comparison reads that title; the person adding it must be able to view the record.
+
+**Performance.** Reading a page of options with its ranking runs the same number of statements for 3 options by 2 criteria as for 1,500 by 50, and writing many cells the same number as writing one. Tests hold both.
+
+**Asking before calling.** A withdrawal or a requirement edit called every module's hook inside a savepoint. Each module is now asked first whether anything rests on the record, which replaces six statements with two where nothing does. An edit of text costs the same two statements, one for Risk Management and one for Decision Management, so the ceilings of an action edit and a workflow step edit rise by one, to 24 and 34. No other ceiling changes.
+
+**Other defects found.**
+
+- In released code, the interface coverage report counted some routes as having a screen when none had one. An address with a fixed word where the route takes a value and an unknown value where the route has a fixed word was accepted as a match, and an apostrophe in displayed text hid the addresses after it. With both corrected, 21 routes had neither a screen nor a declaration: 17 are for API and agent clients and are declared with their reason, and 4 are comparison routes awaiting their screens. No route that people need was missing a screen.
+- A requirement version made by an approved change request names that request, and the first form of the content announcement would have reported it as an edit of the request. A version table speaks only for the record whose versions it numbers. This was found before release.
+- The Required approvals check of a baseline judged requirements only, so a baseline that holds comparisons would have accepted an unapproved one in silence. The check covers every type with an approval gate and reads what counts as approved from the type's lifecycle and the project's setting. A stage baseline approves requirements only, so the other records must already be approved.
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| Migration 0261 up, down and up on a temporary database, then `alembic check` | Pass, no drift |
+| Decision Management and 40 registry-wide, bundle, baseline and search test files | 1,007 passed, 9 failed. Each cause is corrected and those tests pass |
+| Compliance, Risk Management, scaling shapes and the dataset generator, with the corrected files | 775 passed, 3 failed, corrected the same way |
+| Architecture, Workflow Capture, Stakeholders, Traceability, links, requirements, change requests and seeds | 3,515 passed, 1 skipped, 2 failed: the reader list of links, reviewed and extended, and the baseline check above |
+| `mypy`, `ruff`, comment style, document links, query order, governed records, interface coverage | No findings |
+| Full backend, Storybook and Playwright suites | Not run; they belong to the local CI review |

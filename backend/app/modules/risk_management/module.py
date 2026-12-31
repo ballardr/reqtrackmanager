@@ -30,6 +30,7 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    RecordRef,
     SeedHook,
     with_mcp_parts,
 )
@@ -128,6 +129,14 @@ def resolve_file_owner_project_id(db: Session, file_id: UUID) -> UUID | None:
     return resolve_risk_file_project_id(db, file_id)
 
 
+def _artefact_dependents(db: Session, refs: set[RecordRef]) -> set[RecordRef]:
+    """`ModuleDefinition.artefact_dependents`: the records an effective treatment verdict rests on; imported lazily like
+    `get_router`."""
+    from app.modules.risk_management.alerts import artefact_dependents
+
+    return artefact_dependents(db, refs)
+
+
 def _on_artefact_changed(db: Session, change: ArtefactChange) -> None:
     """`ModuleDefinition.on_artefact_changed`: flags treatment verdicts resting on
     the changed artefact for reassessment; imported lazily like `get_router`."""
@@ -217,6 +226,7 @@ MODULE_DEFINITION = ModuleDefinition(
     ),
     notification_types=NOTIFICATION_TYPES,
     on_artefact_changed=_on_artefact_changed,
+    artefact_dependents=_artefact_dependents,
     review_adapters={RISK_ARTEFACT_TYPE: RISK_REVIEW_ADAPTER},
     principal_references=_principal_references(),
     mcp_tools=build_mcp_tools(),

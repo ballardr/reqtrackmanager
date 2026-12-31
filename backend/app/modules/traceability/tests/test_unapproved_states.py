@@ -8,6 +8,7 @@ import uuid
 
 from app.modules.traceability.tests.test_configuration_requirements import _set_profile
 from app.modules.traceability.tests.test_configuration_settings import _setting
+from app.modules.traceability.tests.test_governance_baseline_policy import _set_project, _settings
 from app.modules.traceability.tests.test_governance_profiles import _create
 from app.modules.traceability.tests.test_traceability_rules import _add_rule, _body, _project_url, _world
 from tests.conftest import auth_headers
@@ -94,3 +95,25 @@ def test_a_stricter_project_meets_a_profile_that_accepts_concluded(client, admin
     _set_profile(client, e.token, e.org_id, profile["id"], [_setting(SETTING, "concluded_or_approved", "lock")])
     e.ok(e.counts(False))
     e.ok(e.counts(True))
+
+
+def test_a_baseline_that_requires_approvals_holds_only_comparisons_that_count_as_approved(client, admin_token):
+    e = Evidence(client, admin_token, "Unapproved Baseline Org")
+    _set_project(client, e.token, e.pid, _settings(checks=["traceability:required_approvals"], stage=False, manual=True))
+
+    def refusal() -> list[dict]:
+        resp = client.post(
+            f"/api/v1/projects/{e.pid}/baselines", json={"label": uuid.uuid4().hex, "item_types": [TYPE]}, headers=e.headers,
+        )
+        assert resp.status_code in (201, 409), resp.text
+        return resp.json()["detail"]["failures"] if resp.status_code == 409 else []
+
+    assert [(f["code"], f["message"]) for f in refusal()] == [("MCA-001", "The record is not approved (status draft).")]
+    e.move("start", "conclude")
+    assert len(refusal()) == 1
+    e.ok(e.counts(True))
+    assert refusal() == []
+    e.ok(e.counts(False))
+    assert len(refusal()) == 1
+    e.move("approve")
+    assert refusal() == []

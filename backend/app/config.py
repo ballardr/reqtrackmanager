@@ -114,6 +114,9 @@ class Settings(BaseSettings):
             upgraded deployment starts with no limit.
         pairwise_max_items: The most items one set of pairwise judgements may compare (`services.pairwise`). A safety
             ceiling, not a product rule: the calculation grows with the cube of the number of items.
+        assessment_max_items / assessment_max_criteria: The most items one structured assessment may hold (the options of an
+            options comparison), and the most criteria they are scored against. A safety ceiling, not a product rule: it
+            keeps one request or import from taking the server's memory.
         heavy_work_wait_seconds: How long a request waits for a place when its organisation is at that limit, before it is
             answered 429 (`services.heavy_work`).
         report_run_record_retention_days: How long the provenance row of a custom report run is kept
@@ -325,6 +328,8 @@ class Settings(BaseSettings):
     default_organization_work_limit: int = Field(default=2, ge=0)
     heavy_work_wait_seconds: float = Field(default=5.0, ge=0)
     pairwise_max_items: int = Field(default=200, ge=2)
+    assessment_max_items: int = Field(default=1500, ge=1)
+    assessment_max_criteria: int = Field(default=100, ge=1)
     two_factor_max_failed_attempts: int = 5
     two_factor_lockout_minutes: int = 15
     force_password_change_on_admin_set: bool = True

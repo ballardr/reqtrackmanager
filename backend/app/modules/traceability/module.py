@@ -335,7 +335,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         BaselineCheckProvider(
             key=baseline_checks.REQUIRED_APPROVALS_KEY, name="Required approvals",
-            artefact_types=baseline_checks.APPROVAL_CHECKED_TYPES, check=baseline_checks.check_required_approvals,
+            artefact_types=(), check=baseline_checks.check_required_approvals,
             sub_component=BASELINE_POLICIES,
         ),
         BaselineCheckProvider(

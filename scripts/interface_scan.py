@@ -193,8 +193,10 @@ def _literals_in(region: str) -> list[str]:
             index = end + 1
         elif char in "\"'":
             end = region.find(char, index + 1)
-            if end == -1:
-                break
+            line_end = region.find("\n", index)
+            if end == -1 or -1 < line_end < end:
+                index += 1  # an apostrophe in displayed text: a quoted string ends on its own line
+                continue
             body = region[index + 1 : end]
             if body.startswith("/") and " " not in body:
                 found.append(body)
@@ -656,7 +658,8 @@ def match_tier(pattern: str, backend_path: str) -> str | None:
 
     A backend `{param}` segment matches any frontend segment. A frontend `{}` segment (an unknown value)
     against a backend literal segment is `dynamic`; a pattern with an unknown prefix matches the tail of the
-    backend path and is `suffix`.
+    backend path and is `suffix`. A pattern that leaves a literal segment of the route unknown and also names a word
+    where the route takes a value (`/{}/comments/{}/reaction` against `/options/{id}`) calls another route: no match.
     """
     front = [s for s in pattern.strip("/").split("/") if s != ""]
     back = [
@@ -678,10 +681,13 @@ def match_tier(pattern: str, backend_path: str) -> str | None:
             return None
         aligned = back
     tier = "suffix" if unknown_prefix else "exact"
+    word_for_value = any(b.startswith("{") and "{}" not in f for f, b in zip(front, aligned))
     for f_seg, b_seg in zip(front, aligned):
         if b_seg.startswith("{"):
             continue
         if f_seg == "{}":
+            if word_for_value:
+                return None
             tier = "dynamic" if tier == "exact" else tier
             continue
         if "{}" in f_seg:

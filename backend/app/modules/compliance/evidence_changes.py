@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.compliance.models import ARTEFACT_TYPE_EVIDENCE, ComplianceEvidence
 from app.modules.compliance.service import find_pcrs_linked_to_evidence, invalidate_approval_if_in_flight
-from app.modules.registry import ArtefactChange
+from app.modules.registry import ArtefactChange, RecordRef
 from app.services.audit import log_event
 
 
@@ -57,6 +57,11 @@ def invalidate_approvals_supported_by_evidence(
         _notify_approval_invalidated(db, project_id, pcr, actor_id=actor_id)
 
 
+def artefact_dependents(_db: Session, refs: set[RecordRef]) -> set[RecordRef]:
+    """`ModuleDefinition.artefact_dependents`: the pieces of evidence among `refs`, whose withdrawal invalidates approvals."""
+    return {ref for ref in refs if ref[0] == ARTEFACT_TYPE_EVIDENCE}
+
+
 def on_artefact_changed(db: Session, change: ArtefactChange) -> None:
     """Invalidates the approvals that rest on a piece of evidence that has just been withdrawn.
 
@@ -70,5 +75,5 @@ def on_artefact_changed(db: Session, change: ArtefactChange) -> None:
     evidence = db.get(ComplianceEvidence, change.artefact_id)
     if evidence is not None:
         invalidate_approvals_supported_by_evidence(
-            db, change.project_id, evidence, change.actor_id, reason="evidence_archived",
+            db, evidence.project_id, evidence, change.actor_id, reason="evidence_archived",
         )

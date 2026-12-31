@@ -19,14 +19,14 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2138 | 2042 | 74 | 22 | 0 |
+| Operations | 2162 | 2022 | 90 | 50 | 0 |
 | Settings fields | 337 | 336 | 0 | 0 | 1 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
 | Module roles | 46 | 46 | 0 | 0 | 0 |
 | Lifecycle types | 24 | 24 | 0 | 0 | 0 |
 | Record-type capabilities | 145 | 145 | 0 | 0 | 0 |
 
-Match tiers of the 2042 reachable operations: exact 1714, literal 25, catalogue 68, dynamic 183, suffix 52. 1517 of 1546 frontend files are loadable from `main.tsx`; 1965 of 1971 API calls are live.
+Match tiers of the 2022 reachable operations: exact 1714, literal 27, catalogue 71, dynamic 175, suffix 35. 1517 of 1546 frontend files are loadable from `main.tsx`; 1965 of 1971 API calls are live.
 
 How to read the tiers: `exact` resolves the whole request path of a call; `literal` is a full path named in a file
 that makes calls of that verb, without the call itself being read (an address held in an object); `dynamic` has a
@@ -42,11 +42,11 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 | architecture | 188 | 186 | 2 | 0 | 0 |
 | compliance | 124 | 113 | 11 | 0 | 0 |
 | context_strategy | 146 | 146 | 0 | 0 | 0 |
-| core | 1091 | 1040 | 38 | 13 | 0 |
-| decisions | 37 | 26 | 2 | 9 | 0 |
+| core | 1091 | 1024 | 52 | 15 | 0 |
+| decisions | 61 | 24 | 2 | 35 | 0 |
 | product_feedback | 58 | 56 | 2 | 0 | 0 |
 | risk_management | 33 | 31 | 2 | 0 | 0 |
-| stakeholders | 213 | 202 | 11 | 0 | 0 |
+| stakeholders | 213 | 200 | 13 | 0 | 0 |
 | traceability | 129 | 127 | 2 | 0 | 0 |
 | workflow_capture | 119 | 115 | 4 | 0 | 0 |
 
@@ -62,20 +62,39 @@ None.
 | `core: /orgs/*/module-role-links/{}/{}` (PUT) | 1 | The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens. |
 | `core: /orgs/*/modules/decisions/comparison-types` (GET, POST) | 2 | The organisation's comparison types have no settings panel yet; they are managed through the API. |
 | `core: /orgs/*/modules/decisions/comparison-types/{}` (DELETE, PATCH) | 2 | The organisation's comparison types have no settings panel yet; they are managed through the API. |
+| `core: /orgs/*/modules/decisions/comparison-types/{}/move` (POST) | 1 | The organisation's comparison types have no settings panel yet; they are managed through the API. |
 | `core: /projects/*/module-role-links` (GET) | 1 | The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens. |
 | `core: /projects/*/module-role-links/{}/{}` (PUT) | 1 | The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens. |
 | `core: /projects/*/modules/decisions/comparison-types` (POST) | 1 | The project's comparison types have no settings panel yet; they are managed through the API. |
 | `core: /projects/*/modules/decisions/comparison-types/hidden` (GET) | 1 | The project's comparison types have no settings panel yet; they are managed through the API. |
 | `core: /projects/*/modules/decisions/comparison-types/restore` (POST) | 1 | The project's comparison types have no settings panel yet; they are managed through the API. |
 | `core: /projects/*/modules/decisions/comparison-types/{}` (DELETE, PUT) | 2 | The project's comparison types have no settings panel yet; they are managed through the API. |
+| `core: /projects/*/modules/decisions/comparison-types/{}/move` (POST) | 1 | The project's comparison types have no settings panel yet; they are managed through the API. |
 | `decisions: /projects/*/modules/decisions/comparisons` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}` (PUT) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/approve` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/conclude` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/criteria` (GET, POST) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/order` (PUT) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}` (DELETE, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}/judgements` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/files` (GET, POST) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/files/{}` (DELETE) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/options` (GET, POST) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/options/from-records` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/options/order` (PUT) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/options/{}` (DELETE, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/options/{}/files` (GET, POST) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/options/{}/files/{}` (DELETE) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/ranking` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/reopen` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/return` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/scores` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/scores/confirm` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/scoring` (PUT) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/start` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/weight-judgements` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/weights` (PUT) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 
 ## Not for people
 
@@ -96,22 +115,36 @@ None.
 | `compliance: /projects/*/modules/compliance/project-compliance/{}/requirements/{}/required-action-assessments/{}/evidence` (GET) | 1 | Read of the organisation tier; the screens read the same data through the global compliance routes. |
 | `core: /auth/media-token` (POST) | 1 | Called by the API client itself to sign file addresses; no screen calls it. |
 | `core: /auth/oidc/callback` (GET) | 1 | Redirect target of the identity provider; the sign-in screen starts the flow and receives its result. |
-| `core: /files/{}` (GET) | 1 | Served to the browser as an image, download or attachment address, never read as data by a screen. |
 | `core: /health` (GET) | 1 | Probe read by the container health check and the Prometheus scrape. |
 | `core: /metrics` (GET) | 1 | Probe read by the container health check and the Prometheus scrape. |
+| `core: /orgs/*/artefacts/{}/{}/archive` (POST) | 1 | The released call, kept for API and agent clients; people withdraw the record with a reason. |
+| `core: /orgs/*/custom-roles/{}` (GET) | 1 | One custom role for API clients; the settings screen reads every role of the organisation in one list. |
 | `core: /orgs/*/people/me` (GET) | 1 | The signed-in person's identifier and handle in an organisation, read by the agent tools; screens read the person from the session. |
+| `core: /orgs/*/records/by-code/{}` (GET) | 1 | Finds a record by its qualified code for the agent tools; people use the search. |
 | `core: /orgs/*/report-packs/{}/versions/{}` (GET) | 1 | One saved version of a report pack with its definition, for API clients; the pack page lists the versions and opens the current one. |
 | `core: /orgs/*/scoring-schemes` (GET) | 1 | Every scoring scheme of an organisation in one read, for API clients; each settings screen reads the one scheme it shows. |
 | `core: /orgs/*/service-users` (GET) | 1 | The service users on their own, for API clients; people find them in the organisation's user list, marked as service users. |
+| `core: /projects/*/actions/{}/archive` (POST) | 1 | The released call, kept for API and agent clients; people withdraw the action with a reason. |
+| `core: /projects/*/actions/{}/unarchive` (POST) | 1 | The released call, kept for API and agent clients; people reinstate the action. |
+| `core: /projects/*/artefacts/{}` (POST) | 1 | Creates a record of any type for the agent tools; each type has its own create form. |
 | `core: /projects/*/artefacts/{}/expectations` (GET) | 1 | What a project expects of a record, read by the agent tools before they create or change one; screens show it as each field and check. |
+| `core: /projects/*/artefacts/{}/{}/archive` (POST) | 1 | The released call, kept for API and agent clients; people withdraw the record with a reason. |
 | `core: /projects/*/artefacts/{}/{}/page-panels` (GET) | 1 | Requested by the page loader for every record page; the page's components are answered from it by their own addresses. |
+| `core: /projects/*/artefacts/{}/{}/tags` (POST) | 1 | Adds one tag, for API and agent clients; the record page saves the whole set of tags. |
+| `core: /projects/*/artefacts/{}/{}/tags/{}` (DELETE) | 1 | Removes one tag, for API and agent clients; the record page saves the whole set of tags. |
+| `core: /projects/*/change-requests/{}/withdraw` (POST) | 1 | The released call, kept for API and agent clients; people abandon the change request with a reason. |
 | `core: /projects/*/configuration` (GET) | 1 | One read of a project's effective configuration for API and agent clients; each section is shown and edited on its own settings screen. |
 | `core: /projects/*/files` (GET) | 1 | A plain list of a project's files for API clients; the Files screen reads the same files through the search route, with filters and paging. |
+| `core: /projects/*/materialize-inherited-access/group/{}` (POST) | 1 | Converts one group's inherited access, for API clients; the member list converts a person's access or everyone's. |
 | `core: /projects/*/metrics` (GET) | 1 | The project overview counts for API clients; the overview screen reads the same counts through its dashboard metrics route. |
+| `core: /projects/*/modules/{}/enablement` (GET) | 1 | One module's state for API clients; the Modules screen reads every module of the project in one list. |
 | `core: /projects/*/people` (GET) | 1 | The project's members and groups for the agent tools; screens read members and groups through their own routes and the principal picker. |
 | `core: /projects/*/people/assignees` (GET) | 1 | The principals a record accepts as owner or assignee, read by the agent tools; screens offer the same choices through the principal picker. |
 | `core: /projects/*/records/by-external-reference` (GET) | 1 | The records that carry an outside key, for an integration; people find them with the external reference filter and the search. |
 | `core: /projects/*/report-packs/{}/versions/{}` (GET) | 1 | One saved version of a report pack with its definition, for API clients; the pack page lists the versions and opens the current one. |
+| `core: /projects/*/requirements/{}/links` (POST) | 1 | A typed create for API and agent clients; people link through the shared Links panel. |
+| `core: /projects/*/requirements/{}/links/{}` (DELETE) | 1 | A typed removal for API and agent clients; people remove links in the shared Links panel. |
+| `core: /projects/*/requirements/{}/unarchive` (POST) | 1 | The released call, kept for API and agent clients; people reinstate the requirement. |
 | `core: /projects/*/tags/records` (GET) | 1 | Records of any type with a tag, for API and agent clients; people find tagged records through each list's tag filter and the search. |
 | `core: /scim/v2/Groups` (GET, POST) | 2 | Inbound provisioning by an identity provider over SCIM; no person calls it. |
 | `core: /scim/v2/Groups/{}` (DELETE, GET, PATCH, PUT) | 4 | Inbound provisioning by an identity provider over SCIM; no person calls it. |
@@ -135,9 +168,11 @@ None.
 | `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/retire` (POST) | 1 | Superseded by the lifecycle track and Withdraw; kept for API and MCP clients. |
 | `stakeholders: /projects/*/modules/stakeholders/needs/{}/retire` (POST) | 1 | Superseded by the lifecycle track and Withdraw; kept for API and MCP clients. |
 | `stakeholders: /projects/*/modules/stakeholders/personas/{}/relationships` (GET, POST) | 2 | Typed convenience read for API and agent clients; the record page links through the shared Links panel. |
+| `stakeholders: /projects/*/modules/stakeholders/personas/{}/relationships/{}` (DELETE) | 1 | Typed convenience removal for API and agent clients; the record page removes links in the shared Links panel. |
 | `stakeholders: /projects/*/modules/stakeholders/personas/{}/retire` (POST) | 1 | Superseded by the lifecycle track and Withdraw; kept for API and MCP clients. |
 | `stakeholders: /projects/*/modules/stakeholders/stakeholders/{}/groups` (GET) | 1 | The stakeholder's groups for API and agent clients; the record carries its groups, and the page sets them through the groups field. |
 | `stakeholders: /projects/*/modules/stakeholders/stakeholders/{}/relationships` (GET, POST) | 2 | Typed convenience read for API and agent clients; the record page links through the shared Links panel. |
+| `stakeholders: /projects/*/modules/stakeholders/stakeholders/{}/relationships/{}` (DELETE) | 1 | Typed convenience removal for API and agent clients; the record page removes links in the shared Links panel. |
 | `stakeholders: /projects/*/modules/stakeholders/stakeholders/{}/retire` (POST) | 1 | Superseded by the lifecycle track and Withdraw; kept for API and MCP clients. |
 | `traceability: /orgs/*/modules/traceability/profiles/{}/rules/{}` (GET) | 1 | One rule of a profile for API clients; the profile's rule list returns each rule in full. |
 | `traceability: /projects/*/modules/traceability/definition-status` (GET) | 1 | The module's twin of the core definition-status read, kept for the agent tools; screens read the core route. |

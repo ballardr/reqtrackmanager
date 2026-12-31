@@ -46,6 +46,12 @@ NO_SCREEN: dict[str, str] = {
     "POST /api/v1/projects/{project_id}/modules/stakeholders/stakeholders/{stakeholder_id}/relationships": (
         "Typed convenience create for API and agent clients; the record page links through the shared Links panel."
     ),
+    "DELETE /api/v1/projects/{project_id}/modules/stakeholders/personas/{persona_id}/relationships/{link_id}": (
+        "Typed convenience removal for API and agent clients; the record page removes links in the shared Links panel."
+    ),
+    "DELETE /api/v1/projects/{project_id}/modules/stakeholders/stakeholders/{stakeholder_id}/relationships/{link_id}": (
+        "Typed convenience removal for API and agent clients; the record page removes links in the shared Links panel."
+    ),
     "GET /api/v1/projects/{project_id}/modules/stakeholders/stakeholders/{stakeholder_id}/groups": (
         "The stakeholder's groups for API and agent clients; the record carries its groups, and the page sets them through the groups field."
     ),

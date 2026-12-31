@@ -68,6 +68,8 @@ DECISION_LINK_PERMISSION = encode_permission(DECISION_ARTEFACT_TYPE, PermissionL
 # Decisions.
 COMPARISON_ARTEFACT_TYPE = "options_comparison"
 COMPARISON_LEAD_ROLE = "comparison_lead"
+EVALUATES_LINK_TYPE_FORWARD_NAME = "Evaluates"
+USES_AS_CRITERION_LINK_TYPE_FORWARD_NAME = "Uses as a criterion"
 COMPARISON_MANAGE_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.MANAGE.value)
 COMPARISON_LINK_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.LINK.value)
 COMPARISON_APPROVE_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.APPROVE_BASELINE.value)
@@ -787,5 +789,15 @@ LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
         SUPERSEDES_LINK_TYPE_FORWARD_NAME, SUPERSEDES_LINK_TYPE_REVERSE_NAME,
         allowed_source_types=(DECISION_ARTEFACT_TYPE,), allowed_target_types=(DECISION_ARTEFACT_TYPE,),
         dedicated_endpoint=True,
+    ),
+    # Made by naming a record in a comparison, and open to a person like any other link type: a comparison may evaluate a
+    # record it does not list as an option.
+    LinkTypeSeed(
+        EVALUATES_LINK_TYPE_FORWARD_NAME, "Is evaluated by", LinkFlow.FORWARD_IS_UPSTREAM,
+        allowed_source_types=(COMPARISON_ARTEFACT_TYPE,),
+    ),
+    LinkTypeSeed(
+        USES_AS_CRITERION_LINK_TYPE_FORWARD_NAME, "Is a criterion for", LinkFlow.FORWARD_IS_UPSTREAM,
+        allowed_source_types=(COMPARISON_ARTEFACT_TYPE,),
     ),
 )

@@ -87,7 +87,7 @@ flowchart TD
 | Check | Passes when |
 | --- | --- |
 | **Required fields** | Every record of a chosen type has each chosen field filled. A field is any column of the type's list, so a project's custom fields are included. |
-| **Required approvals** | A stage baseline: the person taking it may approve Requirements, and approval separation lets them approve each draft they created, because the stage baseline is itself the approval. A manual baseline: the Requirements are already approved. It does not judge the approval being made. |
+| **Required approvals** | A stage baseline: the person taking it may approve Requirements, and approval separation lets them approve each draft they created, because the stage baseline is itself the approval. A manual baseline: the Requirements are already approved. Either kind: every other record it holds whose type needs approval, such as an options comparison, is already in a state that counts as approved. It does not judge the approval being made. |
 | **Traceability rules** | Every record meets every **Blocking** [traceability rule](./traceability-rules.md) that applies to it, using links a person added or confirmed. |
 
 A module can register further checks, which then appear in the same list with no change to Governance. A check that names record types applies only to them.

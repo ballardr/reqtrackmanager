@@ -771,6 +771,22 @@ _REVIEWED_LINK_READERS = {
         "reads the actor links a workflow itself keeps (its source), only to make them agree with its lanes; it names "
         "no far-end data"
     ),
+    "modules/decisions/comparisons/part_export.py": (
+        "finds the links the import itself has just restored for its own comparisons, to hand each to its reference; it "
+        "names no far-end data"
+    ),
+    "modules/decisions/comparisons/references.py": (
+        "deliberately includes cross-level links: whether a record the comparison names is linked to it already, a yes or no "
+        "about a record the reader's own view rules decide the display of"
+    ),
+    "modules/risk_management/alerts.py": (
+        "deliberately includes cross-level links: a verdict rests on its action wherever that is, and the notification of a "
+        "change outside the risk's project describes it without naming it"
+    ),
+    "services/reference_links.py": (
+        "deliberately includes cross-level links: it skips a pair already linked and removes links by the ids the caller made; "
+        "the caller has checked that the person may view each named record"
+    ),
     "services/action_results.py": "same-project action-to-requirement links only (source_project_id is null); names no far-end data",
     "services/bundle_links.py": "same-project links only (source_project_id is null); a cross-level link is not exported",
     "services/link_graph.py": "authorises every end in its own project",

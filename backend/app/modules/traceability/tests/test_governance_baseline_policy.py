@@ -195,7 +195,7 @@ def test_the_policy_offers_the_modules_checks_and_the_types_a_baseline_can_hold(
     out = client.get(_profile_url(org["id"], profile["id"]), headers=auth_headers(token)).json()
     assert out["settings"] == _settings()
     assert [(o["key"], o["name"], o["module_key"], o["artefact_types"]) for o in out["check_options"]] == [
-        (FIELDS, "Required fields", "traceability", []), (APPROVALS, "Required approvals", "traceability", ["requirement"]),
+        (FIELDS, "Required fields", "traceability", []), (APPROVALS, "Required approvals", "traceability", []),
         ("traceability:links_reviewed", "Links to review", "traceability", []),
         ("traceability:traceability_rules", "Traceability rules", "traceability", []),
     ]
@@ -618,11 +618,10 @@ def test_the_baseline_policy_is_template_configuration():
 
 
 def test_every_type_a_baseline_holds_that_has_an_approval_gate_is_judged_by_the_approval_check():
-    """A type with both an approval gate and a snapshot provider needs its own entry in `required_approvals`."""
+    """A type with an approval gate and a snapshot provider has approved states for `required_approvals` to read."""
     from app.modules import registry
-    from app.modules.traceability import baseline_checks
     from app.services import approval_separation
 
-    gated = set(approval_separation.approval_gates())
-    held = {"requirement", *registry.get_baseline_snapshot_providers()}
-    assert (gated & held) <= set(baseline_checks.APPROVAL_CHECKED_TYPES)
+    gated = set(approval_separation.approval_gates()) & set(registry.get_baseline_snapshot_providers())
+    assert gated
+    assert not [artefact_type for artefact_type in gated if not registry.approved_states(artefact_type)]

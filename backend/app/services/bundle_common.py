@@ -16,13 +16,13 @@ import io
 import json
 import tempfile
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from typing import IO, Any, Literal, overload
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from app.models.file import FileAsset
@@ -376,7 +376,8 @@ def import_bundled_file(
 
 
 def export_file_links(
-    db: Session, file_model: type, fk: str, record_id: UUID, assets: dict[UUID, FileAsset],
+    db: Session, file_model: type, fk: str, record_id: UUID, assets: dict[UUID, FileAsset], *,
+    only: ColumnElement[bool] | None = None,
 ) -> list[dict[str, Any]]:
     """A record's direct attachments as bundle entries, collecting the assets to embed.
 
@@ -386,12 +387,13 @@ def export_file_links(
         fk: Name of the file-link column that points at the record.
         record_id: The record exported.
         assets: Filled with each attached `FileAsset`, by id, so the bundle embeds its bytes.
+        only: Narrows the table's rows, for a table that also holds files of the record's parts.
 
     Returns:
         One `{"file_ref", "filename", "content_type", "confidential", "linked_by_email"}` entry per attachment.
     """
     primed = _primed_file_links(file_model, record_id)
-    rows = primed if primed is not None else _file_link_rows(db, file_model, fk, [record_id]).get(record_id, [])
+    rows = primed if primed is not None else _file_link_rows(db, file_model, fk, [record_id], only).get(record_id, [])
     out = []
     for asset, linked_by_email in rows:
         assets[asset.id] = asset
@@ -403,7 +405,9 @@ def export_file_links(
     return out
 
 
-def _file_link_rows(db: Session, file_model: type[Any], fk: str, record_ids: list[UUID]) -> dict[UUID, list[tuple[FileAsset, str]]]:
+def _file_link_rows(
+    db: Session, file_model: type[Any], fk: str, record_ids: list[UUID], only: ColumnElement[bool] | None,
+) -> dict[UUID, list[tuple[FileAsset, str]]]:
     """`{record id: [(asset, linker's email)]}` for the records, in one statement."""
     found: dict[UUID, list[tuple[FileAsset, str]]] = {}
     if not record_ids:
@@ -411,7 +415,7 @@ def _file_link_rows(db: Session, file_model: type[Any], fk: str, record_ids: lis
     column = getattr(file_model, fk)
     for record_id, asset, linked_by in db.execute(
         select(column, FileAsset, User).join(file_model, file_model.file_id == FileAsset.id)
-        .join(User, User.id == file_model.linked_by).where(column.in_(record_ids))
+        .join(User, User.id == file_model.linked_by).where(column.in_(record_ids), *([] if only is None else [only]))
         .order_by(FileAsset.created_at, FileAsset.id)
     ).all():
         found.setdefault(record_id, []).append((asset, linked_by.email))
@@ -426,8 +430,11 @@ def _primed_file_links(file_model: type, record_id: UUID) -> list[tuple[FileAsse
     return None if memo is None else memo.get(("file_links", file_model.__name__, record_id))
 
 
-def prime_file_links(db: Session, file_model: type, fk: str, record_ids: list[UUID]) -> None:
-    """Reads the direct attachments of many records in one statement, for `export_file_links` to answer from.
+def prime_file_links(
+    db: Session, file_model: type, fk: str, record_ids: list[UUID], *, only: ColumnElement[bool] | None = None,
+) -> None:
+    """Reads the direct attachments of many records in one statement, for `export_file_links` to answer from; `only` is
+    the condition given there.
 
     Like `services.tags.prime_record_tag_names`: effective only inside a `memoize_module_state()` block (an export),
     and a no-op elsewhere.
@@ -437,7 +444,7 @@ def prime_file_links(db: Session, file_model: type, fk: str, record_ids: list[UU
     memo = module_state_memo()
     if memo is None:
         return
-    found = _file_link_rows(db, file_model, fk, list(record_ids))
+    found = _file_link_rows(db, file_model, fk, list(record_ids), only)
     for record_id in record_ids:
         memo[("file_links", file_model.__name__, record_id)] = found.get(record_id, [])
 
@@ -445,7 +452,7 @@ def prime_file_links(db: Session, file_model: type, fk: str, record_ids: list[UU
 def import_file_links(
     db: Session, *, organization_id: UUID, file_model: type, fk: str, record_id: UUID, entries: list[dict[str, Any]],
     file_bytes_by_ref: dict[str, bytes], current_user: User, users: UserResolver, context: str,
-    is_org_resource: bool = False,
+    is_org_resource: bool = False, columns: Mapping[str, Any] | None = None,
 ) -> None:
     """Recreates a record's attachments from the bundle's embedded bytes; one whose bytes are missing is skipped.
 
@@ -459,6 +466,7 @@ def import_file_links(
         users: The import's user resolver.
         context: Prefix for warnings.
         is_org_resource: True for an organisation-owned record, whose files every member of the organisation reads.
+        columns: Other columns the file-link table needs.
     """
     now = datetime.now(UTC)
     for att in entries:
@@ -471,4 +479,4 @@ def import_file_links(
             content_type=att.get("content_type") or "application/octet-stream", data=att_bytes,
             confidential=bool(att.get("confidential")), is_org_resource=is_org_resource,
         )
-        db.add(file_model(**{fk: record_id}, file_id=asset.id, linked_by=uploader or current_user.id, created_at=now))
+        db.add(file_model(**{fk: record_id}, **(columns or {}), file_id=asset.id, linked_by=uploader or current_user.id, created_at=now))

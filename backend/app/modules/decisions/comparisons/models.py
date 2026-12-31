@@ -42,6 +42,7 @@ from app.models.assessment import (
     AssessmentSettingsMixin,
     EvaluationCriterionMixin,
     PairwiseJudgementMixin,
+    ReassessmentMixin,
     RecordReferenceMixin,
     ValueBasisMixin,
     assessment_settings_constraint,
@@ -349,7 +350,7 @@ class ComparisonWeightJudgement(UUIDPKMixin, TimestampMixin, PairwiseJudgementMi
     other_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("comparison_criteria.id", ondelete="CASCADE"))
 
 
-class ComparisonOptionJudgement(UUIDPKMixin, TimestampMixin, PairwiseJudgementMixin, Base):
+class ComparisonOptionJudgement(UUIDPKMixin, TimestampMixin, PairwiseJudgementMixin, ReassessmentMixin, Base):
     """One answer about which of two options is better under a criterion scored in pairs.
 
     Attributes:

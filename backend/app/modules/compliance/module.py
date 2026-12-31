@@ -125,6 +125,7 @@ from app.modules.registry import (
     OverviewWidgetType,
     PerfDatasetGenerator,
     PrincipalReference,
+    RecordRef,
     SeedHook,
     with_mcp_parts,
 )
@@ -236,6 +237,13 @@ def resolve_file_owner_project_id(db: Session, file_id: UUID) -> UUID | None:
     from app.modules.compliance.service import resolve_evidence_file_project_id
 
     return resolve_evidence_file_project_id(db, file_id)
+
+
+def _artefact_dependents(db: Session, refs: set[RecordRef]) -> set[RecordRef]:
+    """`ModuleDefinition.artefact_dependents`; imported lazily like `get_router`."""
+    from app.modules.compliance.evidence_changes import artefact_dependents
+
+    return artefact_dependents(db, refs)
 
 
 def _on_artefact_changed(db: Session, change: ArtefactChange) -> None:
@@ -511,6 +519,7 @@ MODULE_DEFINITION = ModuleDefinition(
     },
     resolve_file_owner_project_id=resolve_file_owner_project_id,
     on_artefact_changed=_on_artefact_changed,
+    artefact_dependents=_artefact_dependents,
     on_org_created=_seed_org_defaults,
     project_nav_visible=_project_nav_visible,
     on_project_created=_reconcile_new_project,

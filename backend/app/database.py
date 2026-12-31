@@ -5,13 +5,14 @@ Provides the SQLAlchemy engine, session factory, and declarative base used
 throughout the application. This module has no knowledge of any specific
 domain model; it only wires up connectivity, DB statement metrics, the
 request lookup cache (`lookup_cache`), the session whose commits can be
-held while one request does the work of several (`hold_commits`), and the
-error a null character in a text value raises (`NullCharacterError`).
+held while one request does the work of several (`hold_commits`), the steps
+that run before each commit (`before_commit`), and the error a null
+character in a text value raises (`NullCharacterError`).
 
 External dependencies: SQLAlchemy, PostgreSQL (via psycopg2).
 """
 
-from collections.abc import Generator, Iterator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -68,6 +69,10 @@ def _name_null_character_errors(context: ExceptionContext) -> None:
 
 _HOLD_COMMITS = "hold_commits"
 
+#: Steps that finish a transaction's work, run in order before each real commit and still able to write and to open
+#: savepoints, which SQLAlchemy's own commit event refuses. A held commit does not run them; the one that ends it does.
+before_commit: list[Callable[[Session], None]] = []
+
 
 class HoldableSession(Session):
     """The application's session: a `Session` whose commits `hold_commits` can turn into flushes."""
@@ -79,6 +84,8 @@ class HoldableSession(Session):
             self.flush()
             self.expire_all()
             return
+        for step in before_commit:
+            step(self)
         super().commit()
 
 

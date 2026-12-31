@@ -189,11 +189,18 @@ def test_a_client_built_by_a_factory_resolves_every_scope_that_builds_it():
         ("{}/things", "/api/v1/projects/{project_id}/things", "suffix"),
         ("/things", "/api/v1/other", None),
         ("/things/{}/a", "/api/v1/things/{id}", None),
+        ("/things/{}/comments/{}/reaction", "/api/v1/things/{id}/options/{option_id}/{file_id}", None),
+        ("{}/{}/metrics", "/api/v1/things/{id}/comments/{comment_id}", None),
     ],
 )
 def test_match_tier(pattern, backend, tier):
     """A call path matches a route exactly, through an unknown segment, through an unknown prefix, or not at all."""
     assert scan.match_tier(pattern, backend) == tier
+
+
+def test_an_apostrophe_in_displayed_text_hides_no_address():
+    """A quoted string ends on its own line, so an address after an unmatched apostrophe is still read."""
+    assert scan._literals_in("<p>It's shown</p>\n<a href={'/things/export'} />") == ["/things/export"]
 
 
 def test_repository_has_no_findings():

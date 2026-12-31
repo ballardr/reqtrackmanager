@@ -43,6 +43,7 @@ from app.modules.stakeholders.service import (
     link_type_id_if_exists,
 )
 from app.schemas.principal import PrincipalRef
+from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
 from app.services.client_date import effective_today
 from app.services.external_references import forget_record_references
@@ -479,12 +480,14 @@ def erase_engagement(db: Session, engagement: Engagement, actor: User) -> None:
     for finding_id in db.scalars(findings).all():  # query-order-ok: deletes every link of every finding
         for link in get_all_links(db, FINDING_ARTEFACT_TYPE, finding_id, include_cross_project=True):
             delete_link(db, link)
+        notify_record_deleted(db, FINDING_ARTEFACT_TYPE, finding_id, actor.id)
     for link in get_all_links(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id, include_cross_project=True):
         delete_link(db, link)
     forget_record_tags(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id)
     forget_record_comments(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id)
     forget_record_placements(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id)
     forget_record_references(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id)
+    notify_record_deleted(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id, actor.id)
     # The attachment rows cascade from the engagement; the bytes must be removed explicitly, so delete the assets.
     for asset in db.scalars(select(FileAsset).where(FileAsset.id.in_(file_ids))).all() if file_ids else []:  # query-order-ok: deletes all
         delete_file(db, asset)

@@ -192,7 +192,18 @@ class ValueBasisMixin:
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class AssessmentScoreMixin(ValueBasisMixin):
+class ReassessmentMixin:
+    """A value that rests on a record.
+
+    Attributes:
+        needs_reassessment_since: When a record the value depends on changed after it was given (UTC); empty while the value
+            stands.
+    """
+
+    needs_reassessment_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AssessmentScoreMixin(ReassessmentMixin, ValueBasisMixin):
     """The score of one item under one criterion. The module's table names the item, the criterion and the evaluator (empty
     for the agreed score) and makes the three unique together, with nulls treated as equal.
 
@@ -200,14 +211,11 @@ class AssessmentScoreMixin(ValueBasisMixin):
         score: The number, for a weighted criterion.
         result: `MandatoryResult`, for a mandatory criterion.
         rationale: Why, in Markdown.
-        needs_reassessment_since: When a record the score depends on changed after it was given (UTC); empty while the
-            score stands.
     """
 
     score: Mapped[Decimal | None] = mapped_column(Numeric(8, 3), nullable=True)
     result: Mapped[MandatoryResult | None] = mapped_column(str_enum(MandatoryResult, 20), nullable=True)
     rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
-    needs_reassessment_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class PairwiseJudgementMixin(ValueBasisMixin):
@@ -249,14 +257,15 @@ class RecordReferenceMixin:
 
     Attributes:
         record_type: A registered artefact type.
-        record_id: The record (no foreign key; see the module docstring).
-        label: The record's code and title when it was named, kept for a record that is gone.
+        record_id: The record (no foreign key; see the module docstring), or `None` once it is deleted for good.
+        label: The record's code and title when it was named. The module cuts it to the code when the record is deleted for
+            good, because that may be the erasure of a person.
         link_id: The link the reference created, or `None` when a link already existed; only a link created here is
             removed with its last reference.
     """
 
     record_type: Mapped[str] = mapped_column(String(40))
-    record_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    record_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     label: Mapped[str] = mapped_column(String(500))
     link_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("artefact_links.id", ondelete="SET NULL"), nullable=True

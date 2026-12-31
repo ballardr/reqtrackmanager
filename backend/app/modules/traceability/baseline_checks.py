@@ -8,8 +8,8 @@ register their own checks through the same hook; whether a check runs is the pro
 Responsibilities:
 - `required_fields`: every record of a type the policy names fields for has each of them filled; a field limited to one
   kind of record (a sub-type) is demanded of records of that kind only.
-- `required_approvals`: a stage baseline can approve every requirement it holds that is still a draft, and a manual
-  baseline holds only requirements that are already approved.
+- `required_approvals`: a stage baseline can approve every requirement it holds that is still a draft, a manual baseline
+  holds only requirements that are already approved, and either holds only approved records of the other gated types.
 - `traceability_rules`: every record meets every Blocking traceability rule that applies to it.
 - `links_reviewed`: no record holds a link marked for review (the record at its other end left force) that the link review policy
   requires to be handled. The check is switched on for a project by a link review row with `review_required`, whatever the
@@ -27,8 +27,8 @@ Design decisions:
   allowed to approve requirements, which a project manager or a holder of a role the project's approval policy names is, and
   the approval separation rule must let them approve each draft they created. The baseline refuses the first violation of
   the separation rule on its own; this check lists every one.
-- Only the requirement has an approval gate and a snapshot provider at once, so it is the only type this check judges; a
-  type that gains both needs its own entry here (`backend/tests/test_governance_baseline_checks.py` fails until it has).
+- A stage baseline approves requirements only. Every other type with an approval gate must already be in a state that counts
+  as approved in the project (`services.lifecycles.approved_states_in`), so a new gated type is judged with no code here.
 - "Required approvals" does not judge a person's approval of a record: it is the approval being asked for.
 - A rule met only by carried-over links fails like an unmet one (`rule_evaluation`); a rule that cannot be evaluated fails
   nothing, and the status view reports it. A check names no viewer, so it counts every live link into a parent or child
@@ -81,9 +81,6 @@ REQUIRED_APPROVALS_KEY = "required_approvals"
 
 #: The most records that left force one failure of `links_reviewed` names.
 MAX_ENDED_BLOCKERS = 10
-
-#: Record types whose approval `required_approvals` judges.
-APPROVAL_CHECKED_TYPES = ("requirement",)
 
 
 def check_required_fields(
@@ -215,17 +212,49 @@ def check_required_approvals(
     Args:
         db: Active session (read only).
         context: The baseline being written.
-        record_ids: The baseline's records by type; only requirements are judged.
+        record_ids: The baseline's records by type; a type with no approval gate is not judged.
 
     Returns:
         For a stage baseline, one failure per draft or reviewed requirement the person taking the baseline may not approve (a
         person who may not approve requirements at all, or one the separation rule bars from approving what they created);
-        for a manual baseline, one failure per requirement that is not approved. Empty when all pass, and for a person's
-        approval of one record, which is the approval the check would ask for.
+        for a manual baseline, one failure per requirement that is not approved; for either, one failure per record of
+        another gated type that is not in an approved state. Empty when all pass, and for a person's approval of one record,
+        which is the approval the check would ask for.
     """
-    ids = list(record_ids.get("requirement", ()))
     project = db.get(Project, context.project_id)
-    if context.kind == "approval" or not ids or project is None:
+    if context.kind == "approval" or project is None:
+        return []
+    return [
+        *_requirement_approvals(db, context, project, list(record_ids.get("requirement", ()))),
+        *_unapproved_records(db, project, record_ids),
+    ]
+
+
+def _unapproved_records(
+    db: Session, project: Project, record_ids: dict[str, Sequence[uuid.UUID]],
+) -> list[BaselineCheckFailure]:
+    """One failure per record of a gated type, the requirement apart, that is not in a state counting as approved here."""
+    failures: list[BaselineCheckFailure] = []
+    for artefact_type in sorted((set(approval_separation.approval_gates()) & set(record_ids)) - {"requirement"}):
+        approved = approved_states_in(db, project.id, artefact_type)
+        if approved is None:
+            continue
+        found = record_summaries.read_summaries(db, project.id, artefact_type, list(record_ids[artefact_type]))
+        for record_id, summary in sorted(found.items(), key=lambda item: (item[1].label, str(item[0]))):
+            if summary.status not in approved:
+                state = (summary.status or "none").replace("_", " ")
+                failures.append(BaselineCheckFailure(
+                    artefact_type=artefact_type, artefact_id=record_id, check_key=REQUIRED_APPROVALS_KEY,
+                    message=f"The record is not approved (status {state}).", code=leading_code(summary.label) or "",
+                ))
+    return failures
+
+
+def _requirement_approvals(
+    db: Session, context: BaselineCheckContext, project: Project, ids: list[uuid.UUID],
+) -> list[BaselineCheckFailure]:
+    """The failures of the requirements `ids`: at a stage baseline those the person may not approve, else the unapproved."""
+    if not ids:
         return []
     rows = db.execute(
         select(Requirement.id, Requirement.unique_code, Requirement.creator_id, RequirementVersion.status)
