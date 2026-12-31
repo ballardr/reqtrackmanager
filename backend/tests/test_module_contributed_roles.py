@@ -126,7 +126,7 @@ def test_org_module_role_grant_and_revoke_idempotent(client, admin_token, org_id
 
     resp = client.get(f"/api/v1/orgs/{org_id}/users", headers=auth_headers(admin_token))
     by_id = {u["user_id"]: u for u in resp.json()}
-    assert by_id[user_id]["module_roles"] == [{"module_key": fake_module, "role_key": ORG_ROLE_KEY}]
+    assert by_id[user_id]["module_roles"] == [{"module_key": fake_module, "role_key": ORG_ROLE_KEY, "through": None}]
 
     resp = client.delete(
         f"/api/v1/orgs/{org_id}/users/{user_id}/module-roles/{fake_module}/{ORG_ROLE_KEY}",
@@ -164,7 +164,7 @@ def test_project_module_role_grant_and_revoke_idempotent(client, admin_token, or
 
     resp = client.get(f"/api/v1/projects/{project['id']}/effective-members", headers=auth_headers(admin_token))
     by_id = {m["user_id"]: m for m in resp.json()}
-    assert by_id[user_id]["module_roles"] == [{"module_key": fake_module, "role_key": PROJECT_ROLE_KEY}]
+    assert by_id[user_id]["module_roles"] == [{"module_key": fake_module, "role_key": PROJECT_ROLE_KEY, "through": None}]
 
     resp = client.delete(
         f"/api/v1/projects/{project['id']}/members/{user_id}/module-roles/{fake_module}/{PROJECT_ROLE_KEY}",
@@ -507,7 +507,7 @@ def test_disabled_module_role_excluded_from_listings_but_grant_persists(client, 
     assert any(r["module_key"] == fake_module and r["role_key"] == ORG_ROLE_KEY for r in resp.json())
     resp = client.get(f"/api/v1/orgs/{org_id}/users", headers=auth_headers(admin_token))
     by_id = {u["user_id"]: u for u in resp.json()}
-    assert by_id[user_id]["module_roles"] == [{"module_key": fake_module, "role_key": ORG_ROLE_KEY}]
+    assert by_id[user_id]["module_roles"] == [{"module_key": fake_module, "role_key": ORG_ROLE_KEY, "through": None}]
 
     db = SessionLocal()
     try:
@@ -537,7 +537,7 @@ def test_disabled_module_role_excluded_from_listings_but_grant_persists(client, 
     assert any(r["module_key"] == fake_module and r["role_key"] == ORG_ROLE_KEY for r in resp.json())
     resp = client.get(f"/api/v1/orgs/{org_id}/users", headers=auth_headers(admin_token))
     by_id = {u["user_id"]: u for u in resp.json()}
-    assert by_id[user_id]["module_roles"] == [{"module_key": fake_module, "role_key": ORG_ROLE_KEY}]
+    assert by_id[user_id]["module_roles"] == [{"module_key": fake_module, "role_key": ORG_ROLE_KEY, "through": None}]
 
 
 # --- 400 validation on grant --------------------------------------------------

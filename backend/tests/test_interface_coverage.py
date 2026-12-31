@@ -87,6 +87,16 @@ def test_each_verdict_state_is_reached():
     assert results["DELETE /api/v1/orphans/{orphan_id}"].evidence == "unreferenced"
 
 
+def test_a_page_address_is_not_taken_for_a_call():
+    """An address that is not read as a call counts only when it names every fixed segment of the route."""
+    fe = _frontend()
+    fe.calls = [scan.Call("pages/ThingsPage.tsx", "GET", ("/orgs/{}/{}", "/orgs/{}/things"), None, True)]
+    operations = [_operation("GET", "/api/v1/orgs/{org_id}/things"), _operation("GET", "/api/v1/orgs/{org_id}/others")]
+    results = coverage.verdicts(operations, _declarations(), fe, [])
+    assert results["GET /api/v1/orgs/{org_id}/things"].state == "reachable"
+    assert results["GET /api/v1/orgs/{org_id}/others"].state == "gap"
+
+
 def test_a_declaration_on_a_reachable_route_is_stale():
     """A screen that now calls a declared route makes the declaration an error to remove."""
     fe = _frontend()

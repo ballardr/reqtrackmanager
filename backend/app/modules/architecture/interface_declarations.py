@@ -18,6 +18,11 @@ External dependencies: none; read through `ModuleDefinition.no_screen` and `Modu
 
 from __future__ import annotations
 
-NO_SCREEN: dict[str, str] = {}
+NO_SCREEN: dict[str, str] = {
+    f"GET /api/v1/{scope}/modules/architecture/collections/{{collection_id}}": (
+        "One collection by its identifier, for API clients; the Sharing screen reads the list, which holds the same details."
+    )
+    for scope in ("orgs/{organization_id}", "projects/{project_id}")
+}
 
 INTERFACE_GAPS: dict[str, str] = {}

@@ -1003,13 +1003,14 @@ def compute_score(
     """
     if model.combination == "weighted_sum":
         raw, maximum = Decimal(0), Decimal(0)
+        importance = dict(model.importance)
         for axis_key in model.axis_keys:
             weight = weights.get(axis_key)
             top = max_weights.get(axis_key)
             lowest = (min_weights or {}).get(axis_key)
             if weight is None or top is None or lowest is None:
                 return None
-            share = Decimal(str(model.importance_of(axis_key)))
+            share = Decimal(str(importance.get(axis_key, 0.0)))
             # Each axis is scaled so its best level is 1: the top weight, or (an inverted axis) the lowest.
             raw += share * ((lowest / weight) if axis_key in model.inverted_axis_keys else (weight / top))
             maximum += share

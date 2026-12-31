@@ -19,7 +19,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from app.modules.decisions.service import DECISION_TYPES
+from app.modules.decisions.service import DECISION_SUBCOMPONENT_KEY, DECISION_TYPES
 from app.modules.seams import ConfigurationScope, ConfigurationSection
 from app.schemas.type_vocabulary import EffectiveTypeOut
 
@@ -33,6 +33,6 @@ def _decision_types(scope: ConfigurationScope) -> list[Any]:
 CONFIGURATION_SECTIONS: tuple[ConfigurationSection, ...] = (
     ConfigurationSection(
         key="decision_types", name="Decision types", description="The Decision types a decision can take, as in effect in the project.",
-        access="view", read=_decision_types,
+        access="view", read=_decision_types, sub_component=DECISION_SUBCOMPONENT_KEY,
     ),
 )

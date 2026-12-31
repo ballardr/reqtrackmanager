@@ -19,14 +19,14 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2081 | 2017 | 64 | 0 | 0 |
-| Settings fields | 328 | 328 | 0 | 0 | 0 |
+| Operations | 2112 | 2034 | 74 | 4 | 0 |
+| Settings fields | 336 | 336 | 0 | 0 | 0 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
-| Module roles | 44 | 44 | 0 | 0 | 0 |
+| Module roles | 46 | 46 | 0 | 0 | 0 |
 | Lifecycle types | 23 | 23 | 0 | 0 | 0 |
 | Record-type capabilities | 140 | 140 | 0 | 0 | 0 |
 
-Match tiers of the 2017 reachable operations: exact 1697, literal 79, catalogue 58, dynamic 137, suffix 46. 1446 of 1473 frontend files are loadable from `main.tsx`; 1945 of 1952 API calls are live.
+Match tiers of the 2034 reachable operations: exact 1714, literal 25, catalogue 68, dynamic 177, suffix 50. 1517 of 1546 frontend files are loadable from `main.tsx`; 1965 of 1971 API calls are live.
 
 How to read the tiers: `exact` resolves the whole request path of a call; `literal` is a full path named in a file
 that makes calls of that verb, without the call itself being read (an address held in an object); `dynamic` has a
@@ -39,16 +39,16 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 
 | Module | Operations | Reachable | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| architecture | 188 | 188 | 0 | 0 | 0 |
+| architecture | 188 | 186 | 2 | 0 | 0 |
 | compliance | 124 | 113 | 11 | 0 | 0 |
-| context_strategy | 145 | 145 | 0 | 0 | 0 |
-| core | 1054 | 1023 | 31 | 0 | 0 |
+| context_strategy | 146 | 146 | 0 | 0 | 0 |
+| core | 1079 | 1037 | 38 | 4 | 0 |
 | decisions | 23 | 21 | 2 | 0 | 0 |
 | product_feedback | 58 | 56 | 2 | 0 | 0 |
-| risk_management | 32 | 30 | 2 | 0 | 0 |
-| stakeholders | 211 | 200 | 11 | 0 | 0 |
-| traceability | 127 | 125 | 2 | 0 | 0 |
-| workflow_capture | 119 | 116 | 3 | 0 | 0 |
+| risk_management | 33 | 31 | 2 | 0 | 0 |
+| stakeholders | 213 | 202 | 11 | 0 | 0 |
+| traceability | 129 | 127 | 2 | 0 | 0 |
+| workflow_capture | 119 | 115 | 4 | 0 | 0 |
 
 ## Gaps (undeclared)
 
@@ -56,12 +56,19 @@ None.
 
 ## Known gaps
 
-None.
+| Family | Operations | Verdict detail |
+| --- | --- | --- |
+| `core: /orgs/*/module-role-links` (GET) | 1 | The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens. |
+| `core: /orgs/*/module-role-links/{}/{}` (PUT) | 1 | The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens. |
+| `core: /projects/*/module-role-links` (GET) | 1 | The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens. |
+| `core: /projects/*/module-role-links/{}/{}` (PUT) | 1 | The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens. |
 
 ## Not for people
 
 | Family | Operations | Verdict detail |
 | --- | --- | --- |
+| `architecture: /orgs/*/modules/architecture/collections/{}` (GET) | 1 | One collection by its identifier, for API clients; the Sharing screen reads the list, which holds the same details. |
+| `architecture: /projects/*/modules/architecture/collections/{}` (GET) | 1 | One collection by its identifier, for API clients; the Sharing screen reads the list, which holds the same details. |
 | `compliance: /orgs/*/modules/compliance/requirement-mappings` (GET) | 1 | Read of the organisation tier; the screens read the same data through the global compliance routes. |
 | `compliance: /orgs/*/modules/compliance/requirement-mappings/{}` (GET) | 1 | Read of the organisation tier; the screens read the same data through the global compliance routes. |
 | `compliance: /orgs/*/modules/compliance/standards/{}` (GET) | 1 | Read of the organisation tier; the screens read the same data through the global compliance routes. |
@@ -79,11 +86,18 @@ None.
 | `core: /health` (GET) | 1 | Probe read by the container health check and the Prometheus scrape. |
 | `core: /metrics` (GET) | 1 | Probe read by the container health check and the Prometheus scrape. |
 | `core: /orgs/*/people/me` (GET) | 1 | The signed-in person's identifier and handle in an organisation, read by the agent tools; screens read the person from the session. |
+| `core: /orgs/*/report-packs/{}/versions/{}` (GET) | 1 | One saved version of a report pack with its definition, for API clients; the pack page lists the versions and opens the current one. |
+| `core: /orgs/*/scoring-schemes` (GET) | 1 | Every scoring scheme of an organisation in one read, for API clients; each settings screen reads the one scheme it shows. |
+| `core: /orgs/*/service-users` (GET) | 1 | The service users on their own, for API clients; people find them in the organisation's user list, marked as service users. |
+| `core: /projects/*/artefacts/{}/expectations` (GET) | 1 | What a project expects of a record, read by the agent tools before they create or change one; screens show it as each field and check. |
+| `core: /projects/*/artefacts/{}/{}/page-panels` (GET) | 1 | Requested by the page loader for every record page; the page's components are answered from it by their own addresses. |
 | `core: /projects/*/configuration` (GET) | 1 | One read of a project's effective configuration for API and agent clients; each section is shown and edited on its own settings screen. |
 | `core: /projects/*/files` (GET) | 1 | A plain list of a project's files for API clients; the Files screen reads the same files through the search route, with filters and paging. |
 | `core: /projects/*/metrics` (GET) | 1 | The project overview counts for API clients; the overview screen reads the same counts through its dashboard metrics route. |
 | `core: /projects/*/people` (GET) | 1 | The project's members and groups for the agent tools; screens read members and groups through their own routes and the principal picker. |
 | `core: /projects/*/people/assignees` (GET) | 1 | The principals a record accepts as owner or assignee, read by the agent tools; screens offer the same choices through the principal picker. |
+| `core: /projects/*/records/by-external-reference` (GET) | 1 | The records that carry an outside key, for an integration; people find them with the external reference filter and the search. |
+| `core: /projects/*/report-packs/{}/versions/{}` (GET) | 1 | One saved version of a report pack with its definition, for API clients; the pack page lists the versions and opens the current one. |
 | `core: /projects/*/tags/records` (GET) | 1 | Records of any type with a tag, for API and agent clients; people find tagged records through each list's tag filter and the search. |
 | `core: /scim/v2/Groups` (GET, POST) | 2 | Inbound provisioning by an identity provider over SCIM; no person calls it. |
 | `core: /scim/v2/Groups/{}` (DELETE, GET, PATCH, PUT) | 4 | Inbound provisioning by an identity provider over SCIM; no person calls it. |
@@ -115,6 +129,7 @@ None.
 | `traceability: /projects/*/modules/traceability/definition-status` (GET) | 1 | The module's twin of the core definition-status read, kept for the agent tools; screens read the core route. |
 | `workflow_capture: /orgs/*/modules/workflow_capture/steps` (GET) | 1 | The steps of the organisation's workflows, read by the agent tools; screens read a workflow's steps with the workflow. |
 | `workflow_capture: /orgs/*/modules/workflow_capture/workflows/{}/outline` (GET) | 1 | The outline is computed in the browser from the same content by the same rules (shared test cases); this route serves API and agent clients. |
+| `workflow_capture: /projects/*/modules/workflow_capture/steps` (GET) | 1 | The steps of the project's workflows, read by the agent tools; screens read a workflow's steps with the workflow. |
 | `workflow_capture: /projects/*/modules/workflow_capture/workflows/{}/outline` (GET) | 1 | The outline is computed in the browser from the same content by the same rules (shared test cases); this route serves API and agent clients. |
 
 ## Settings fields with no screen naming them

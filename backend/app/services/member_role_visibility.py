@@ -42,9 +42,9 @@ from app.models.module_role import UserModuleRole
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import list_enabled_module_roles
+from app.modules.registry import list_enabled_module_roles, memoize_module_state
 from app.schemas.org import ModuleRoleGrantOut
-from app.services import handles
+from app.services import handles, role_links
 from app.services.audit import log_event
 from app.services.project_hierarchy import get_project_chain_ids
 from app.services.rbac import (
@@ -96,7 +96,7 @@ class MemberRole:
         handle: Their handle in the project's organisation, or `None` while handles are off.
         is_service_account: Whether the member is a service user.
         roles: Every effective project role, highest first.
-        module_roles: Their direct grants of the project's enabled modules' roles.
+        module_roles: Their direct grants of the project's enabled modules' roles, and the roles those carry.
     """
 
     user_id: uuid.UUID
@@ -210,7 +210,8 @@ def module_roles_by_user(
     db: Session, project: Project, *, user_id: uuid.UUID | None = None,
 ) -> dict[uuid.UUID, list[ModuleRoleGrantOut]]:
     """The project's module role grants per user, for enabled modules only (a disabled module's grant is filtered, not
-    deleted), in one read. The manager view of effective members uses the same read; `user_id` narrows it to one person."""
+    deleted), in one read, each followed by the roles it also carries (`services.role_links`). The manager view of
+    effective members uses the same read; `user_id` narrows it to one person."""
     enabled = {(module_key, role.role_key) for module_key, role in list_enabled_module_roles(db, project.organization_id, "project")}
     grouped: dict[uuid.UUID, list[ModuleRoleGrantOut]] = {}
     if not enabled:
@@ -222,7 +223,22 @@ def module_roles_by_user(
     for user_id, module_key, role_key in rows:
         if (module_key, role_key) in enabled:
             grouped.setdefault(user_id, []).append(ModuleRoleGrantOut(module_key=module_key, role_key=role_key))
+    with memoize_module_state():
+        for grants in grouped.values():
+            grants += carried_grants(db, project, grants)
     return grouped
+
+
+def carried_grants(db: Session, project: Project, grants: list[ModuleRoleGrantOut]) -> list[ModuleRoleGrantOut]:
+    """The module roles that `grants` also carry in the project, each with `through` set."""
+    carried = role_links.carried_by(
+        db, {(grant.module_key, grant.role_key) for grant in grants}, organization_id=project.organization_id,
+        project_id=project.id,
+    )
+    return [
+        ModuleRoleGrantOut(module_key=module_key, role_key=role_key, through=label)
+        for (module_key, role_key), label in carried.items()
+    ]
 
 
 def member_role(db: Session, project: Project, user_id: uuid.UUID) -> MemberRole | None:

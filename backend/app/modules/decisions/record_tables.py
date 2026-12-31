@@ -24,7 +24,13 @@ from app.modules.decisions import edits
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.labels import DECISION_STATUS_LABEL, DECISION_STATUS_TONE
 from app.modules.decisions.models import Decision
-from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_TYPES, decision_type_names
+from app.modules.decisions.service import (
+    DECISION_ARTEFACT_TYPE,
+    DECISION_SUBCOMPONENT_KEY,
+    DECISION_TYPES,
+    DECISIONS_MODULE_KEY,
+    decision_type_names,
+)
 from app.modules.registry import (
     RecordCellError,
     RecordColumn,
@@ -46,8 +52,6 @@ from app.services.record_tables_core import (
     person_parser,
     text_parser,
 )
-
-DECISIONS_MODULE_KEY = "decisions"
 
 #: Statuses the Decisions list's "Open only" view keeps (mirrors `DECISION_OPEN_STATUSES` in
 #: `frontend/src/modules/decisions/types.ts`).
@@ -184,7 +188,7 @@ DECISION_TABLE = RecordTableProvider(
     create=_create,
     update=_update,
     filter_params=DECISION_FILTERS,
-    gate=(DECISIONS_MODULE_KEY, None),
+    gate=(DECISIONS_MODULE_KEY, DECISION_SUBCOMPONENT_KEY),
     can_create=_may_create,
     can_update=_may_update,
     approval_gated=True,

@@ -10,13 +10,16 @@ scope. Siblings of `app.models.server_role` and `app.models.module`.
 `parent_project_id` by `app.services.rbac`). Group grants are `GroupModuleRole`, mirroring
 `app.models.project.OrgGroupProjectRole` (**Decided by: User**); `app.services.rbac._has_module_role_grant`
 resolves them for a group's members, transitively through nested org groups.
+
+`OrganizationModuleRoleLink` and `ProjectModuleRoleLink` hold the setting of each `ModuleRoleLinkDefinition`: whether the
+roles of one module also carry another module's (`services.role_links`).
 """
 
 from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -183,3 +186,49 @@ class ProjectGroupModuleRole(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     module_key: Mapped[str] = mapped_column(String(100))
     role_key: Mapped[str] = mapped_column(String(100))
     granted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+
+class OrganizationModuleRoleLink(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """An organisation's choice for one role link; no row means the link's `default_enabled`.
+
+    Attributes:
+        organization_id: The organisation.
+        module_key: The module that declares the link (`ModuleDefinition.role_links`); a plain string, as elsewhere.
+        link_key: The link's key within that module.
+        enabled: Whether the source roles also carry the linked roles.
+        updated_by: Who last set it.
+    """
+
+    __tablename__ = "organization_module_role_links"
+    __table_args__ = (UniqueConstraint("organization_id", "module_key", "link_key"),)
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True
+    )
+    module_key: Mapped[str] = mapped_column(String(100))
+    link_key: Mapped[str] = mapped_column(String(100))
+    enabled: Mapped[bool] = mapped_column(Boolean)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+
+class ProjectModuleRoleLink(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """A project's own choice for one role link; no row means its nearest ancestor's, else the organisation's.
+
+    Attributes:
+        project_id: The project.
+        module_key: As `OrganizationModuleRoleLink.module_key`.
+        link_key: As `OrganizationModuleRoleLink.link_key`.
+        enabled: Whether the source roles also carry the linked roles in this project.
+        updated_by: Who last set it.
+    """
+
+    __tablename__ = "project_module_role_links"
+    __table_args__ = (UniqueConstraint("project_id", "module_key", "link_key"),)
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    module_key: Mapped[str] = mapped_column(String(100))
+    link_key: Mapped[str] = mapped_column(String(100))
+    enabled: Mapped[bool] = mapped_column(Boolean)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)

@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.models import Decision
-from app.modules.decisions.service import DECISION_ARTEFACT_TYPE
+from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_SUBCOMPONENT_KEY
 from app.modules.seams import HealthMeasure, HealthProvider
 from app.services.ended_filter import live_flat
 from app.services.health_core import measure_from_counts, status_counts
@@ -44,5 +44,6 @@ def measure_decisions(db: Session, project_id: uuid.UUID) -> HealthMeasure:
 HEALTH_PROVIDERS: tuple[HealthProvider, ...] = (
     HealthProvider(
         key="decision", label="Decisions", artefact_type=DECISION_ARTEFACT_TYPE, kind="completion", measure=measure_decisions,
+        sub_component=DECISION_SUBCOMPONENT_KEY,
     ),
 )

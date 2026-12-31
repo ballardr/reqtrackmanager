@@ -8,7 +8,7 @@
  *
  * Design decisions: custom roles need the right a custom role grant to a person needs, so without it they are listed but
  * unavailable, with the reason. A held role the project does not offer (a module switched off) stays listed so it can
- * be revoked.
+ * be revoked. A role carried by another role the group holds is ticked and unavailable, with its source.
  *
  * Dependencies: `MultiSelectDropdown`, `FieldShell`.
  */
@@ -39,6 +39,7 @@ export function ProjectGroupRolesField({
   const controlId = useId();
   const held = heldRoles(group);
   const heldKeys = new Set(held.map((r) => `${r.kind}:${r.key}`));
+  const through = new Map((group.module_roles ?? []).map((r) => [`module:${r.module_key}:${r.role_key}`, r.through]));
   const known = new Set(offered.options.map((r) => `${r.kind}:${r.key}`));
   const locked = (group.required_by?.length ?? 0) > 0;
   const all = [...offered.options, ...held.filter((r) => !known.has(`${r.kind}:${r.key}`))];
@@ -49,9 +50,13 @@ export function ProjectGroupRolesField({
       const checked = heldKeys.has(`${role.kind}:${role.key}`);
       const noRight = role.kind === "custom" && !offered.may_grant_custom_roles;
       const label = offered.options.find((o) => o.kind === role.kind && o.key === role.key)?.label ?? role.label;
+      const source = through.get(`${role.kind}:${role.key}`);
+      const reason = source ? strings.membersTable.moduleRoleThroughLocked(source)
+        : locked ? strings.admin.requiredGroupRolesLocked
+        : noRight ? strings.admin.customRoleGrantNotAllowed : undefined;
       rows.push({
-        value: `${role.kind}:${role.key}`, label, checked, disabled: locked || noRight,
-        title: locked ? strings.admin.requiredGroupRolesLocked : noRight ? strings.admin.customRoleGrantNotAllowed : undefined,
+        value: `${role.kind}:${role.key}`, label: source ? strings.membersTable.moduleRoleThrough(label, source) : label, checked,
+        disabled: reason !== undefined, title: reason,
         optionLabel: checked ? strings.membersTable.revokeRole(label, group.name) : strings.membersTable.grantRole(label, group.name),
         section: index === 0 ? (kind === "module" ? strings.admin.moduleRolesSection : strings.admin.customRolesSection) : undefined,
         onToggle: () => onToggle(role, !checked),

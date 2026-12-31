@@ -402,8 +402,8 @@ export const ActionsMenuHiddenWhenNoEligibleAction: Story = {
 };
 
 /** `availableModuleRoles` merges module-contributed role options into the Role `MultiSelectDropdown` beside the
- * four core `ProjectRole` options. Alex holds one (checked) and not the other (unchecked); neither is ever disabled,
- * because module roles are direct-grant-only. Without `availableModuleRoles` (every other story) it defaults to `[]`
+ * four core `ProjectRole` options. Alex holds one (checked) and not the other (unchecked); neither is disabled,
+ * because both can be granted and revoked here. Without `availableModuleRoles` (every other story) it defaults to `[]`
  * and only the four core roles show. */
 const MODULE_ROLES: ModuleRoleDefinition[] = [
   { module_key: "compliance", role_key: "compliance_officer", name: "Compliance Officer", description: "Manages this project's compliance assessments." },
@@ -428,6 +428,28 @@ export const ModuleRolesAvailable: Story = {
     await expect(unchecked).not.toBeDisabled();
     await userEvent.click(unchecked);
     await expect(args.onToggleModuleRole).toHaveBeenCalledWith("u-alex", "compliance", "evidence_reviewer", true);
+  },
+};
+
+/** A module role carried by another role is ticked and unavailable, and its option names what carries it. */
+export const ModuleRoleCarriedByAnother: Story = {
+  args: {
+    invites: [],
+    members: [{ ...MEMBERS[0], module_roles: [
+      { module_key: "compliance", role_key: "compliance_officer", through: null },
+      { module_key: "compliance", role_key: "evidence_reviewer", through: "Compliance roles" },
+    ] }],
+    availableModuleRoles: MODULE_ROLES,
+    onToggleModuleRole: fn(),
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Alex Morgan's roles" }));
+    const group = within(document.body).getByRole("group", { name: "Alex Morgan's roles" });
+    await expect(within(group).getByText("Evidence Reviewer (through Compliance roles)")).toBeInTheDocument();
+    const carried = within(group).getByRole("checkbox", { name: /Evidence Reviewer/ });
+    await expect(carried).toBeChecked();
+    await expect(carried).toBeDisabled();
+    await expect(within(group).getByRole("checkbox", { name: /Compliance Officer/ })).toBeEnabled();
   },
 };
 
@@ -733,6 +755,19 @@ export const ReadOnlyMembersShowNamesAndRoles: Story = {
     await expect(canvas.queryByRole("columnheader", { name: /Source/ })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("checkbox", { name: /Show invited/ })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: /roles/i })).not.toBeInTheDocument();
+  },
+};
+
+/** The read-only list names what carries a role too. */
+export const ReadOnlyModuleRoleCarriedByAnother: Story = {
+  args: {
+    readOnlyMembers: [{ ...VIEWER_MEMBERS[0], module_roles: [
+      { module_key: "compliance", role_key: "compliance_officer", through: "Compliance roles" },
+    ] }],
+    availableModuleRoles: MODULE_ROLES,
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/Compliance Officer \(through Compliance roles\)/)).toBeInTheDocument();
   },
 };
 

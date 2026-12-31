@@ -45,7 +45,14 @@ from app.models.lifecycle import (
 )
 from app.models.managed_grant import ManagedGrant, ManagedProjectGroup
 from app.models.module import OrganizationModuleEnablement, OrganizationModuleEntitlement, ServerModuleDefault
-from app.models.module_role import GroupModuleRole, ModuleRoleDefinitionRow, ProjectGroupModuleRole, UserModuleRole
+from app.models.module_role import (
+    GroupModuleRole,
+    ModuleRoleDefinitionRow,
+    OrganizationModuleRoleLink,
+    ProjectGroupModuleRole,
+    ProjectModuleRoleLink,
+    UserModuleRole,
+)
 from app.models.notification import Notification, NotificationPreference
 from app.models.org_dashboard import OrganizationDashboard, OrganizationDashboardViewer
 from app.models.organization import (
@@ -261,7 +268,9 @@ __all__ = [
     "ServerModuleDefault",
     "ServerReportFont",
     "GroupModuleRole",
+    "OrganizationModuleRoleLink",
     "ProjectGroupModuleRole",
+    "ProjectModuleRoleLink",
     "ManagedGrant",
     "ManagedProjectGroup",
     "ModuleRoleDefinitionRow",

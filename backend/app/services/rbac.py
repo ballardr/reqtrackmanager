@@ -104,8 +104,10 @@ from app.modules.registry import (
     is_module_subcomponent_enabled,
     is_org_module_subcomponent_enabled,
     lookup_memo,
+    module_role_in_effect,
+    module_role_offered,
 )
-from app.services import reading_terms
+from app.services import reading_terms, role_links
 from app.services.lookups import present
 from app.services.permissions import ADMINISTRATIVE_PERMISSIONS, ALL_ARTEFACT_TYPES, encode_permission
 
@@ -2712,8 +2714,8 @@ def _project_group_custom_role_ids(db: Session, user_id: UUID, project_id: UUID)
 
 
 def module_role_holder_ids(db: Session, project_id: UUID, module_key: str, role_key: str) -> set[UUID]:
-    """Every user who holds the project-scoped module role in the project: directly, through an organisation group or
-    through a project group.
+    """Every user who holds the project-scoped module role in the project: directly, through an organisation group or a
+    project group, or by holding a role that also carries it there (`services.role_links`).
 
     Args:
         db: Active session (read only).
@@ -2724,6 +2726,18 @@ def module_role_holder_ids(db: Session, project_id: UUID, module_key: str, role_
     Returns:
         The user ids.
     """
+    organization_id = _project_organization_id(db, project_id)
+    holders = _granted_module_role_holder_ids(db, project_id, module_key, role_key)
+    if organization_id is not None:
+        for source_module_key, source_role_key in role_links.sources_of(
+            db, module_key, role_key, organization_id=organization_id, project_id=project_id,
+        ):
+            holders |= _granted_module_role_holder_ids(db, project_id, source_module_key, source_role_key)
+    return holders
+
+
+def _granted_module_role_holder_ids(db: Session, project_id: UUID, module_key: str, role_key: str) -> set[UUID]:
+    """The users who were given the role itself in the project, directly or through a group."""
     holders = set(db.scalars(select(UserModuleRole.user_id).where(
         UserModuleRole.module_key == module_key, UserModuleRole.role_key == role_key,
         UserModuleRole.project_id == project_id,
@@ -2821,6 +2835,21 @@ def _has_module_role_grant(
     )
 
 
+def _holds_module_role_through_link(
+    db: Session, user_id: UUID, module_key: str, role_key: str, *, organization_id: UUID, project_id: UUID,
+) -> bool:
+    """Whether the person was given, directly or through a group, a role that also carries `(module_key, role_key)` in
+    the project (`services.role_links`). One step: a source role that is itself only carried does not count."""
+    return any(
+        _has_module_role_grant(
+            db, user_id, source_module_key, source_role_key, organization_id=organization_id, project_id=project_id,
+        )
+        for source_module_key, source_role_key in role_links.sources_of(
+            db, module_key, role_key, organization_id=organization_id, project_id=project_id,
+        )
+    )
+
+
 def user_satisfies_module_role(
     db: Session,
     current_user: User,
@@ -2861,6 +2890,8 @@ def user_satisfies_module_role(
       - Any role named in this role's own `overridden_by` — checked at
         that override role's own natural scope: `"org"` uses
         `organization_id` alone, `"project"` uses `project_id`.
+      - For a `"project"`-scoped role, a role that also carries it in the
+        project (`services.role_links`).
 
     Raises:
         ValueError: If `module_key`/`role_key` doesn't name a real,
@@ -2905,14 +2936,17 @@ def user_satisfies_module_role(
         ):
             return True
 
-    return False
+    return role.scope == "project" and project_id is not None and _holds_module_role_through_link(
+        db, current_user.id, module_key, role_key, organization_id=organization_id, project_id=project_id,
+    )
 
 
 def user_holds_module_role(
     db: Session, user_id: UUID, module_key: str, role_key: str, *, organization_id: UUID, project_id: UUID | None,
 ) -> bool:
     """Whether a person holds module role `(module_key, role_key)` itself: a direct grant or one through an organisation
-    group, at the scope the role declares, or a grant of a role named in the role's `overridden_by`.
+    group, at the scope the role declares, a grant of a role named in the role's `overridden_by`, or a grant of a role
+    that also carries it in the project (`services.role_links`).
 
     Unlike `user_satisfies_module_role`, no administrator or manager composes into the answer (not a server
     administrator, an organisation administrator or a project manager): the caller asks who was given the role, as a
@@ -2948,7 +2982,9 @@ def user_holds_module_role(
             db, user_id, module_key, override_role_key, project_id=project_id
         ):
             return True
-    return False
+    return scope_project is not None and _holds_module_role_through_link(
+        db, user_id, module_key, role_key, organization_id=organization_id, project_id=scope_project,
+    )
 
 
 def require_module_role(module_key: str, role_key: str, *, role_grant: bool = False):
@@ -3343,6 +3379,7 @@ def _module_role_permission_grants(
         )
     if project_id is not None:
         role_pairs |= _project_group_module_roles(db, user_id, project_id)
+        role_pairs |= set(role_links.carried_by(db, role_pairs, organization_id=organization_id, project_id=project_id))
 
     entity_role_pairs: set[tuple[str, str]] = set()
     if entity_id is not None:
@@ -3363,16 +3400,16 @@ def _module_role_permission_grants(
         definition = get_module(module_key)
         if definition is None:
             continue
-        # A disabled or non-entitled module grants nothing (as `require_module_role` 404s), so a stale
-        # `UserModuleRole` row contributes no permissions. At project scope the project-level override
-        # (`is_module_enabled_for_project`) applies, not only the org state.
-        if project_id is not None:
-            if not is_module_enabled_for_project(db, project_id, module_key):
-                continue
-        elif not is_module_enabled(db, organization_id, module_key):
-            continue
         role = next((r for r in definition.roles if r.role_key == role_key), None)
         if role is None:
+            continue
+        # A disabled or non-entitled module, or a role whose sub-component is off, grants nothing (as
+        # `require_module_role` 404s), so a stale `UserModuleRole` row contributes no permissions. At project scope the
+        # project's own switches apply, not only the organisation's.
+        if project_id is not None:
+            if not module_role_in_effect(db, project_id, module_key, role_key):
+                continue
+        elif not module_role_offered(db, organization_id, module_key, role_key):
             continue
         if (module_key, role_key) in entity_role_pairs and role.scope != entity_scope:
             # Defense in depth (see `_module_role_pairs_for_entity`'s own

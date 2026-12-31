@@ -371,6 +371,34 @@ A requirement's Decision links, and every other artefact's, are shown by the sha
 
 See `docs/decisions.md`'s "Module 4 (Decision Management) Phase 9" entry for the full account, and `docs/plans/module-04-decision-management-plan.md`'s Phase 9 section for the phase spec.
 
+**Decision Management module — options comparison data model.** The module has two sub-components, `decision` and `options_comparison`, each usable alone. An options comparison (multi-criteria analysis) scores options against evaluation criteria to inform a Decision; `app/modules/decisions/comparisons/models.py` holds its tables, built from the core column mixins of `models/assessment.py`, and `services/assessment.py` its calculations. The `options_comparison` artefact type is not registered, so no route, list or search reaches the tables; the roles `comparison_lead` and `comparison_approver` exist and the Decision roles also carry them (`services/role_links.py`, `docs/modules.md` section 4l51).
+
+```mermaid
+erDiagram
+    ORGANIZATION ||--o{ COMPARISON_TYPE_DEFINITION : defines
+    COMPARISON_TYPE_DEFINITION |o--o{ PROJECT_COMPARISON_TYPE : adjusted_by
+    COMPARISON_TYPE_DEFINITION |o--o| COMPARISON_TYPE_TEMPLATE : prefilled_by
+    PROJECT_COMPARISON_TYPE |o--o| COMPARISON_TYPE_TEMPLATE : prefilled_by
+    COMPARISON_TYPE_TEMPLATE ||--o{ COMPARISON_TEMPLATE_CRITERION : has
+    PROJECT ||--o{ OPTIONS_COMPARISON : has
+    PROJECT_COMPARISON_TYPE ||--o{ OPTIONS_COMPARISON : typed_as
+    OPTIONS_COMPARISON ||--o{ COMPARISON_OPTION : offers
+    OPTIONS_COMPARISON ||--o{ COMPARISON_CRITERION : judged_by
+    OPTIONS_COMPARISON ||--o{ COMPARISON_EVALUATOR : scored_by
+    COMPARISON_EVALUATOR }o--o{ COMPARISON_CRITERION : assigned
+    COMPARISON_OPTION ||--o{ COMPARISON_SCORE : receives
+    COMPARISON_CRITERION ||--o{ COMPARISON_SCORE : under
+    COMPARISON_EVALUATOR |o--o{ COMPARISON_SCORE : gives
+    COMPARISON_CRITERION ||--o{ COMPARISON_WEIGHT_JUDGEMENT : compared_in
+    COMPARISON_OPTION ||--o{ COMPARISON_OPTION_JUDGEMENT : compared_in
+    COMPARISON_OPTION |o--o| COMPARISON_REFERENCE : names
+    COMPARISON_CRITERION |o--o{ COMPARISON_REFERENCE : drawn_from
+    COMPARISON_SCORE |o--o{ COMPARISON_REFERENCE : supported_by
+    OPTIONS_COMPARISON ||--o{ COMPARISON_FILE : has_attachment
+```
+
+A score with no evaluator is the agreed one, which the ranking uses. Totals, ranks and sensitivity are calculated from these rows and never stored. A reference may name any record type, so its `record_id` has no foreign key and its label is kept.
+
 **Context & Strategy module — Phase 1 (Organisation & Project Strategy)** (`docs/plans/completed/module-01-context-and-strategy-plan.md` Phase 1) is the third first-party module built on this system, and the first whose own artefact is scoped at *either* the organisation or the project level rather than exclusively one (Phase 0 Q2): a single `strategies` table carries a `scope` discriminator (`organization`/`project`) plus exactly one of `organization_id`/`project_id`, enforced by a CHECK constraint, rather than two separate org/project tables — so a future Portfolio/Programme scope can be added without a redesign. `app.modules.context_strategy.module.MODULE_DEFINITION` registers `key="context_strategy"` and, correspondingly, **four** module-contributed roles rather than the usual two — `strategy_owner`/`strategy_approver` (project-scoped) and `org_strategy_owner`/`org_strategy_approver` (org-scoped) — since a Strategy's own scope determines which pair actually applies to a given row. Content is fully version-controlled: `StrategyVersion` mirrors `RequirementVersion`'s temporal shape exactly (`valid_from`/`valid_to`/`version_number`, one row per content snapshot), a deliberate divergence from Decision Management's own lighter identity-row-status-plus-audit-log model, because this module's own Phase 0 sign-off explicitly required the fuller temporal model here (and, by the same reasoning, for the Future State and Guiding Principle artefacts a later phase will add). `StrategyStatus` is a seven-value lifecycle enum (`Draft -> Proposed -> Under Review -> Approved -> Active -> Superseded`/`Retired`) that lives on the version row, not the identity row — a lifecycle transition is a content change like any other, so it creates a new version the same way editing any other field does. Comments/attachments are module-local (`StrategyComment`/`StrategyCommentFile`/`StrategyFile`), the same deliberate choice Decision Management made and for the same reason — checked directly against Decision Management's own code before deciding, since this phase's own brief assumed (incorrectly) that Decision Management had extended the core `ReviewTargetType` enum; it had not, and doing so here would have been exactly the "hand-edit a core enum per module" failure mode `CLAUDE.md`'s Modular Feature System Boundary section prohibits. `get_router()` (org-scoped) and `get_project_router()` (project-scoped) both ship a full, working CRUD/lifecycle/comments/files API in this same phase (unlike Decision Management, which split data model and API across two phases) — an org-scoped Strategy's file attachments are uploaded as organisation shared resources (`is_org_resource=True`) rather than through `resolve_file_owner_project_id`, since that hook only ever resolves to a project. `implemented=True`, `default_enabled=False`. No relationship wiring (`ArtefactLink`), MCP tools, or frontend exist yet — all explicitly later phases of the same module plan (6/6/7 respectively). See `docs/decisions.md`'s "Module 1 (Context & Strategy) Phase 1" entry for the full account, including the `ReviewTargetType` deviation flagged back to the user.
 
 **Future State is a Strategy type.** A Future State is a `strategies` record whose current version names the type "Future state"; there is no separate record type, table or route. The Strategy type list is a `TypeVocabulary` (`strategy_type_definitions` for the organisation, `project_strategy_types` for a project's own and passthrough rows; project hiding by `project_definition_suppressions`, inherited by child projects) with a `code_prefix` (`FUT` for Future state), and `strategy_versions` holds the type (`org_strategy_type_id` or `project_strategy_type_id`, at most one) together with `target_date` and `assumptions`. A record's code takes its type's prefix when created and never changes; counters are keyed `strategy:PREFIX`. The `future_state_*` roles are the `strategy_*` roles; the retired name `future_state` resolves on input through `ModuleDefinition.retired_artefact_types` and is never produced on output, and `/future-states` routes and tools do not exist. Shared tables that named the type were retyped by `services/record_type_merge.py`, with a never-looser merge of configuration (`docs/modules.md` §4l43).
@@ -1112,7 +1140,7 @@ Every table, grouped by the model file or module that owns it. The list is gener
 
 <!-- BEGIN GENERATED TABLES: python scripts/generate_table_inventory.py (from backend/) -->
 
-296 tables.
+312 tables.
 
 | Owner | Tables |
 | --- | --- |
@@ -1135,7 +1163,7 @@ Every table, grouped by the model file or module that owns it. The list is gener
 | Core: `heavy_work` | `heavy_operations`, `heavy_work_refusals` |
 | Core: `lifecycle` | `organization_approval_separation_exemptions`, `organization_approval_separation_requirements`, `organization_lifecycle_exemptions`, `organization_lifecycle_requirements`, `organization_lifecycle_skip_exemptions`, `organization_lifecycle_skip_policies`, `project_approval_separation_settings`, `project_lifecycle_settings`, `project_lifecycle_skip_settings`, `record_self_approvals` |
 | Core: `managed_grant` | `managed_grants`, `managed_project_groups` |
-| Core: `module_role` | `group_module_roles`, `module_role_definitions`, `project_group_module_roles`, `user_module_roles` |
+| Core: `module_role` | `group_module_roles`, `module_role_definitions`, `organization_module_role_links`, `project_group_module_roles`, `project_module_role_links`, `user_module_roles` |
 | Core: `module` | `organization_module_entitlements`, `organization_module_subcomponent_defaults`, `organization_modules`, `project_module_enablements`, `project_module_subcomponent_enablements`, `server_module_defaults` |
 | Core: `notification` | `notification_preferences`, `notifications` |
 | Core: `org_dashboard` | `organization_dashboard_viewers`, `organization_dashboards` |
@@ -1174,7 +1202,7 @@ Every table, grouped by the model file or module that owns it. The list is gener
 | Core: `user` | `users` |
 | Module: Compliance | `compliance_action_type_definitions`, `compliance_evidence`, `compliance_evidence_files`, `compliance_evidence_revalidations`, `compliance_mapping_relationship_types`, `compliance_org_settings`, `compliance_required_action_assessments`, `compliance_required_actions`, `compliance_requirement_mappings`, `compliance_requirements`, `compliance_review_evidence_links`, `compliance_reviews`, `compliance_standard_default_exclusions`, `compliance_standard_versions`, `compliance_standards`, `project_compliance_requirements`, `project_compliances` |
 | Module: Context & Strategy | `guiding_principle_files`, `guiding_principle_versions`, `guiding_principles`, `open_question_files`, `open_questions`, `pain_point_files`, `pain_point_score_axes`, `pain_point_scores`, `pain_point_submission_settings`, `pain_point_type_definitions`, `pain_points`, `project_pain_point_types`, `project_strategy_types`, `strategies`, `strategy_files`, `strategy_type_definitions`, `strategy_versions` |
-| Module: Decision Management | `decision_files`, `decision_template_definitions`, `decision_type_definitions`, `decisions`, `project_decision_types` |
+| Module: Decision Management | `comparison_criteria`, `comparison_evaluator_criteria`, `comparison_evaluators`, `comparison_files`, `comparison_option_judgements`, `comparison_options`, `comparison_references`, `comparison_scores`, `comparison_template_criteria`, `comparison_type_definitions`, `comparison_type_templates`, `comparison_weight_judgements`, `decision_files`, `decision_template_definitions`, `decision_type_definitions`, `decisions`, `options_comparisons`, `project_comparison_types`, `project_decision_types` |
 | Module: Product Feedback | `enhancement_request_files`, `enhancement_request_informed`, `enhancement_request_merges`, `enhancement_request_requester_channel`, `enhancement_request_version_scores`, `enhancement_request_versions`, `enhancement_requests`, `project_feedback_settings`, `project_request_channels`, `request_channel_definitions` |
 | Module: Risk Management | `project_risk_types`, `risk_files`, `risk_reviews`, `risk_treatment_assessments`, `risk_type_definitions`, `risk_versions`, `risks` |
 | Module: Stakeholders & Personas | `engagement_anonymous_participants`, `engagement_facilitators`, `engagement_files`, `engagement_prompts`, `engagements`, `persona_files`, `persona_type_definitions`, `persona_versions`, `personas`, `project_persona_types`, `project_persona_visibility`, `project_persona_weights`, `project_stakeholder_types`, `project_stakeholder_visibility`, `research_findings`, `stakeholder_files`, `stakeholder_group_members`, `stakeholder_groups`, `stakeholder_need_files`, `stakeholder_need_versions`, `stakeholder_needs`, `stakeholder_type_definitions`, `stakeholder_versions`, `stakeholders` |

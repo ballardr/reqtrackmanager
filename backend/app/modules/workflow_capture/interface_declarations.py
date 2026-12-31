@@ -22,6 +22,9 @@ NO_SCREEN: dict[str, str] = {
     "GET /api/v1/orgs/{organization_id}/modules/workflow_capture/steps": (
         "The steps of the organisation's workflows, read by the agent tools; screens read a workflow's steps with the workflow."
     ),
+    "GET /api/v1/projects/{project_id}/modules/workflow_capture/steps": (
+        "The steps of the project's workflows, read by the agent tools; screens read a workflow's steps with the workflow."
+    ),
     "GET /api/v1/orgs/{organization_id}/modules/workflow_capture/workflows/{workflow_id}/outline": (
         "The outline is computed in the browser from the same content by the same rules (shared test cases); this route serves API and agent clients."
     ),

@@ -71,6 +71,7 @@ from app.services import (
     org_group_names,
     org_policies,
     overview_widgets,
+    role_links,
     service_users,
     stale_policy_bundle,
 )
@@ -329,6 +330,7 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
         "project_code_policy": org.project_code_policy, "enforce_code_everywhere": org.enforce_code_everywhere,
         "requirement_aliases": org.requirement_aliases,
         **member_role_visibility.export_organization(org),
+        **role_links.export_organization(db, org.id),
         "handles_enabled": org.handles_enabled, "handles_self_service": org.handles_self_service, "handle_rule": org.handle_rule,
         # Reference only — never re-applied on import (see module docstring).
         "source_sso_enabled": org.sso_enabled, "source_sso_only": org.sso_only,
@@ -886,6 +888,7 @@ def _create_from_bundle(
     import_org_snippets(db, org.id, data, current_user, warnings, merge=False, file_bytes_by_ref=file_bytes_by_ref)
     import_org_placements(db, org.id, data, current_user, warnings)
     import_org_folders(db, org.id, data, current_user, warnings)
+    role_links.import_organization(db, org.id, data, actor_id=current_user.id)
     org.nav_label_overrides = nav_labels.import_names(data, warnings)
     org.overview_widgets = overview_widgets.import_layout(data, warnings)
     announcements.import_org(db, org.id, data, current_user, warnings)

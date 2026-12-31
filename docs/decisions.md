@@ -29411,4 +29411,67 @@ flowchart LR
 
 **Rights.** No new permission or endpoint: the answers are read and written with the model, under the rights it already has. An answer may name only the criteria that the model adds, so it cannot refer to another organisation's.
 
-@@VERIFY@@
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| Backend suite | 13,307 passed, 23 skipped |
+| Published worked examples (weights and consistency ratio), and the Python and TypeScript results on 15 shared cases | Equal |
+| Playwright, on a temporary stack: every specification that touches scoring | 54 passed; the two changed files three times each |
+| Storybook suite | 7,552 passed (904 files) |
+| Static checks, `mypy`, `ruff`, ESLint, documentation website build | No findings |
+| Demonstration and end-to-end seeds | Both complete; the Falcon-3 model "Impact, demand and safety" takes its importances from two answers of three |
+
+## Options comparison: two parts, linked roles and the data model (2026-12-31)
+
+Decision Management has two sub-components, Decisions and Options comparisons, each usable alone. The comparison has its own roles, which the Decision roles also carry under a setting. Its tables and calculations exist; the record type is not registered, so nothing can be created yet.
+
+```mermaid
+flowchart LR
+    DO["Decision Owner"] -- "also carries" --> CL["Comparison Lead"]
+    DA["Decision Approver"] -- "also carries" --> CA["Comparison Approver"]
+    SET["Setting: project, nearest ancestor,<br/>organisation, default (on)"] -.-> CL
+    SET -.-> CA
+```
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| The record type is registered together with its API | A registered type needs a provider of every kind (search, record table, probe, bundle, lifecycle); temporary exemptions would have to be found and removed | User |
+| Each later change that first writes a table ships that table's export and import | A gap between storing and exporting would lose data on a project move | User |
+| The comparison roles name their permissions before the type is registered | The roles are complete from the start; an atom of an unregistered type grants nothing | Agent |
+| A role link is a generic declaration (`ModuleDefinition.role_links`) resolved in `services/role_links.py` and read by every role check in `services/rbac.py` | A module's own check would miss approval policies, notifications and permission atoms. Gap analysis links to the comparison roles in the same way | Agent |
+| One direction, one step, project-scoped roles only | A chain would give a Decision approver rights two modules away that nobody chose | Agent |
+| The link counts only while both roles' parts are in effect in the project | A role of a part that is switched off is not offered, so it must not give rights elsewhere | Agent |
+| With no choice of its own a project follows its nearest ancestor, then the organisation | The rule for sparse overrides in nested projects | Agent |
+| A carried role is shown as ticked and unavailable, with its source, in member and group lists | It cannot be revoked there, and a hidden source would be read as an error | Agent |
+| The settings have an API and no screen; the four routes are declared as interface gaps | The screen belongs with the comparison's settings, built with its other screens | Agent |
+| Two migrations: 0260 for the role link settings (core), 0261 for the comparison tables (module) | One would put a module's tables in a core migration or the reverse | Agent |
+| Each module keeps its own tables, built from core column mixins (`models/assessment.py`) | One shared table would need a polymorphic owner and lose its foreign keys. Checked against the gap analysis design: items, measures and levels are the same criterion, score, judgement and evaluator parts, and a round can hold the settings | Agent |
+| A score names the evaluator's row and not the person or group | Only one table refers to a principal, so deleting or reassigning a group changes one row | Agent |
+| Pairwise judgements about criteria and about options have a table each | Both items stay real foreign keys, and a deleted item takes its judgements with it | Agent |
+| `readable_scores` is a SQL condition | A sealed score that is never read cannot reach a total, a count or an export through a later mistake. An agreed score is withheld too while scores are sealed | Agent |
+| The basis of a value cannot be set to "entered" by an AI client | The server knows how the call arrived; it would otherwise be a way to hide a proposal | Agent |
+| Comparison types follow Decision types: an organisation list, a project view, hidden defaults, the nearest ancestor's list for a project with none of its own | One rule for both type lists of the module | Agent |
+| Options comparisons are on by default for an organisation that has Decisions. Until the record can be created, its switch and roles are visible and have no effect | On by default is the User's decision; hiding the switch meanwhile would need code to remove later | User (default), Agent (visible meanwhile) |
+
+**Access review.** Identified: a role gained through a link nobody intended; a stale carried role after the setting or a part is switched off; a carried role used from another organisation or by a token; a change to the setting without a record. Verified by `test_comparison_skeleton.py`: a comparison role gives nothing on Decisions, a carried role carries nothing further, every role check gives the same answer, both switches take effect on the next request, a stranger and a personal access token are refused, and each change is one audit event. A role whose sub-component is off also gives no permission atoms, which was not checked before because no role belonged to a sub-component.
+
+**Performance.** `compute_score` read the importance of each criterion by building a dictionary for each one, so its cost grew with the square of the number of criteria. It builds it once; 1,500 options by 100 criteria are ranked in about 0.5 s.
+
+**Interface coverage.** `scripts/interface_coverage.py` counted a page address such as `/orgs/{}/{}` as a call of every route below an organisation. An address that is not read as a call counts only when it names every fixed segment of the route. Nine routes with no screen came to light and are declared in `NO_SCREEN` with their reasons; `findRecordsByReference`, which nothing called, is removed (**Decided by: Agent**).
+
+**Testing between phases.** A phase runs the tests of what it changed and the static checks; the full suites run in the local CI review at the end of the plan (**Decided by: User**).
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| Migrations 0260 and 0261 up, down and up again on an empty database; `alembic check` | Pass, no drift |
+| Backend: Decisions, module roles, registry, governance groups, interface coverage and the new test files | Pass |
+| Storybook: the project members table and the group roles field | 39 passed |
+| Playwright: `comparison-roles.spec.ts` on a temporary stack | 2 passed |
+| mypy, ruff, tsc, eslint, comment style, documentation links, interface coverage | No findings |
+| End-to-end seed (`seed_e2e_dataset.py`) | Completes |
+| Demonstration seed (`seed_demo_data.py`) | Stopped before its end to save time, with no error up to then |
+| Full backend suite | Stopped at 22% with no failures; runs in full in the local CI review |
+| Full Storybook and Playwright suites | Not run; they run in the local CI review |

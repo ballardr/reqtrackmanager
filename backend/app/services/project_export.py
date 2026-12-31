@@ -101,6 +101,7 @@ from app.services import (
     nav_labels,
     overview_widgets,
     project_definitions,
+    role_links,
     stale_policy_bundle,
 )
 from app.services.audit import log_event, project_detail
@@ -642,6 +643,7 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
         "exempt_from_org_link_lock": project.exempt_from_org_link_lock, "terminology": project.terminology,
         "requirement_aliases": project.requirement_aliases,
         **member_role_visibility.export_project(project),
+        **role_links.export_project(db, project),
         "review_reminder_lead_days_default": project.review_reminder_lead_days_default,
         "tags": export_vocabulary(db, project),
         **export_project_scoring(db, project),
@@ -848,6 +850,7 @@ def _apply_project_data(
     # The bundle's own action types; a bundle that lists none (one written before action types were carried)
     # starts with the defaults a brand-new project gets, as `routers/projects.py::create_project` does.
     import_project_action_types(db, project, data)
+    role_links.import_project(db, project, data, actor_id=current_user.id)
     code_prefixes.import_overrides(db, project, data.get("code_prefixes"), current_user.id, warnings.add)
     lifecycles.import_project(db, project, data.get("lifecycles"), current_user.id, warnings.add)
     lifecycles.import_project_skip(db, project, data.get("lifecycle_skip"))

@@ -65,20 +65,6 @@ export interface ReferenceInput {
   role: ExternalReferenceRole | null;
 }
 
-/** A record found by an outside key, with the reference that matched. */
-export interface ReferencedRecord {
-  artefact_type: string;
-  type_label: string;
-  id: string;
-  label: string;
-  status: string | null;
-  is_ended: boolean;
-  project_id: string | null;
-  project_name: string | null;
-  project_code: string | null;
-  reference: ExternalReference;
-}
-
 /** The references of one record; injectable for stories. Every write returns the record's whole set again. */
 export interface RecordReferencesApi {
   get(projectId: string, type: string, id: string): Promise<RecordReferences>;
@@ -111,23 +97,6 @@ export const recordReferencesApi: RecordReferencesApi = {
     return Object.assign({}, ...parts) as Record<string, ExternalReference[]>;
   },
 };
-
-/**
- * Records carrying an outside key, for an integration or a person holding a Jira key (`GET .../records/by-external-reference`).
- *
- * @param projectId The project to look in.
- * @param key The key in the outside system (exact, ignoring case).
- * @param system A system name, or omit for any system.
- * @param artefactType Only records of this registered type.
- */
-export async function findRecordsByReference(
-  projectId: string, key: string, system?: string, artefactType?: string,
-): Promise<{ records: ReferencedRecord[]; truncated: boolean }> {
-  const query = new URLSearchParams({ key });
-  if (system) query.set("system", system);
-  if (artefactType) query.set("artefact_type", artefactType);
-  return api.get(`/api/v1/projects/${projectId}/records/by-external-reference?${query}`);
-}
 
 /** `Jira: PROJ-1`: one reference as text (a reference with only a link shows the link). */
 export function referenceLabel(reference: Pick<ExternalReference, "system_name" | "key" | "url" | "link">): string {

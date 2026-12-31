@@ -1,0 +1,394 @@
+"""Decision Management: options comparisons
+
+Revision ID: 0261
+Revises: 0260
+Create Date: 2026-12-31
+
+Adds the tables of an options comparison (`modules.decisions.comparisons.models`): the record, its types and their
+templates, options, criteria, scores, pairwise judgements, evaluators, and the records and files its parts name. Existing
+Decisions are untouched. Guarded so a database built from the current models passes.
+"""
+
+from collections.abc import Sequence
+
+from alembic import op
+
+revision: str = "0261"
+down_revision: str | None = "0260"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+_STATEMENTS = (
+    """
+    CREATE TABLE IF NOT EXISTS comparison_type_definitions (
+        organization_id UUID NOT NULL,
+        name VARCHAR(100) NOT NULL,
+        sort_order INTEGER NOT NULL,
+        is_active BOOLEAN NOT NULL,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (id),
+        CONSTRAINT uq_comparison_type_definitions_org_name UNIQUE (organization_id, name),
+        FOREIGN KEY (organization_id) REFERENCES organizations (id) ON DELETE CASCADE
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS project_comparison_types (
+        project_id UUID NOT NULL,
+        org_type_id UUID,
+        name_override VARCHAR(100),
+        display_order_override INTEGER,
+        is_enabled BOOLEAN NOT NULL,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (id),
+        CONSTRAINT uq_project_comparison_types_project_org_type UNIQUE (project_id, org_type_id),
+        CONSTRAINT ck_project_comparison_types_local_has_name
+            CHECK (org_type_id IS NOT NULL OR name_override IS NOT NULL),
+        FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
+        FOREIGN KEY (org_type_id) REFERENCES comparison_type_definitions (id) ON DELETE SET NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS comparison_type_templates (
+        org_type_id UUID,
+        project_type_id UUID,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        scale_min INTEGER NOT NULL,
+        scale_max INTEGER NOT NULL,
+        weighting_method VARCHAR(20) NOT NULL,
+        scoring_mode VARCHAR(20) NOT NULL,
+        spread_threshold NUMERIC(8, 3) NOT NULL,
+        PRIMARY KEY (id),
+        CONSTRAINT uq_comparison_type_templates_org_type UNIQUE (org_type_id),
+        CONSTRAINT uq_comparison_type_templates_project_type UNIQUE (project_type_id),
+        CONSTRAINT ck_comparison_type_templates_one_owner CHECK ((org_type_id IS NULL) <> (project_type_id IS NULL)),
+        CONSTRAINT ck_comparison_type_templates_settings
+            CHECK (scale_min >= 0 AND scale_max > scale_min AND spread_threshold >= 0),
+        FOREIGN KEY (org_type_id) REFERENCES comparison_type_definitions (id) ON DELETE CASCADE,
+        FOREIGN KEY (project_type_id) REFERENCES project_comparison_types (id) ON DELETE CASCADE
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS options_comparisons (
+        project_id UUID NOT NULL,
+        unique_code VARCHAR(64) NOT NULL,
+        title VARCHAR(300) NOT NULL,
+        question TEXT,
+        comparison_type_id UUID NOT NULL,
+        status VARCHAR(20) NOT NULL,
+        owner_type VARCHAR(20) NOT NULL,
+        owner_id UUID NOT NULL,
+        moderator_type VARCHAR(20),
+        moderator_id UUID,
+        due_date DATE,
+        scoring_opened_at TIMESTAMPTZ,
+        scoring_opened_by_id UUID,
+        scoring_opened_reason VARCHAR(500),
+        rescored_after_opening BOOLEAN NOT NULL,
+        weights_changed_at TIMESTAMPTZ,
+        weights_changed_by_id UUID,
+        summary TEXT,
+        recommendation TEXT,
+        recommendation_reason TEXT,
+        concluded_at TIMESTAMPTZ,
+        concluded_by_id UUID,
+        approved_at TIMESTAMPTZ,
+        approved_by_id UUID,
+        approval_comment TEXT,
+        status_reason TEXT,
+        creator_id UUID NOT NULL,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        scale_min INTEGER NOT NULL,
+        scale_max INTEGER NOT NULL,
+        weighting_method VARCHAR(20) NOT NULL,
+        scoring_mode VARCHAR(20) NOT NULL,
+        spread_threshold NUMERIC(8, 3) NOT NULL,
+        PRIMARY KEY (id),
+        CONSTRAINT uq_options_comparisons_project_code UNIQUE (project_id, unique_code),
+        CONSTRAINT ck_owner_principal CHECK (owner_type IN ('user', 'org_group', 'project_group')),
+        CONSTRAINT ck_moderator_principal
+            CHECK ((moderator_type IS NULL OR moderator_type IN ('user', 'org_group', 'project_group'))
+                AND (moderator_type IS NULL) = (moderator_id IS NULL)),
+        CONSTRAINT ck_options_comparisons_settings
+            CHECK (scale_min >= 0 AND scale_max > scale_min AND spread_threshold >= 0),
+        FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
+        FOREIGN KEY (comparison_type_id) REFERENCES project_comparison_types (id),
+        FOREIGN KEY (scoring_opened_by_id) REFERENCES users (id),
+        FOREIGN KEY (weights_changed_by_id) REFERENCES users (id),
+        FOREIGN KEY (concluded_by_id) REFERENCES users (id),
+        FOREIGN KEY (approved_by_id) REFERENCES users (id),
+        FOREIGN KEY (creator_id) REFERENCES users (id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_options_comparisons_comparison_type_id ON options_comparisons (comparison_type_id)",
+    "CREATE INDEX IF NOT EXISTS ix_options_comparisons_unique_code ON options_comparisons (unique_code)",
+    """
+    CREATE TABLE IF NOT EXISTS comparison_criteria (
+        comparison_id UUID NOT NULL,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        label VARCHAR(300) NOT NULL,
+        description TEXT,
+        kind VARCHAR(20) NOT NULL,
+        score_method VARCHAR(20) NOT NULL,
+        weight NUMERIC(12, 6) NOT NULL,
+        importance_rank INTEGER,
+        position INTEGER NOT NULL,
+        lowest_meaning VARCHAR(500),
+        highest_meaning VARCHAR(500),
+        basis VARCHAR(20) NOT NULL,
+        recorded_by_id UUID,
+        recorded_at TIMESTAMPTZ,
+        confirmed_by_id UUID,
+        confirmed_at TIMESTAMPTZ,
+        PRIMARY KEY (id),
+        CONSTRAINT ck_comparison_criteria_weight CHECK (weight >= 0),
+        FOREIGN KEY (comparison_id) REFERENCES options_comparisons (id) ON DELETE CASCADE,
+        FOREIGN KEY (recorded_by_id) REFERENCES users (id),
+        FOREIGN KEY (confirmed_by_id) REFERENCES users (id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_comparison_criteria_comparison_id ON comparison_criteria (comparison_id, position)",
+    """
+    CREATE TABLE IF NOT EXISTS comparison_evaluators (
+        comparison_id UUID NOT NULL,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        evaluator_type VARCHAR(20) NOT NULL,
+        evaluator_id UUID NOT NULL,
+        all_criteria BOOLEAN NOT NULL,
+        submitted_at TIMESTAMPTZ,
+        submitted_by_id UUID,
+        withdrawn_at TIMESTAMPTZ,
+        withdrawn_reason VARCHAR(500),
+        PRIMARY KEY (id),
+        CONSTRAINT uq_comparison_evaluators_principal UNIQUE (comparison_id, evaluator_type, evaluator_id),
+        CONSTRAINT ck_evaluator_principal CHECK (evaluator_type IN ('user', 'org_group', 'project_group')),
+        FOREIGN KEY (comparison_id) REFERENCES options_comparisons (id) ON DELETE CASCADE,
+        FOREIGN KEY (submitted_by_id) REFERENCES users (id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS comparison_options (
+        comparison_id UUID NOT NULL,
+        label VARCHAR(500) NOT NULL,
+        description TEXT,
+        position INTEGER NOT NULL,
+        supplier VARCHAR(200),
+        external_reference VARCHAR(200),
+        url VARCHAR(900),
+        is_recommended BOOLEAN NOT NULL,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (id),
+        FOREIGN KEY (comparison_id) REFERENCES options_comparisons (id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_comparison_options_comparison_id ON comparison_options (comparison_id, position)",
+    """
+    CREATE TABLE IF NOT EXISTS comparison_template_criteria (
+        template_id UUID NOT NULL,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        label VARCHAR(300) NOT NULL,
+        description TEXT,
+        kind VARCHAR(20) NOT NULL,
+        score_method VARCHAR(20) NOT NULL,
+        weight NUMERIC(12, 6) NOT NULL,
+        importance_rank INTEGER,
+        position INTEGER NOT NULL,
+        lowest_meaning VARCHAR(500),
+        highest_meaning VARCHAR(500),
+        PRIMARY KEY (id),
+        CONSTRAINT ck_comparison_template_criteria_weight CHECK (weight >= 0),
+        FOREIGN KEY (template_id) REFERENCES comparison_type_templates (id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_comparison_template_criteria_template_id "
+    "ON comparison_template_criteria (template_id, position)",
+    """
+    CREATE TABLE IF NOT EXISTS comparison_evaluator_criteria (
+        evaluator_id UUID NOT NULL,
+        criterion_id UUID NOT NULL,
+        PRIMARY KEY (evaluator_id, criterion_id),
+        FOREIGN KEY (evaluator_id) REFERENCES comparison_evaluators (id) ON DELETE CASCADE,
+        FOREIGN KEY (criterion_id) REFERENCES comparison_criteria (id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_comparison_evaluator_criteria_criterion_id "
+    "ON comparison_evaluator_criteria (criterion_id)",
+    """
+    CREATE TABLE IF NOT EXISTS comparison_files (
+        comparison_id UUID NOT NULL,
+        option_id UUID,
+        file_id UUID NOT NULL,
+        linked_by UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        id UUID NOT NULL,
+        PRIMARY KEY (id),
+        CONSTRAINT uq_comparison_files_file UNIQUE NULLS NOT DISTINCT (comparison_id, option_id, file_id),
+        FOREIGN KEY (comparison_id) REFERENCES options_comparisons (id) ON DELETE CASCADE,
+        FOREIGN KEY (option_id) REFERENCES comparison_options (id) ON DELETE CASCADE,
+        FOREIGN KEY (file_id) REFERENCES file_assets (id) ON DELETE CASCADE,
+        FOREIGN KEY (linked_by) REFERENCES users (id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_comparison_files_file_id ON comparison_files (file_id)",
+    "CREATE INDEX IF NOT EXISTS ix_comparison_files_option_id ON comparison_files (option_id)",
+    """
+    CREATE TABLE IF NOT EXISTS comparison_option_judgements (
+        criterion_id UUID NOT NULL,
+        preferred_id UUID NOT NULL,
+        other_id UUID NOT NULL,
+        evaluator_id UUID,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        strength INTEGER NOT NULL,
+        rationale TEXT,
+        basis VARCHAR(20) NOT NULL,
+        recorded_by_id UUID,
+        recorded_at TIMESTAMPTZ,
+        confirmed_by_id UUID,
+        confirmed_at TIMESTAMPTZ,
+        PRIMARY KEY (id),
+        CONSTRAINT ck_comparison_option_judgements_pair CHECK (preferred_id <> other_id AND strength BETWEEN 1 AND 9),
+        FOREIGN KEY (criterion_id) REFERENCES comparison_criteria (id) ON DELETE CASCADE,
+        FOREIGN KEY (preferred_id) REFERENCES comparison_options (id) ON DELETE CASCADE,
+        FOREIGN KEY (other_id) REFERENCES comparison_options (id) ON DELETE CASCADE,
+        FOREIGN KEY (evaluator_id) REFERENCES comparison_evaluators (id) ON DELETE CASCADE,
+        FOREIGN KEY (recorded_by_id) REFERENCES users (id),
+        FOREIGN KEY (confirmed_by_id) REFERENCES users (id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_comparison_option_judgements_evaluator_id "
+    "ON comparison_option_judgements (evaluator_id)",
+    "CREATE INDEX IF NOT EXISTS ix_comparison_option_judgements_other_id ON comparison_option_judgements (other_id)",
+    "CREATE INDEX IF NOT EXISTS ix_comparison_option_judgements_preferred_id "
+    "ON comparison_option_judgements (preferred_id)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_comparison_option_judgements_pair "
+    "ON comparison_option_judgements (criterion_id, evaluator_id, least(preferred_id, other_id), greatest(preferred_id, other_id)) "
+    "NULLS NOT DISTINCT",
+    """
+    CREATE TABLE IF NOT EXISTS comparison_scores (
+        option_id UUID NOT NULL,
+        criterion_id UUID NOT NULL,
+        evaluator_id UUID,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        score NUMERIC(8, 3),
+        result VARCHAR(20),
+        rationale TEXT,
+        needs_reassessment_since TIMESTAMPTZ,
+        basis VARCHAR(20) NOT NULL,
+        recorded_by_id UUID,
+        recorded_at TIMESTAMPTZ,
+        confirmed_by_id UUID,
+        confirmed_at TIMESTAMPTZ,
+        PRIMARY KEY (id),
+        CONSTRAINT uq_comparison_scores_cell UNIQUE NULLS NOT DISTINCT (option_id, criterion_id, evaluator_id),
+        CONSTRAINT ck_comparison_scores_one_value CHECK (score IS NULL OR result IS NULL),
+        FOREIGN KEY (option_id) REFERENCES comparison_options (id) ON DELETE CASCADE,
+        FOREIGN KEY (criterion_id) REFERENCES comparison_criteria (id) ON DELETE CASCADE,
+        FOREIGN KEY (evaluator_id) REFERENCES comparison_evaluators (id) ON DELETE CASCADE,
+        FOREIGN KEY (recorded_by_id) REFERENCES users (id),
+        FOREIGN KEY (confirmed_by_id) REFERENCES users (id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_comparison_scores_criterion_id ON comparison_scores (criterion_id)",
+    "CREATE INDEX IF NOT EXISTS ix_comparison_scores_evaluator_id ON comparison_scores (evaluator_id)",
+    """
+    CREATE TABLE IF NOT EXISTS comparison_weight_judgements (
+        preferred_id UUID NOT NULL,
+        other_id UUID NOT NULL,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        strength INTEGER NOT NULL,
+        rationale TEXT,
+        basis VARCHAR(20) NOT NULL,
+        recorded_by_id UUID,
+        recorded_at TIMESTAMPTZ,
+        confirmed_by_id UUID,
+        confirmed_at TIMESTAMPTZ,
+        PRIMARY KEY (id),
+        CONSTRAINT ck_comparison_weight_judgements_pair CHECK (preferred_id <> other_id AND strength BETWEEN 1 AND 9),
+        FOREIGN KEY (preferred_id) REFERENCES comparison_criteria (id) ON DELETE CASCADE,
+        FOREIGN KEY (other_id) REFERENCES comparison_criteria (id) ON DELETE CASCADE,
+        FOREIGN KEY (recorded_by_id) REFERENCES users (id),
+        FOREIGN KEY (confirmed_by_id) REFERENCES users (id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_comparison_weight_judgements_other_id ON comparison_weight_judgements (other_id)",
+    "CREATE INDEX IF NOT EXISTS ix_comparison_weight_judgements_preferred_id "
+    "ON comparison_weight_judgements (preferred_id)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_comparison_weight_judgements_pair "
+    "ON comparison_weight_judgements (least(preferred_id, other_id), greatest(preferred_id, other_id))",
+    """
+    CREATE TABLE IF NOT EXISTS comparison_references (
+        option_id UUID,
+        criterion_id UUID,
+        score_id UUID,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        record_type VARCHAR(40) NOT NULL,
+        record_id UUID NOT NULL,
+        label VARCHAR(500) NOT NULL,
+        link_id UUID,
+        PRIMARY KEY (id),
+        CONSTRAINT ck_comparison_references_one_owner CHECK (num_nonnulls(option_id, criterion_id, score_id) = 1),
+        CONSTRAINT uq_comparison_references_option UNIQUE (option_id),
+        CONSTRAINT uq_comparison_references_criterion_record UNIQUE (criterion_id, record_type, record_id),
+        CONSTRAINT uq_comparison_references_score_record UNIQUE (score_id, record_type, record_id),
+        FOREIGN KEY (option_id) REFERENCES comparison_options (id) ON DELETE CASCADE,
+        FOREIGN KEY (criterion_id) REFERENCES comparison_criteria (id) ON DELETE CASCADE,
+        FOREIGN KEY (score_id) REFERENCES comparison_scores (id) ON DELETE CASCADE,
+        FOREIGN KEY (link_id) REFERENCES artefact_links (id) ON DELETE SET NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_comparison_references_link_id ON comparison_references (link_id)",
+    "CREATE INDEX IF NOT EXISTS ix_comparison_references_record ON comparison_references (record_type, record_id)",
+)
+
+#: The new tables, each after those it refers to.
+_TABLES = (
+    "comparison_type_definitions",
+    "project_comparison_types",
+    "comparison_type_templates",
+    "options_comparisons",
+    "comparison_criteria",
+    "comparison_evaluators",
+    "comparison_options",
+    "comparison_template_criteria",
+    "comparison_evaluator_criteria",
+    "comparison_files",
+    "comparison_option_judgements",
+    "comparison_scores",
+    "comparison_weight_judgements",
+    "comparison_references",
+)
+
+
+def upgrade() -> None:
+    """Creates the tables."""
+    for statement in _STATEMENTS:
+        op.execute(statement)
+
+
+def downgrade() -> None:
+    """Removes the tables and everything stored in them."""
+    for table in reversed(_TABLES):
+        op.execute(f"DROP TABLE IF EXISTS {table}")

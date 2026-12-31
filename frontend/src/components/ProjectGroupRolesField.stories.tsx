@@ -59,3 +59,26 @@ export const WithoutTheCustomRoleRight: Story = {
     ).toBeEnabled();
   },
 };
+
+/** A role carried by another role the group holds is ticked and unavailable, and names what carries it. */
+export const CarriedByAnotherRole: Story = {
+  args: {
+    group: { ...GROUP, module_roles: [
+      ...(GROUP.module_roles ?? []), { module_key: "decisions", role_key: "comparison_lead", through: "Decision roles" },
+    ] },
+    offered: { ...OFFERED, options: [
+      ...OFFERED.options, { kind: "module", key: "decisions:comparison_lead", label: "Decision Management: Comparison Lead" },
+    ] },
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Module and custom roles of Assurance" }));
+    await expect(await body.findByText("Decision Management: Comparison Lead (through Decision roles)")).toBeInTheDocument();
+    const carried = body.getByRole("checkbox", { name: "Revoke Decision Management: Comparison Lead from Assurance" });
+    await expect(carried).toBeChecked();
+    await expect(carried).toBeDisabled();
+    await expect(
+      body.getByRole("checkbox", { name: "Revoke Traceability & Governance: Governance Manager from Assurance" }),
+    ).toBeEnabled();
+  },
+};

@@ -65,5 +65,8 @@ def build(
         row = member_role_visibility.member_role(db, project, person.id)
         card.roles = row.roles if row else []
         names = {(key, role.role_key): role.name for key, role in list_enabled_module_roles(db, project.organization_id, "project")}
-        card.module_roles = [names[(g.module_key, g.role_key)] for g in row.module_roles if (g.module_key, g.role_key) in names] if row else []
+        card.module_roles = [
+            names[(g.module_key, g.role_key)] + (f" (through {g.through})" if g.through else "")
+            for g in (row.module_roles if row else []) if (g.module_key, g.role_key) in names
+        ]
     return card

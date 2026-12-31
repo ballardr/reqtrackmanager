@@ -74,11 +74,35 @@ NO_SCREEN: dict[str, str] = {
     "GET /api/v1/projects/{project_id}/tags/records": (
         "Records of any type with a tag, for API and agent clients; people find tagged records through each list's tag filter and the search."
     ),
+    "GET /api/v1/orgs/{organization_id}/report-packs/{pack_id}/versions/{version}": (
+        "One saved version of a report pack with its definition, for API clients; the pack page lists the versions and opens the current one."
+    ),
+    "GET /api/v1/projects/{project_id}/report-packs/{pack_id}/versions/{version}": (
+        "One saved version of a report pack with its definition, for API clients; the pack page lists the versions and opens the current one."
+    ),
+    "GET /api/v1/orgs/{organization_id}/scoring-schemes": (
+        "Every scoring scheme of an organisation in one read, for API clients; each settings screen reads the one scheme it shows."
+    ),
+    "GET /api/v1/orgs/{organization_id}/service-users": (
+        "The service users on their own, for API clients; people find them in the organisation's user list, marked as service users."
+    ),
+    "GET /api/v1/projects/{project_id}/artefacts/{record_type}/expectations": (
+        "What a project expects of a record, read by the agent tools before they create or change one; screens show it as each field and check."
+    ),
+    "GET /api/v1/projects/{project_id}/records/by-external-reference": (
+        "The records that carry an outside key, for an integration; people find them with the external reference filter and the search."
+    ),
     "GET /api/v1/system/modules": (
         "The module registry for API and agent clients; the server Modules tab reads each module's state through the module defaults routes."
     ),
 }
 """Core operations people never reach through a screen, each with its reason."""
 
-INTERFACE_GAPS: dict[str, str] = {}
+INTERFACE_GAPS: dict[str, str] = {
+    f"{method} /api/v1/{scope}/module-role-links{path}": (
+        "The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens."
+    )
+    for scope in ("orgs/{organization_id}", "projects/{project_id}")
+    for method, path in (("GET", ""), ("PUT", "/{module_key}/{link_key}"))
+}
 """Core operations whose screen is still to be built, each with a note."""

@@ -139,10 +139,11 @@ function joinedRoleNames(roles: ProjectRole[], moduleNames: string[]): string | 
 }
 
 /** The roles of a read-only row as one text: project roles highest first, then the names of the module roles held. */
-function viewerRolesText(member: MemberRole, moduleRoles: ModuleRoleDefinition[]): string {
-  const moduleNames = member.module_roles.map(
-    (grant) => moduleRoles.find((d) => d.module_key === grant.module_key && d.role_key === grant.role_key)?.name ?? grant.role_key,
-  );
+function viewerRolesText(strings: Strings, member: MemberRole, moduleRoles: ModuleRoleDefinition[]): string {
+  const moduleNames = member.module_roles.map((grant) => {
+    const name = moduleRoles.find((d) => d.module_key === grant.module_key && d.role_key === grant.role_key)?.name ?? grant.role_key;
+    return grant.through ? strings.membersTable.moduleRoleThrough(name, grant.through) : name;
+  });
   return [...member.roles.map((role) => PROJECT_ROLE_LABEL[role]), ...moduleNames].join(", ");
 }
 
@@ -199,7 +200,7 @@ function rowSortValues(strings: Strings, moduleRoles: ModuleRoleDefinition[]): R
       row.kind === "member" || row.kind === "viewer" ? row.member.display_name : row.kind === "group" ? row.group.org_group_name : null,
     email: (row) => (row.kind === "member" ? row.member.email : row.kind === "invited" ? row.invite.email : null),
     role: (row) => {
-      if (row.kind === "viewer") return viewerRolesText(row.member, moduleRoles);
+      if (row.kind === "viewer") return viewerRolesText(strings, row.member, moduleRoles);
       if (row.kind === "invited") return PENDING_INVITE_STATUS_LABEL[row.invite.status];
       if (row.kind === "group") return joinedRoleNames(row.group.roles, requiredExtraRoleNames(row.group, moduleRoles));
       const { member } = row;
@@ -398,7 +399,7 @@ export function ProjectMembersTable({
       label: strings.membersTable.role,
       sortable: true,
       render: (row) => {
-        if (row.kind === "viewer") return <CellText lines={2}>{viewerRolesText(row.member, availableModuleRoles)}</CellText>;
+        if (row.kind === "viewer") return <CellText lines={2}>{viewerRolesText(strings, row.member, availableModuleRoles)}</CellText>;
         if (row.kind === "invited") {
           const invite = row.invite;
           return (
@@ -500,16 +501,18 @@ export function ProjectMembersTable({
                   onToggle: () => onToggleRole(member.user_id, role, !checked),
                 };
               }),
-              // Merged in beside the core roles with the same styling; never disabled (module roles skip the
-              // `purelyDirect` check).
+              // Merged in beside the core roles with the same styling. A granted role is always revocable (module roles
+              // skip the `purelyDirect` check); one carried by another role is checked and unavailable, with its source.
               ...availableModuleRoles.map((d) => {
-                const checked = member.module_roles.some(
-                  (g) => g.module_key === d.module_key && g.role_key === d.role_key
-                );
+                const held = member.module_roles.find((g) => g.module_key === d.module_key && g.role_key === d.role_key);
+                const checked = held !== undefined;
+                const through = held?.through;
                 return {
                   value: `${d.module_key}:${d.role_key}`,
-                  label: d.name,
+                  label: through ? strings.membersTable.moduleRoleThrough(d.name, through) : d.name,
                   checked,
+                  disabled: Boolean(through),
+                  title: through ? strings.membersTable.moduleRoleThroughLocked(through) : undefined,
                   optionLabel: checked
                     ? strings.membersTable.revokeRole(d.name, member.display_name)
                     : strings.membersTable.grantRole(d.name, member.display_name),

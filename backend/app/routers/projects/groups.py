@@ -52,7 +52,15 @@ from app.schemas.project import (
     ProjectGroupOut,
     ProjectGroupRoleAssign,
 )
-from app.services import engagement, group_audit, group_history, group_managers, group_membership, managed_grants
+from app.services import (
+    engagement,
+    group_audit,
+    group_history,
+    group_managers,
+    group_membership,
+    managed_grants,
+    member_role_visibility,
+)
 from app.services.downloads import file_response
 from app.services.group_audit import GroupRef, GroupSource
 from app.services.group_manager_views import managers_out, members_out
@@ -134,8 +142,11 @@ def create_project_group(
                             member_user_ids=[], member_org_group_ids=[], member_source_project_ids=[])
 
 
-def _held_roles(db: Session, group_ids: list[UUID]) -> tuple[dict[UUID, list[ModuleRoleGrantOut]], dict[UUID, list[HeldCustomRoleOut]]]:
-    """The module and custom roles of the groups, in one read each."""
+def _held_roles(
+    db: Session, project_id: UUID, group_ids: list[UUID],
+) -> tuple[dict[UUID, list[ModuleRoleGrantOut]], dict[UUID, list[HeldCustomRoleOut]]]:
+    """The module and custom roles of the project's groups, in one read each. The roles a group's module roles also carry
+    follow them (`member_role_visibility.carried_grants`)."""
     modules: dict[UUID, list[ModuleRoleGrantOut]] = {}
     customs: dict[UUID, list[HeldCustomRoleOut]] = {}
     if not group_ids:
@@ -146,6 +157,10 @@ def _held_roles(db: Session, group_ids: list[UUID]) -> tuple[dict[UUID, list[Mod
         .order_by(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
     ):
         modules.setdefault(group_id, []).append(ModuleRoleGrantOut(module_key=module_key, role_key=role_key))
+    if modules:
+        project = project_or_404(db, project_id)
+        for grants in modules.values():
+            grants += member_role_visibility.carried_grants(db, project, grants)
     for group_id, role_id, name in db.execute(
         select(ProjectGroupCustomRoleGrant.project_group_id, CustomRoleDefinition.id, CustomRoleDefinition.name)
         .join(CustomRoleDefinition, CustomRoleDefinition.id == ProjectGroupCustomRoleGrant.custom_role_id)
@@ -215,7 +230,7 @@ def list_project_groups(
     if limit is not None:
         groups = groups[offset:offset + limit]
 
-    module_roles, custom_roles = _held_roles(db, [g.id for g in groups])
+    module_roles, custom_roles = _held_roles(db, project_id, [g.id for g in groups])
     manager_counts = group_managers.manager_counts(db, "project_group", [g.id for g in groups])
     direct = managed_grants.groups_added_directly(db, project_id, PROJECT_GROUP, [g.id for g in groups], locks)
     out = []

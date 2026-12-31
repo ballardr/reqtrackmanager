@@ -1,6 +1,6 @@
 # Options comparison (MCA) in Decision Management — Plan
 
-**Status:** in progress since 2026-12-31. Pairwise comparison (Phase 1) is built; nothing of the comparison record is. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** in progress since 2026-12-31. Pairwise comparison (Phase 1), the two parts of the module with their roles, and the tables and shared calculations (Phase 2) are built; the comparison record cannot be used yet. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-12-29 (**Decided by: User**): multi-criteria analysis (MCA) for comparing architectures, designs, off-the-shelf products, tenders or any other solutions against weighted criteria drawn from requirements, decisions and other records; with pairwise comparison (AHP), independent scoring by several evaluators, and an AI that drafts the analysis and asks people for the judgements.
 
@@ -8,13 +8,13 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 
 ## Status / Resume Here
 
-2 / 17 phases complete. Phase 2 is next.
+3 / 17 phases complete. Phase 3 is next.
 
 | # | Phase | Status |
 |---|-------|--------|
 | 0 | Sign-off (section 6) | [x] Complete (2026-12-29) |
 | 1 | Pairwise comparison (AHP): core engine, judging component, criteria weights in Pain Point and Enhancement Request scoring models | [x] Complete (2026-12-31) |
-| 2 | Skeleton and data model: sub-components, shared assessment parts in core, tables, migration | [ ] |
+| 2 | Skeleton and data model: sub-components, roles and their linking, shared assessment parts in core, tables, migrations | [x] Complete (2026-12-31) |
 | 3 | Comparison record API: lifecycle, codes, types, links, search, record table, copy, audit | [ ] |
 | 4 | Options, evaluation criteria, weights, scores, ranking and sensitivity API | [ ] |
 | 5 | Independent scoring: evaluators, sealed scores, moderation, agreed scores | [ ] |
@@ -23,7 +23,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 | 8 | Type templates | [ ] |
 | 9 | Frontend: list, record page, forms, types and settings | [ ] |
 | 10 | Frontend: matrix, weighting, judging, ranking, sensitivity, moderation | [ ] |
-| 11 | Project and organisation bundles, reports, notifications | [ ] |
+| 11 | Bundle round trip, reports, notifications | [ ] |
 | 12 | MCP tools and agent skill | [ ] |
 | 13 | Seeds, performance and docs website | [ ] |
 | 14 | MCP verification with a fresh AI session | [ ] |
@@ -303,19 +303,26 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 - **Close-out (2026-12-31).** Built as specified; decisions and test results are in `docs/decisions.md`, "Options comparison: pairwise comparison and the importance of scoring criteria". For Phases 2 and 4: `evaluate(items, judgements)` takes any keys, so criteria and options use it unchanged; `PairwiseJudgements` takes the question's words, but its table headings and help say "criterion", so comparing options needs them as a parameter. "Close" is shown as "Could change". The judgement has no `basis` yet (Phase 6 adds it in the comparison's own rows).
 
 ### Phase 2 — Skeleton and data model
-- **Why:** everything else needs the tables, and the shared parts must fit a second module. **Risk:** Decisions behaviour changing for existing organisations; shared parts shaped for comparisons only. **Outcome:** the two sub-components, the two roles with their permissions and the linking setting; the second artefact type `options_comparison`; core mixins and assessment service; tables for the comparison, types and their templates, options, criteria, scores, judgements, evaluators with assigned criteria, and references; one migration, numbered at build time from the maximum across the core and module directories (0258 on 2026-12-29).
+- **Why:** everything else needs the tables, and the shared parts must fit a second module. **Risk:** Decisions behaviour changing for existing organisations; shared parts shaped for comparisons only. **Outcome:** the two sub-components, the two roles with their permissions and the linking setting; core mixins and assessment service; tables for the comparison, types and their templates, options, criteria, scores, judgements, evaluators with assigned criteria, and references; the migrations, numbered at build time from the maximum across the core and module directories. The artefact type itself is registered in Phase 3 (**Decided by: User**).
 - **Tests:** existing Decisions behave as before; an organisation with Decisions gets Options comparisons switched on and one without sees nothing; each sub-component used alone; registry tests; migration up and down; core imports nothing from a module.
 
+- **Close-out (2026-12-31).** Built; decisions and test results are in `docs/decisions.md`, "Options comparison: two parts, linked roles and the data model". For the next phases:
+  - **Phase 3** registers `options_comparison`, which makes the registry tests ask for its provider of each kind; the permission atoms are already on the roles. Add the `PrincipalReference`s for `owner` and `moderator`, the type seeds, and `MarkdownImages` on the comparison's Markdown fields.
+  - **Phase 4** checks that an option and a criterion belong to the same comparison, which the tables do not enforce.
+  - **Phase 5** reads scores only through `services.assessment.readable_scores` and adds the `PrincipalReference` for `evaluator`.
+  - **Phase 7** adds the table for concluded versions, whose content depends on what a conclusion holds.
+  - **Phase 9** builds the screen of the linking setting and removes the four `INTERFACE_GAPS` entries for `module-role-links`.
+
 ### Phase 3 — Comparison record API
-- **Why:** the record must exist before its parts. **Risk:** a second type in Decisions drifting from the first. **Outcome:** create, edit with version lock, lifecycle, types, owner as principal, list through `ProjectScope`, search, record table, copy, placements, audit, health.
+- **Why:** the record must exist before its parts. **Risk:** a second type in Decisions drifting from the first. **Outcome:** the registered type; create, edit with version lock, lifecycle, types, owner as principal, list through `ProjectScope`, search, record table, copy, placements, audit, health, and the bundle entries of the record and its types.
 - **Tests:** transition table, with the approved state on, off and required; permission matrix for each role, a custom role, user and group owners, and Decision roles with linking on, off and overridden by a project; a comparison role gives nothing on Decisions; switching linking off takes effect on the next request; cross-project isolation; type fallback, hide and restore; due date at 23:00 UTC-8 and 09:00 UTC+10; scaling probe flat.
 
 ### Phase 4 — Options, criteria, scores and ranking
-- **Why:** choosing between architectures, designs or products is a common reason for a Decision, and without structure the reasoning ends up in a spreadsheet the Decision cannot cite. **Risk:** a failed must-have hidden by a total; weights changed unseen; per-cell queries; a reference exposing a record the viewer may not read. **Outcome:** endpoints for the comparison, options, criteria, scores and references (a bulk score write for the matrix); all three weighting methods; criteria scored on the scale or pairwise; ranking, option states and sensitivity through one pure module over `compute_score`; the links kept in step; the reassessment mark through `on_artefact_changed`.
+- **Why:** choosing between architectures, designs or products is a common reason for a Decision, and without structure the reasoning ends up in a spreadsheet the Decision cannot cite. **Risk:** a failed must-have hidden by a total; weights changed unseen; per-cell queries; a reference exposing a record the viewer may not read. **Outcome:** endpoints for the comparison, options, criteria, scores and references (a bulk score write for the matrix); all three weighting methods; criteria scored on the scale or pairwise; ranking, option states and sensitivity through one pure module over `compute_score`; the links kept in step; the reassessment mark through `on_artefact_changed`; the bundle entries of all of these.
 - **Tests:** pairwise and scale criteria mixed in one total; an option added to a pairwise criterion needs only its own connection; Pain Points, Findings, Enhancement Requests and requirements as options, added in bulk, their own score and priority unchanged afterwards; an existing rating shown and absent from the total; a record used as both option and criterion source; a comparison of 1,500 options by 50 criteria ranked correctly across pages, in the same number of statements as a small one; the ceiling enforced on the API, bulk add and import, and following the setting when it is changed; a comparison whose options name no record, and one mixing external and record options, each with every optional module off; a `url` with another scheme refused; an option's file refused to another project's user; a worked example with known totals; direct and ranked weights, including ties and the switch; equal totals share a rank; missing score is incomplete, never zero; failed mandatory criterion ruled out despite the highest total; only mandatory criteria; zero total weight refused; sensitivity against the shared fixture, including the case where nothing alters the result; score outside the scale refused, and a scale change that would strand a score refused with the cells named; weight change before and after the first score; link created, kept while another reference uses it, a person's own link kept; reassessment set and cleared, also when concluded; locked when concluded; another project's user refused; an unreadable referenced record not disclosed; audit events without rationale; statement count equal at two matrix sizes.
 
 ### Phase 5 — Independent scoring
-- **Why:** when evaluators see each other's scores first, the later ones follow the earlier ones, and formal tender evaluation expects separate scores and a recorded moderation. **Risk:** a sealed score leaking through a total, a count, an audit event or an export; a comparison stuck on an absent evaluator. **Outcome:** evaluators with assigned criteria, submission, opening, moderation, agreed scores, spread and the state rules of section 3.3, all reading scores through one function.
+- **Why:** when evaluators see each other's scores first, the later ones follow the earlier ones, and formal tender evaluation expects separate scores and a recorded moderation. **Risk:** a sealed score leaking through a total, a count, an audit event or an export; a comparison stuck on an absent evaluator. **Outcome:** evaluators with assigned criteria, submission, opening, moderation, agreed scores, spread and the state rules of section 3.3, all reading scores through one function; their bundle entries, sealed scores left out.
 - **Tests:** while sealed, another evaluator, the owner, the moderator and an administrator obtain no score, mean, rank or rationale from any route, export, report, audit event or MCP tool; both ways of adding a group; assigned criteria only; submit refused with a gap; early opening needs a reason; spread at, below and above the threshold; agreed score outside the range needs a rationale; mandatory result offered only when unanimous; pairwise judgements sealed like scores; withdrawn evaluator left out of the mean; rescored mark; both mode changes; two people saving at once.
 
 ### Phase 6 — AI-assisted judging
@@ -338,7 +345,8 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 - **Why:** the matrix is where the comparison is done and read; an editor that is slower than a spreadsheet will not be used. **Risk:** a wide table that breaks on long labels or a phone; colour as the only signal. **Outcome:** the matrix with options as columns and criteria as rows, or turned so that options are rows (the default above eight options, and remembered per person), a fixed first column, drawing only the visible part of a large matrix, keyboard entry, and rationale and evidence opened from a cell; adding an option by typing its name as the first action, with supplier, reference, address, files and record as optional details; adding an option or criterion from a record through the shared record picker, including several requirements at once into one criterion and many requirements or Pain Points at once as options, with an existing rating shown beside each; weight entry, ordering with `RowReorder` and pairwise judgement of criteria or options; the "Compare selected" list action through its generic extension point; ranking, ruled-out and incomplete options with their reasons; sensitivity; the notices for changed weights and reassessment; the recommended options in the conclude dialog; for independent scoring, the evaluator list with progress, an evaluator's own scoring view, and the moderation view with spread and agreed scores. Follows the `frontend-ui` skill; any new pattern goes into the style guide.
 - **Tests:** Storybook stories for each component and state, with the long-text stress story; Playwright covering a comparison of an off-the-shelf product, a tender and a linked element against three criteria, one failed mandatory criterion, ranked weights, a trial weight change discarded, concluding with an option not ranked first, and creating the Decision; selecting Pain Points, Findings and Enhancement Requests in their lists and starting or extending a comparison from them; criteria weighted by pairwise comparison with an inconsistent set shown; prioritising several Pain Points added at once and recommending the first three; and two evaluators scoring separately, neither seeing the other's scores, followed by moderation to a ranking; the browser calculation against the shared fixture.
 
-### Phase 11 — Bundles, reports, notifications
+### Phase 11 — Bundle round trip, reports, notifications
+- **Scope:** each phase that first writes a table adds its export and import (**Decided by: User**); this phase checks the whole and adds what crosses the parts.
 - **Why:** a comparison must survive a move and be readable outside the product. **Risk:** sealed scores exported; references lost. **Outcome:** options, criteria, weights, judgements with their basis, scores, conclusion, versions, types with templates and hidden defaults; record references by portable key in `import_late`; files through the bundle mechanism; sealed scores left out, which the export states. Reports: **Options comparison** (matrix, weights with method and consistency, ranking, ruled-out options, sensitivity, spread once opened, unconfirmed proposals, recommendation, and the version with its status, approver and date, so that it can be issued on its own) and **Comparison register**. Notifications: added as an evaluator, all evaluators submitted, due soon, overdue, concluded (to those who may approve, where approval is on), approved, returned, needs reassessment.
 - **Tests:** round trip at both levels; an unresolved reference keeps its label; one test per report; recipients with access only.
 
@@ -361,6 +369,7 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 
 ## 5. Standing checklist per phase
 
+- A phase that first writes a table ships its export, import and round-trip test (**Decided by: User**).
 - One `pytest` run at a time; tests independent of each other.
 - No import between modules; core names no module; no plan reference in source.
 - Formal wording through label maps; style guide checklist; long text never breaks a layout.

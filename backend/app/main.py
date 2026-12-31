@@ -58,6 +58,7 @@ from app.routers import (
     lifecycle_parts,
     lifecycles,
     member_role_visibility,
+    module_role_links,
     nav_labels,
     notifications,
     org_dashboards,
@@ -552,6 +553,8 @@ app.include_router(approval_separation.org_router)
 app.include_router(approval_separation.project_router)
 app.include_router(member_role_visibility.org_router)
 app.include_router(member_role_visibility.project_router)
+app.include_router(module_role_links.org_router)
+app.include_router(module_role_links.project_router)
 app.include_router(project_configuration.router)
 app.include_router(person_card.org_router)
 app.include_router(person_card.project_router)

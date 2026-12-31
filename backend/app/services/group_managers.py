@@ -27,6 +27,7 @@ Dependencies: `services.rbac`, `services.principals`, `services.audit`, `service
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
@@ -50,6 +51,7 @@ from app.models.project import (
 from app.models.user import User
 from app.modules.registry import get_module
 from app.schemas.principal import PrincipalRef
+from app.services import role_links
 from app.services.group_audit import GroupRef, GroupSource, entry_principal, record_manager
 from app.services.org_membership import assert_account_active
 from app.services.principals import validate_principal
@@ -460,20 +462,28 @@ def granted_access(db: Session, managed: ManagedGroup) -> list[AccessLine]:
     return sorted(lines, key=lambda line: (line.project_name or "", line.label, line.via or ""))
 
 
+def _carried_lines(db: Session, module_roles: Collection[tuple[str, str]], project: Project, via: str | None) -> list[AccessLine]:
+    """The roles that `module_roles`, held in a project, also carry there (`services.role_links`)."""
+    carried = role_links.carried_by(db, module_roles, organization_id=project.organization_id, project_id=project.id)
+    return [
+        AccessLine(f"{module_role_label(module_key, role_key)} (through {source})", project.id, project.name, via)
+        for (module_key, role_key), source in carried.items()
+    ]
+
+
 def _project_group_lines(db: Session, group_id: UUID, project: Project, via: str | None) -> list[AccessLine]:
     """The roles one project group holds in its project."""
     lines = [
         AccessLine(PROJECT_ROLE_LABEL.get(role.value, role.value), project.id, project.name, via)
         for role in db.scalars(select(ProjectGroupRole.role).where(ProjectGroupRole.project_group_id == group_id).order_by(ProjectGroupRole.role))
     ]
-    lines += [
-        AccessLine(module_role_label(module_key, role_key), project.id, project.name, via)
-        for module_key, role_key in db.execute(
-            select(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
-            .where(ProjectGroupModuleRole.project_group_id == group_id)
-            .order_by(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
-        )
-    ]
+    module_roles = [(module_key, role_key) for module_key, role_key in db.execute(
+        select(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
+        .where(ProjectGroupModuleRole.project_group_id == group_id)
+        .order_by(ProjectGroupModuleRole.module_key, ProjectGroupModuleRole.role_key)
+    )]
+    lines += [AccessLine(module_role_label(module_key, role_key), project.id, project.name, via) for module_key, role_key in module_roles]
+    lines += _carried_lines(db, module_roles, project, via)
     lines += [
         AccessLine(name, project.id, project.name, via)
         for name in db.scalars(
@@ -494,6 +504,7 @@ def _org_group_lines(db: Session, group_id: UUID, via: str | None) -> list[Acces
         .where(OrgGroupProjectRole.org_group_id == group_id).order_by(Project.name, OrgGroupProjectRole.role)
     ):
         lines.append(AccessLine(PROJECT_ROLE_LABEL.get(role.value, role.value), project.id, project.name, via))
+    held_in: dict[UUID, tuple[Project, list[tuple[str, str]]]] = {}
     for module_key, role_key, project in db.execute(
         select(GroupModuleRole.module_key, GroupModuleRole.role_key, Project)
         .outerjoin(Project, Project.id == GroupModuleRole.project_id)
@@ -503,6 +514,10 @@ def _org_group_lines(db: Session, group_id: UUID, via: str | None) -> list[Acces
         lines.append(AccessLine(
             module_role_label(module_key, role_key), project.id if project else None, project.name if project else None, via,
         ))
+        if project is not None:
+            held_in.setdefault(project.id, (project, []))[1].append((module_key, role_key))
+    for project, held in held_in.values():
+        lines += _carried_lines(db, held, project, via)
     for name, project in db.execute(
         select(CustomRoleDefinition.name, Project)
         .join(GroupCustomRoleGrant, GroupCustomRoleGrant.custom_role_id == CustomRoleDefinition.id)

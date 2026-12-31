@@ -28,13 +28,12 @@ from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.labels import DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decision_status_label
 from app.modules.decisions.models import Decision
-from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, decision_type_names
+from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_SUBCOMPONENT_KEY, decision_type_names
 from app.modules.registry import (
     ReportDefinition,
     ReportParamDefinition,
     ReportPartDefinition,
     get_artefact_summary,
-    is_module_enabled_for_project,
     summary_is_dropped,
 )
 from app.services import relationships
@@ -106,8 +105,8 @@ def _people(db: Session, decisions: list[Decision], *, owner: bool = True) -> _P
 
 
 def _enabled_projects(db: Session, req: ReportContext) -> list[Project]:
-    """The in-scope projects where Decision Management is effectively enabled."""
-    return [p for p in req.projects if is_module_enabled_for_project(db, p.id, MODULE_KEY)]
+    """The in-scope projects where the Decisions part is in effect."""
+    return req.eligible(db, DECISION_SUBCOMPONENT_KEY)
 
 
 def _result(req: ReportContext, key: str, title: str, *, eligible: int, notes: list[str] | None = None) -> ReportResult:
@@ -595,7 +594,9 @@ _REPORTS: tuple[ReportDefinition, ...] = (
     ),
 )
 
-REPORT_DEFINITIONS: tuple[ReportDefinition, ...] = tuple(replace(d, cell_tones=_CELL_TONES) for d in _REPORTS)
+REPORT_DEFINITIONS: tuple[ReportDefinition, ...] = tuple(
+    replace(d, cell_tones=_CELL_TONES, subcomponent=DECISION_SUBCOMPONENT_KEY) for d in _REPORTS
+)
 
 # Project router for the module to include (`project_router`); there is no organisation-wide variant.
 REPORT_ROUTERS = build_report_routers(MODULE_KEY, REPORT_DEFINITIONS)

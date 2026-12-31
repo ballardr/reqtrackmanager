@@ -239,6 +239,10 @@ def verdicts(
                 if tier is None:
                     continue
                 if call.literal_only:
+                    # An address that is not read as a call may be a page's own, so it counts only when it names every
+                    # fixed segment of the route (`/orgs/{}/{}` is a link, not a call of every route below an organisation).
+                    if tier != "exact":
+                        continue
                     tier = "literal"
                 if tier == "suffix":
                     owner, caller = operation.module, module_of_file(call.file)

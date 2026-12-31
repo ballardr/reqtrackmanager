@@ -222,6 +222,10 @@ class ModuleRoleDefinition:
             `"org"`/`"project"`: resolves the entity id (read from the path
             parameter `f"{scope}_id"`) to its organisation id, or `None` if
             absent (surfaced as 404, like every module-gated dependency).
+        sub_component: The sub-component of the declaring module the role belongs to, or `None` for the module as a
+            whole. While the organisation has it switched off the role is neither offered nor shown, and while it is not
+            in effect in a project the role gives no permission there and carries no linked role
+            (`ModuleRoleLinkDefinition`). Grants are kept.
         permissions: Fine-Grained Access Control permission-atom strings
             (`app.services.permissions.encode_permission`, e.g.
             `"decision:approve_baseline:"`, or a bare key such as
@@ -237,6 +241,36 @@ class ModuleRoleDefinition:
     overridden_by: tuple[tuple[str, str], ...] = ()
     resolve_entity_organization_id: Callable[[Session, uuid.UUID], uuid.UUID | None] | None = None
     permissions: tuple[str, ...] = ()
+    sub_component: str | None = None
+
+
+@dataclass(frozen=True)
+class ModuleRoleLinkDefinition:
+    """Declares that roles of one module may also carry roles of the declaring module, under a setting.
+
+    While the setting is on in a project, a person or group holding a source role there also holds the matching role of
+    the declaring module (`services.role_links`). It works in this direction only and for one step: a role held through
+    a link never carries a further one. Both modules are named by key, so neither imports the other.
+
+    Attributes:
+        key: Stable identifier of the setting, unique within the declaring module; stored in the settings tables.
+        name: The setting's name, a sentence saying what it does.
+        description: A short explanation shown beside the setting.
+        source_module_key: The module whose roles carry the declaring module's. It may be the declaring module itself or
+            one that is not installed, which carries nothing.
+        source_label: What the source roles are called together; a carried role is shown as "Through <source_label>".
+        roles: `(role_key, source_role_key)` pairs: the declaring module's role and the source role that also carries
+            it. Both are project-scoped roles.
+        default_enabled: The setting where neither a project nor the organisation has chosen.
+    """
+
+    key: str
+    name: str
+    description: str
+    source_module_key: str
+    source_label: str
+    roles: tuple[tuple[str, str], ...]
+    default_enabled: bool = True
 
 
 @dataclass(frozen=True)
@@ -2080,10 +2114,6 @@ class ScoringModelDefinition:
         """The exponent applied to `axis_key` in a product model (1 unless listed)."""
         return dict(self.exponents).get(axis_key, 1.0)
 
-    def importance_of(self, axis_key: str) -> float:
-        """The percentage `axis_key` carries in a weighted-sum model (0 if it is not part of it)."""
-        return dict(self.importance).get(axis_key, 0.0)
-
     @property
     def supports_cell_ratings(self) -> bool:
         """Whether per-cell rating overrides apply: only a plain two-axis product has a matrix of cells."""
@@ -3850,6 +3880,8 @@ class ModuleDefinition:
             `build_mcp_tool_manifest` accepts a tool path under any of them.
         roles: `ModuleRoleDefinition`s, synced into `module_role_definitions` at
             startup (`sync_module_role_definitions`).
+        role_links: `ModuleRoleLinkDefinition`s: roles of another module that may also carry this module's roles, each
+            under its own setting (`services.role_links`).
         frontend_manifest: A `ModuleFrontendManifest`, or `None`. Read through
             `get_frontend_manifest`, which enforces the Tier B origin allowlist.
         mcp_tools: `McpToolDefinition`s that `build_mcp_tool_manifest` verifies
@@ -4163,6 +4195,7 @@ class ModuleDefinition:
     implemented: bool
     get_router: Callable[[], APIRouter | None]
     roles: tuple[ModuleRoleDefinition, ...] = field(default=())
+    role_links: tuple[ModuleRoleLinkDefinition, ...] = field(default=())
     frontend_manifest: ModuleFrontendManifest | None = None
     mcp_tools: tuple[McpToolDefinition, ...] = field(default=())
     mcp_record_types: Mapping[str, McpRecordType] = field(default_factory=dict)
@@ -4325,10 +4358,18 @@ class ModuleDefinition:
         named += [(e.sub_component, f"record expectation provider {e.key!r}") for e in self.record_expectation_providers]
         named += [(f.sub_component, f"rule condition field {f.key!r}") for f in self.rule_condition_fields]
         named += [(c.sub_component, f"configuration check {c.key!r}") for c in self.configuration_checks]
+        named += [(r.sub_component, f"role {r.role_key!r}") for r in self.roles]
         named += [(c.sub_component, f"configuration setting {c.key!r}") for c in self.configuration_settings]
         for sub_key, what in named:
             if sub_key is not None and sub_key not in declared:
                 raise ValueError(f"Module {self.key!r}: {what} names undeclared sub-component {sub_key!r}.")
+        project_roles = {r.role_key for r in self.roles if r.scope == "project"}
+        for link in self.role_links:
+            unknown = [role_key for role_key, _source in link.roles if role_key not in project_roles]
+            if unknown or not link.roles:
+                raise ValueError(f"Module {self.key!r}: role link {link.key!r} must name project roles of this module.")
+        if len({link.key for link in self.role_links}) != len(self.role_links):
+            raise ValueError(f"Module {self.key!r}: duplicate role link key.")
         check_keys = [c.key for c in self.baseline_check_providers]
         if len(set(check_keys)) != len(check_keys):
             raise ValueError(f"Module {self.key!r}: duplicate baseline check key.")
@@ -7400,7 +7441,7 @@ def list_enabled_module_roles(
     db: Session, organization_id: uuid.UUID, scope: Literal["org", "project"]
 ) -> list[tuple[str, ModuleRoleDefinition]]:
     """Lists `(module_key, ModuleRoleDefinition)` pairs for every role of `scope`
-    declared by a module that is effectively enabled (`is_module_enabled`) for
+    the organisation can use (`module_role_offered`): its module and sub-component are on for
     `organization_id`. It backs the "available module roles" endpoints
     (`GET /orgs/{id}/module-roles`, `GET /projects/{id}/module-roles`) and the
     filtering of a user's existing grants: a role whose module is disabled is
@@ -7419,9 +7460,59 @@ def list_enabled_module_roles(
         if not is_module_enabled(db, organization_id, definition.key):
             continue
         for role in definition.roles:
-            if role.scope == scope:
+            if role.scope != scope:
+                continue
+            if module_role_offered(db, organization_id, definition.key, role.role_key):
                 result.append((definition.key, role))
     return result
+
+
+def module_role(module_key: str, role_key: str) -> ModuleRoleDefinition | None:
+    """The role `role_key` of `module_key`, or `None` when the module or the role is not registered."""
+    definition = get_module(module_key)
+    return None if definition is None else next((r for r in definition.roles if r.role_key == role_key), None)
+
+
+def module_role_offered(db: Session, organization_id: uuid.UUID, module_key: str, role_key: str) -> bool:
+    """Whether an organisation can use a role of a module: the module is on for it, and so is the sub-component the role
+    belongs to.
+
+    Args:
+        db: Active session (read only).
+        organization_id: The organisation.
+        module_key: The module that contributes the role.
+        role_key: The role.
+
+    Returns:
+        `False` for a role that is not registered.
+    """
+    role = module_role(module_key, role_key)
+    if role is None:
+        return False
+    if role.sub_component is None:
+        return is_module_enabled(db, organization_id, module_key)
+    return is_org_module_subcomponent_enabled(db, organization_id, module_key, role.sub_component)
+
+
+def module_role_in_effect(db: Session, project_id: uuid.UUID, module_key: str, role_key: str) -> bool:
+    """Whether a role of a module counts in a project: the module is on there, and so is the sub-component the role
+    belongs to.
+
+    Args:
+        db: Active session (read only).
+        project_id: The project.
+        module_key: The module that contributes the role.
+        role_key: The role.
+
+    Returns:
+        `False` for a role that is not registered.
+    """
+    role = module_role(module_key, role_key)
+    if role is None:
+        return False
+    if role.sub_component is None:
+        return is_module_enabled_for_project(db, project_id, module_key)
+    return is_module_subcomponent_enabled(db, project_id, module_key, role.sub_component)
 
 
 def get_managed_group_providers() -> list[tuple[str, ManagedGroupProvider]]:

@@ -884,6 +884,9 @@ const en = {
     // Inline suffix on a checked-but-disabled role option, so the reason is visible without hovering. One generic suffix
     // covers every non-`direct_role` kind; `roleNotDirectlyRevocable` gives the precise mechanism on hover.
     roleByGroupSuffix: "(by group)",
+    moduleRoleThrough: (role: string, source: string) => `${role} (through ${source})`,
+    moduleRoleThroughLocked: (source: string) =>
+      `Held through ${source}. It ends when that role is removed, or when the {project} setting that links the roles is switched off.`,
     // Inline suffix for the other disabled reason (see `cannotRemoveLastManager`): a direct `project_manager` role that
     // cannot be revoked because it is the {project}'s last manager.
     roleOnlyManagerSuffix: "(only manager)",

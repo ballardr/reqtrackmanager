@@ -42,6 +42,10 @@ Only an organisation admin can create, edit, or delete a custom role definition 
 
 At the top of the checklist, **All record types** has one box per tier. Ticking **Link** there covers every kind of record, including ones a module adds later, without editing the role again. Ticking Manage or Approve-Baseline there grants that tier on everything, so use it deliberately.
 
+## A role that comes with another role
+
+Some module roles also give a matching role in another part of the product. For example, a **Decision Owner** is also a **Comparison Lead**, and a **Decision Approver** also a **Comparison Approver**. The member list shows such a role as ticked and unavailable, with its source: "Comparison Lead (through Decision roles)". It ends when the role that carries it is removed. It works in one direction only: a Comparison Lead gains nothing on Decisions.
+
 ## The Link editor role
 
 Every new organisation starts with a project-level custom role called **Link editor** (View and Link on all record types). Grant it, for one project, to someone who should be able to trace the project's records without being a project manager. They still need a project role such as Member, which is what opens the project. Because it is an ordinary custom role you can rename, change or delete it. Existing organisations don't get it automatically: choose **Link editor** under **Start from a preset** in the New custom role dialog to create it.

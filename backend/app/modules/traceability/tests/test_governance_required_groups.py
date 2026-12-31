@@ -433,7 +433,7 @@ def test_a_required_group_holds_module_and_custom_roles(world):
         roles=[MEMBER, {"kind": "module", "key": "traceability:governance_manager"}, {"kind": "custom", "key": role_id}],
     )
     group = world.groups(world.project["id"])["Assurance"]
-    assert group["module_roles"] == [{"module_key": "traceability", "role_key": "governance_manager"}]
+    assert group["module_roles"] == [{"module_key": "traceability", "role_key": "governance_manager", "through": None}]
     assert [c["id"] for c in group["custom_roles"]] == [role_id]
     world.add_member(world.project["id"], group["id"], user_id=world.user_id)
     held = world.permissions(world.user_id, world.project["id"])

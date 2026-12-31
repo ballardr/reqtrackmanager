@@ -722,10 +722,14 @@ class ModuleRoleGrantOut(BaseModel):
     minimal (enough to match a `ModuleRoleDefinitionOut` option's `module_key`/`role_key`), unlike
     `ModuleRoleDefinitionOut`, whose display `name`/`description` a held-grant marker does not need because the
     frontend already has the matching definition loaded. See `ModuleRoleDefinitionOut` for why this lives here.
+
+    `through` is set for a role that was not granted itself but is carried by another module's role
+    (`services.role_links`): what those roles are called, such as "Decision roles". It cannot be revoked here.
     """
 
     module_key: str
     role_key: str
+    through: str | None = None
 
 
 class ModuleRoleAssign(BaseModel):

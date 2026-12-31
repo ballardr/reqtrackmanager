@@ -736,6 +736,10 @@ module roles are currently offered (declared by a currently-*enabled*
 module) alongside the fixed core-role options — same checkbox, same
 accessible labelling, same component, for every role in the system.
 
+**A role of one part of a module** names it in `sub_component`. While that sub-component is off for the organisation the role is not offered; while it is not in effect in a project the role gives no permission there. Grants are kept.
+
+**A role that another role also carries** is a role link (§4l51).
+
 ### 4a. A module-owned entity scope (plans/completed/compliance-module-plan.md Phase 22)
 
 `scope` isn't limited to the two core-recognised literals above. A module
@@ -5229,6 +5233,41 @@ flowchart LR
 - **Creating with links** runs the type's own create route through `services/route_call.py` with the caller's credential, then makes each link through `services/link_authoring.py`, the path of a link made on its own. Both run inside `database.hold_commits`: a commit becomes a flush, and one commit stores the record and every link. A refusal rolls everything back, names the link and its reason, and drops the notifications queued for the commit.
 - **The route is never chosen by the client.** `create_routes()` is built from the declared create tools; an unknown type is 404. Permission checks, gates, validation and audit events are those of the separate requests.
 - A create route must therefore open no session of its own and must send outbound work through `services.after_commit.defer`.
+
+---
+
+### 4l51. A role that another module's role also carries
+
+A module may let the holders of another role also hold one of its own, under a setting. It declares a `ModuleRoleLinkDefinition` in `ModuleDefinition.role_links`: a key, the wording of the setting, the source module by key, what the source roles are called together, and `(role, source role)` pairs. Decision Management links `comparison_lead` to `decision_owner` and `comparison_approver` to `decision_approver`.
+
+```mermaid
+flowchart LR
+    G["Grant of the source role<br/>(person or group)"] --> S["services/role_links"]
+    P["Setting in effect:<br/>project, nearest ancestor,<br/>organisation, default"] --> S
+    M["Both roles in effect<br/>in the project"] --> S
+    S --> R["services/rbac:<br/>holds the linked role"]
+```
+
+- **Every role check answers alike.** `user_satisfies_module_role`, `user_holds_module_role`, `module_role_holder_ids` and the permission atoms all read the link, so a module checks its role as usual and writes no code for the link.
+- **Resolved on each request.** Nothing is copied into the grant tables, so switching the setting off, or either part of a module, takes effect at once and leaves nothing behind.
+- **One direction and one step.** A role held through a link carries nothing further, and the linked role gives nothing on the source module. Both roles are project-scoped.
+- **Shown where roles are listed.** A carried role has `through` set in the member and group lists, and is ticked and unavailable with its source.
+- **Settings:** `GET` and `PUT /api/v1/orgs/{id}/module-role-links` and `/api/v1/projects/{id}/module-role-links`. A project's `null` follows its nearest ancestor, then the organisation. Changes are audited, are refused to a personal access token, and travel in both bundles and from a template project.
+
+### 4l52. Shared parts of a structured assessment
+
+A module that scores items against criteria builds its own tables from core parts and calculates with the core service, so two modules agree on what a total, a rank or a sealed score is.
+
+| Part | Where |
+|---|---|
+| Settings, criterion, score, pairwise judgement, evaluator, record reference: column mixins, value sets and check constraints | `models/assessment.py` |
+| Weight shares, rank-order weights, totals, states and ranks, spread, the basis of a value | `services/assessment.py` |
+| Weights from pairwise judgements | `services/pairwise.py` |
+
+- The module declares the keys to its record, items, criteria and evaluators; the mixins name none of them.
+- A cell is unique for each evaluator, with nulls treated as equal; no evaluator means the agreed score.
+- **Every read of scores or option judgements applies `readable_scores`.** While scores are sealed it matches only the reader's own evaluators, so a sealed score never leaves the database.
+- An item with a missing value is incomplete and has no rank; a failed mandatory criterion rules it out whatever its total.
 
 ## Where to go next
 

@@ -49,6 +49,10 @@ DEFAULT_DECISION_TYPES: tuple[str, ...] = ("Architecture", "Design", "Engineerin
 # This module's artefact-type string, registered on
 # `ModuleDefinition.artefact_types`; used for `Decision.unique_code` and links.
 DECISION_ARTEFACT_TYPE = "decision"
+DECISIONS_MODULE_KEY = "decisions"
+#: The module's two parts, each switched on its own.
+DECISION_SUBCOMPONENT_KEY = "decision"
+COMPARISON_SUBCOMPONENT_KEY = "options_comparison"
 DECISION_CODE_PREFIX = "DEC"
 
 # The unscoped `(decision, approve_baseline)` atom on the `decision_approver`
@@ -59,6 +63,13 @@ DECISION_APPROVE_PERMISSION = encode_permission(DECISION_ARTEFACT_TYPE, Permissi
 # The unscoped `(decision, link)` atom on the `decision_owner` role (`module.py`): whoever manages Decisions may link them to
 # other records, approved ones included.
 DECISION_LINK_PERMISSION = encode_permission(DECISION_ARTEFACT_TYPE, PermissionLevel.LINK.value)
+
+# An options comparison is its own artefact type with its own permissions, so a role can hold them without any right on
+# Decisions.
+COMPARISON_ARTEFACT_TYPE = "options_comparison"
+COMPARISON_MANAGE_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.MANAGE.value)
+COMPARISON_LINK_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.LINK.value)
+COMPARISON_APPROVE_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.APPROVE_BASELINE.value)
 
 # This module's own key prefix for `OrgCreationChoiceOption.key` /
 # `run_on_org_created_hooks`'s `selected_choice_keys` — namespaced so a

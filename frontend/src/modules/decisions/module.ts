@@ -36,6 +36,10 @@ const DecisionTemplatesPanel = lazyComponent(() => import("./DecisionTemplatesPa
 const OrgDecisionTypesPanel = lazyComponent(() => import("./OrgDecisionTypesPanel"), "OrgDecisionTypesPanel");
 const ProjectDecisionTypesPanel = lazyComponent(() => import("./ProjectDecisionTypesPanel"), "ProjectDecisionTypesPanel");
 const ProjectDecisionsPage = lazyComponent(() => import("./ProjectDecisionsPage"), "ProjectDecisionsPage");
+
+/** The sub-component of Decisions themselves (`sub_components` in `module.py`), beside Options comparisons. */
+const DECISION_SUB_COMPONENT = "decision";
+
 export const moduleDefinition: TierAModuleDefinition = {
   key: "decisions",
   linkedRecordCreators: {
@@ -57,6 +61,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     {
       key: "decision-types",
       label: "Decision types",
+      subComponent: DECISION_SUB_COMPONENT,
       render: ({ orgId }) => createElement(OrgDecisionTypesPanel, { orgId }),
     },
   ],
@@ -64,6 +69,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     {
       key: "decision-types",
       label: "Decision types",
+      subComponent: DECISION_SUB_COMPONENT,
       render: ({ projectId }) => createElement(ProjectDecisionTypesPanel, { projectId }),
     },
   ],
@@ -71,6 +77,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     {
       key: "decision-templates",
       label: "Decision templates",
+      subComponent: DECISION_SUB_COMPONENT,
       render: ({ orgId }) => createElement(DecisionTemplatesPanel, { orgId }),
     },
   ],

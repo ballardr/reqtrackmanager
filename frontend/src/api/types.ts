@@ -926,6 +926,9 @@ export interface ModuleRoleDefinition {
 export interface ModuleRoleGrant {
   module_key: string;
   role_key: string;
+  /** What carries the role when it was not granted itself ("Decision roles"); absent or null for a granted role. A
+   * carried role ends with the role or the setting that carries it, so it cannot be revoked here. */
+  through?: string | null;
 }
 
 /** The four-tier permission-atom taxonomy (Fine-Grained Access Control,

@@ -4,7 +4,7 @@ Module: modules.decisions.router
 Org-scoped API: CRUD for `DecisionTemplateDefinition` (org-managed ADR template
 packs) and the organisation's Decision type list (`/decision-types`, through the shared registrar), mounted at
 `/api/v1/orgs/{organization_id}/modules/decisions`.
-Reads need `require_org_module_enabled("decisions")`; mutations need
+Reads need the module's Decisions part to be on; mutations need
 `OrgRole.ORG_ADMIN` (the module declares no org-scoped role). A template has no
 FK from `Decision`, so deletion is a plain delete and an organisation may have
 none.
@@ -24,14 +24,14 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.modules.decisions.models import DecisionTemplateDefinition
 from app.modules.decisions.schemas import DecisionTemplateCreate, DecisionTemplateOut, DecisionTemplateUpdate
-from app.modules.decisions.service import DECISION_TYPES
+from app.modules.decisions.service import DECISION_SUBCOMPONENT_KEY, DECISION_TYPES, DECISIONS_MODULE_KEY
 from app.services.audit import log_event
-from app.services.rbac import get_effective_org_roles, is_org_admin, require_org_module_enabled
+from app.services.rbac import get_effective_org_roles, is_org_admin, require_org_subcomponent_enabled
 from app.services.vocabulary_endpoints import register_org_vocabulary
 
 router = APIRouter(prefix="/api/v1/orgs/{organization_id}/modules/decisions", tags=["decisions"])
 
-_require_view = require_org_module_enabled("decisions")
+_require_view = require_org_subcomponent_enabled(DECISIONS_MODULE_KEY, DECISION_SUBCOMPONENT_KEY)
 
 
 def _require_type_admin(db: Session, current_user: User, organization_id: UUID) -> None:

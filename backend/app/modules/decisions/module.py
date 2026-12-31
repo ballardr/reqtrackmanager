@@ -1,8 +1,9 @@
 """
 Module: modules.decisions.module
 
-Registers Decision Management through `MODULE_DEFINITION`: module roles
-(`decision_owner`, `decision_approver`), org and project routers, file-owner
+Registers Decision Management through `MODULE_DEFINITION`: its two sub-components (Decisions and Options comparisons,
+each usable alone), the module roles of each with the setting that lets the Decision roles also carry the comparison
+roles (`role_links`), org and project routers, file-owner
 resolution, the nav entry, four reports and subtype providers (approval per
 Decision type). The default Decision types are seeded for each new organisation (a project hides, renames, reorders
 or adds to them); the ADR packs are an org-creation choice. MCP: read tools plus `approve_decision`/
@@ -40,11 +41,17 @@ from app.modules.decisions.reports import REPORT_DEFINITIONS
 from app.modules.decisions.scaling_probes import SCALING_PROBES
 from app.modules.decisions.search import SEARCH_PROVIDERS
 from app.modules.decisions.service import (
+    COMPARISON_APPROVE_PERMISSION,
+    COMPARISON_LINK_PERMISSION,
+    COMPARISON_MANAGE_PERMISSION,
+    COMPARISON_SUBCOMPONENT_KEY,
     DECISION_APPROVE_PERMISSION,
     DECISION_ARTEFACT_TYPE,
     DECISION_CODE_PREFIX,
     DECISION_LINK_PERMISSION,
+    DECISION_SUBCOMPONENT_KEY,
     DECISION_TEMPLATE_PACKS,
+    DECISIONS_MODULE_KEY,
     LINK_TYPE_SEEDS,
 )
 from app.modules.registry import (
@@ -57,6 +64,8 @@ from app.modules.registry import (
     ModuleOrgBundleHooks,
     ModuleProjectBundleHooks,
     ModuleRoleDefinition,
+    ModuleRoleLinkDefinition,
+    ModuleSubComponentDefinition,
     NavGroup,
     OrgCreationChoiceOption,
     PerfDatasetGenerator,
@@ -68,7 +77,6 @@ from app.modules.seams import ReviewDateSchedule
 from app.services.ended_filter import live_flat
 from app.services.report_framework import report_mcp_tools
 
-DECISIONS_MODULE_KEY = "decisions"
 _ROUTER_PREFIX = f"/api/v1/orgs/{{organization_id}}/modules/{DECISIONS_MODULE_KEY}"
 _PROJECT_ROUTER_PREFIX = f"/api/v1/projects/{{project_id}}/modules/{DECISIONS_MODULE_KEY}"
 
@@ -254,7 +262,12 @@ MODULE_DEFINITION = ModuleDefinition(
         nav_label="Decisions",
         nav_path=f"/projects/{{project_id}}/modules/{DECISIONS_MODULE_KEY}",
         nav_icon="scale",
+        nav_sub_component=DECISION_SUBCOMPONENT_KEY,
         nav_group=NavGroup(key="decisions", label="Decisions", order=0),
+    ),
+    sub_components=(
+        ModuleSubComponentDefinition(key=DECISION_SUBCOMPONENT_KEY, name="Decisions"),
+        ModuleSubComponentDefinition(key=COMPARISON_SUBCOMPONENT_KEY, name="Options comparisons"),
     ),
     artefact_types=(DECISION_ARTEFACT_TYPE,),
     artefact_ids_in_organization=_artefact_ids_in_organization,
@@ -299,6 +312,7 @@ MODULE_DEFINITION = ModuleDefinition(
             ),
             scope="project",
             permissions=(DECISION_LINK_PERMISSION,),
+            sub_component=DECISION_SUBCOMPONENT_KEY,
         ),
         ModuleRoleDefinition(
             role_key="decision_approver",
@@ -308,6 +322,36 @@ MODULE_DEFINITION = ModuleDefinition(
             # A holder of this flat module role gets the unscoped
             # `(decision, approve_baseline)` permission via `get_effective_permissions`.
             permissions=(DECISION_APPROVE_PERMISSION,),
+            sub_component=DECISION_SUBCOMPONENT_KEY,
+        ),
+        ModuleRoleDefinition(
+            role_key="comparison_lead",
+            name="Comparison Lead",
+            description="Creates, edits, links, concludes, abandons and reopens any options comparison in this project.",
+            scope="project",
+            permissions=(COMPARISON_MANAGE_PERMISSION, COMPARISON_LINK_PERMISSION),
+            sub_component=COMPARISON_SUBCOMPONENT_KEY,
+        ),
+        ModuleRoleDefinition(
+            role_key="comparison_approver",
+            name="Comparison Approver",
+            description="May approve or return a concluded options comparison in this project.",
+            scope="project",
+            permissions=(COMPARISON_APPROVE_PERMISSION,),
+            sub_component=COMPARISON_SUBCOMPONENT_KEY,
+        ),
+    ),
+    role_links=(
+        ModuleRoleLinkDefinition(
+            key="decision_roles",
+            name="Decision roles also apply to options comparisons",
+            description=(
+                "A Decision Owner is also a Comparison Lead, and a Decision Approver also a Comparison Approver. A "
+                "comparison role never gives a right on Decisions."
+            ),
+            source_module_key=DECISIONS_MODULE_KEY,
+            source_label="Decision roles",
+            roles=(("comparison_lead", "decision_owner"), ("comparison_approver", "decision_approver")),
         ),
     ),
     # The owner (mandatory) and decision maker (optional) may be a user or a group, so deleting a

@@ -48,7 +48,15 @@ from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.stage_workflow import ComponentStageState, StageWorkflow
 from app.models.user import User
-from app.services import approval_separation, code_prefixes, group_membership, lifecycles, managed_grants, project_definitions
+from app.services import (
+    approval_separation,
+    code_prefixes,
+    group_membership,
+    lifecycles,
+    managed_grants,
+    project_definitions,
+    role_links,
+)
 from app.services.bundle_common import BundleImportWarnings
 from app.services.codes import generate_project_code
 from app.services.definitions import get_default_project_status_id
@@ -358,6 +366,7 @@ def clone_project(
     # settings, tags and report setup, then each module's configuration and starter records (`template_content`).
     warnings = BundleImportWarnings()
     copy_module_enablement(db, source, new_project)
+    role_links.copy_project_links(db, source, new_project, actor_id=creator.id)
     copy_project_setup(db, source, new_project, creator, warnings, skip_files=skip_files)
     copy_module_content(db, source, new_project, creator, warnings, copied_requirements, skip_files=skip_files)
 
