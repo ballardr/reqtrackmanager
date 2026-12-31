@@ -149,9 +149,7 @@ def _end_state(db: Session, user: User, artefact_type: str, record_id: UUID) -> 
     )
     reinstate_target = None
     if kind == STATE_KIND_WITHDRAWN:
-        reinstate_target = svc._target_of_kind(definition, state, STATE_KIND_APPROVED)
-        if outcome is not None and outcome.previous_state in definition.transitions.get(state, ()):
-            reinstate_target = outcome.previous_state
+        reinstate_target = svc.reinstate_state(db, definition, artefact_type, state, outcome, owner.project_id)
     may_reinstate = reinstate_target is not None and _allowed(svc._guard, db, user, definition, owner, record_id, reinstate_target)
     stale, can_confirm = record_staleness.stale_state(db, user, artefact_type, record_id)
     return EndStateOut(

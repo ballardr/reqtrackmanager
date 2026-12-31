@@ -59,6 +59,10 @@
     "create": "modules/context_strategy/OpenQuestionFormModal.tsx", "edit": "same",
     "quick_link": true, "tags": true, "save_and_activate": false
   },
+  "options_comparison": {
+    "create": null,
+    "no_create_reason": "The application has no create form for an options comparison; the API and the agent tools create one."
+  },
   "pain_point": {
     "create": "modules/context_strategy/PainPointFormModal.tsx", "edit": "same",
     "quick_link": true, "tags": true, "save_and_activate": false

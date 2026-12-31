@@ -68,6 +68,7 @@ from app.modules.registry import (
     StateAccess,
     get_lifecycles,
     get_not_abandonable_types,
+    in_force_unapproved,
     working_states,
 )
 from app.services import link_review
@@ -83,7 +84,7 @@ from app.services.end_reasons import (
     SUCCESSOR_REASON_KINDS,
     resolve_reason,
 )
-from app.services.lifecycles import validated_type
+from app.services.lifecycles import lifecycle_for, validated_type
 from app.services.project_hierarchy import get_project_chain_ids
 from app.services.rbac import is_org_admin
 from app.services.supersession_links import SupersessionLink, ensure_supersession_link
@@ -241,6 +242,36 @@ def _target_of_kind(definition: LifecycleDefinition, current: str, kind: str) ->
     return candidates[0] if candidates else None
 
 
+def reinstate_state(
+    db: Session, definition: LifecycleDefinition, artefact_type: str, current: str, outcome: RecordOutcome | None,
+    project_id: uuid.UUID | None,
+) -> str | None:
+    """The state a Withdrawn record returns to: the one it was in, else an in-force state the type can return it to, one
+    entered without approval first. A state the project turned off is chosen only when there is no other.
+
+    Args:
+        db: Active session (read only).
+        definition: The type's lifecycle.
+        artefact_type: The registered record type.
+        current: The record's current state.
+        outcome: The record's overlay, if it has one.
+        project_id: The record's project, or `None` for a record the organisation owns.
+
+    Returns:
+        The state, or `None` when the type has no such move.
+    """
+    off = lifecycle_for(db, project_id, artefact_type).disabled if project_id is not None else frozenset()
+    reachable = definition.transitions.get(current, frozenset())
+    if outcome is not None and outcome.previous_state in reachable - off:
+        return outcome.previous_state
+    unapproved = in_force_unapproved(definition)
+    candidates = sorted(
+        (s for s in reachable if definition.state_kinds.get(s) == STATE_KIND_APPROVED),
+        key=lambda s: (s in off, s not in unapproved, s),
+    )
+    return candidates[0] if candidates else None
+
+
 def _do_move(
     db: Session, user: User, access: StateAccess, record_id: uuid.UUID, target: str, note: str | None,
 ) -> None:
@@ -354,9 +385,13 @@ def withdraw(db: Session, user: User, artefact_type: str, record_id: uuid.UUID, 
     owner = owner_of(db, definition, record_id)
     current = _read_state(db, access, definition, record_id)
     if definition.state_kinds.get(current) != STATE_KIND_APPROVED:
+        in_force = "approved"
+        if in_force_unapproved(definition):
+            in_force = " or ".join(definition.labels[s].lower() for s in definition.path if definition.state_kinds.get(s) == STATE_KIND_APPROVED)
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"Only an approved {definition.label} can be withdrawn; this one is {definition.labels.get(current, current)}.",
+            f"Only {'an' if in_force[0] in 'aeiou' else 'a'} {in_force} {definition.label} can be withdrawn; this one is "
+            f"{definition.labels.get(current, current)}.",
         )
     target = _target_of_kind(definition, current, STATE_KIND_WITHDRAWN)
     if target is None:
@@ -654,9 +689,7 @@ def reinstate(db: Session, user: User, artefact_type: str, record_id: uuid.UUID,
             raise HTTPException(
                 status.HTTP_409_CONFLICT, "Its successor is in force; withdraw the successor first or start this one again as a draft.",
             )
-    target = outcome.previous_state if outcome is not None and outcome.previous_state in definition.transitions.get(current, ()) else None
-    if target is None:
-        target = _target_of_kind(definition, current, STATE_KIND_APPROVED)
+    target = reinstate_state(db, definition, artefact_type, current, outcome, owner.project_id)
     if target is None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"A {definition.label} cannot be reinstated from {current}.")
     _guard(db, user, definition, owner, record_id, target)

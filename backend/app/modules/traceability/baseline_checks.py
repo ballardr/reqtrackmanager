@@ -72,6 +72,7 @@ from app.modules.traceability.enums import RuleLevel, TraceabilityState
 from app.modules.traceability.rule_evaluation import LeafResult
 from app.modules.traceability.status import RULES_CHECK_KEY, RuleStatus, points_of, record_statuses, refuses_move
 from app.services import approval_policy, approval_separation, link_review, record_summaries
+from app.services.lifecycles import approved_states_in
 from app.services.rbac import get_effective_project_roles
 from app.services.requirement_types import requirement_subtypes
 
@@ -330,7 +331,7 @@ def check_traceability_rules(
     points = points_of(context.kind, automated=context.automated)
     failures: list[BaselineCheckFailure] = []
     for artefact_type, ids in sorted(record_ids.items()):
-        approving = not moving or target in (registry.approved_states(artefact_type) or ())
+        approving = not moving or target in (approved_states_in(db, project.id, artefact_type) or ())
         found = record_statuses(
             db, project, artefact_type, ids, viewer_id=None, levels=(RuleLevel.REQUIRED,), at=None if moving else points,
             only=refuses_this_move if moving else None, assume_approved=record_ids if approving else None, assume_status=target,

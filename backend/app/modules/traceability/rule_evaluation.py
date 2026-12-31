@@ -19,7 +19,7 @@ Design decisions:
   marked for review (`services.link_review`); the link counts like any other unless the project's link review policy says a
   marked link is not valid, and the records it sets aside are reported on the leaf.
 - A target may require who owns the record at the other end (`owner_scope`: a record with no project is the organisation's)
-  and whether it has passed its approval (`approval`, read from the state kinds of its type, `registry.approved_states`).
+  and whether it has passed its approval (`approval`, read from the state kinds of its type, `lifecycles.approved_states_in`).
   A record of a type with no approval concept is neither approved nor not approved, so an `approval` condition never
   counts it. A caller approving a set of records at once names them (`assume_approved`), and they count as approved.
 - Links that cross into a parent or child project are counted only through a `CrossProjectView`, which is absent while
@@ -56,6 +56,7 @@ from app.modules.traceability.enums import TraceabilityState
 from app.modules.traceability.rule_fields import STATUS
 from app.modules.traceability.rule_tree import LinkLeaf, Node, TargetCondition
 from app.services import link_review, record_summaries, relationships
+from app.services.lifecycles import approved_states_in
 
 
 @dataclass(frozen=True)
@@ -196,7 +197,7 @@ class OtherEnds:
         self._summaries: dict[tuple[str, uuid.UUID], dict[uuid.UUID, _Far]] = {}
         self._asked: dict[tuple[str, uuid.UUID], set[uuid.UUID]] = defaultdict(set)
         self._typed: dict[tuple[str, uuid.UUID], set[uuid.UUID]] = defaultdict(set)
-        self._approved_states: dict[str, frozenset[str] | None] = {}
+        self._approved_states: dict[tuple[str, uuid.UUID], frozenset[str] | None] = {}
         self._judged: dict[tuple[TargetCondition, str, uuid.UUID], tuple[set[uuid.UUID], set[uuid.UUID]]] = {}
 
     def judge(self, condition: TargetCondition, artefact_type: str, project_id: uuid.UUID, ids: set[uuid.UUID]) -> None:
@@ -240,11 +241,13 @@ class OtherEnds:
         """The record if it is visible, else `None` (it is not counted)."""
         return self._summaries.get((artefact_type, project_id), {}).get(record_id)
 
-    def approved(self, artefact_type: str, record_id: uuid.UUID, record: _Far) -> bool | None:
-        """Whether the record has passed its approval, or `None` for a type with no approval concept."""
-        if artefact_type not in self._approved_states:
-            self._approved_states[artefact_type] = registry.approved_states(artefact_type)
-        states = self._approved_states[artefact_type]
+    def approved(self, artefact_type: str, project_id: uuid.UUID, record_id: uuid.UUID, record: _Far) -> bool | None:
+        """Whether the record has passed its approval as its own project counts it, or `None` for a type with no approval
+        concept."""
+        key = (artefact_type, project_id)
+        if key not in self._approved_states:
+            self._approved_states[key] = approved_states_in(self._db, project_id, artefact_type)
+        states = self._approved_states[key]
         if states is None:
             return None
         return record_id in self._assumed.get(artefact_type, ()) or record.status in states
@@ -378,7 +381,7 @@ def _leaf_counts(
         record = ends.far(other_type, other_project, other_id)
         if record is None:
             continue
-        approved = ends.approved(other_type, other_id, record)
+        approved = ends.approved(other_type, other_project, other_id, record)
         of_type = [t for t in leaf.targets if t.artefact_type == other_type]
         for target in of_type:
             if _target_matches(target, record, approved) and ends.unmet(target, other_project, other_id) is None:

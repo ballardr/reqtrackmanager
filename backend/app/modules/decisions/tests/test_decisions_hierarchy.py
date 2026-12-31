@@ -74,3 +74,25 @@ def test_decision_on_child_can_use_a_type_its_parent_defines(client, admin_token
 
     assert decision["decision_type_id"] == parent_type["id"]
     assert decision["decision_type_name"] == "Parent Only"
+
+
+def test_the_type_filter_finds_a_decision_made_with_an_inherited_type(client, admin_token):
+    token, parent, child = _world(client, admin_token, "Decision Filter Org")
+    headers = auth_headers(token)
+    assert client.post(f"{_base(parent['id'])}/decision-types", json={"name": "Site"}, headers=headers).status_code == 201
+
+    def type_id(name: str) -> str:
+        return next(t["id"] for t in _decision_types(client, token, child["id"]) if t["name"] == name)
+
+    def found() -> list[str]:
+        resp = client.get(f"{_base(child['id'])}?decision_type_id={type_id('Site')}", headers=headers)
+        assert resp.status_code == 200, resp.text
+        return [d["id"] for d in resp.json()]
+
+    made = client.post(
+        _base(child["id"]), json={"title": "T", "decision_statement": "S", "decision_type_id": type_id("Site")}, headers=headers,
+    )
+    assert made.status_code == 201, made.text
+    assert found() == [made.json()["id"]]
+    assert client.post(f"{_base(child['id'])}/decision-types", json={"name": "Own"}, headers=headers).status_code == 201
+    assert found() == [made.json()["id"]]

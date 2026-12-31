@@ -5,11 +5,15 @@ Revises: 0260
 Create Date: 2026-12-31
 
 Adds the tables of an options comparison (`modules.decisions.comparisons.models`): the record, its types and their
-templates, options, criteria, scores, pairwise judgements, evaluators, and the records and files its parts name. Existing
-Decisions are untouched. Guarded so a database built from the current models passes.
+templates, the project's settings, options, criteria, scores, pairwise judgements, evaluators, and the records and files its
+parts name. Existing Decisions are untouched. Every existing organisation receives the default comparison types, because a
+comparison needs a type and the part is switched on with Decisions. Guarded so a database built from the current models
+passes.
 """
 
 from collections.abc import Sequence
+
+from sqlalchemy import text
 
 from alembic import op
 
@@ -102,6 +106,7 @@ _STATEMENTS = (
         approval_comment TEXT,
         status_reason TEXT,
         creator_id UUID NOT NULL,
+        row_version INTEGER NOT NULL,
         id UUID NOT NULL,
         created_at TIMESTAMPTZ NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL,
@@ -129,6 +134,18 @@ _STATEMENTS = (
     """,
     "CREATE INDEX IF NOT EXISTS ix_options_comparisons_comparison_type_id ON options_comparisons (comparison_type_id)",
     "CREATE INDEX IF NOT EXISTS ix_options_comparisons_unique_code ON options_comparisons (unique_code)",
+    """
+    CREATE TABLE IF NOT EXISTS project_comparison_settings (
+        project_id UUID NOT NULL,
+        concluded_counts_as_approved BOOLEAN NOT NULL,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (id),
+        CONSTRAINT uq_project_comparison_settings_project UNIQUE (project_id),
+        FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE
+    )
+    """,
     """
     CREATE TABLE IF NOT EXISTS comparison_criteria (
         comparison_id UUID NOT NULL,
@@ -369,6 +386,7 @@ _TABLES = (
     "project_comparison_types",
     "comparison_type_templates",
     "options_comparisons",
+    "project_comparison_settings",
     "comparison_criteria",
     "comparison_evaluators",
     "comparison_options",
@@ -382,13 +400,29 @@ _TABLES = (
 )
 
 
+#: The comparison types every organisation starts with, in order.
+_DEFAULT_TYPES = ("Solution selection", "Architecture", "Product selection", "Tender evaluation", "Prioritisation")
+_TYPE_KIND = "comparison_type"
+
+
 def upgrade() -> None:
-    """Creates the tables."""
+    """Creates the tables and gives every organisation the default comparison types."""
     for statement in _STATEMENTS:
         op.execute(statement)
+    for order, name in enumerate(_DEFAULT_TYPES):
+        op.get_bind().execute(
+            text(
+                "INSERT INTO comparison_type_definitions (id, organization_id, name, sort_order, is_active, created_at, updated_at) "
+                "SELECT gen_random_uuid(), id, :name, :order, true, now(), now() FROM organizations ON CONFLICT DO NOTHING"
+            ),
+            {"name": name, "order": order},
+        )
 
 
 def downgrade() -> None:
-    """Removes the tables and everything stored in them."""
+    """Removes the tables, everything stored in them and the types projects hid."""
+    op.get_bind().execute(
+        text("DELETE FROM project_definition_suppressions WHERE definition_kind = :kind"), {"kind": _TYPE_KIND},
+    )
     for table in reversed(_TABLES):
         op.execute(f"DROP TABLE IF EXISTS {table}")

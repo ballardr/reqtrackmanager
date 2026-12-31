@@ -614,7 +614,7 @@ Record, approve, and supersede formal decisions made during a project's lifecycl
 
 ### How to use these tools
 
-Read and approve architectural/product decision records (ADR-style) for a project.
+Read, write and approve decision records (ADR-style), and the options comparisons (MCA) that give them their evidence, for a project.
 
 Model: a project holds **decisions** with a type (`list_vocabulary_entries` for vocabulary `decisions.decision_types`), a status (`draft`, `under_review`, `approved`, `rejected`, `withdrawn`, `abandoned`), comments, files and relationships to other artefacts. An organisation holds reusable **templates** (`list_vocabulary_entries` for vocabulary `decisions.decision_templates`, e.g. Nygard / MADR / Y-Statement).
 
@@ -634,17 +634,27 @@ Rules and gotchas:
 - A project may turn off Under review; a Decision then goes from `draft` to `approved` through the same approval, with the same permission and comment. A refused move names the allowed next states.
 - A person may skip steps of a record's lifecycle in the application (a project setting, with a reason); an MCP tool never does. A refused move names the allowed next states: choose one of those.
 
+**Options comparisons (MCA).** An options comparison (`MCA-001`) sets out what has to be chosen, its type and its conclusion. It is evidence for a decision and never the decision: approving one changes no decision.
+- Types: `list_vocabulary_entries` for vocabulary `decisions.comparison_types`; use only entries with `is_enabled` true. A project may have Options comparisons switched off, which answers "not found".
+- Write: `create_record` for record type `options_comparison` makes a Draft (it needs the Comparison Lead role; the owner defaults to the caller). `update_record` for record type `options_comparison` edits the question, people, due date, `summary` and `recommendation`, and keeps every field you leave out.
+- Every edit and move quotes the `row_version` from the last read. After a 409, read the comparison again, tell the user what changed and only then repeat it.
+- Moves: `transition_record` (move `start`) for record type `options_comparison` (Draft to In progress), `transition_record` (move `conclude`) for record type `options_comparison` (to Concluded, which locks the content), `transition_record` (move `reopen`) for record type `options_comparison` (back to In progress with a reason; the conclusion and approval are given again). Conclude only when the user says the comparison is finished.
+- `transition_record` (move `approve`) for record type `options_comparison` and `transition_record` (move `return`) for record type `options_comparison` are approval acts, gated by AI approval as for decisions, and so is reopening an Approved comparison. Call them only when the user explicitly asks about that comparison, with the user's own reason. A project may turn approval off; a Concluded comparison is then final.
+
 ### Tool list
 
 Reached through the generic tools instead of a typed tool (see SKILL.md):
 
 - part `decision.file`: 1 typed tool
 - part `decision.relationship`: 1 typed tool
+- part `options_comparison.file`: 1 typed tool
 - record `decision`: 10 typed tools
+- record `options_comparison`: 9 typed tools
 - report `decisions.approval-ageing`: 1 typed tool
 - report `decisions.decision-log`: 1 typed tool
 - report `decisions.decision-register`: 1 typed tool
 - report `decisions.rationale-coverage`: 1 typed tool
+- vocabulary `decisions.comparison_types`: 1 typed tool
 - vocabulary `decisions.decision_templates`: 1 typed tool
 - vocabulary `decisions.decision_types`: 1 typed tool
 

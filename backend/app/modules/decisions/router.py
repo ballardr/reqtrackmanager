@@ -2,9 +2,10 @@
 Module: modules.decisions.router
 
 Org-scoped API: CRUD for `DecisionTemplateDefinition` (org-managed ADR template
-packs) and the organisation's Decision type list (`/decision-types`, through the shared registrar), mounted at
+packs) and the organisation's Decision type and comparison type lists (`/decision-types`, `/comparison-types`, through
+the shared registrar), mounted at
 `/api/v1/orgs/{organization_id}/modules/decisions`.
-Reads need the module's Decisions part to be on; mutations need
+Reads need the part of the module the list belongs to (Decisions or Options comparisons) to be on; mutations need
 `OrgRole.ORG_ADMIN` (the module declares no org-scoped role). A template has no
 FK from `Decision`, so deletion is a plain delete and an organisation may have
 none.
@@ -22,9 +23,10 @@ from app.database import get_db
 from app.models.enums import OrgRole
 from app.models.organization import Organization
 from app.models.user import User
+from app.modules.decisions.comparisons.service import COMPARISON_TYPES
 from app.modules.decisions.models import DecisionTemplateDefinition
 from app.modules.decisions.schemas import DecisionTemplateCreate, DecisionTemplateOut, DecisionTemplateUpdate
-from app.modules.decisions.service import DECISION_SUBCOMPONENT_KEY, DECISION_TYPES, DECISIONS_MODULE_KEY
+from app.modules.decisions.service import COMPARISON_SUBCOMPONENT_KEY, DECISION_SUBCOMPONENT_KEY, DECISION_TYPES, DECISIONS_MODULE_KEY
 from app.services.audit import log_event
 from app.services.rbac import get_effective_org_roles, is_org_admin, require_org_subcomponent_enabled
 from app.services.vocabulary_endpoints import register_org_vocabulary
@@ -32,16 +34,17 @@ from app.services.vocabulary_endpoints import register_org_vocabulary
 router = APIRouter(prefix="/api/v1/orgs/{organization_id}/modules/decisions", tags=["decisions"])
 
 _require_view = require_org_subcomponent_enabled(DECISIONS_MODULE_KEY, DECISION_SUBCOMPONENT_KEY)
+_require_comparison_view = require_org_subcomponent_enabled(DECISIONS_MODULE_KEY, COMPARISON_SUBCOMPONENT_KEY)
 
 
 def _require_type_admin(db: Session, current_user: User, organization_id: UUID) -> None:
-    """Gate for changing the organisation's Decision types (a type name scopes approval rights and Traceability rules).
+    """Gate for changing the organisation's Decision or comparison types (a type name scopes approval rights and Traceability rules).
 
     Raises:
         HTTPException: 403 unless the caller is an organisation administrator.
     """
     if not is_org_admin(db, current_user.id, organization_id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an organisation admin may change the Decision types.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an organisation admin may change the types.")
 
 
 def _require_template_manage(db: Session, current_user: User, organization_id: UUID) -> None:
@@ -155,4 +158,8 @@ def delete_decision_template(
 register_org_vocabulary(
     router, path="/decision-types", vocabulary=DECISION_TYPES, entity_type="decision_type_definition",
     view_dependency=_require_view, require_admin=_require_type_admin,
+)
+register_org_vocabulary(
+    router, path="/comparison-types", vocabulary=COMPARISON_TYPES, entity_type="comparison_type_definition",
+    view_dependency=_require_comparison_view, require_admin=_require_type_admin,
 )

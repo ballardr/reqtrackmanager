@@ -23,8 +23,8 @@ from app.models.enums import PrincipalType
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.enums import DecisionStatus
-from app.modules.decisions.models import Decision, ProjectDecisionType
-from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX, resolve_decision_type
+from app.modules.decisions.models import Decision
+from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX, DECISION_TYPES, resolve_decision_type
 from app.schemas.principal import PrincipalRef
 from app.services.audit import log_event
 from app.services.ended_filter import live_flat, shows_ended
@@ -96,14 +96,7 @@ def filter_decisions(
     if not shows_ended(DECISION_ARTEFACT_TYPE, include_archived, status_filter):
         query = query.where(live_flat(DECISION_ARTEFACT_TYPE, Decision.status))
     if decision_type_id:
-        # An id of the project's effective list: a project row, or an organisation type no Decision has used yet.
-        query = query.where(Decision.decision_type_id.in_(
-            select(ProjectDecisionType.id).where(
-                ProjectDecisionType.id == decision_type_id, ProjectDecisionType.project_id == project_id,
-            ).union(select(ProjectDecisionType.id).where(
-                ProjectDecisionType.org_type_id == decision_type_id, ProjectDecisionType.project_id == project_id,
-            ))
-        ))
+        query = query.where(Decision.decision_type_id.in_(DECISION_TYPES.rows_standing_for(db, project_id, decision_type_id)))
     if status_filter:
         query = query.where(Decision.status == status_filter)
     if owner_id:

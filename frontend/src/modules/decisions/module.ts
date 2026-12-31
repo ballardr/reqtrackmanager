@@ -1,7 +1,7 @@
 import { createElement } from "react";
 
 import type { TierAModuleDefinition } from "../types";
-import { DECISION_STATUS_LABEL } from "./types";
+import { COMPARISON_STATUS_LABEL, DECISION_STATUS_LABEL } from "./types";
 import { lazyComponent } from "../../utils/lazyComponent";
 
 /**
@@ -26,6 +26,9 @@ import { lazyComponent } from "../../utils/lazyComponent";
  * shown by the shared Links panel) there is no cross-module mixed list in which this kind must be told apart, so
  * nothing would read `useEntityAccentColor("decisions")`. Add it with the change that adds such a list.
  *
+ * An options comparison has its addresses and status labels here, so links, search results and the overview name one; its
+ * list and page are not routes of this file.
+ *
  * There is no `globalNavItems`, `standaloneWorkspaces`, `globalRoutes` or `overviewWidgets`: a Decision exists only
  * inside a project, and nothing calls for a project-overview tile.
  */
@@ -47,12 +50,14 @@ export const moduleDefinition: TierAModuleDefinition = {
   },
   artefactPaths: {
     decision: (projectId, id) => `/projects/${projectId}/modules/decisions/${id}`,
+    options_comparison: (projectId, id) => `/projects/${projectId}/modules/decisions/comparisons/${id}`,
   },
   artefactListPaths: {
     decision: (projectId) => `/projects/${projectId}/modules/decisions`,
+    options_comparison: (projectId) => `/projects/${projectId}/modules/decisions/comparisons`,
   },
-  artefactStatusLabels: { decision: DECISION_STATUS_LABEL },
-  artefactInactiveStatuses: { decision: ["rejected", "withdrawn"] },
+  artefactStatusLabels: { decision: DECISION_STATUS_LABEL, options_comparison: COMPARISON_STATUS_LABEL },
+  artefactInactiveStatuses: { decision: ["rejected", "withdrawn"], options_comparison: ["withdrawn", "abandoned"] },
   routes: [
     { path: "/projects/:projectId/modules/decisions", element: createElement(ProjectDecisionsPage) },
     { path: "/projects/:projectId/modules/decisions/:decisionId", element: createElement(DecisionDetailPage) },

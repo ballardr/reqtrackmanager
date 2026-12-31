@@ -15,8 +15,10 @@ from collections.abc import Sequence
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.modules.decisions.comparisons.report_fields import COMPARISON_REPORT_FIELDS
 from app.modules.decisions.models import Decision, DecisionTypeDefinition, ProjectDecisionType
 from app.modules.decisions.search import SEARCH_PROVIDERS
+from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE
 from app.modules.registry import ReportField, ReportFieldProvider
 from app.services.project_hierarchy import get_project_chain_ids
 from app.services.report_fields import date_field, from_search, principal_field
@@ -50,6 +52,7 @@ _TYPE_NAME = (
 )
 
 REPORT_FIELDS: dict[str, ReportFieldProvider] = {
+    COMPARISON_ARTEFACT_TYPE: COMPARISON_REPORT_FIELDS,
     "decision": from_search(
         SEARCH_PROVIDERS["decision"],
         ReportField("decision_type", "Decision type", _TYPE_NAME, "text", domain=_type_name_domain),

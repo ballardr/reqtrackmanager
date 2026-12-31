@@ -37,6 +37,7 @@ from tests.stage_helpers import move_stage
 GATED_TYPES = {
     "requirement", "change_request", "decision", "risk", "strategy", "guiding_principle",
     "project_compliance_requirement", "pain_point", "traceability_exception", "workflow",
+    "options_comparison",
 }
 
 

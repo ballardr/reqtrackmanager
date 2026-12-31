@@ -1,8 +1,8 @@
 """
 Module: modules.decisions.record_tables
 
-The `RecordTableProvider` of the Decision: the list as a table exported to CSV,
-PDF and Word and imported from the same CSV.
+The module's `RecordTableProvider`s. The options comparison's comes from `comparisons.record_tables`; the
+Decision's is the list as a table exported to CSV, PDF and Word and imported from the same CSV.
 - Columns: title, statement, type, date, decision maker, owner, ADR text
   fields, document, tags; `status` is export-only (workflow keeps segregation of duties).
 - Create/update use `edits` (any member creates; the Decision Owner role updates).
@@ -21,10 +21,12 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions import edits
+from app.modules.decisions.comparisons.record_tables import COMPARISON_TABLE
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.labels import DECISION_STATUS_LABEL, DECISION_STATUS_TONE
 from app.modules.decisions.models import Decision
 from app.modules.decisions.service import (
+    COMPARISON_ARTEFACT_TYPE,
     DECISION_ARTEFACT_TYPE,
     DECISION_SUBCOMPONENT_KEY,
     DECISION_TYPES,
@@ -195,4 +197,7 @@ DECISION_TABLE = RecordTableProvider(
     count=lambda db, user, project_id: count_rows(db, Decision, project_id, live=live_flat(DECISION_ARTEFACT_TYPE, Decision.status)),
 )
 
-RECORD_TABLES: dict[str, RecordTableProvider] = {DECISION_ARTEFACT_TYPE: DECISION_TABLE}
+RECORD_TABLES: dict[str, RecordTableProvider] = {
+    DECISION_ARTEFACT_TYPE: DECISION_TABLE,
+    COMPARISON_ARTEFACT_TYPE: COMPARISON_TABLE,
+}

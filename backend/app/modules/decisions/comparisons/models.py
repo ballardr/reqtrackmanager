@@ -5,6 +5,7 @@ The tables of an options comparison.
 
 Responsibilities:
 - `OptionsComparison`: the record, its settings, conclusion and approval.
+- `ProjectComparisonSettings`: what a project has chosen for its comparisons as a whole.
 - `ComparisonTypeDefinition`, `ProjectComparisonType`: the type vocabulary, an organisation list with a project view.
 - `ComparisonTypeTemplate`, `ComparisonTemplateCriterion`: what a type copies into a new comparison.
 - `ComparisonOption`, `ComparisonCriterion`, `ComparisonScore`: the matrix.
@@ -165,8 +166,9 @@ class OptionsComparison(UUIDPKMixin, TimestampMixin, AssessmentSettingsMixin, Ba
         recommendation_reason: Why the recommended options are not the highest ranked, in Markdown.
         concluded_at / concluded_by_id: When (UTC) and by whom it was concluded.
         approved_at / approved_by_id / approval_comment: When (UTC), by whom and with what comment it was approved.
-        status_reason: Why the comparison was last returned, reopened or abandoned, in Markdown.
+        status_reason: Why the comparison was last returned or reopened, in Markdown.
         creator_id: Who created the record; separated from its approval as for other types.
+        row_version: Advanced by every change; a save quotes the one it was based on.
     """
 
     __tablename__ = "options_comparisons"
@@ -205,6 +207,24 @@ class OptionsComparison(UUIDPKMixin, TimestampMixin, AssessmentSettingsMixin, Ba
     approval_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     status_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    row_version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class ProjectComparisonSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """What a project has chosen for its options comparisons. A project with no row follows its nearest ancestor that has
+    one, else the built-in default.
+
+    Attributes:
+        project_id: The project.
+        concluded_counts_as_approved: Whether a Concluded comparison counts as approved where a rule asks for an approved
+            record.
+    """
+
+    __tablename__ = "project_comparison_settings"
+    __table_args__ = (UniqueConstraint("project_id", name="uq_project_comparison_settings_project"),)
+
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"))
+    concluded_counts_as_approved: Mapped[bool] = mapped_column(Boolean)
 
 
 class ComparisonOption(UUIDPKMixin, TimestampMixin, Base):

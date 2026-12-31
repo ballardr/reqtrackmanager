@@ -38,6 +38,7 @@ from app.schemas.project import OrderMove
 from app.services import definition_suppression, record_subtypes
 from app.services.import_names import with_bundle_names
 from app.services.ordering import OrderedMove, move_effective, target_index
+from app.services.project_hierarchy import get_project_chain_ids
 
 #: How many ancestors `configuration_source` will walk (a guard against a corrupt tree).
 _ANCESTOR_CAP = 50
@@ -344,6 +345,31 @@ class TypeVocabulary:
         if row is not None:
             return row.id
         return self.get_or_create_project_type(db, project_id, organization_id, entry.id).id
+
+    def rows_standing_for(self, db: Session, project_id: uuid.UUID, type_ref_id: uuid.UUID) -> list[uuid.UUID]:
+        """The rows a record of the project may hold for one entry of the project's list, for filtering records by type. A
+        record created while the project inherited its list holds the ancestor's row, also after the project has a list of
+        its own, so the entry's counterparts along the project's chain are included: the rows of the same organisation
+        type, or a project type of the same name.
+
+        Args:
+            db: Active session (read only).
+            project_id: The project whose records are filtered.
+            type_ref_id: An id of the project's list: a project row, or an organisation type.
+
+        Returns:
+            The row ids; empty for an id that stands for nothing along the chain.
+        """
+        rows = list(db.scalars(
+            select(self.project_model).where(self.project_model.project_id.in_(get_project_chain_ids(db, project_id)))
+            .order_by(self.project_model.id)
+        ))
+        chosen = next((r for r in rows if r.id == type_ref_id), None)
+        org_type_id = type_ref_id if chosen is None else chosen.org_type_id
+        if org_type_id is not None:
+            return [r.id for r in rows if r.org_type_id == org_type_id]
+        assert chosen is not None
+        return [r.id for r in rows if r.org_type_id is None and r.name_override == chosen.name_override]
 
     def resolve_effective(self, db: Session, project_id: uuid.UUID, organization_id: uuid.UUID) -> list[EffectiveType]:
         """A project's effective list: every active org type the project has

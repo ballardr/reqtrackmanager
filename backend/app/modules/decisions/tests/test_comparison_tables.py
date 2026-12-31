@@ -138,7 +138,7 @@ def test_settings_and_weights_outside_their_range_are_refused(matrix):
 
 
 def test_a_template_belongs_to_one_type_and_a_type_has_one(matrix, org_id):
-    organisation_type = matrix.add(ComparisonTypeDefinition(organization_id=uuid.UUID(org_id), name="Tender evaluation"))
+    organisation_type = matrix.add(ComparisonTypeDefinition(organization_id=uuid.UUID(org_id), name="Site selection"))
     assert "ck_comparison_type_templates_one_owner" in matrix.refused(ComparisonTypeTemplate())
     assert "ck_comparison_type_templates_one_owner" in matrix.refused(
         ComparisonTypeTemplate(org_type_id=organisation_type.id, project_type_id=matrix.project_type.id))

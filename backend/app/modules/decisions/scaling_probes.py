@@ -1,7 +1,8 @@
 """
 Module: modules.decisions.scaling_probes
 
-The `ScalingProbe` for the `decision` artefact type: how the scaling-shape guard fills and reads decisions through the API.
+The module's `ScalingProbe`s: how the scaling-shape guard fills and reads decisions through the API; the options
+comparison's comes from `comparisons.scaling_probes`.
 
 Responsibilities:
 - Create N decisions through the real create endpoint (the first decision type of the project) and name the list endpoint.
@@ -13,6 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.modules.decisions.comparisons.scaling_probes import COMPARISON_PROBE
+from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE
 from app.modules.registry import ScalingProbe, WriteCeilings, WriteStep
 
 _BASE = "modules/decisions"
@@ -30,10 +33,11 @@ def _create(api: Any, project_id: str, start: int, count: int) -> list[str]:
 
 
 SCALING_PROBES = {
+    COMPARISON_ARTEFACT_TYPE: COMPARISON_PROBE,
     "decision": ScalingProbe(
         list_path=_BASE, create=_create,
-        writes=WriteCeilings(create=35, tags=43, steps=(
-            WriteStep("submit-for-review", 34), WriteStep("approve", 64, {"comment": "Write guard"}),
+        writes=WriteCeilings(create=36, tags=44, steps=(
+            WriteStep("submit-for-review", 34), WriteStep("approve", 65, {"comment": "Write guard"}),
         )),
     ),
 }

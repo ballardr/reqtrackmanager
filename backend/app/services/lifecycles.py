@@ -75,9 +75,11 @@ from app.modules.registry import (
     STATE_KIND_WITHDRAWN,
     STATE_KINDS,
     LifecycleDefinition,
+    approved_states,
     artefact_type_enabled_for_project,
     artefact_type_module,
     get_lifecycles,
+    in_force_unapproved,
     is_module_enabled,
     is_org_module_subcomponent_enabled,
     subcomponent_serving,
@@ -192,8 +194,9 @@ def validate_definition(definition: LifecycleDefinition) -> list[str]:
 
     Returns:
         A message per violation: an optional state that is the first or last of the path, off the path, gated or
-        unknown, a gated or path state missing from the table, a move to an unknown state, a gated type without a record
-        model that has a creator.
+        unknown (but see `optional_closing_approval`), a gated or path state missing from the table, a move to an unknown
+        state, a gated type without a record model that has a creator, a rule for counting an unapproved state on a type
+        that has none.
     """
     problems: list[str] = []
     known = set(definition.transitions) | {n for nexts in definition.transitions.values() for n in nexts}
@@ -201,6 +204,8 @@ def validate_definition(definition: LifecycleDefinition) -> list[str]:
         if state not in known:
             problems.append(f"path state {state!r} is not in the transitions")
     for state in definition.optional:
+        if optional_closing_approval(definition, state):
+            continue
         if state not in definition.path[1:-1]:
             problems.append(f"optional state {state!r} must lie strictly inside the path")
         if state in definition.gated:
@@ -218,8 +223,25 @@ def validate_definition(definition: LifecycleDefinition) -> list[str]:
             problems.append(f"refusal state {state!r} is not in the transitions")
         if state in definition.path:
             problems.append(f"refusal state {state!r} lies on the path")
+    if definition.unapproved_counts is not None and not in_force_unapproved(definition):
+        problems.append("`unapproved_counts` is declared by a type with no state in force without approval")
     problems.extend(_end_state_problems(definition, known))
     return problems
+
+
+def optional_closing_approval(definition: LifecycleDefinition, state: str) -> bool:
+    """Whether `state` is an approval at the end of the path that a project may do without: the step before it is itself
+    of kind `approved`, so the record is in force there and turning the approval off lets nothing through a gate.
+
+    Args:
+        definition: The type's definition.
+        state: The state.
+    """
+    path = definition.path
+    return (
+        len(path) > 2 and state == path[-1] and state in definition.gated
+        and path[-2] not in definition.gated and definition.state_kinds.get(path[-2]) == STATE_KIND_APPROVED
+    )
 
 
 #: State keys that stood for the end of a record before the standard end states; a lifecycle that still has one has not
@@ -291,7 +313,8 @@ def effective_moves(
 
     Returns:
         `{target state: the turned-off states the move passes over, in order}`. A turned-off state is never a target;
-        the targets it would have led to are offered instead. Targets are in path order.
+        the targets it would have led to are offered instead, except where it closes the path and nothing lies beyond it.
+        Targets are in path order.
     """
     off = frozenset(disabled)
     order = _state_order(definition)
@@ -305,7 +328,8 @@ def effective_moves(
                 continue
             if nxt in off:
                 seen.add(nxt)
-                queue.append((nxt, (*skipped, nxt)))
+                if nxt != definition.path[-1]:
+                    queue.append((nxt, (*skipped, nxt)))
             else:
                 moves.setdefault(nxt, skipped)
     return dict(sorted(moves.items(), key=lambda item: order.get(item[0], len(order))))
@@ -509,6 +533,26 @@ def lifecycle_for(db: Session, project_id: uuid.UUID, artefact_type: str) -> Res
     if project is None:
         raise ValueError("The record's project no longer exists.")
     return resolve_project_lifecycles(db, project)[artefact_type]
+
+
+def approved_states_in(db: Session, project_id: uuid.UUID, artefact_type: str) -> frozenset[str] | None:
+    """The states of a type that count as passed approval in a project: `registry.approved_states`, and the states the type
+    is in force in without approval where the type's own setting for the project says they count
+    (`LifecycleDefinition.unapproved_counts`).
+
+    Args:
+        db: Active session (read only).
+        project_id: The project that holds the records.
+        artefact_type: The record type.
+
+    Returns:
+        The states, or `None` for a type with no approval concept.
+    """
+    states = approved_states(artefact_type)
+    entry = get_lifecycles().get(artefact_type)
+    if states is None or entry is None or entry[1].unapproved_counts is None:
+        return states
+    return states | in_force_unapproved(entry[1]) if entry[1].unapproved_counts(db, project_id) else states
 
 
 def next_states(resolved: ResolvedLifecycle, state: str) -> list[str]:

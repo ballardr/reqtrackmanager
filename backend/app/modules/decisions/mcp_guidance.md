@@ -1,4 +1,4 @@
-Read and approve architectural/product decision records (ADR-style) for a project.
+Read, write and approve decision records (ADR-style), and the options comparisons (MCA) that give them their evidence, for a project.
 
 Model: a project holds **decisions** with a type (`decisions_list_decision_types`), a status (`draft`, `under_review`, `approved`, `rejected`, `withdrawn`, `abandoned`), comments, files and relationships to other artefacts. An organisation holds reusable **templates** (`decisions_list_decision_templates`, e.g. Nygard / MADR / Y-Statement).
 
@@ -17,3 +17,10 @@ Rules and gotchas:
 - A superseded decision is history; follow its relationships to the decision that replaced it before quoting it as current.
 - A project may turn off Under review; a Decision then goes from `draft` to `approved` through the same approval, with the same permission and comment. A refused move names the allowed next states.
 - A person may skip steps of a record's lifecycle in the application (a project setting, with a reason); an MCP tool never does. A refused move names the allowed next states: choose one of those.
+
+**Options comparisons (MCA).** An options comparison (`MCA-001`) sets out what has to be chosen, its type and its conclusion. It is evidence for a decision and never the decision: approving one changes no decision.
+- Types: `decisions_list_comparison_types`; use only entries with `is_enabled` true. A project may have Options comparisons switched off, which answers "not found".
+- Write: `decisions_create_comparison` makes a Draft (it needs the Comparison Lead role; the owner defaults to the caller). `decisions_update_comparison` edits the question, people, due date, `summary` and `recommendation`, and keeps every field you leave out.
+- Every edit and move quotes the `row_version` from the last read. After a 409, read the comparison again, tell the user what changed and only then repeat it.
+- Moves: `decisions_start_comparison` (Draft to In progress), `decisions_conclude_comparison` (to Concluded, which locks the content), `decisions_reopen_comparison` (back to In progress with a reason; the conclusion and approval are given again). Conclude only when the user says the comparison is finished.
+- `decisions_approve_comparison` and `decisions_return_comparison` are approval acts, gated by AI approval as for decisions, and so is reopening an Approved comparison. Call them only when the user explicitly asks about that comparison, with the user's own reason. A project may turn approval off; a Concluded comparison is then final.

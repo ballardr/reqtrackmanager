@@ -27,4 +27,27 @@ NO_SCREEN: dict[str, str] = {
     ),
 }
 
-INTERFACE_GAPS: dict[str, str] = {}
+_ORG_TYPES = "The organisation's comparison types have no settings panel yet; they are managed through the API."
+_PROJECT_TYPES = "The project's comparison types have no settings panel yet; they are managed through the API."
+_RECORD = "Options comparisons have no page yet; they are reached through the API and the agent tools."
+
+INTERFACE_GAPS: dict[str, str] = {
+    "GET /api/v1/orgs/{organization_id}/modules/decisions/comparison-types": _ORG_TYPES,
+    "POST /api/v1/orgs/{organization_id}/modules/decisions/comparison-types": _ORG_TYPES,
+    "PATCH /api/v1/orgs/{organization_id}/modules/decisions/comparison-types/{type_id}": _ORG_TYPES,
+    "DELETE /api/v1/orgs/{organization_id}/modules/decisions/comparison-types/{type_id}": _ORG_TYPES,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparison-types": _PROJECT_TYPES,
+    "GET /api/v1/projects/{project_id}/modules/decisions/comparison-types/hidden": _PROJECT_TYPES,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparison-types/restore": _PROJECT_TYPES,
+    "PUT /api/v1/projects/{project_id}/modules/decisions/comparison-types/{type_ref_id}": _PROJECT_TYPES,
+    "DELETE /api/v1/projects/{project_id}/modules/decisions/comparison-types/{type_ref_id}": _PROJECT_TYPES,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons": _RECORD,
+    "PUT /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/approve": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/conclude": _RECORD,
+    "GET /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/files": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/files": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/reopen": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/return": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/start": _RECORD,
+}

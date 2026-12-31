@@ -67,6 +67,7 @@ DECISION_LINK_PERMISSION = encode_permission(DECISION_ARTEFACT_TYPE, PermissionL
 # An options comparison is its own artefact type with its own permissions, so a role can hold them without any right on
 # Decisions.
 COMPARISON_ARTEFACT_TYPE = "options_comparison"
+COMPARISON_LEAD_ROLE = "comparison_lead"
 COMPARISON_MANAGE_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.MANAGE.value)
 COMPARISON_LINK_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.LINK.value)
 COMPARISON_APPROVE_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.APPROVE_BASELINE.value)
@@ -173,9 +174,12 @@ DECISION_TYPES = TypeVocabulary(
 
 
 def seed_org_defaults(db: Session, organization_id: uuid.UUID) -> None:
-    """`ModuleDefinition.on_org_created`: gives a new organisation the five default Decision types (not committed;
-    the caller owns the transaction)."""
+    """`ModuleDefinition.on_org_created`: gives a new organisation the default Decision types and comparison types
+    (not committed; the caller owns the transaction)."""
+    from app.modules.decisions.comparisons.service import COMPARISON_TYPES
+
     DECISION_TYPES.seed_defaults(db, organization_id)
+    COMPARISON_TYPES.seed_defaults(db, organization_id)
 
 
 def decision_type_names(db: Session, type_row_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
@@ -728,8 +732,8 @@ def create_decision_decision_link(
 
 
 def resolve_decision_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
-    """Resolves a `FileAsset` id to the project of the Decision it is attached
-    to directly (`DecisionFile`): this module's
+    """Resolves a `FileAsset` id to the project of the Decision or options comparison it is attached
+    to directly: this module's
     `ModuleDefinition.resolve_file_owner_project_id` hook (a comment's files are resolved by the download
     endpoint).
 
@@ -741,7 +745,9 @@ def resolve_decision_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UU
         decision = db.get(Decision, direct_link.decision_id)
         return decision.project_id if decision is not None else None
 
-    return None
+    from app.modules.decisions.comparisons.service import comparison_file_project_id
+
+    return comparison_file_project_id(db, file_id)
 
 
 # Link types shipped by this module (`ModuleDefinition.link_type_seeds`). Other

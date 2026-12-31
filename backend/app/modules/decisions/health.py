@@ -17,6 +17,7 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.modules.decisions.comparisons.health import COMPARISON_HEALTH
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.models import Decision
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_SUBCOMPONENT_KEY
@@ -46,4 +47,5 @@ HEALTH_PROVIDERS: tuple[HealthProvider, ...] = (
         key="decision", label="Decisions", artefact_type=DECISION_ARTEFACT_TYPE, kind="completion", measure=measure_decisions,
         sub_component=DECISION_SUBCOMPONENT_KEY,
     ),
+    COMPARISON_HEALTH,
 )

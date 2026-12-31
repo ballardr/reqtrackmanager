@@ -3272,9 +3272,10 @@ class LifecycleDefinition:
         transitions: Every legal move as `{state: {next states}}`, the same table the type's own transition
             function enforces, with state keys as plain strings. A move to a turned-off state is stepped over.
         labels: The formal label of each state, for the settings panels and messages.
-        optional: States a project may turn off. Never the first or last of `path`, never an off-path state and never
-            a gated state, so a type opts in explicitly (the default is none).
-        gated: States whose move needs a permission or a second person's decision of its own; never optional.
+        optional: States a project may turn off, so a type opts in explicitly (the default is none). Never the first or
+            last of `path`, an off-path state or a gated state, with one exception: an approval that closes the path may
+            be optional when the step before it is of kind `approved`, because the record is in force there without it.
+        gated: States whose move needs a permission or a second person's decision of its own; optional only as above.
         entry_guard: `entry_guard(db, user, project, record_id, state)` raises a 403 `HTTPException` when `user` may
             not move this record into `state`, the same check the type's own move endpoint makes. A skip of steps
             runs it for every step passed over, so a person never skips into a step they could not enter in turn.
@@ -3296,7 +3297,11 @@ class LifecycleDefinition:
             `STATE_KINDS`. `approved` marks a state in which the record is in force: it has passed its approval gate, or the
             type has no approval step and the state is the one a record is live in. Every gated state is mapped to
             `approved`. Every state a record leaves force by (Withdrawn, Completed, Cancelled, Rejected) is mapped to its end
-            kind (`validate_definition`); a type that has no `approved` state has no Withdraw.
+            kind (`validate_definition`); a type that has no `approved` state has no Withdraw. A type with a gated state
+            may also be in force in an ungated one; that one does not count as having passed approval (`approved_states`).
+        unapproved_counts: `unapproved_counts(db, project_id)`: whether, in the project, a state the type is in force in
+            without approval counts as passed approval where a rule asks for an approved record
+            (`services.lifecycles.approved_states_in`). Unset when such a state never counts.
         access: How the withdrawal service reads and moves one record (`StateAccess`); required for a type that has an
             `approved` state or any end kind, and unset for a type whose records have no such moves.
     """
@@ -3315,6 +3320,7 @@ class LifecycleDefinition:
     notifies_itself: str = ""
     state_kinds: Mapping[str, str] = field(default_factory=dict)
     access: StateAccess | None = None
+    unapproved_counts: Callable[[Session, uuid.UUID], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -6606,15 +6612,29 @@ def get_lifecycles() -> dict[str, tuple[str, LifecycleDefinition]]:
     return merged
 
 
+def in_force_unapproved(definition: LifecycleDefinition) -> frozenset[str]:
+    """The states of kind `approved` that a type with an approval step enters without it; empty for a type with no approval
+    step, whose in-force state is all the approval it has.
+
+    Args:
+        definition: The type's lifecycle.
+    """
+    if not definition.gated:
+        return frozenset()
+    in_force = {state for state, kind in definition.state_kinds.items() if kind == STATE_KIND_APPROVED}
+    return frozenset(in_force - set(definition.gated))
+
+
 def approved_states(artefact_type: str) -> frozenset[str] | None:
     """The states of `artefact_type` that count as passed approval (`LifecycleDefinition.state_kinds`): the `approved`
-    states, and the `completed` ones of a type that has an approved state. `None` for a type with no approved state, which a
-    rule never judges as approved or not approved."""
+    states, less those a type with an approval step enters without it, and the `completed` ones of a type that has an
+    approved state. `None` for a type with no approved state, which a rule never judges as approved or not approved. A
+    project's own setting is applied by `services.lifecycles.approved_states_in`."""
     entry = get_lifecycles().get(artefact_type)
     if entry is None:
         return None
     kinds = entry[1].state_kinds
-    states = frozenset(state for state, kind in kinds.items() if kind == STATE_KIND_APPROVED)
+    states = frozenset(state for state, kind in kinds.items() if kind == STATE_KIND_APPROVED) - in_force_unapproved(entry[1])
     if not states:
         return None
     # A Completed record has passed approval too (it finished while in force); a Withdrawn, Abandoned or Rejected one has not.

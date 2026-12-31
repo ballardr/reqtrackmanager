@@ -1,7 +1,8 @@
 """
 Module: modules.decisions.lifecycles
 
-The Decision state path as a `LifecycleDefinition`, so a project can turn off Under review and an
+The module's state paths. The options comparison's comes from `comparisons.lifecycles`; the Decision's is a
+`LifecycleDefinition`, so a project can turn off Under review and an
 organisation can require them (`services.lifecycles`).
 
 Responsibilities:
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions import service as s
+from app.modules.decisions.comparisons.lifecycles import COMPARISON_LIFECYCLES
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.labels import DECISION_STATUS_LABEL
 from app.modules.decisions.models import Decision
@@ -75,6 +77,7 @@ def _access() -> StateAccess:
 
 
 LIFECYCLES: dict[str, LifecycleDefinition] = {
+    **COMPARISON_LIFECYCLES,
     s.DECISION_ARTEFACT_TYPE: LifecycleDefinition(
         label="Decision", path=("draft", "under_review", "approved"),
         transitions=table_from_enum(s._ALLOWED_TRANSITIONS), labels=DECISION_STATUS_LABEL,

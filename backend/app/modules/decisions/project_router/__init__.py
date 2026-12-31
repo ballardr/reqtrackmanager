@@ -2,10 +2,10 @@
 Module: modules.decisions.project_router
 
 Aggregates the per-concern routers (`decision_types`, `core`, `workflow`,
-`relationships`, `comments`, `files`) into the one
+`relationships`, `comments`, `files`, and the options comparisons' `project_routes`) into the one
 `/api/v1/projects/{project_id}/modules/decisions` router returned by
 `module.get_project_router()`. Routes carry their full path, so `router.prefix`
-is assigned afterwards. `decision_types` and `reports` come before `core`, whose
+is assigned afterwards. `decision_types`, the comparisons and `reports` come before `core`, whose
 dynamic `GET /{decision_id}` would shadow their literal paths.
 """
 
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.modules.decisions.comparisons.project_routes import router as comparisons_router
 from app.modules.decisions.project_router import comments, core, decision_types, files, relationships, workflow
 from app.modules.decisions.reports import REPORT_ROUTERS
 
@@ -21,6 +22,7 @@ _PREFIX = "/api/v1/projects/{project_id}/modules/decisions"
 router = APIRouter()
 router.include_router(REPORT_ROUTERS.project, prefix=_PREFIX)
 router.include_router(decision_types.router, prefix=_PREFIX)
+router.include_router(comparisons_router, prefix=_PREFIX)
 router.include_router(core.router, prefix=_PREFIX)
 router.include_router(workflow.router, prefix=_PREFIX)
 router.include_router(relationships.router, prefix=_PREFIX)

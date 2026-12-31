@@ -50,6 +50,7 @@ from app.modules.traceability.enums import EnforcementPoint, RuleLevel, Traceabi
 from app.modules.traceability.models import GovernanceProfile, GovernanceTraceabilityRule
 from app.modules.traceability.status import record_statuses
 from app.services import record_summaries
+from app.services.lifecycles import approved_states_in
 
 #: `(record type, record id, rule id, requirement path)`.
 _LeafKey = tuple[str, uuid.UUID, uuid.UUID, str]
@@ -136,7 +137,7 @@ def _awaiting_approval(db: Session, project_id: uuid.UUID, artefact_type: str, i
     Returns:
         The ids whose state is not an approved one.
     """
-    approved = registry.approved_states(artefact_type)
+    approved = approved_states_in(db, project_id, artefact_type)
     if approved is None:
         return set()
     found = record_summaries.read_summaries(db, project_id, artefact_type, sorted(ids))

@@ -72,7 +72,7 @@
   {
     "address": "/orgs/:orgId/admin/:group?/:section?",
     "role": "Organisation administrator",
-    "operations": 432
+    "operations": 434
   },
   {
     "address": "/orgs/:orgId/admin/architecture/architecture-connection-types",
@@ -97,7 +97,7 @@
   {
     "address": "/orgs/:orgId/admin/decision-types",
     "role": "Organisation administrator",
-    "operations": 34
+    "operations": 39
   },
   {
     "address": "/orgs/:orgId/admin/governance/governance-health",
@@ -177,7 +177,7 @@
   {
     "address": "/orgs/:orgId/overview/:group?",
     "role": "Organisation member",
-    "operations": 120
+    "operations": 122
   },
   {
     "address": "/orgs/:orgId/report-layouts/:layoutId",
@@ -202,7 +202,7 @@
   {
     "address": "/orgs/:orgId/resources/decision-templates",
     "role": "Organisation member",
-    "operations": 33
+    "operations": 38
   },
   {
     "address": "/orgs/:orgId/resources/product-feedback-inbox",
@@ -272,7 +272,7 @@
   {
     "address": "/projects/:projectId",
     "role": "Project member",
-    "operations": 36
+    "operations": 38
   },
   {
     "address": "/projects/:projectId/actions",
@@ -282,7 +282,7 @@
   {
     "address": "/projects/:projectId/actions/:actionId",
     "role": "Project member",
-    "operations": 54
+    "operations": 55
   },
   {
     "address": "/projects/:projectId/admin/:group?/:section?",
@@ -292,7 +292,7 @@
   {
     "address": "/projects/:projectId/admin/decision-types",
     "role": "Project administrator",
-    "operations": 33
+    "operations": 38
   },
   {
     "address": "/projects/:projectId/admin/governance/governance-approval",
@@ -337,7 +337,7 @@
   {
     "address": "/projects/:projectId/change-requests/:crId",
     "role": "Project member",
-    "operations": 60
+    "operations": 61
   },
   {
     "address": "/projects/:projectId/files",
@@ -457,7 +457,7 @@
   {
     "address": "/projects/:projectId/requirements/:requirementId",
     "role": "Project member",
-    "operations": 81
+    "operations": 82
   },
   {
     "address": "/projects/:projectId/reviews-due",

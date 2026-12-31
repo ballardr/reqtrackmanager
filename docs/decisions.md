@@ -29475,3 +29475,54 @@ flowchart LR
 | Demonstration seed (`seed_demo_data.py`) | Stopped before its end to save time, with no error up to then |
 | Full backend suite | Stopped at 22% with no failures; runs in full in the local CI review |
 | Full Storybook and Playwright suites | Not run; they run in the local CI review |
+
+## Options comparison: the record, its approval and its rights (2026-12-31)
+
+`options_comparison` (`MCA-nnn`) is a registered record type of Decision Management: create, edit with a version lock, lifecycle, types, files, links, search, list export and import, copy, places, health, bundle and agent tools. Its options, criteria and scores have no API yet, and it has no screen.
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| Which comparisons meet a rule that asks for an approved record is a project setting (`comparisons_counted_as_approved`), which a governance profile can require, apply or lock | Some projects rely on a concluded comparison and others need the approval | User |
+| Approving a comparison approves everything in it | As for other records, a part has no approval of its own | User |
+| Withdraw is offered from Concluded and Approved, and an abandoned comparison restarts as a draft | Both states are in force, so both need a way out of force | User |
+| The setting defaults to Approved only, and a project with no choice follows its nearest ancestor | The stricter reading is the safe default; the ancestor rule is the one other sparse project settings use | Agent |
+| The setting works also where the project has turned approval off | Otherwise a rule could never be met there | Agent |
+| A closing approval may be an optional state when the step before it is itself of kind `approved` (`optional_closing_approval`) | The engine refused every optional gated state. Here turning it off lets nothing through a gate, because the record is already in force | Agent |
+| `approved_states` leaves out a state in force without approval; rules read `approved_states_in`, which adds it where the project's setting says so (`LifecycleDefinition.unapproved_counts`) | Core and Traceability name no record type. No existing type has such a state, so none changes | Agent |
+| Withdrawing or reinstating an approved comparison needs an approver; a concluded one needs its editor | Undoing an approval is an approval act; undoing a conclusion is not | Agent |
+| A reinstated comparison whose approval state has since been turned off returns to Concluded, without its approval | A record must not return to a state the project does not have | Agent |
+| Return and Reopen need a reason and remove the conclusion's and the approval's marks | The new work needs its own conclusion and approval | Agent |
+| A permission may be limited to one comparison type, and changing the type needs the right to the new one, except for the owner | A person given only tender evaluations must not move a record into a type they do not manage | Agent |
+| Status, summary and recommendation are export-only in the list file, and a copy leaves the conclusion behind | An import must not conclude or approve, and a copy is new work | Agent |
+| A project bundle restores status, conclusion and approval; a template resets them | A bundle is a backup, as for Decisions; a template is a starting point | Agent |
+| Comparison types are seeded for new organisations and, by the migration, for existing ones | An existing organisation would otherwise have the part switched on with no type to choose | Agent |
+| The type is in `not_creatable_from_links`, and its 18 routes without a screen are in `INTERFACE_GAPS`, until its screens exist | Offering a dialog that does not exist would be a dead control | Agent |
+| No reminder of a due date and no baseline snapshot yet | A reminder belongs with the type's other notifications, and there is no matrix to keep | Agent |
+| No Save and activate | The type has an approval step | Agent |
+| Question, summary and recommendation support equations | They are the record's descriptive fields, as for Decisions | Agent |
+
+**Access review.** Identified: approval reached without the approver's check; an owner or lead approving; a comparison role working on Decisions; a stale right after a switch; a record of another project or organisation; an import, copy or template that carries an approval; an AI client changing an approval. Verified by `test_comparisons.py`, which tries each action as each role, with Decision roles linked, unlinked and overridden by the project, with custom roles for all types and for one, and as a user, organisation group and project group owner. Remediated:
+
+| Found | Fix |
+| --- | --- |
+| Start accepted a concluded or approved comparison, because Reopen shares its target state: no reason was asked for and the approval marks stayed. Conclude and Approve would likewise have accepted a withdrawn one, and Approve would then have skipped the separation from the creator | Each move names the states it starts from (`_require_from`) |
+| A file could be attached or removed while another person concluded the comparison | The row is locked for a file change |
+
+**Defects found in released code.**
+
+- In a child project that inherits its parent's Decision types, filtering Decisions by type found nothing, because the filter accepted only the child's own type rows while the records hold the parent's. `TypeVocabulary.rows_standing_for` resolves an entry along the project's chain, and both record types use it.
+- The write ceilings of the Decision (create, tags, approve) were one below what the requests run since Decisions became a part that can be switched off: the project's own switch is read once per request. The ceilings are 36, 44 and 65.
+
+**Performance.** A move built its response after the commit, which had dropped the settings already read. Building it before the commit takes Start and Conclude from 57 to 42 statements and Approve from 79 to 63.
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| Migration 0261 up, down and up on an empty database, then `alembic check` | Pass, no drift |
+| Registry-wide tests, Traceability and baseline checks | 1,939 passed, 5 failed: four inventories or expectations without the new type, and equation support named in the report fields but not declared on the columns. Each corrected and its test file passes |
+| Decision Management, dataset generator, type lists, lifecycles and record tables, after the corrections | 465 passed |
+| Write ceilings, scaling shapes, search and agent skill tests that concern the change | 57 passed |
+| Storybook guards for record addresses and link creators | 24 passed |
+| `mypy`, `ruff`, comment style, document links, query order, governed records, create forms, interface coverage | No findings |
+| Full backend, Storybook and Playwright suites | Not run; they belong to the local CI review |

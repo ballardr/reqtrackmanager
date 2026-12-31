@@ -27,6 +27,7 @@
     "architecture_state_machine_diagram",
     "compliance_required_action_assessment",
     "compliance_requirement",
+    "options_comparison",
     "project_compliance_requirement",
     "traceability_exception",
     "workflow_step"

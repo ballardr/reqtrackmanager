@@ -8,14 +8,14 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 
 ## Status / Resume Here
 
-3 / 17 phases complete. Phase 3 is next.
+4 / 17 phases complete. Phase 4 is next.
 
 | # | Phase | Status |
 |---|-------|--------|
 | 0 | Sign-off (section 6) | [x] Complete (2026-12-29) |
 | 1 | Pairwise comparison (AHP): core engine, judging component, criteria weights in Pain Point and Enhancement Request scoring models | [x] Complete (2026-12-31) |
 | 2 | Skeleton and data model: sub-components, roles and their linking, shared assessment parts in core, tables, migrations | [x] Complete (2026-12-31) |
-| 3 | Comparison record API: lifecycle, codes, types, links, search, record table, copy, audit | [ ] |
+| 3 | Comparison record API: lifecycle, codes, types, links, search, record table, copy, audit | [x] Complete (2026-12-31) |
 | 4 | Options, evaluation criteria, weights, scores, ranking and sensitivity API | [ ] |
 | 5 | Independent scoring: evaluators, sealed scores, moderation, agreed scores | [ ] |
 | 6 | AI-assisted judging: basis of each value, proposals and confirmation, judging questions | [ ] |
@@ -88,9 +88,16 @@ stateDiagram-v2
     approved --> in_progress: reopened with a reason
     draft --> abandoned: with a reason
     in_progress --> abandoned: with a reason
-    abandoned --> in_progress: reopened with a reason
+    concluded --> withdrawn: with a reason
+    approved --> withdrawn: by an approver, with a reason
+    withdrawn --> concluded: reinstated
+    withdrawn --> approved: reinstated by an approver
+    abandoned --> draft: restarted
 ```
 
+- **End states.** Withdraw is offered from Concluded and Approved, Abandon from Draft and In progress; an abandoned comparison restarts as a draft (**Decided by: User**).
+- **What counts as approved** (**Decided by: User**). A project setting says whether a rule that asks for an approved record accepts Approved comparisons only (the default) or Concluded ones as well. A governance profile can require, apply or lock it.
+- **Approval covers the whole comparison** (**Decided by: User**): its options, criteria and scores have no approval of their own.
 - **Done once.** A comparison is normally concluded, locked and kept as the evidence behind a Decision (**Decided by: User**). It is reopened, with a reason, only when something changed.
 - **Approval is available and not compulsory** (**Decided by: User**). A concluded comparison can be used as it is, or approved, for example before it is issued as a report. How it works (**Decided by: Agent**):
   - `approved` is an optional state of the `LifecycleDefinition`: a project may turn it off, and an organisation may require it, through the existing lifecycle settings.
@@ -316,6 +323,14 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 ### Phase 3 — Comparison record API
 - **Why:** the record must exist before its parts. **Risk:** a second type in Decisions drifting from the first. **Outcome:** the registered type; create, edit with version lock, lifecycle, types, owner as principal, list through `ProjectScope`, search, record table, copy, placements, audit, health, and the bundle entries of the record and its types.
 - **Tests:** transition table, with the approved state on, off and required; permission matrix for each role, a custom role, user and group owners, and Decision roles with linking on, off and overridden by a project; a comparison role gives nothing on Decisions; switching linking off takes effect on the next request; cross-project isolation; type fallback, hide and restore; due date at 23:00 UTC-8 and 09:00 UTC+10; scaling probe flat.
+
+- **Close-out (2026-12-31).** Built; decisions, the defects found and the checks are in `docs/decisions.md`, "Options comparison: the record, its approval and its rights". For the next phases:
+  - **Phase 4** adds the export and import of each table it writes to `comparisons/export.py`, whose record entry already carries the scale, methods and thresholds; adds a baseline snapshot provider once there is a matrix to keep; and decides how a file attached to an option travels, since the bundle carries the comparison's files without naming an option.
+  - **Phase 4** also calls `edits.require_unlocked` in every write to a part, because approval locks the whole comparison.
+  - **Phase 7** adds `recommendation_reason` to the API, the check that no score is sealed before approval, and the versions kept on conclusion (`approved_change` is already `new_version`).
+  - **Phase 9** adds the pages at the addresses already declared in `frontend/src/modules/decisions/module.ts` (a link or search result for a comparison leads nowhere until then), a create dialog (replacing the no-form reason in `scripts/create_form_registry.json`) with the removal of the type from `not_creatable_from_links`, and the settings and type panels, and removes the 18 entries it answers from `INTERFACE_GAPS`.
+  - **Phase 11** adds reminders of a due date; until then an overdue comparison is shown by `is_overdue` and the `overdue` filter only.
+  - **Phase 12** extends the basic MCP tools (read, create, edit, move, types, files) to the parts.
 
 ### Phase 4 — Options, criteria, scores and ranking
 - **Why:** choosing between architectures, designs or products is a common reason for a Decision, and without structure the reasoning ends up in a spreadsheet the Decision cannot cite. **Risk:** a failed must-have hidden by a total; weights changed unseen; per-cell queries; a reference exposing a record the viewer may not read. **Outcome:** endpoints for the comparison, options, criteria, scores and references (a bulk score write for the matrix); all three weighting methods; criteria scored on the scale or pairwise; ranking, option states and sensitivity through one pure module over `compute_score`; the links kept in step; the reassessment mark through `on_artefact_changed`; the bundle entries of all of these.

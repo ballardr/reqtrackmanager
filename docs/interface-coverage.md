@@ -19,14 +19,14 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2112 | 2034 | 74 | 4 | 0 |
-| Settings fields | 336 | 336 | 0 | 0 | 0 |
+| Operations | 2138 | 2042 | 74 | 22 | 0 |
+| Settings fields | 337 | 336 | 0 | 0 | 1 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
 | Module roles | 46 | 46 | 0 | 0 | 0 |
-| Lifecycle types | 23 | 23 | 0 | 0 | 0 |
-| Record-type capabilities | 140 | 140 | 0 | 0 | 0 |
+| Lifecycle types | 24 | 24 | 0 | 0 | 0 |
+| Record-type capabilities | 145 | 145 | 0 | 0 | 0 |
 
-Match tiers of the 2034 reachable operations: exact 1714, literal 25, catalogue 68, dynamic 177, suffix 50. 1517 of 1546 frontend files are loadable from `main.tsx`; 1965 of 1971 API calls are live.
+Match tiers of the 2042 reachable operations: exact 1714, literal 25, catalogue 68, dynamic 183, suffix 52. 1517 of 1546 frontend files are loadable from `main.tsx`; 1965 of 1971 API calls are live.
 
 How to read the tiers: `exact` resolves the whole request path of a call; `literal` is a full path named in a file
 that makes calls of that verb, without the call itself being read (an address held in an object); `dynamic` has a
@@ -42,8 +42,8 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 | architecture | 188 | 186 | 2 | 0 | 0 |
 | compliance | 124 | 113 | 11 | 0 | 0 |
 | context_strategy | 146 | 146 | 0 | 0 | 0 |
-| core | 1079 | 1037 | 38 | 4 | 0 |
-| decisions | 23 | 21 | 2 | 0 | 0 |
+| core | 1091 | 1040 | 38 | 13 | 0 |
+| decisions | 37 | 26 | 2 | 9 | 0 |
 | product_feedback | 58 | 56 | 2 | 0 | 0 |
 | risk_management | 33 | 31 | 2 | 0 | 0 |
 | stakeholders | 213 | 202 | 11 | 0 | 0 |
@@ -60,8 +60,22 @@ None.
 | --- | --- | --- |
 | `core: /orgs/*/module-role-links` (GET) | 1 | The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens. |
 | `core: /orgs/*/module-role-links/{}/{}` (PUT) | 1 | The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens. |
+| `core: /orgs/*/modules/decisions/comparison-types` (GET, POST) | 2 | The organisation's comparison types have no settings panel yet; they are managed through the API. |
+| `core: /orgs/*/modules/decisions/comparison-types/{}` (DELETE, PATCH) | 2 | The organisation's comparison types have no settings panel yet; they are managed through the API. |
 | `core: /projects/*/module-role-links` (GET) | 1 | The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens. |
 | `core: /projects/*/module-role-links/{}/{}` (PUT) | 1 | The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens. |
+| `core: /projects/*/modules/decisions/comparison-types` (POST) | 1 | The project's comparison types have no settings panel yet; they are managed through the API. |
+| `core: /projects/*/modules/decisions/comparison-types/hidden` (GET) | 1 | The project's comparison types have no settings panel yet; they are managed through the API. |
+| `core: /projects/*/modules/decisions/comparison-types/restore` (POST) | 1 | The project's comparison types have no settings panel yet; they are managed through the API. |
+| `core: /projects/*/modules/decisions/comparison-types/{}` (DELETE, PUT) | 2 | The project's comparison types have no settings panel yet; they are managed through the API. |
+| `decisions: /projects/*/modules/decisions/comparisons` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}` (PUT) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/approve` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/conclude` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/files` (GET, POST) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/reopen` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/return` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/start` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 
 ## Not for people
 
@@ -134,7 +148,9 @@ None.
 
 ## Settings fields with no screen naming them
 
-None.
+| Operation | Request body | Fields not named by a calling screen |
+| --- | --- | --- |
+| `PUT /api/v1/projects/{project_id}/modules/decisions/comparison-settings` | ComparisonSettingsUpdate | concluded_counts_as_approved |
 
 ## Rights and roles
 
@@ -186,6 +202,7 @@ reachable when those controls are. The last column is how many frontend files na
 | `enhancement_request` | product_feedback | abandoned, approved, completed, rejected, under_review, withdrawn | modules/product_feedback/RequestDetailPage.tsx | Yes | Yes |
 | `guiding_principle` | context_strategy | abandoned, approved, draft, under_review, withdrawn | modules/context_strategy/GuidingPrincipleDetailPage.tsx | Yes | Yes |
 | `open_question` | context_strategy | abandoned, completed, draft, state | modules/context_strategy/OpenQuestionDetailPage.tsx | Yes | Yes |
+| `options_comparison` | decisions | abandoned, approved, draft, state, withdrawn | modules/decisions/DecisionDetailPage.tsx | Yes | Yes |
 | `pain_point` | context_strategy | abandoned, approved, completed, rejected, under_review, withdrawn | modules/context_strategy/PainPointDetailPage.tsx | Yes | Yes |
 | `persona` | stakeholders | abandoned, approved, draft, withdrawn | modules/stakeholders/PersonaDetailPage.tsx | Yes | Yes |
 | `project_compliance_requirement` | compliance | approved, rejected, state, under_review, withdrawn | none | No | No |
@@ -217,6 +234,7 @@ reachable when those controls are. The last column is how many frontend files na
 | `enhancement_request` | yes | yes | yes | yes | yes | none | none |
 | `guiding_principle` | yes | yes | yes | yes | yes | yes | none |
 | `open_question` | yes | yes | yes | yes | yes | none | none |
+| `options_comparison` | yes | yes | yes | yes | yes | yes | none |
 | `pain_point` | yes | yes | yes | yes | yes | none | none |
 | `persona` | yes | yes | yes | yes | yes | none | none |
 | `project_compliance_requirement` | yes | yes | A project's assessment of a requirement moves th | A project's assessment follows the requirement i | An assessment follows the standard's requirement | none | none |

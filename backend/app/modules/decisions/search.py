@@ -1,21 +1,23 @@
 """
 Module: modules.decisions.search
 
-The `ArtefactSearchProvider` for the `decision` type: the columns the search
+The `ArtefactSearchProvider`s of the module: for the `decision` type, the columns the search
 reads (code, title, tags) and the opt-in free-text fields (statement, ADR
-sections, long-form document). Dependencies: this module's models and labels;
-`modules.registry`.
+sections, long-form document); the options comparison's comes from `comparisons.search`. Dependencies: this module's
+models and labels; `modules.registry`.
 """
 
 from __future__ import annotations
 
+from app.modules.decisions.comparisons.search import COMPARISON_SEARCH
 from app.modules.decisions.labels import DECISION_STATUS_LABEL
 from app.modules.decisions.models import Decision
-from app.modules.decisions.service import DECISION_ARTEFACT_TYPE
+from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE, DECISION_ARTEFACT_TYPE
 from app.modules.registry import ArtefactSearchProvider, SearchColumns, SearchField
 from app.services.search_core import record_comments_of
 
 SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
+    COMPARISON_ARTEFACT_TYPE: COMPARISON_SEARCH,
     "decision": ArtefactSearchProvider(
         from_clause=Decision.__table__,
         columns=SearchColumns(

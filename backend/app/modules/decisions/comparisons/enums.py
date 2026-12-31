@@ -12,12 +12,14 @@ import enum
 class ComparisonStatus(str, enum.Enum):
     """The states of an options comparison.
 
-    `CONCLUDED` and `APPROVED` lock the content. Approval says that the comparison was carried out properly; it never
-    changes a Decision.
+    `CONCLUDED` and `APPROVED` lock the content and are both in force: a project may turn the approval step off and use a
+    concluded comparison as it is. Approval says that the comparison was carried out properly and covers everything in it
+    (options, criteria, scores and judgements have no approval of their own); it never changes a Decision.
     """
 
     DRAFT = "draft"
     IN_PROGRESS = "in_progress"
     CONCLUDED = "concluded"
     APPROVED = "approved"
+    WITHDRAWN = "withdrawn"
     ABANDONED = "abandoned"

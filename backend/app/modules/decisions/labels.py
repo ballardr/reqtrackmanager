@@ -33,3 +33,23 @@ DECISION_STATUS_TONE: dict[str, str] = {
 def decision_status_label(value: str) -> str:
     """Returns the display label for a `DecisionStatus` value (the raw value if unmapped)."""
     return DECISION_STATUS_LABEL.get(value, value)
+
+
+COMPARISON_STATUS_LABEL: dict[str, str] = {
+    "draft": "Draft",
+    "in_progress": "In progress",
+    "concluded": "Concluded",
+    "approved": "Approved",
+    "withdrawn": "Withdrawn",
+    "abandoned": "Abandoned",
+}
+
+# The badge tone of each state in reports and exports.
+COMPARISON_STATUS_TONE: dict[str, str] = {
+    "draft": "muted",
+    "in_progress": "info",
+    "concluded": "accent",
+    "approved": "accent",
+    "withdrawn": "muted",
+    "abandoned": "muted",
+}

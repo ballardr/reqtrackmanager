@@ -4,10 +4,10 @@ Module: modules.decisions.module
 Registers Decision Management through `MODULE_DEFINITION`: its two sub-components (Decisions and Options comparisons,
 each usable alone), the module roles of each with the setting that lets the Decision roles also carry the comparison
 roles (`role_links`), org and project routers, file-owner
-resolution, the nav entry, four reports and subtype providers (approval per
-Decision type). The default Decision types are seeded for each new organisation (a project hides, renames, reorders
+resolution, the nav entry, four reports and subtype providers (rights per
+Decision type and comparison type). The default Decision and comparison types are seeded for each new organisation (a project hides, renames, reorders
 or adds to them); the ADR packs are an org-creation choice. MCP: read tools plus `approve_decision`/
-`reject_decision`, gated by `require_ai_approvals_enabled`. `default_enabled` is `False`.
+`reject_decision` and the comparison tools, gated by `require_ai_approvals_enabled`. `default_enabled` is `False`.
 """
 
 from __future__ import annotations
@@ -23,6 +23,17 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules.decisions import activity_links as _activity_links
 from app.modules.decisions import export as bundle_export
+from app.modules.decisions.comparisons.configuration_settings import CONFIGURATION_SETTINGS
+from app.modules.decisions.comparisons.mcp_tools import COMPARISON_TOOLS
+from app.modules.decisions.comparisons.models import OptionsComparison
+from app.modules.decisions.comparisons.perf_dataset import generate_comparisons
+from app.modules.decisions.comparisons.service import (
+    COMPARISON_CODE_PREFIX,
+    comparison_record_subtypes,
+    comparison_subtype_options,
+    list_type_names_for_organization,
+)
+from app.modules.decisions.comparisons.summaries import COMPARISON_SUMMARIES, comparison_ids_in_organization
 from app.modules.decisions.configuration import CONFIGURATION_SECTIONS
 from app.modules.decisions.health import HEALTH_PROVIDERS
 from app.modules.decisions.interface_declarations import INTERFACE_GAPS, NO_SCREEN
@@ -42,6 +53,8 @@ from app.modules.decisions.scaling_probes import SCALING_PROBES
 from app.modules.decisions.search import SEARCH_PROVIDERS
 from app.modules.decisions.service import (
     COMPARISON_APPROVE_PERMISSION,
+    COMPARISON_ARTEFACT_TYPE,
+    COMPARISON_LEAD_ROLE,
     COMPARISON_LINK_PERMISSION,
     COMPARISON_MANAGE_PERMISSION,
     COMPARISON_SUBCOMPONENT_KEY,
@@ -161,7 +174,7 @@ _ORG_CREATION_CHOICES = tuple(
 
 
 def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUID]:
-    """`ModuleDefinition.artefact_ids_in_organization`: every Decision in the
+    """`ModuleDefinition.artefact_ids_in_organization`: every Decision and options comparison in the
     organisation's projects, for org deletion's polymorphic cleanup."""
     from sqlalchemy import select
 
@@ -170,7 +183,7 @@ def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUI
     return set(db.scalars(
         select(Decision.id).join(Project, Project.id == Decision.project_id)
         .where(Project.organization_id == organization_id)
-    ).all())
+    ).all()) | comparison_ids_in_organization(db, organization_id)
 
 
 def _decision_summaries(db: Session, decisions) -> list[ArtefactSummary]:
@@ -242,17 +255,19 @@ MODULE_DEFINITION = ModuleDefinition(
     get_router=get_router,
     get_project_router=get_project_router,
     resolve_file_owner_project_id=resolve_file_owner_project_id,
-    subtype_providers={DECISION_ARTEFACT_TYPE: _decision_subtypes},
-    record_subtypes={DECISION_ARTEFACT_TYPE: _decision_record_subtypes},
-    record_subtype_options={DECISION_ARTEFACT_TYPE: _decision_subtype_options},
+    subtype_providers={DECISION_ARTEFACT_TYPE: _decision_subtypes, COMPARISON_ARTEFACT_TYPE: list_type_names_for_organization},
+    record_subtypes={DECISION_ARTEFACT_TYPE: _decision_record_subtypes, COMPARISON_ARTEFACT_TYPE: comparison_record_subtypes},
+    record_subtype_options={
+        DECISION_ARTEFACT_TYPE: _decision_subtype_options, COMPARISON_ARTEFACT_TYPE: comparison_subtype_options,
+    },
     models_import_path="app.modules.decisions.models",
     migrations_dir="app/modules/decisions/migrations",
     on_org_created=_seed_org_defaults,
     org_bundle_hooks=ModuleOrgBundleHooks(export=bundle_export.export_org_data, import_=bundle_export.import_org_data),
     project_bundle_hooks=ModuleProjectBundleHooks(
         export=bundle_export.export_project_data, import_=bundle_export.import_project_data,
-        template_configuration_keys=frozenset({"decision_types"}),
-        template_record_keys=frozenset({"decisions", "decision_links"}),
+        template_configuration_keys=frozenset({"decision_types", "comparison_types", "comparison_settings"}),
+        template_record_keys=frozenset({"decisions", "decision_links", "comparisons", "comparison_links"}),
         template_reset=bundle_export.reset_for_template,
     ),
     org_creation_choices=_ORG_CREATION_CHOICES,
@@ -269,9 +284,10 @@ MODULE_DEFINITION = ModuleDefinition(
         ModuleSubComponentDefinition(key=DECISION_SUBCOMPONENT_KEY, name="Decisions"),
         ModuleSubComponentDefinition(key=COMPARISON_SUBCOMPONENT_KEY, name="Options comparisons"),
     ),
-    artefact_types=(DECISION_ARTEFACT_TYPE,),
+    artefact_types=(DECISION_ARTEFACT_TYPE, COMPARISON_ARTEFACT_TYPE),
     artefact_ids_in_organization=_artefact_ids_in_organization,
     artefact_summary_providers={
+        COMPARISON_ARTEFACT_TYPE: COMPARISON_SUMMARIES,
         DECISION_ARTEFACT_TYPE: ArtefactSummaryProvider(
             get=_get_decision_summary, list_for_project=_list_decision_summaries,
             get_many_in_project=_get_many_decision_summaries_in_project,
@@ -280,7 +296,7 @@ MODULE_DEFINITION = ModuleDefinition(
     },
     activity_link_ends={_activity_links.LINK_EVENT_TYPE: _activity_links.link_ends},
     search_providers=SEARCH_PROVIDERS,
-    review_dates={DECISION_ARTEFACT_TYPE: ReviewDateSchedule()},
+    review_dates={DECISION_ARTEFACT_TYPE: ReviewDateSchedule(), COMPARISON_ARTEFACT_TYPE: ReviewDateSchedule()},
     markdown_fields=MARKDOWN_FIELDS,
     plain_text_fields=PLAIN_TEXT_FIELDS,
     report_fields=REPORT_FIELDS,
@@ -290,7 +306,10 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
-    approved_change={DECISION_ARTEFACT_TYPE: "lock_and_supersede"},
+    not_creatable_from_links={
+        COMPARISON_ARTEFACT_TYPE: "The application has no create form for an options comparison; the API and the agent tools create one.",
+    },
+    approved_change={DECISION_ARTEFACT_TYPE: "lock_and_supersede", COMPARISON_ARTEFACT_TYPE: "new_version"},
     seed_hooks=(
         SeedHook("demo", "records", "app.modules.decisions.seed_demo:seed_records", 30),
         SeedHook("demo", "links", "app.modules.decisions.seed_demo:seed_links", 30),
@@ -298,9 +317,12 @@ MODULE_DEFINITION = ModuleDefinition(
         SeedHook("repo_demo", "prepare", "app.modules.decisions.seed_demo:seed_repo_prepare", 10),
         SeedHook("repo_demo", "records", "app.modules.decisions.seed_demo:seed_repo_records", 10),
     ),
-    perf_generators={DECISION_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_decisions, order=110)},
-    default_code_prefixes={DECISION_ARTEFACT_TYPE: DECISION_CODE_PREFIX},
-    artefact_type_labels={DECISION_ARTEFACT_TYPE: "Decision"},
+    perf_generators={
+        DECISION_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_decisions, order=110),
+        COMPARISON_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_comparisons, order=185),
+    },
+    default_code_prefixes={DECISION_ARTEFACT_TYPE: DECISION_CODE_PREFIX, COMPARISON_ARTEFACT_TYPE: COMPARISON_CODE_PREFIX},
+    artefact_type_labels={DECISION_ARTEFACT_TYPE: "Decision", COMPARISON_ARTEFACT_TYPE: "Options comparison"},
     link_type_seeds=LINK_TYPE_SEEDS,
     roles=(
         ModuleRoleDefinition(
@@ -325,7 +347,7 @@ MODULE_DEFINITION = ModuleDefinition(
             sub_component=DECISION_SUBCOMPONENT_KEY,
         ),
         ModuleRoleDefinition(
-            role_key="comparison_lead",
+            role_key=COMPARISON_LEAD_ROLE,
             name="Comparison Lead",
             description="Creates, edits, links, concludes, abandons and reopens any options comparison in this project.",
             scope="project",
@@ -351,7 +373,7 @@ MODULE_DEFINITION = ModuleDefinition(
             ),
             source_module_key=DECISIONS_MODULE_KEY,
             source_label="Decision roles",
-            roles=(("comparison_lead", "decision_owner"), ("comparison_approver", "decision_approver")),
+            roles=((COMPARISON_LEAD_ROLE, "decision_owner"), ("comparison_approver", "decision_approver")),
         ),
     ),
     # The owner (mandatory) and decision maker (optional) may be a user or a group, so deleting a
@@ -364,12 +386,21 @@ MODULE_DEFINITION = ModuleDefinition(
         PrincipalReference(
             model=Decision, field="decision_maker", label="decision makers", audit_entity_type=DECISION_ARTEFACT_TYPE,
         ),
+        PrincipalReference(
+            model=OptionsComparison, field="owner", label="options comparison owners",
+            audit_entity_type=COMPARISON_ARTEFACT_TYPE, mandatory=True,
+        ),
+        PrincipalReference(
+            model=OptionsComparison, field="moderator", label="options comparison moderators",
+            audit_entity_type=COMPARISON_ARTEFACT_TYPE,
+        ),
     ),
     mcp_guidance=_MCP_GUIDANCE,
     mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
     mcp_vocabularies=MCP_VOCABULARIES,
     mcp_retire_report_tools=True,
     configuration_sections=CONFIGURATION_SECTIONS,
+    configuration_settings=CONFIGURATION_SETTINGS,
     health_providers=HEALTH_PROVIDERS,
     reports=REPORT_DEFINITIONS,
     mcp_tools=(
@@ -511,5 +542,6 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     )
     + AUTHORING_TOOLS
+    + COMPARISON_TOOLS
     + report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX),
 )

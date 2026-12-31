@@ -1,7 +1,8 @@
 """
 Module: decisions.configuration
 
-The Decision Management settings a project reads through `GET /projects/{id}/configuration`: the Decision types in effect.
+The Decision Management settings a project reads through `GET /projects/{id}/configuration`: the Decision types
+and the comparison types in effect.
 
 Responsibilities:
 - `CONFIGURATION_SECTIONS`: the module's `ModuleDefinition.configuration_sections`.
@@ -19,6 +20,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
+from app.modules.decisions.comparisons.configuration_settings import CONFIGURATION_SECTIONS as COMPARISON_SECTIONS
 from app.modules.decisions.service import DECISION_SUBCOMPONENT_KEY, DECISION_TYPES
 from app.modules.seams import ConfigurationScope, ConfigurationSection
 from app.schemas.type_vocabulary import EffectiveTypeOut
@@ -35,4 +37,5 @@ CONFIGURATION_SECTIONS: tuple[ConfigurationSection, ...] = (
         key="decision_types", name="Decision types", description="The Decision types a decision can take, as in effect in the project.",
         access="view", read=_decision_types, sub_component=DECISION_SUBCOMPONENT_KEY,
     ),
+    *COMPARISON_SECTIONS,
 )

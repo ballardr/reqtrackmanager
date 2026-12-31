@@ -12,9 +12,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from app.modules.decisions.comparisons.mcp_tools import COMPARISON_RECORD_TYPE
+from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE
 from app.modules.registry import McpRecordType
 
 MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
+    COMPARISON_ARTEFACT_TYPE: COMPARISON_RECORD_TYPE,
     "decision": McpRecordType(
         label="Decision",
         summary="A recorded decision with its statement, rationale and consequences.",

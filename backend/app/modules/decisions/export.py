@@ -6,6 +6,7 @@ Contributes Decisions to the org/project bundle export and import through
 and the project's type rows (overrides, its own types, hidden organisation types), Decisions (with attachments) and links.
 - Status is imported as exported (a restore); a superseded Decision keeps its
   "Supersedes" link without re-running the transition. Comments do not travel.
+- The options comparisons, their types and the project's setting for them come from `comparisons.export`.
 - Types travel by name (`services.vocabulary_bundle`); codes are information only; owners are principals.
 - A bundle written before the organisation tier holds `decision_types` as a list of the project's own names; it imports
   as project-local types.
@@ -24,6 +25,8 @@ from app.models.file import FileAsset
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
+from app.modules.decisions.comparisons import export as comparison_export
+from app.modules.decisions.comparisons.service import COMPARISON_TYPES
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.models import Decision, DecisionFile, DecisionTemplateDefinition
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX, DECISION_TYPES, decision_type_names
@@ -67,7 +70,7 @@ def _date(value: str | None) -> date | None:
 
 
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
-    """`ModuleOrgBundleHooks.export`: the organisation's Decision templates and Decision types."""
+    """`ModuleOrgBundleHooks.export`: the organisation's Decision templates, Decision types and comparison types."""
     templates = db.scalars(
         select(DecisionTemplateDefinition).where(DecisionTemplateDefinition.organization_id == org.id)
         .order_by(DecisionTemplateDefinition.sort_order, DecisionTemplateDefinition.id)
@@ -77,6 +80,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
             {"name": t.name, "sort_order": t.sort_order, **{f: getattr(t, f) for f in _TEMPLATE_FIELDS}} for t in templates
         ],
         "decision_types": export_org_list(db, org, DECISION_TYPES),
+        comparison_export.TYPES_KEY: export_org_list(db, org, COMPARISON_TYPES),
     }
 
 
@@ -84,9 +88,10 @@ def import_org_data(
     db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
     resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_`: recreates Decision templates and Decision types, skipping a name the
+    """`ModuleOrgBundleHooks.import_`: recreates Decision templates, Decision types and comparison types, skipping a name the
     organisation already has (so a default seeded at creation is not doubled)."""
     import_org_list(db, org, DECISION_TYPES, data.get("decision_types", []))
+    import_org_list(db, org, COMPARISON_TYPES, data.get(comparison_export.TYPES_KEY, []))
     existing = {t.name for t in db.scalars(select(DecisionTemplateDefinition).where(DecisionTemplateDefinition.organization_id == org.id))}
     for t in data.get("decision_templates", []):
         if t["name"] in existing:
@@ -135,12 +140,15 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         "decision_types": export_project_list(db, project, DECISION_TYPES),
         "decisions": entries,
         _LINKS_KEY: export_artefact_links(db, project, {DECISION_ARTEFACT_TYPE: {d.id: d.unique_code for d in decisions}}),
+        **comparison_export.export_project(db, project, assets),
     }, assets
 
 
 def reset_for_template(data: dict[str, Any]) -> None:
-    """`ModuleProjectBundleHooks.template_reset`: starter Decisions become fresh drafts with no decision date."""
+    """`ModuleProjectBundleHooks.template_reset`: starter Decisions become fresh drafts with no decision date, and
+    starter options comparisons fresh drafts with no conclusion."""
     fresh_drafts(data.get("decisions", []), status=DecisionStatus.DRAFT.value, clear=("decision_date",))
+    comparison_export.reset_for_template(data)
 
 
 def import_project_data(
@@ -149,7 +157,16 @@ def import_project_data(
 ) -> None:
     """`ModuleProjectBundleHooks.import_`: recreates the project's Decision types and Decisions
     (numbered afresh) with attachments, tags and links. A user or group the target cannot match
-    is replaced or left unset with a warning, never guessed."""
+    is replaced or left unset with a warning, never guessed. Options comparisons follow, so a link to a Decision resolves."""
+    _import_decisions(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+    comparison_export.import_project(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+
+
+def _import_decisions(
+    db: Session, project: Project, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
+    users: UserResolver, warnings: BundleImportWarnings,
+) -> None:
+    """The Decision types and Decisions of `import_project_data`; does nothing for a bundle with neither."""
     if not data.get("decisions") and not data.get("decision_types"):
         return
     organization_id = project.organization_id
