@@ -2,12 +2,15 @@
 Module: modules.decisions.comparisons.part_schemas
 
 Request and response models of the parts of an options comparison: its scoring settings, options, evaluation criteria,
-weights, scores and pairwise judgements, and the result calculated from them.
+weights, scores and pairwise judgements, its evaluators and the moderation of their scores, and the result calculated from
+them.
 
 Design decisions:
 - Every write answers with the comparison's new `row_version`, which the next move or edit of the comparison quotes. A write
   that replaces a whole set (settings, weights, an order) quotes it too; one that touches single parts does not, so two
   people can score different cells at once.
+- An evaluator's own writes do not change the comparison's version, because a version that moves while scores are sealed says
+  that somebody has scored.
 - A field left out of an edit that a person may not be able to read back (the records a part names) is kept, not cleared.
 - Shares and thresholds are percentages of the total weight.
 """
@@ -21,9 +24,10 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
 
-from app.models.assessment import CriterionKind, MandatoryResult, ScoreMethod, ValueBasis, WeightingMethod
+from app.models.assessment import CriterionKind, MandatoryResult, ScoreMethod, ScoringMode, ValueBasis, WeightingMethod
 from app.modules.decisions.comparisons.models import ComparisonCriterion, ComparisonOption
 from app.schemas.names import name_of
+from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.services.external_references import check_web_url
 
 #: The most cells, judgements or weights one request may write, which also bounds its audit event.
@@ -40,6 +44,10 @@ _Weight = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=6)]
 _Score = Annotated[Decimal, Field(ge=0, max_digits=8, decimal_places=3)]
 _OptionLabel = Annotated[str, name_of(ComparisonOption.label)]
 _CriterionLabel = Annotated[str, name_of(ComparisonCriterion.label)]
+
+
+ScoringStage = Literal["scoring", "moderation", "agreed"]
+_Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
 class RecordRefIn(BaseModel):
@@ -80,12 +88,20 @@ class PartsChanged(BaseModel):
 
 
 class ScoringUpdate(BaseModel):
-    """How the comparison is scored."""
+    """How the comparison is scored. The mode and the spread threshold are kept when left out."""
 
     row_version: int
     scale_min: int = Field(ge=0, le=MAX_SCALE)
     scale_max: int = Field(ge=1, le=MAX_SCALE)
     weighting_method: WeightingMethod
+    scoring_mode: ScoringMode | None = None
+    spread_threshold: _Score | None = Field(
+        default=None, description="The difference between evaluators' scores, in points, from which a cell is marked for discussion.",
+    )
+    confirm_mode_change: bool = Field(
+        default=False,
+        description="Confirms that the scores entered so far are kept as agreed scores and withheld until the evaluators' are opened.",
+    )
 
 
 # --- criteria ---------------------------------------------------------------------------------------------------------
@@ -243,6 +259,9 @@ class CellOut(BaseModel):
     recorded_by_name: str | None = None
     recorded_at: datetime | None = None
     needs_reassessment_since: datetime | None = None
+    is_provisional: bool = Field(
+        default=False, description="No score is agreed: the value is the mean, or the unanimous result, of the evaluators'.",
+    )
     evidence: list[ReferenceOut] = []
     hidden_evidence: int = 0
 
@@ -281,6 +300,7 @@ class OptionsPage(BaseModel):
     row_version: int
     total_count: int
     scores_withheld: bool
+    is_provisional: bool = False
     items: list[OptionOut]
 
 
@@ -332,6 +352,7 @@ class ScoreGrid(BaseModel):
     scale_min: int
     scale_max: int
     scores_withheld: bool
+    is_provisional: bool
     option_ids: list[UUID]
     option_labels: list[str]
     recommended_option_ids: list[UUID]
@@ -402,6 +423,158 @@ class JudgementsOut(BaseModel):
     close_pairs: list[PairRef]
 
 
+# --- evaluators -------------------------------------------------------------------------------------------------------
+
+
+class Assignment(BaseModel):
+    """What an evaluator scores: the criteria named, or every criterion when none is."""
+
+    criterion_ids: list[UUID] = Field(default=[], max_length=MAX_VALUES_PER_REQUEST)
+
+    @property
+    def all_criteria(self) -> bool:
+        """Whether every criterion is scored, those added later included."""
+        return not self.criterion_ids
+
+
+class EvaluatorAdd(Assignment):
+    """A person or group to score separately. A group is one evaluator that any of its members answers for, or, with
+    `each_member`, each person who is a member now becomes an evaluator; a later change of the group adds nobody."""
+
+    evaluator: PrincipalRef
+    each_member: bool = False
+
+
+class EvaluatorsAdded(PartsChanged):
+    """The evaluators added."""
+
+    evaluator_ids: list[UUID]
+
+
+class EvaluatorWithdraw(BaseModel):
+    """Why an evaluator's scores no longer count."""
+
+    reason: _Reason
+
+
+class ScoringOpen(BaseModel):
+    """Opens the evaluators' scores. The reason is required while an evaluator has not submitted."""
+
+    row_version: int
+    reason: _Reason | None = None
+
+
+class ScoringReopen(BaseModel):
+    """Seals the scores again so the evaluators can change them. Those named, or all of them when none is named, have to submit
+    again."""
+
+    row_version: int
+    reason: _Reason
+    evaluator_ids: list[UUID] | None = Field(default=None, max_length=MAX_VALUES_PER_REQUEST)
+
+
+class EvaluatorOut(BaseModel):
+    """One evaluator. While scores are sealed nobody but the evaluator is told how far they have come."""
+
+    id: UUID
+    evaluator: PrincipalOut
+    all_criteria: bool
+    criterion_ids: list[UUID] = Field(description="The criteria scored, in order.")
+    is_own: bool = Field(description="The reader is this evaluator, or a member of the group that is.")
+    submitted_at: datetime | None
+    submitted_by_id: UUID | None
+    submitted_by_name: str | None = None
+    withdrawn_at: datetime | None
+    withdrawn_reason: str | None = Field(default=None, description="Shown to moderators, editors and evaluators.")
+    missing: dict[UUID, int] | None = Field(
+        default=None, description="Own evaluator only: options still to score, by criterion.",
+    )
+
+
+class EvaluatorsOut(BaseModel):
+    """The evaluators of a comparison and where the scoring stands."""
+
+    row_version: int
+    scoring_mode: ScoringMode
+    scoring_stage: ScoringStage | None
+    opened_at: datetime | None
+    opened_by_id: UUID | None
+    opened_by_name: str | None
+    opened_reason: str | None
+    rescored_after_opening: bool
+    may_moderate: bool
+    may_edit: bool
+    items: list[EvaluatorOut]
+
+
+class EvaluatorScoresRow(BaseModel):
+    """One option as an evaluator scored it."""
+
+    option_id: UUID
+    label: str
+    cells: list[CellOut]
+
+
+class EvaluatorScoresPage(BaseModel):
+    """A page of one evaluator's own scores. Criteria that are not assigned have no cell."""
+
+    row_version: int
+    evaluator_id: UUID
+    is_editable: bool
+    total_count: int
+    items: list[EvaluatorScoresRow]
+
+
+class EvaluatorValueOut(BaseModel):
+    """What one evaluator gave a cell."""
+
+    evaluator_id: UUID
+    score: Decimal | None = None
+    result: MandatoryResult | None = None
+    rationale: str | None = None
+    is_counted: bool = Field(description="False for a withdrawn evaluator, whose values are left out of the mean and the spread.")
+    is_submitted: bool
+    needs_reassessment_since: datetime | None = None
+    evidence: list[ReferenceOut] = []
+    hidden_evidence: int = 0
+
+
+class ModerationCell(BaseModel):
+    """One option under one criterion: the evaluators' values and the agreed one."""
+
+    option_id: UUID
+    option_label: str
+    criterion_id: UUID
+    criterion_label: str
+    kind: CriterionKind
+    lowest: Decimal | None = None
+    highest: Decimal | None = None
+    mean: Decimal | None = None
+    spread: Decimal | None = None
+    unanimous_result: MandatoryResult | None = None
+    is_marked: bool = Field(description="The scores differ by the spread threshold or more, or the results are not the same.")
+    is_agreed: bool
+    agreed_score: Decimal | None = None
+    agreed_result: MandatoryResult | None = None
+    agreed_rationale: str | None = None
+    values: list[EvaluatorValueOut] = []
+
+
+class ModerationPage(BaseModel):
+    """A page of cells to agree. The range and the single values are shown to moderators, editors and evaluators; other readers
+    see the mean, the spread and the agreed scores."""
+
+    row_version: int
+    scoring_stage: ScoringStage
+    shows_individual: bool
+    spread_threshold: Decimal
+    cell_count: int
+    unagreed_cells: int
+    marked_cells: int
+    total_count: int
+    items: list[ModerationCell]
+
+
 # --- result -----------------------------------------------------------------------------------------------------------
 
 
@@ -435,6 +608,10 @@ class RankingOut(BaseModel):
 
     row_version: int
     scores_withheld: bool
+    scoring_stage: ScoringStage | None = Field(description="Where independent scoring stands; null while agreed scores are entered directly.")
+    is_provisional: bool = Field(description="A cell without an agreed score uses the evaluators' mean.")
+    unagreed_cells: int
+    rescored_after_opening: bool
     weight_problem: str | None
     unconnected_criteria: list[UUID]
     unconnected_options: dict[UUID, list[UUID]] = Field(description="By criterion scored in pairs: options its judgements do not reach.")

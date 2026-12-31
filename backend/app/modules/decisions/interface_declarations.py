@@ -29,7 +29,10 @@ NO_SCREEN: dict[str, str] = {
 
 _ORG_TYPES = "The organisation's comparison types have no settings panel yet; they are managed through the API."
 _PROJECT_TYPES = "The project's comparison types have no settings panel yet; they are managed through the API."
+_ORG_SETTINGS = "The organisation's comparison settings have no panel yet; they are managed through the API."
 _RECORD = "Options comparisons have no page yet; they are reached through the API and the agent tools."
+
+_EVALUATOR = "/api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/evaluators/{evaluator_id}"
 
 INTERFACE_GAPS: dict[str, str] = {
     "POST /api/v1/orgs/{organization_id}/modules/decisions/comparison-types/{type_id}/move": _ORG_TYPES,
@@ -78,4 +81,21 @@ INTERFACE_GAPS: dict[str, str] = {
     "PUT /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/scores": _RECORD,
     "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/scores/confirm": _RECORD,
     "GET /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/ranking": _RECORD,
+    "GET /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/evaluators": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/evaluators": _RECORD,
+    "PUT /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/evaluators/{evaluator_id}": _RECORD,
+    "DELETE /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/evaluators/{evaluator_id}": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/evaluators/{evaluator_id}/withdraw": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/evaluators/{evaluator_id}/reinstate": _RECORD,
+    "GET /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/evaluators/{evaluator_id}/scores": _RECORD,
+    "PUT /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/evaluators/{evaluator_id}/scores": _RECORD,
+    f"GET {_EVALUATOR}/criteria/{{criterion_id}}/judgements": _RECORD,
+    f"PUT {_EVALUATOR}/criteria/{{criterion_id}}/judgements": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/evaluators/{evaluator_id}/submit": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/evaluators/{evaluator_id}/withdraw-submission": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/scoring/open": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/scoring/reopen": _RECORD,
+    "GET /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/moderation": _RECORD,
+    "GET /api/v1/orgs/{organization_id}/modules/decisions/comparison-settings": _ORG_SETTINGS,
+    "PUT /api/v1/orgs/{organization_id}/modules/decisions/comparison-settings": _ORG_SETTINGS,
 }

@@ -5,7 +5,8 @@ The tables of an options comparison.
 
 Responsibilities:
 - `OptionsComparison`: the record, its settings, conclusion and approval.
-- `ProjectComparisonSettings`: what a project has chosen for its comparisons as a whole.
+- `OrganizationComparisonSettings`, `ProjectComparisonSettings`: what an organisation and a project have chosen for their
+  comparisons as a whole.
 - `ComparisonTypeDefinition`, `ProjectComparisonType`: the type vocabulary, an organisation list with a project view.
 - `ComparisonTypeTemplate`, `ComparisonTemplateCriterion`: what a type copies into a new comparison.
 - `ComparisonOption`, `ComparisonCriterion`, `ComparisonScore`: the matrix.
@@ -52,7 +53,7 @@ from app.models.assessment import (
 )
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
-from app.modules.decisions.comparisons.enums import ComparisonStatus
+from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy
 
 
 class ComparisonTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
@@ -211,21 +212,44 @@ class OptionsComparison(UUIDPKMixin, TimestampMixin, AssessmentSettingsMixin, Ba
     row_version: Mapped[int] = mapped_column(Integer, default=1)
 
 
-class ProjectComparisonSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
-    """What a project has chosen for its options comparisons. A project with no row follows its nearest ancestor that has
-    one, else the built-in default.
+class ComparisonSettingsMixin:
+    """The settings of options comparisons that an organisation and a project may each choose. An empty one is not chosen
+    here: a project follows its nearest ancestor that has chosen, then the organisation, then the built-in default.
+
+    Attributes:
+        concluded_counts_as_approved: Whether a Concluded comparison counts as approved where a rule asks for an approved
+            record.
+        moderation_by: `ModerationBy`.
+    """
+
+    concluded_counts_as_approved: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    moderation_by: Mapped[ModerationBy | None] = mapped_column(str_enum(ModerationBy, 20), nullable=True)
+
+
+class OrganizationComparisonSettings(UUIDPKMixin, TimestampMixin, ComparisonSettingsMixin, RequestCached, Base):
+    """What an organisation has chosen for the options comparisons of its projects.
+
+    Attributes:
+        organization_id: The organisation.
+    """
+
+    __tablename__ = "organization_comparison_settings"
+    __table_args__ = (UniqueConstraint("organization_id", name="uq_organization_comparison_settings_organization"),)
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"))
+
+
+class ProjectComparisonSettings(UUIDPKMixin, TimestampMixin, ComparisonSettingsMixin, RequestCached, Base):
+    """What a project has chosen for its options comparisons.
 
     Attributes:
         project_id: The project.
-        concluded_counts_as_approved: Whether a Concluded comparison counts as approved where a rule asks for an approved
-            record.
     """
 
     __tablename__ = "project_comparison_settings"
     __table_args__ = (UniqueConstraint("project_id", name="uq_project_comparison_settings_project"),)
 
     project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"))
-    concluded_counts_as_approved: Mapped[bool] = mapped_column(Boolean)
 
 
 class ComparisonOption(UUIDPKMixin, TimestampMixin, Base):

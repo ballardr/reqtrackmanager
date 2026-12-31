@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 
 from app.main import app
+from tests import audit_reach
 from tests.audit_reach import reaches_audit
 
 MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
@@ -64,6 +65,25 @@ def test_the_walk_sees_the_routes_it_should():
     by_name = {r.endpoint.__name__: r for r in app.routes if getattr(r, "methods", None)}
     assert reaches_audit(by_name["change_password"].endpoint.__module__, "change_password")
     assert not reaches_audit(by_name["preview_org_layout"].endpoint.__module__, "preview_org_layout") if "preview_org_layout" in by_name else True
+
+
+def test_the_walk_follows_a_method_of_an_annotated_parameter_and_only_that_method(monkeypatch, tmp_path):
+    """A handler that audits through an object it is given is told apart from one that calls another method of it."""
+    package = tmp_path / "app"
+    package.mkdir()
+    (package / "work.py").write_text(
+        "class Work:\n    def record(self):\n        self.note()\n    def note(self):\n        log_event()\n    def read(self):\n        return 1\n"
+    )
+    (package / "routes.py").write_text(
+        "from app.work import Work\ndef writes(work: Work):\n    work.record()\ndef reads(work: Work):\n    work.read()\n"
+    )
+    monkeypatch.setattr(audit_reach, "APP", package)
+    audit_reach._index.cache_clear()
+    try:
+        assert reaches_audit("app.routes", "writes") and not reaches_audit("app.routes", "reads")
+    finally:
+        monkeypatch.undo()
+        audit_reach._index.cache_clear()
 
 
 def test_account_and_comment_actions_write_their_events(client, admin_token):

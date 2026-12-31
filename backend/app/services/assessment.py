@@ -6,7 +6,7 @@ Calculations of a structured assessment (`models.assessment`): items scored agai
 Responsibilities:
 - `weight_shares`, `rank_order_weights`: criteria weights as shares of their total, and weights from an order.
 - `rank_items`: each item's total, state and rank.
-- `summarise`, `unanimous_result`: the evaluators' scores of one cell, for moderation.
+- `summarise`, `score_summary`, `unanimous_result`: the evaluators' scores of one cell, for moderation.
 - `pairwise_scores`: scores on the scale from pairwise weights.
 - `scores_sealed`, `readable_scores`: the one rule for who may read an evaluator's scores.
 - `is_provisional`, `basis_of`: the standing of a value an AI client recorded.
@@ -33,7 +33,7 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, true
+from sqlalchemy import ColumnElement, or_, true
 
 from app.models.assessment import CriterionKind, MandatoryResult, ScoringMode, ValueBasis
 from app.modules.registry import ScoringModelDefinition
@@ -43,6 +43,8 @@ ItemState = Literal["ranked", "incomplete", "ruled_out", "passed"]
 
 #: Totals are given, and compared, to this many decimal places.
 _TOTAL_PLACES = Decimal("0.000001")
+#: The decimal places of a stored score, and so of the mean of several.
+_SCORE_PLACES = Decimal("0.001")
 
 
 class AssessmentError(ValueError):
@@ -101,7 +103,7 @@ class ScoreSummary:
 
     Attributes:
         lowest / highest: The range.
-        mean: Their arithmetic mean.
+        mean: Their arithmetic mean, to the places a score is stored with.
         spread: `highest - lowest`.
         marked: Whether the spread reaches the threshold, so the difference should be discussed.
     """
@@ -246,10 +248,19 @@ def summarise(scores: Sequence[Decimal], *, threshold: Decimal) -> ScoreSummary 
     """
     if not scores:
         return None
-    lowest, highest = min(scores), max(scores)
+    return score_summary(min(scores), max(scores), sum(scores, Decimal(0)) / len(scores), threshold=threshold)
+
+
+def score_summary(lowest: Decimal, highest: Decimal, mean: Decimal, *, threshold: Decimal) -> ScoreSummary:
+    """`summarise` for a cell whose range and mean the database has calculated."""
     spread = highest - lowest
     # A threshold of zero would mark cells on which everyone agrees.
-    return ScoreSummary(lowest, highest, sum(scores, Decimal(0)) / len(scores), spread, spread > 0 and spread >= threshold)
+    return ScoreSummary(lowest, highest, stored_score(mean), spread, spread > 0 and spread >= threshold)
+
+
+def stored_score(value: Decimal) -> Decimal:
+    """A calculated score rounded as a score is stored, so it compares equal to one entered."""
+    return value.quantize(_SCORE_PLACES)
 
 
 def unanimous_result(results: Collection[MandatoryResult]) -> MandatoryResult | None:
@@ -265,23 +276,31 @@ def scores_sealed(mode: ScoringMode, opened_at: datetime | None) -> bool:
     return mode is ScoringMode.INDEPENDENT and opened_at is None
 
 
-def readable_scores(evaluator_column: Any, *, sealed: bool, own_evaluator_ids: Collection[UUID]) -> ColumnElement[bool]:
+def readable_scores(
+    evaluator_column: Any, *, sealed: bool, own_evaluator_ids: Collection[UUID], reads_others: bool,
+) -> ColumnElement[bool]:
     """The condition every read of scores or option judgements applies.
 
     While the scores are sealed a reader gets only those of the evaluators they are or act for. Everyone else, the owner,
     the moderator and administrators included, gets none, and nobody gets an agreed score, because it could be read as the
-    result the evaluators should reach.
+    result the evaluators should reach. Once they are open everyone reads the agreed scores, and an individual evaluator's only
+    where `reads_others` says so.
 
     Args:
         evaluator_column: The table's evaluator column; null marks an agreed score.
         sealed: `scores_sealed` for the assessment.
         own_evaluator_ids: The evaluator rows of the assessment that the reader is, or is an effective member of; empty
             for a report, a bundle or any other reader that is nobody's evaluator.
+        reads_others: Whether individual evaluators' scores may be read once they are open: the reader has that right, or
+            only their mean and range are taken from them. It has no effect while the scores are sealed.
 
     Returns:
         A SQL condition for the query's `where`.
     """
-    return evaluator_column.in_(list(own_evaluator_ids)) if sealed else true()
+    own = evaluator_column.in_(list(own_evaluator_ids))
+    if sealed:
+        return own
+    return true() if reads_others else or_(evaluator_column.is_(None), own)
 
 
 def is_provisional(basis: ValueBasis, confirmed_at: datetime | None) -> bool:

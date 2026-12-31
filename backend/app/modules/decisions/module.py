@@ -27,7 +27,7 @@ from app.modules.decisions.comparisons.baseline_snapshot import COMPARISON_SNAPS
 from app.modules.decisions.comparisons.configuration_settings import CONFIGURATION_SETTINGS
 from app.modules.decisions.comparisons.copying import copy_comparison_parts
 from app.modules.decisions.comparisons.mcp_tools import COMPARISON_TOOLS
-from app.modules.decisions.comparisons.models import OptionsComparison
+from app.modules.decisions.comparisons.models import ComparisonEvaluator, OptionsComparison
 from app.modules.decisions.comparisons.perf_dataset import generate_comparisons
 from app.modules.decisions.comparisons.references import forget_record
 from app.modules.decisions.comparisons.scoring import artefact_dependents, on_artefact_changed
@@ -37,6 +37,7 @@ from app.modules.decisions.comparisons.service import (
     comparison_subtype_options,
     list_type_names_for_organization,
 )
+from app.modules.decisions.comparisons.submissions import evaluators_at_work
 from app.modules.decisions.comparisons.summaries import COMPARISON_SUMMARIES, comparison_ids_in_organization
 from app.modules.decisions.configuration import CONFIGURATION_SECTIONS
 from app.modules.decisions.health import HEALTH_PROVIDERS
@@ -247,6 +248,8 @@ _ACTIVITY_ACTION_KINDS = dict.fromkeys(
         "scoring_changed", "criterion_added", "criterion_updated", "criterion_removed", "criteria_reordered", "weights_changed",
         "weight_judgements_changed", "option_added", "options_added", "option_updated", "option_removed", "options_reordered",
         "scores_changed", "option_judgements_changed", "scores_confirmed", "needs_reassessment", "named_record_deleted",
+        "evaluators_added", "evaluator_changed", "evaluator_removed", "evaluator_withdrawn", "evaluator_reinstated",
+        "evaluator_scores_entered", "scores_submitted", "submission_withdrawn", "scoring_opened", "scoring_reopened",
     ),
     "edited",
 )
@@ -414,6 +417,11 @@ MODULE_DEFINITION = ModuleDefinition(
         PrincipalReference(
             model=OptionsComparison, field="moderator", label="options comparison moderators",
             audit_entity_type=COMPARISON_ARTEFACT_TYPE,
+        ),
+        PrincipalReference(
+            model=ComparisonEvaluator, field="evaluator", label="options comparison evaluators",
+            audit_entity_type=COMPARISON_ARTEFACT_TYPE, record_id_field="comparison_id", multi_valued=True,
+            live_filter=evaluators_at_work,
         ),
     ),
     mcp_guidance=_MCP_GUIDANCE,

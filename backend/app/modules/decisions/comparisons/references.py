@@ -60,6 +60,7 @@ from app.modules.registry import (
     read_artefact_summary,
     summary_is_dropped,
 )
+from app.services.assessment import scores_sealed
 from app.services.audit import log_event
 from app.services.link_graph import ArtefactResolver
 from app.services.record_ratings import rating_texts
@@ -426,6 +427,11 @@ def forget_record(db: Session, artefact_type: str, record_id: uuid.UUID, actor_i
         **{c.id: c for c in db.scalars(select(ComparisonCriterion).where(ComparisonCriterion.id.in_(criterion_ids)))},
     }
     logged: set[uuid.UUID] = set()
+    own_scores = set(db.scalars(  # query-order-ok: a set
+        select(ComparisonScore.id).where(
+            ComparisonScore.id.in_([row.score_id for row in rows if row.score_id is not None]), ComparisonScore.evaluator_id.is_not(None),
+        )
+    ))
     for row in rows:
         comparison = homes[row.id]
         own = summary is not None and summary.project_id == comparison.project_id
@@ -434,7 +440,9 @@ def forget_record(db: Session, artefact_type: str, record_id: uuid.UUID, actor_i
         if part is not None and part.label == row.label[:part_label_limit(part)]:
             part.label = code or get_artefact_type_label(artefact_type)
         row.label, row.record_id = code or "", None
-        if comparison.id not in logged:
+        # An evaluator's evidence is not for others to know while the scores are sealed.
+        withheld = row.score_id in own_scores and scores_sealed(comparison.scoring_mode, comparison.scoring_opened_at)
+        if comparison.id not in logged and not withheld:
             logged.add(comparison.id)
             log_event(
                 db, entity_type=COMPARISON_ARTEFACT_TYPE, entity_id=comparison.id, action="named_record_deleted",

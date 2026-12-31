@@ -1,9 +1,9 @@
 """Static reachability of an audit write from a route handler (used by `test_mutating_routes_audited.py`).
 
 A name is resolved the way Python resolves it (a reference counts as well as a call): a function defined in the
-same module, a name imported from another `app` module, or an attribute of an imported `app` module. Calls it
-cannot resolve (methods on objects) are ignored, so a handler is reported only when no path of resolvable calls
-reaches `log_event`, `log_login` or a helper that wraps them.
+same module, a name imported from another `app` module, an attribute of an imported `app` module, or a method of
+`self` or of a parameter annotated with an `app` class. Calls it cannot resolve (methods on other objects) are
+ignored, so a handler is reported only when no path of resolvable calls reaches `log_event`, `log_login` or a helper that wraps them.
 """
 
 from __future__ import annotations
@@ -23,9 +23,18 @@ def _module_name(path: Path) -> str:
     return ".".join(parts)
 
 
+def _typed_parameters(node: ast.FunctionDef | ast.AsyncFunctionDef, owner: str | None) -> dict[str, str]:
+    """`{parameter: class name}` for `self` and each parameter annotated with a plain class name."""
+    given = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+    typed = {a.arg: a.annotation.id for a in given if isinstance(a.annotation, ast.Name)}
+    if owner is not None and given and given[0].arg == "self":
+        typed["self"] = owner
+    return typed
+
+
 @lru_cache(maxsize=1)
 def _index() -> tuple[dict[tuple[str, str], list[tuple[str, str] | str]], set[str]]:
-    """`{(module, function): [resolved callee or bare name]}` and the set of modules."""
+    """`{(module, function): [resolved callee or bare name]}` and the set of modules. A method is held as `Class.method` too."""
     functions: dict[tuple[str, str], list[tuple[str, str] | str]] = {}
     modules: set[str] = set()
     for path in APP.rglob("*.py"):
@@ -48,9 +57,14 @@ def _index() -> tuple[dict[tuple[str, str], list[tuple[str, str] | str]], set[st
                 for alias in node.names:
                     if alias.name.startswith("app"):
                         aliases[alias.asname or alias.name.split(".")[0]] = alias.name
+        owners = {
+            method: node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
+            for method in node.body if isinstance(method, ast.FunctionDef | ast.AsyncFunctionDef)
+        }
         for node in ast.walk(tree):
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
+            typed = _typed_parameters(node, owners.get(node))
             callees: list[tuple[str, str] | str] = []
             for ref in ast.walk(node):
                 # Every reference counts, not only a call: a handler often hands a function to a thread pool.
@@ -66,7 +80,12 @@ def _index() -> tuple[dict[tuple[str, str], list[tuple[str, str] | str]], set[st
                         callees.append(ref.attr)
                     elif isinstance(ref.value, ast.Name) and ref.value.id in aliases:
                         callees.append((aliases[ref.value.id], ref.attr))
+                    elif isinstance(ref.value, ast.Name) and ref.value.id in typed:
+                        holder, name = names.get(typed[ref.value.id], (module, typed[ref.value.id]))
+                        callees.append((holder, f"{name}.{ref.attr}"))
             functions.setdefault((module, node.name), []).extend(callees)
+            if node in owners:
+                functions.setdefault((module, f"{owners[node]}.{node.name}"), []).extend(callees)
     return functions, modules
 
 

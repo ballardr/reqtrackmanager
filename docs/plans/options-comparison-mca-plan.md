@@ -1,6 +1,6 @@
 # Options comparison (MCA) in Decision Management — Plan
 
-**Status:** in progress since 2026-12-31. Pairwise comparison (Phase 1), the two parts of the module with their roles, and the tables and shared calculations (Phase 2) are built; the comparison record cannot be used yet. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** in progress since 2026-12-31. The API of the comparison is built up to independent scoring (Phases 1 to 5); there is no screen yet. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-12-29 (**Decided by: User**): multi-criteria analysis (MCA) for comparing architectures, designs, off-the-shelf products, tenders or any other solutions against weighted criteria drawn from requirements, decisions and other records; with pairwise comparison (AHP), independent scoring by several evaluators, and an AI that drafts the analysis and asks people for the judgements.
 
@@ -8,7 +8,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 
 ## Status / Resume Here
 
-5 / 17 phases complete. Phase 5 is next.
+6 / 17 phases complete. Phase 6 is next.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -17,7 +17,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 | 2 | Skeleton and data model: sub-components, roles and their linking, shared assessment parts in core, tables, migrations | [x] Complete (2026-12-31) |
 | 3 | Comparison record API: lifecycle, codes, types, links, search, record table, copy, audit | [x] Complete (2026-12-31) |
 | 4 | Options, evaluation criteria, weights, scores, ranking and sensitivity API | [x] Complete (2026-12-31) |
-| 5 | Independent scoring: evaluators, sealed scores, moderation, agreed scores | [ ] |
+| 5 | Independent scoring: evaluators, sealed scores, moderation, agreed scores | [x] Complete (2027-01-01) |
 | 6 | AI-assisted judging: basis of each value, proposals and confirmation, judging questions | [ ] |
 | 7 | Conclusion and approval: recommended options, optional approval, creating and linking the Decision, starting from other records | [ ] |
 | 8 | Type templates | [ ] |
@@ -176,14 +176,17 @@ stateDiagram-v2
     scoring --> moderation: every evaluator submitted, or opened early with a reason
     moderation --> agreed: every cell has an agreed score
     moderation --> scoring: reopened with a reason
-    agreed --> moderation: an agreed score reopened
+    agreed --> moderation: an agreed score cleared, or a cell added
+    agreed --> scoring: reopened with a reason
 ```
 
 - **Evaluators** are users or groups. Adding a group asks for "One score for the group" (the group is one evaluator and any effective member enters it) or "A score from each member" (its current members are added as individual evaluators; later membership changes add nobody). **Decided by: Agent.**
 - **Criteria per evaluator.** An evaluator scores every criterion, or only those assigned, so technical and commercial criteria can have different evaluators. **Decided by: Agent.**
 - **Sealed until opened.** During `scoring` an evaluator reads only their own scores and rationale. Everyone else, the owner and administrators included, sees only who has submitted. The rule is in the one function that reads scores, used by the API, reports, bundles, MCP and copy; audit events for sealed scores say that a score was entered and not its value. No ranking is shown while scores are sealed.
 - **Submitting** requires a score for each assigned cell and locks them; an evaluator may withdraw a submission until scoring is opened.
-- **Moderator:** the comparison's owner by default, or another named user or group. The moderator opens the scores and records the agreed ones; a moderator who is also an evaluator sees only their own scores until then. Opening before everyone has submitted needs a reason and names who is outstanding.
+- **Moderator:** a named user or group, or the owner where none is named. By default everyone who may edit the comparison (its owner and the leads) may open the scores and record the agreed ones beside the moderator; a setting of the project or the organisation, which a governance profile can lock, limits this to the moderator (**Decided by: User**). A moderator who is also an evaluator sees only their own scores until opening. Opening before everyone has submitted needs a reason and names who is outstanding; scores not submitted are opened, counted and marked (**Decided by: User**).
+- **After opening** moderators, evaluators and editors read each evaluator's scores and rationale; other readers get the agreed scores, the mean and the spread (**Decided by: User**).
+- **Added while people score.** An option or criterion may be added; the submissions it affects return to their evaluators, who keep their scores, and the person adding it is told who they are (**Decided by: User**).
 - **Moderation** shows each cell's scores, lowest, highest and mean, and marks a **spread** at or above a threshold (default 2 points, set on the comparison). The mean is offered as the agreed score and never applied automatically; a mandatory criterion offers a result only when unanimous. An agreed score needs a rationale when the spread is marked or the score is outside the evaluators' range. Until every cell is agreed the ranking uses the means where no agreed score exists and is labelled "Provisional".
 - **Reopened scoring** is marked "Rescored after opening", because those scores are no longer independent.
 - **An evaluator who leaves** can be withdrawn with a reason: their submitted scores stay readable and are left out of the mean and the spread.
@@ -348,6 +351,13 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 ### Phase 5 — Independent scoring
 - **Why:** when evaluators see each other's scores first, the later ones follow the earlier ones, and formal tender evaluation expects separate scores and a recorded moderation. **Risk:** a sealed score leaking through a total, a count, an audit event or an export; a comparison stuck on an absent evaluator. **Outcome:** evaluators with assigned criteria, submission, opening, moderation, agreed scores, spread and the state rules of section 3.3, all reading scores through one function; their bundle entries, sealed scores left out.
 - **Tests:** while sealed, another evaluator, the owner, the moderator and an administrator obtain no score, mean, rank or rationale from any route, export, report, audit event or MCP tool; both ways of adding a group; assigned criteria only; submit refused with a gap; early opening needs a reason; spread at, below and above the threshold; agreed score outside the range needs a rationale; mandatory result offered only when unanimous; pairwise judgements sealed like scores; withdrawn evaluator left out of the mean; rescored mark; both mode changes; two people saving at once.
+- **Close-out (2027-01-01).** Built; decisions, the access review, accepted limits and checks are in `docs/decisions.md`, "Options comparison: independent scoring". For the next phases:
+  - **Phase 6:** a score an AI client writes for an evaluator is stored as proposed and counts in the mean like any other; confirming it, and leaving proposals out of the mean, are still to be built. A sealed comparison must give the same question and refusal whether or not anyone has scored.
+  - **Phase 7:** concluding and approving are already refused while the scores are sealed. It adds the warning for unagreed cells (`unagreed_cells` of the ranking).
+  - **Phase 9:** the settings screens cover two settings at two levels (`comparison-settings` of the project and the organisation).
+  - **Phase 10:** the moderation page is paged and filtered (`show=unagreed` or `marked`), and says through `shows_individual` whether names and single scores are included. `is_editable`, `may_moderate` and `missing` tell a screen what to offer.
+  - **Phase 11:** the evaluators and their scores are in the bundle. Reports read through `matrix.load`, which returns nothing while sealed; a report never lists individual scores to a reader who may not see them. Notifications for evaluators do not exist yet.
+  - **Phase 12:** the evaluator routes have no MCP tool; its leak tests extend `test_comparison_evaluators.py` to each tool.
 
 ### Phase 6 — AI-assisted judging
 - **Why:** the User's team worked this way: an AI drafted, then asked. **Risk:** an AI's view read as a person's judgement; answers steered by the question. **Outcome:** basis (`proposed` / `answered` / entered in the browser) on every score, weight and judgement; confirmation; the next question and the recording of its answer.

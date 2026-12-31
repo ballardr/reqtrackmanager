@@ -5,8 +5,8 @@ Revises: 0260
 Create Date: 2026-12-31
 
 Adds the tables of an options comparison (`modules.decisions.comparisons.models`): the record, its types and their
-templates, the project's settings, options, criteria, scores, pairwise judgements, evaluators, and the records and files its
-parts name. Existing Decisions are untouched. Every existing organisation receives the default comparison types, because a
+templates, the organisation's and the project's settings, options, criteria, scores, pairwise judgements, evaluators, and
+the records and files its parts name. Existing Decisions are untouched. Every existing organisation receives the default comparison types, because a
 comparison needs a type and the part is switched on with Decisions. Guarded so a database built from the current models
 passes.
 """
@@ -135,9 +135,23 @@ _STATEMENTS = (
     "CREATE INDEX IF NOT EXISTS ix_options_comparisons_comparison_type_id ON options_comparisons (comparison_type_id)",
     "CREATE INDEX IF NOT EXISTS ix_options_comparisons_unique_code ON options_comparisons (unique_code)",
     """
+    CREATE TABLE IF NOT EXISTS organization_comparison_settings (
+        organization_id UUID NOT NULL,
+        concluded_counts_as_approved BOOLEAN,
+        moderation_by VARCHAR(20),
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (id),
+        CONSTRAINT uq_organization_comparison_settings_organization UNIQUE (organization_id),
+        FOREIGN KEY (organization_id) REFERENCES organizations (id) ON DELETE CASCADE
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS project_comparison_settings (
         project_id UUID NOT NULL,
-        concluded_counts_as_approved BOOLEAN NOT NULL,
+        concluded_counts_as_approved BOOLEAN,
+        moderation_by VARCHAR(20),
         id UUID NOT NULL,
         created_at TIMESTAMPTZ NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL,
@@ -387,6 +401,7 @@ _TABLES = (
     "project_comparison_types",
     "comparison_type_templates",
     "options_comparisons",
+    "organization_comparison_settings",
     "project_comparison_settings",
     "comparison_criteria",
     "comparison_evaluators",

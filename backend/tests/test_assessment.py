@@ -145,14 +145,15 @@ def test_scores_are_sealed_only_while_independent_and_unopened():
 
 
 def test_a_sealed_read_names_only_the_readers_own_evaluators():
-    def sql(sealed: bool, own: list) -> str:
-        condition = readable_scores(ComparisonScore.evaluator_id, sealed=sealed, own_evaluator_ids=own)
+    def sql(sealed: bool, own: list, *, others: bool = True) -> str:
+        condition = readable_scores(ComparisonScore.evaluator_id, sealed=sealed, own_evaluator_ids=own, reads_others=others)
         return str(condition.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
 
     mine = uuid4()
     assert str(mine) in sql(True, [mine]) and "NULL" not in sql(True, [mine])
     assert "1 != 1" in sql(True, [])
     assert sql(False, []) == "true"
+    assert "IS NULL" in sql(False, [mine], others=False) and str(mine) in sql(False, [mine], others=False)
 
 
 def test_an_ai_client_cannot_state_that_a_person_entered_a_value():

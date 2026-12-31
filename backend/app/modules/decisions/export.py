@@ -70,7 +70,8 @@ def _date(value: str | None) -> date | None:
 
 
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
-    """`ModuleOrgBundleHooks.export`: the organisation's Decision templates, Decision types and comparison types."""
+    """`ModuleOrgBundleHooks.export`: the organisation's Decision templates, Decision types, comparison types and
+    comparison settings."""
     templates = db.scalars(
         select(DecisionTemplateDefinition).where(DecisionTemplateDefinition.organization_id == org.id)
         .order_by(DecisionTemplateDefinition.sort_order, DecisionTemplateDefinition.id)
@@ -81,6 +82,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
         ],
         "decision_types": export_org_list(db, org, DECISION_TYPES),
         comparison_export.TYPES_KEY: export_org_list(db, org, COMPARISON_TYPES),
+        comparison_export.SETTINGS_KEY: comparison_export.export_settings(db, org),
     }
 
 
@@ -88,10 +90,11 @@ def import_org_data(
     db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
     resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_`: recreates Decision templates, Decision types and comparison types, skipping a name the
-    organisation already has (so a default seeded at creation is not doubled)."""
+    """`ModuleOrgBundleHooks.import_`: recreates Decision templates, Decision types, comparison types and comparison
+    settings, skipping a name the organisation already has (so a default seeded at creation is not doubled)."""
     import_org_list(db, org, DECISION_TYPES, data.get("decision_types", []))
     import_org_list(db, org, COMPARISON_TYPES, data.get(comparison_export.TYPES_KEY, []))
+    comparison_export.import_settings(db, org, data.get(comparison_export.SETTINGS_KEY), actor_id=None)
     existing = {t.name for t in db.scalars(select(DecisionTemplateDefinition).where(DecisionTemplateDefinition.organization_id == org.id))}
     for t in data.get("decision_templates", []):
         if t["name"] in existing:

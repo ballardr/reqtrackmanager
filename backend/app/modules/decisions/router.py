@@ -3,7 +3,7 @@ Module: modules.decisions.router
 
 Org-scoped API: CRUD for `DecisionTemplateDefinition` (org-managed ADR template
 packs) and the organisation's Decision type and comparison type lists (`/decision-types`, `/comparison-types`, through
-the shared registrar), mounted at
+the shared registrar), and its comparison settings (`/comparison-settings`), mounted at
 `/api/v1/orgs/{organization_id}/modules/decisions`.
 Reads need the part of the module the list belongs to (Decisions or Options comparisons) to be on; mutations need
 `OrgRole.ORG_ADMIN` (the module declares no org-scoped role). A template has no
@@ -23,10 +23,13 @@ from app.database import get_db
 from app.models.enums import OrgRole
 from app.models.organization import Organization
 from app.models.user import User
+from app.modules.decisions.comparisons import service as comparison_service
+from app.modules.decisions.comparisons.schemas import ComparisonSettingsUpdate, OrgComparisonSettingsOut
 from app.modules.decisions.comparisons.service import COMPARISON_TYPES
 from app.modules.decisions.models import DecisionTemplateDefinition
 from app.modules.decisions.schemas import DecisionTemplateCreate, DecisionTemplateOut, DecisionTemplateUpdate
 from app.modules.decisions.service import COMPARISON_SUBCOMPONENT_KEY, DECISION_SUBCOMPONENT_KEY, DECISION_TYPES, DECISIONS_MODULE_KEY
+from app.services import configuration_enforcement
 from app.services.audit import log_event
 from app.services.rbac import get_effective_org_roles, is_org_admin, require_org_subcomponent_enabled
 from app.services.vocabulary_endpoints import register_org_vocabulary
@@ -163,3 +166,34 @@ register_org_vocabulary(
     router, path="/comparison-types", vocabulary=COMPARISON_TYPES, entity_type="comparison_type_definition",
     view_dependency=_require_comparison_view, require_admin=_require_type_admin,
 )
+
+
+# --- comparison settings ----------------------------------------------------------------------------------------------
+
+
+def _comparison_settings_out(db: Session, organization: Organization) -> OrgComparisonSettingsOut:
+    own = comparison_service.own_settings(db, organization)
+    in_effect = {name: default if own[name] is None else own[name] for name, default in comparison_service.SETTING_DEFAULTS.items()}
+    return OrgComparisonSettingsOut(**in_effect, **{f"own_{name}": value for name, value in own.items()})
+
+
+@router.get("/comparison-settings", response_model=OrgComparisonSettingsOut)
+def get_comparison_settings(organization_id: UUID, _: User = Depends(_require_comparison_view), db: Session = Depends(get_db)):
+    """What applies to the comparisons of projects that have chosen nothing themselves."""
+    return _comparison_settings_out(db, db.get_one(Organization, organization_id))
+
+
+@router.put("/comparison-settings", response_model=OrgComparisonSettingsOut)
+def update_comparison_settings(
+    organization_id: UUID, payload: ComparisonSettingsUpdate, current_user: User = Depends(_require_comparison_view),
+    db: Session = Depends(get_db),
+):
+    """Sets the organisation's choices, which reach every project with no choice of its own or of an ancestor. Null returns a
+    setting to its default; a setting left out is kept. Organisation administrators only."""
+    if not is_org_admin(db, current_user.id, organization_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an organisation admin may change the comparison settings.")
+    organization = db.get_one(Organization, organization_id)
+    comparison_service.set_settings(db, organization, payload.choices(), actor_id=current_user.id)
+    configuration_enforcement.sync_organization(db, organization_id, actor=current_user)
+    db.commit()
+    return _comparison_settings_out(db, organization)

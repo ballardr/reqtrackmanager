@@ -9,6 +9,7 @@ Responsibilities:
 - Settings, criteria, weights, options, orders: validate, write, keep the links in step and record one audit event.
 - `refresh_weights`: keeps the stored weights of a ranked or pairwise weighting equal to what they are derived from.
 - `note_weight_change`: marks that weights changed after scoring started.
+- `scoring_started`: whether a change may meet scores.
 
 Design decisions:
 - Nothing here commits.
@@ -18,11 +19,14 @@ Design decisions:
   the derived values, and a small weight keeps its digits.
 - A change that would leave a score with no meaning (a scale it falls outside, a kind that holds another sort of value) is
   refused with the cells named, or needs the person to ask for the scores to be deleted.
+- While evaluators' scores are sealed, a change is treated as if they had scored everything, so neither its refusal nor what it
+  records says whether they have.
+- An option or criterion added while evaluators score returns the submissions it leaves incomplete.
 - An audit event holds names, scores and weights, and never a description, a rationale or the title of a named record.
 - The ceilings are the server's (`assessment_max_items`, `assessment_max_criteria`, `pairwise_max_items`) and are read at
   each change, so raising one takes effect at once. A comparison that is over a lowered ceiling stays readable.
 
-Dependencies: `edits`, `matrix`, `references`, `services.assessment`.
+Dependencies: `edits`, `matrix`, `references`, `submissions`, `services.assessment`.
 """
 
 from __future__ import annotations
@@ -45,9 +49,10 @@ from app.models.enums import ArtefactType
 from app.models.file import FileAsset
 from app.models.project import Project
 from app.models.user import User
-from app.modules.decisions.comparisons import edits, matrix
+from app.modules.decisions.comparisons import edits, matrix, submissions
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
+    ComparisonEvaluator,
     ComparisonFile,
     ComparisonOption,
     ComparisonOptionJudgement,
@@ -136,6 +141,10 @@ class Work:
     def record(self, action: str, detail: dict[str, Any]) -> None:
         """Counts the change in the comparison's version and records its audit event."""
         self.comparison.row_version += 1
+        self.note(action, detail)
+
+    def note(self, action: str, detail: dict[str, Any]) -> None:
+        """Records an audit event without changing the comparison's version: for what an evaluator does, which must not show."""
         log_event(
             self.db, entity_type=COMPARISON_ARTEFACT_TYPE, entity_id=self.comparison.id, action=action, actor_id=self.actor.id,
             project_id=self.project.id, detail=detail,
@@ -260,14 +269,18 @@ def _values_of(criterion: ColumnElement[bool]) -> tuple[Any, Any]:
     )
 
 
-def scoring_started(db: Session, comparison_id: uuid.UUID) -> bool:
-    """Whether any option has been scored or judged."""
-    return bool(db.scalar(select(or_(*_values_of(ComparisonCriterion.comparison_id == comparison_id)))))
+def scoring_started(db: Session, comparison: OptionsComparison) -> bool:
+    """Whether any option has been scored or judged. While evaluators' scores are sealed it is whether anyone could have
+    scored: there is an evaluator or an agreed score."""
+    if matrix.is_withheld(comparison):
+        evaluated = exists().where(ComparisonEvaluator.comparison_id == comparison.id)
+        return bool(db.scalar(select(evaluated))) or matrix.has_agreed_values(db, comparison.id)
+    return bool(db.scalar(select(or_(*_values_of(ComparisonCriterion.comparison_id == comparison.id)))))
 
 
 def note_weight_change(work: Work) -> None:
     """Marks the comparison when scoring has started, so a reader sees that the weights changed afterwards."""
-    if scoring_started(work.db, work.comparison.id):
+    if scoring_started(work.db, work.comparison):
         work.comparison.weights_changed_at = datetime.now(UTC)
         work.comparison.weights_changed_by_id = work.actor.id
 
@@ -302,7 +315,11 @@ def refresh_weights(work: Work, criteria: Sequence[ComparisonCriterion]) -> None
 
 
 def _stranded(work: Work, low: int, high: int) -> str | None:
-    """Names the scores a new scale leaves outside it, or `None`. While scores are withheld only their existence is said."""
+    """Names the scores a new scale leaves outside it, or `None`. While evaluators' scores are sealed a narrower scale is refused
+    without looking at them."""
+    if matrix.is_withheld(work.comparison):
+        narrower = low > work.comparison.scale_min or high < work.comparison.scale_max
+        return "scores may have been given on the present one" if narrower and scoring_started(work.db, work.comparison) else None
     outside = or_(ComparisonScore.score < low, ComparisonScore.score > high)
     in_comparison = ComparisonCriterion.comparison_id == work.comparison.id
     joined = select(func.count()).select_from(ComparisonScore).join(
@@ -311,8 +328,6 @@ def _stranded(work: Work, low: int, high: int) -> str | None:
     found = work.db.scalar(joined.where(in_comparison, outside)) or 0
     if not found:
         return None
-    if matrix.is_withheld(work.comparison):
-        return "scores already given are outside it"
     cells = work.db.execute(
         select(ComparisonOption.label, ComparisonCriterion.label, ComparisonScore.score)
         .join(ComparisonOption, ComparisonOption.id == ComparisonScore.option_id)
@@ -326,20 +341,27 @@ def _stranded(work: Work, low: int, high: int) -> str | None:
 
 
 def update_scoring(work: Work, payload: ScoringUpdate) -> None:
-    """Changes the scale and the weighting method.
+    """Changes the scale, the weighting method, the scoring mode and the spread threshold.
 
     Changing to ranked weights starts from the order of the present weights, and changing to direct ones from their values.
 
     Raises:
         HTTPException: 422 for a scale without two points, one that leaves a score outside it, or more criteria than one
-            pairwise set may hold.
+            pairwise set may hold; 409 for a change of mode as `evaluators.change_mode`.
     """
+    # `evaluators` builds on this module.
+    from app.modules.decisions.comparisons.evaluators import change_mode
+
     comparison = work.comparison
+    mode = payload.scoring_mode or comparison.scoring_mode
+    threshold = comparison.spread_threshold if payload.spread_threshold is None else payload.spread_threshold
     before = {
         "scale_min": comparison.scale_min, "scale_max": comparison.scale_max, "weighting_method": comparison.weighting_method.value,
+        "scoring_mode": comparison.scoring_mode.value, "spread_threshold": f"{comparison.spread_threshold.normalize():f}",
     }
     after = {
         "scale_min": payload.scale_min, "scale_max": payload.scale_max, "weighting_method": payload.weighting_method.value,
+        "scoring_mode": mode.value, "spread_threshold": f"{threshold.normalize():f}",
     }
     if before == after:
         return
@@ -350,6 +372,9 @@ def update_scoring(work: Work, payload: ScoringUpdate) -> None:
         if stranded is not None:
             raise unprocessable(f"The scale cannot be changed to {payload.scale_min} to {payload.scale_max}, because {stranded}.")
     comparison.scale_min, comparison.scale_max = payload.scale_min, payload.scale_max
+    comparison.spread_threshold = threshold
+    if mode is not comparison.scoring_mode:
+        change_mode(work, mode, confirmed=payload.confirm_mode_change)
     if payload.weighting_method is not comparison.weighting_method:
         criteria = matrix.criteria_of(work.db, comparison.id)
         weighted = [c for c in criteria if c.kind is CriterionKind.WEIGHTED]
@@ -438,6 +463,7 @@ def add_criterion(work: Work, payload: CriterionCreate) -> ComparisonCriterion:
     work.record("criterion_added", {
         "criterion": audit_name(criterion.label), "kind": kind.value, "score_method": payload.score_method.value,
         "weight": _weight_text(criterion), "sources": len(refs),
+        **submissions.reopen_submissions(work, "A criterion was added", criterion_ids={criterion.id}),
     })
     return criterion
 
@@ -463,19 +489,25 @@ def update_criterion(work: Work, criterion: ComparisonCriterion, payload: Criter
     reworked = {"kind", "score_method"} & set(changed)
     after = {"kind": payload.kind.value, "score_method": method.value}
     if reworked:
-        scored, answered = db.execute(select(*_values_of(ComparisonCriterion.id == criterion.id))).one()
-        if (scored or answered) and not payload.discard_scores:
+        if matrix.is_withheld(work.comparison):
+            valued = scoring_started(db, work.comparison)
+        else:
+            valued = bool(db.scalar(select(or_(*_values_of(ComparisonCriterion.id == criterion.id)))))
+        if valued and not payload.discard_scores:
             raise conflict(
+                "This criterion may have scores that its new kind or scoring method cannot keep. Ask for them to be deleted to change it."
+                if matrix.is_withheld(work.comparison) else
                 "This criterion has scores that its new kind or scoring method cannot keep. Ask for them to be deleted to change it."
             )
         db.execute(delete(ComparisonOptionJudgement).where(ComparisonOptionJudgement.criterion_id == criterion.id))
         db.execute(delete(ComparisonScore).where(ComparisonScore.criterion_id == criterion.id))
         detail |= {
             "before": {key: getattr(criterion, key).value for key in sorted(reworked)},
-            "after": {key: value for key, value in after.items() if key in reworked}, "scores_deleted": bool(scored or answered),
+            "after": {key: value for key, value in after.items() if key in reworked}, "scores_deleted": valued,
+            **submissions.reopen_submissions(work, "A criterion was changed", criterion_ids={criterion.id}),
         }
         note_weight_change(work)
-        if scored or answered:
+        if valued:
             work.comparison.weights_changed_at = datetime.now(UTC)
             work.comparison.weights_changed_by_id = work.actor.id
     for key in changed:
@@ -625,7 +657,10 @@ def add_option(work: Work, payload: OptionCreate) -> ComparisonOption:
     work.db.flush()
     if payload.record is not None:
         work.references(Role.OPTION, {option.id: [payload.record]})
-    work.record("option_added", {"option": audit_name(option.label), "names_record": payload.record is not None})
+    work.record("option_added", {
+        "option": audit_name(option.label), "names_record": payload.record is not None,
+        **submissions.reopen_submissions(work, "An option was added"),
+    })
     return option
 
 
@@ -665,7 +700,10 @@ def add_options_from_records(work: Work, payload: OptionsFromRecords) -> tuple[l
     work.references(Role.OPTION, {
         option.id: [RecordRefIn(type=ref[0], id=ref[1])] for option, ref in zip(options, new, strict=True)
     })
-    work.record("options_added", {"count": len(new), "record_types": sorted({ref[0] for ref in new})})
+    work.record("options_added", {
+        "count": len(new), "record_types": sorted({ref[0] for ref in new}),
+        **submissions.reopen_submissions(work, "Options were added"),
+    })
     return options, len(refs) - len(new)
 
 
@@ -703,4 +741,7 @@ def remove_option(work: Work, option: ComparisonOption) -> None:
     work.db.flush()
     for asset in assets:
         delete_file(work.db, asset)
-    work.record("option_removed", {"option": label, "files": len(assets)})
+    # Answers about the option may have been what connected the others.
+    work.record("option_removed", {
+        "option": label, "files": len(assets), **submissions.reopen_submissions(work, "An option was removed", in_pairs_only=True),
+    })

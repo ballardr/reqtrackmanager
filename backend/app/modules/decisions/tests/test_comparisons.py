@@ -582,10 +582,13 @@ def test_only_an_approved_comparison_counts_as_approved_until_the_project_says_o
     child = create_project(client, world.token, world.org["id"], "Comparisons settings child", parent_project_id=project_id)["id"]
     assert _counted(project_id) == {"approved"}
     changed = world.ok(client.put(_settings_url(project_id), json={"concluded_counts_as_approved": True}, headers=world.headers))
-    assert changed == {"concluded_counts_as_approved": True, "source": "project", "own_concluded_counts_as_approved": True}
+    assert changed == {
+        "concluded_counts_as_approved": True, "concluded_counts_as_approved_source": "project", "own_concluded_counts_as_approved": True,
+        "moderation_by": "editors", "moderation_by_source": "default", "own_moderation_by": None,
+    }
     assert _counted(project_id) == {"concluded", "approved"} == _counted(child)
     inherited = world.ok(client.get(_settings_url(child), headers=world.headers))
-    assert inherited["source"] == "parent_project" and inherited["own_concluded_counts_as_approved"] is None
+    assert inherited["concluded_counts_as_approved_source"] == "parent_project" and inherited["own_concluded_counts_as_approved"] is None
     world.ok(client.put(_settings_url(child), json={"concluded_counts_as_approved": False}, headers=world.headers))
     assert _counted(child) == {"approved"}
     world.ok(client.put(_settings_url(project_id), json={"concluded_counts_as_approved": None}, headers=world.headers))

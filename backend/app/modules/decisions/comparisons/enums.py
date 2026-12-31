@@ -1,7 +1,8 @@
 """
 Module: modules.decisions.comparisons.enums
 
-The lifecycle states of an options comparison. The value sets of its scoring are core (`models.assessment`).
+The lifecycle states of an options comparison and who may moderate one. The value sets of its scoring are core
+(`models.assessment`).
 """
 
 from __future__ import annotations
@@ -23,3 +24,14 @@ class ComparisonStatus(str, enum.Enum):
     APPROVED = "approved"
     WITHDRAWN = "withdrawn"
     ABANDONED = "abandoned"
+
+
+class ModerationBy(str, enum.Enum):
+    """Who may open independent scores and record the agreed ones.
+
+    `EDITORS`: the moderator, and everyone who may edit the comparison. `MODERATOR`: the moderator only. Where no moderator
+    is named the owner is the moderator.
+    """
+
+    EDITORS = "editors"
+    MODERATOR = "moderator"

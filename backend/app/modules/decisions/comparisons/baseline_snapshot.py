@@ -33,7 +33,7 @@ from app.modules.registry import BaselineSnapshotContext, BaselineSnapshotProvid
 from app.services.ended_filter import live_flat
 
 #: Keys of a bundle entry that may name a person, find a record in a bundle or say nothing about the content.
-_DROPPED = frozenset({"ref", "owner", "moderator", "link_key", "created_at", "file_ref", "review"})
+_DROPPED = frozenset({"ref", "owner", "moderator", "link_key", "created_at", "file_ref", "review", "evaluator", "withdrawn_reason"})
 _NAMING = frozenset({"record", "sources", "evidence"})
 
 

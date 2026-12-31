@@ -29589,3 +29589,65 @@ Two limits are accepted. Text that a person typed, such as a rationale that name
 | Architecture, Workflow Capture, Stakeholders, Traceability, links, requirements, change requests and seeds | 3,515 passed, 1 skipped, 2 failed: the reader list of links, reviewed and extended, and the baseline check above |
 | `mypy`, `ruff`, comment style, document links, query order, governed records, interface coverage | No findings |
 | Full backend, Storybook and Playwright suites | Not run; they belong to the local CI review |
+
+## Options comparison: independent scoring (2027-01-01)
+
+Several evaluators score a comparison separately, their scores stay sealed until they are opened, and the panel then agrees one score for each cell. It has an API and no screen yet.
+
+```mermaid
+flowchart LR
+    E["Evaluator<br/>scores and submits"] -- sealed --> DB[("Scores")]
+    DB -- "own scores only" --> E
+    DB -- "nothing" --> X["Owner, moderator, administrator,<br/>exports, audit, ranking"]
+    M["Moderator<br/>opens"] --> O["Moderation<br/>values, mean, spread"]
+    DB -- "after opening" --> O
+    O --> A["Agreed scores"] --> R["Ranking"]
+```
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| Where a moderator is named, the moderator, the owner and everyone who may edit the comparison may open the scores and record agreed ones by default. A setting limits this to the moderator (the owner where none is named). It can be set for a project or an organisation, and a governance profile can lock it | A small team should not wait for one person; a formal tender may need exactly one | User |
+| Scores that were not submitted when the scoring is opened early are readable, count in the mean and are marked as not submitted | Work done before the deadline should not be lost | User |
+| After opening, moderators, evaluators and editors read each evaluator's scores and rationale. Other readers get the agreed scores, the mean and the spread | Candid scoring needs a limited audience; the result does not | User |
+| An option or criterion can be added while people score. Affected submissions return to their evaluators, who keep their scores, and the response names them | A late tender should not require starting again | User |
+| Each comparison setting is resolved on its own: project, nearest ancestor project, organisation, default | A project that sets one keeps inheriting the other | Agent |
+| An evaluator needs no role beyond reading the project. Adding someone who has no role in the project is accepted and pointed out | Technical experts are often outside the project team | Agent |
+| Evaluators are added and changed only while the scores are sealed | Anyone added later has seen the others' scores | Agent |
+| An evaluator can be removed until they submit or their scores are read, then only withdrawn with a reason. A criterion cannot be taken from an evaluator whose scores were read | Inconvenient scores must not disappear | Agent |
+| Reinstating an evaluator while the scores are sealed clears their submission | Cells may have been added since they left | Agent |
+| Adding a group with a score from each member that lists someone already, and a person who would count twice through a group, are accepted with a notice | The reason may be legitimate; the effect on the mean must be known | Agent |
+| Every refusal while sealed is worded for the case that scores exist, whether or not they do. An evaluator's write leaves the comparison's version alone and their evidence makes no link | A different answer, version or link would disclose that someone scored, or what | Agent |
+| A changed record that sealed evidence names marks the score and logs nothing | The event would disclose what an evaluator relied on | Agent |
+| An agreed value needs a rationale where the spread is marked, where it is outside the evaluators' range, and for a mandatory result that evaluators did not all give | These are the cases a reviewer asks about | Agent |
+| For a criterion scored in pairs the panel agrees either answers or scores. Agreed answers replace scores agreed directly | Judging every pair again as a panel is often unnecessary | Agent |
+| Partial pairwise answers of an evaluator count for the options they connect | Consistent with counting unsubmitted scores | Agent |
+| A comparison is neither concluded nor approved while its scores are sealed. Unagreed cells do not prevent it | A conclusion cannot rest on scores that nobody has read | Agent |
+| Deleting a group asks for a replacement only where the group still has scoring to do. Otherwise it stays named as deleted | The history of a scoring is kept | Agent |
+| A project bundle holds evaluators' scores once they are open. While sealed it holds the evaluators without scores or submissions, and the import says so. A copy takes no evaluators; a template keeps them without scores; a baseline holds the agreed values and nothing of an evaluator | A sealed score must not leave through a file, and a move must not lose an open one | Agent |
+| `ASSESSMENT_MAX_EVALUATORS` (100) applies to the API and to imports | One request or file must not exhaust the server | Agent |
+
+**Access review.** Identified: a sealed value or rationale read through a page, an export, a baseline, the audit trail or an error message; the existence of a score inferred from a version, a count, a link, a mark or a refusal; a manager entering or submitting for an evaluator; scores opened by someone without the right; individual scores read by the whole project after opening. `test_comparison_evaluators.py` reads every GET address below the comparison, and every address that names a record of any type, as the owner and administrator, the moderator, another evaluator and a reader, before and after an evaluator scores. Apart from the activity list, which gains the event that the evaluator entered scores, every response must be identical. Two deliberate defects were used to test the tests: removing the seal from `readable_scores` fails its own tests, and disclosing an evaluator's progress to everyone fails the comparison of responses.
+
+Accepted limits:
+
+- With one evaluator the mean is their score. With two, the mean and the spread give both values, though not who gave which. A mean is what the ranking rests on, so it is not withheld.
+- A person who controls a group's membership can join a group that evaluates. Membership changes are audited.
+- A value replaced after a reopening is not kept. The comparison is marked as rescored for good.
+- Agreed scores entered before a comparison became independent stay in the audit trail, where they were already readable.
+- An export made after opening holds the individual scores, for anyone who may export the project.
+
+**Performance.** The evaluators, moderation, ranking, options and scores pages, and recording agreed scores, run no more statements for 5 evaluators, 6 options and 6 criteria than for 2, 2 and 3. A test holds this.
+
+**Database.** Migration 0261 has not been released and is edited in place: it gains `organization_comparison_settings`. A local database already at 0261 must be reset or downgraded first.
+
+**Other defect found.** The guard that every changing route writes an audit event failed since the parts of a comparison were added. The routes do write their events, through a method of an object they are given, and the guard did not follow methods. It now follows a method of `self` and of a parameter annotated with an application class, and a test holds that it still tells an auditing method from another one. No route is exempted.
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| Migration 0261 up, down and up on a temporary database, then `alembic check` | Pass, no drift |
+| Decision Management and 25 registry-wide test files | 672 passed, 1 failed: the audit guard above, corrected and passing |
+| Traceability, scaling shapes, the performance dataset, record tables, search, project bundle and the independent scoring tests again | 1,241 passed |
+| `mypy`, `ruff`, comment style, document links, Mermaid, query order, formal wording, governed records, interface coverage | No findings. The settings fields that have no screen yet are listed in the interface coverage report |
+| Full backend, Storybook and Playwright suites | Not run; they belong to the local CI review |

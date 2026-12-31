@@ -1,7 +1,7 @@
 """
 Module: modules.decisions.comparisons.export
 
-The options comparison part of the organisation and project bundles: the comparison types, the project's setting, and the
+The options comparison part of the organisation and project bundles: the comparison types, the settings, and the
 comparisons with their parts, attached files, tags, places, review dates, references and links.
 
 Design decisions:
@@ -9,7 +9,8 @@ Design decisions:
   concluded travel by e-mail address; one the target cannot match is left empty with a warning.
 - Types travel by name and people as principals; a code is information only and an import numbers afresh.
 - An instant travels in UTC and a due date as a plain date.
-- Options, criteria, scores and pairwise answers are written by `part_export`.
+- Options, criteria, scores, pairwise answers and evaluators are written by `part_export`.
+- A comparison whose independent scores are sealed says so, and an import warns that the evaluators have to score again.
 
 Dependencies: `part_export`, `services.bundle_common`, `services.vocabulary_bundle`, `service`.
 """
@@ -26,11 +27,12 @@ from sqlalchemy.orm import Session
 
 from app.models.assessment import ScoringMode, WeightingMethod
 from app.models.file import FileAsset
+from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.comparisons import part_export, service
-from app.modules.decisions.comparisons.enums import ComparisonStatus
-from app.modules.decisions.comparisons.models import ComparisonFile, OptionsComparison, ProjectComparisonSettings
+from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy
+from app.modules.decisions.comparisons.models import ComparisonFile, OptionsComparison
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_file_links, prime_file_links
 from app.services.bundle_links import export_artefact_links, import_artefact_links
@@ -57,6 +59,25 @@ _INSTANTS = ("scoring_opened_at", "weights_changed_at", "concluded_at", "approve
 _ACTORS = ("scoring_opened_by", "weights_changed_by", "concluded_by", "approved_by")
 
 
+def export_settings(db: Session, owner: Project | Organization) -> dict[str, Any] | None:
+    """The comparison settings the project or the organisation has chosen itself; `None` when it has chosen none."""
+    own = service.own_settings(db, owner)
+    chosen = {name: value.value if isinstance(value, ModerationBy) else value for name, value in own.items() if value is not None}
+    return chosen or None
+
+
+def import_settings(db: Session, owner: Project | Organization, data: Any, *, actor_id: uuid.UUID | None) -> None:
+    """Stores the settings `export_settings` wrote; a value the setting cannot hold is ignored."""
+    if not isinstance(data, dict):
+        return
+    choices: dict[str, Any] = {}
+    if isinstance(data.get("concluded_counts_as_approved"), bool):
+        choices["concluded_counts_as_approved"] = data["concluded_counts_as_approved"]
+    if data.get("moderation_by") in {by.value for by in ModerationBy}:
+        choices["moderation_by"] = ModerationBy(data["moderation_by"])
+    service.set_settings(db, owner, choices, actor_id=actor_id)
+
+
 def export_project(db: Session, project: Project, assets: dict[uuid.UUID, FileAsset]) -> dict[str, Any]:
     """The project's comparison types, setting, comparisons and links.
 
@@ -81,10 +102,9 @@ def export_project(db: Session, project: Project, assets: dict[uuid.UUID, FileAs
     of_the_whole = ComparisonFile.option_id.is_(None)
     prime_file_links(db, ComparisonFile, "comparison_id", ids, only=of_the_whole)
     parts = part_export.export_parts(db, project, records, assets)
-    setting = db.scalar(select(ProjectComparisonSettings).where(ProjectComparisonSettings.project_id == project.id))
     return {
         TYPES_KEY: export_project_list(db, project, service.COMPARISON_TYPES),
-        SETTINGS_KEY: None if setting is None else {"concluded_counts_as_approved": setting.concluded_counts_as_approved},
+        SETTINGS_KEY: export_settings(db, project),
         RECORDS_KEY: [
             {
                 "ref": c.unique_code, "title": c.title, "type_name": names.get(c.comparison_type_id), "status": c.status.value,
@@ -114,7 +134,7 @@ def export_project(db: Session, project: Project, assets: dict[uuid.UUID, FileAs
 
 def reset_for_template(data: dict[str, Any]) -> None:
     """Turns the comparisons of a project template into fresh drafts: no due date, conclusion or approval. The options, criteria,
-    weights and scores stay, because a template may hold them on purpose."""
+    weights and agreed scores stay, because a template may hold them on purpose; an independent scoring starts again."""
     fresh_drafts(
         data.get(RECORDS_KEY) or [], status=ComparisonStatus.DRAFT.value,
         clear=(
@@ -147,9 +167,7 @@ def import_project(
         users: Resolves people by e-mail address.
         warnings: Collects what could not be placed.
     """
-    setting = data.get(SETTINGS_KEY)
-    if isinstance(setting, dict) and isinstance(setting.get("concluded_counts_as_approved"), bool):
-        service.set_concluded_counts(db, project, setting["concluded_counts_as_approved"], actor_id=current_user.id)
+    import_settings(db, project, data.get(SETTINGS_KEY), actor_id=current_user.id)
     type_list = data.get(TYPES_KEY) or {}
     entries = data.get(RECORDS_KEY) or []
     if not entries and not type_list:

@@ -1,19 +1,23 @@
 """
 Module: modules.decisions.comparisons.service
 
-The rules of an options comparison: its type list, who may do what, its moves and the project's setting.
+The rules of an options comparison: its type list, who may do what, its moves and its settings.
 
 Responsibilities:
 - `COMPARISON_TYPES`: the type vocabulary (an organisation list with a project view), its names and its sub-type hooks.
 - `may_manage`, `may_edit`, `require_*`: the rights, one function per question, used by every route and import.
 - `start`, `conclude`, `approve`, `return_to_work`, `reopen`, `apply_status`: the moves of `ALLOWED_TRANSITIONS`.
-- `concluded_counts`, `set_concluded_counts`: whether a Concluded comparison counts as approved in a project.
+- `resolve_settings`, `set_settings`: what a project and its organisation have chosen (whether a Concluded comparison counts as
+  approved, who moderates independent scores).
 
 Design decisions:
 - A permission may be limited to one comparison type (its name as the sub-type), as for Decisions, so a person can be
   given only tender evaluations.
 - The owner, a person or a group, may edit and conclude without holding a role. Ownership never gives the right to approve.
 - Approval covers the whole comparison: its options, criteria and scores have no approval of their own and are locked with it.
+- The moderator of a comparison is the person or group named, or the owner when nobody is. Moderating gives the right to open
+  independent scores and record the agreed ones, and nothing else.
+- A comparison whose independent scores are still sealed cannot be concluded or approved, because nobody has seen its result.
 - Nothing here commits. A move refused by the path raises `ValueError`, which the routes return as 409.
 
 Dependencies: `services.lifecycles` (moves), `services.approval_policy` and `services.approval_separation` (approval),
@@ -23,9 +27,9 @@ Dependencies: `services.lifecycles` (moves), `services.approval_policy` and `ser
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Generic, Literal, TypeVar
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -33,13 +37,15 @@ from sqlalchemy.orm import Session
 
 from app.models.base import utcnow
 from app.models.enums import PermissionLevel
+from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.decisions.comparisons.enums import ComparisonStatus
+from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy
 from app.modules.decisions.comparisons.models import (
     ComparisonFile,
     ComparisonTypeDefinition,
     OptionsComparison,
+    OrganizationComparisonSettings,
     ProjectComparisonSettings,
     ProjectComparisonType,
 )
@@ -51,6 +57,7 @@ from app.modules.decisions.service import (
 )
 from app.modules.registry import lookup_memo
 from app.services import approval_policy, approval_separation
+from app.services.assessment import scores_sealed
 from app.services.audit import change_detail, log_event
 from app.services.lifecycles import check_move
 from app.services.permissions import encode_permission
@@ -66,7 +73,7 @@ DEFAULT_COMPARISON_TYPES: tuple[str, ...] = (
     "Solution selection", "Architecture", "Product selection", "Tender evaluation", "Prioritisation",
 )
 
-#: The audit entity of a project's comparison settings.
+#: The audit entity of a project's or an organisation's comparison settings.
 SETTINGS_ENTITY_TYPE = "comparison_settings"
 
 _S = ComparisonStatus
@@ -223,6 +230,32 @@ def require_edit(db: Session, user: User, project: Project, comparison: OptionsC
         )
 
 
+def is_moderator(db: Session, user: User, comparison: OptionsComparison) -> bool:
+    """Whether `user` is the comparison's moderator, or an effective member of the group that is; the owner where no moderator
+    is named."""
+    named = principal_ref(comparison.moderator_type, comparison.moderator_id)
+    return is_owner(db, user, comparison) if named is None else is_principal_member(db, named, user.id)
+
+
+def may_moderate(db: Session, user: User, project: Project, comparison: OptionsComparison) -> bool:
+    """Whether `user` may open the independent scores of this comparison and record the agreed ones: its moderator, and
+    whoever may edit it unless the project leaves moderation to the moderator."""
+    if is_moderator(db, user, comparison):
+        return True
+    by = resolve_settings(db, project.id).moderation_by.value
+    return by is ModerationBy.EDITORS and may_edit(db, user, project, comparison)
+
+
+def require_moderate(db: Session, user: User, project: Project, comparison: OptionsComparison) -> None:
+    """Refuses a person who may not moderate this comparison.
+
+    Raises:
+        HTTPException: 403.
+    """
+    if not may_moderate(db, user, project, comparison):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a moderator of this comparison may do this.")
+
+
 def require_approver(db: Session, user: User, project: Project, comparison: OptionsComparison) -> None:
     """Refuses a person who may not approve or return this comparison, through the project's approval policy.
 
@@ -314,6 +347,16 @@ def apply_status(db: Session, comparison: OptionsComparison, target: ComparisonS
     db.flush()
 
 
+def _require_scores_open(comparison: OptionsComparison, action: str) -> None:
+    """Refuses to finish a comparison whose independent scores are sealed.
+
+    Raises:
+        ValueError: When they are.
+    """
+    if scores_sealed(comparison.scoring_mode, comparison.scoring_opened_at):
+        raise ValueError(f"The evaluators' scores have not been opened, so this comparison cannot be {action} yet.")
+
+
 def start(db: Session, comparison: OptionsComparison, actor: User, *, via_mcp: bool = False) -> None:
     """Draft to In progress.
 
@@ -329,9 +372,10 @@ def conclude(db: Session, comparison: OptionsComparison, actor: User, *, via_mcp
     """In progress to Concluded: the content is locked and may be relied on.
 
     Raises:
-        ValueError: When the comparison is not in progress.
+        ValueError: When the comparison is not in progress, or its independent scores are sealed.
     """
     _require_from(comparison, ComparisonStatus.IN_PROGRESS, action="concluded")
+    _require_scores_open(comparison, "concluded")
     _enter(db, comparison, ComparisonStatus.CONCLUDED)
     comparison.concluded_at, comparison.concluded_by_id = utcnow(), actor.id
     comparison.status_reason = None
@@ -343,9 +387,10 @@ def approve(db: Session, comparison: OptionsComparison, actor: User, *, comment:
     the separation from the creator. No Decision changes.
 
     Raises:
-        ValueError: When the comparison is not concluded, or the project turned approval off.
+        ValueError: When the comparison is not concluded, its independent scores are sealed, or the project turned approval off.
     """
     _require_from(comparison, ComparisonStatus.CONCLUDED, action="approved")
+    _require_scores_open(comparison, "approved")
     _enter(db, comparison, ComparisonStatus.APPROVED)
     comparison.approved_at, comparison.approved_by_id, comparison.approval_comment = utcnow(), actor.id, comment
     _log(db, comparison, "approved", actor.id, comment=comment, via_mcp=via_mcp)
@@ -377,30 +422,42 @@ def reopen(db: Session, comparison: OptionsComparison, actor: User, *, reason: s
     _log(db, comparison, "reopened", actor.id, comment=reason, via_mcp=via_mcp)
 
 
-# --- the project's setting --------------------------------------------------------------------------------------------
+# --- settings ---------------------------------------------------------------------------------------------------------
 
 
-SettingSource = Literal["project", "parent_project", "default"]
+SettingSource = Literal["project", "parent_project", "organization", "default"]
+_Value = TypeVar("_Value")
+
+#: Each setting with the value in effect where nobody has chosen one.
+SETTING_DEFAULTS: dict[str, Any] = {"concluded_counts_as_approved": False, "moderation_by": ModerationBy.EDITORS}
 
 
 @dataclass(frozen=True)
-class CountsSetting:
-    """Whether a Concluded comparison counts as approved in one project.
+class SettingInEffect(Generic[_Value]):
+    """One setting in one project.
 
     Attributes:
-        value: The answer in effect.
+        value: The value in effect.
         source: Where it comes from.
         own: The project's own choice, or `None` when it has made none.
     """
 
-    value: bool
+    value: _Value
     source: SettingSource
-    own: bool | None
+    own: _Value | None
+
+
+@dataclass(frozen=True)
+class ComparisonSettings:
+    """The settings of the options comparisons of one project (`models.ComparisonSettingsMixin`)."""
+
+    concluded_counts_as_approved: SettingInEffect[bool]
+    moderation_by: SettingInEffect[ModerationBy]
 
 
 @lookup_memo
-def resolve_concluded_counts(db: Session, project_id: uuid.UUID) -> CountsSetting:
-    """The project's own choice, else its nearest ancestor's, else that only an Approved comparison counts.
+def resolve_settings(db: Session, project_id: uuid.UUID) -> ComparisonSettings:
+    """Each setting as the project, else its nearest ancestor that has chosen, else the organisation has it, else the default.
 
     Args:
         db: Active session (read only).
@@ -408,47 +465,79 @@ def resolve_concluded_counts(db: Session, project_id: uuid.UUID) -> CountsSettin
     """
     chain = get_project_chain_ids(db, project_id)
     chosen = {
-        row.project_id: row.concluded_counts_as_approved
-        for row in db.scalars(  # query-order-ok: fills a dict keyed by project
+        row.project_id: row for row in db.scalars(  # query-order-ok: fills a dict keyed by project
             select(ProjectComparisonSettings).where(ProjectComparisonSettings.project_id.in_(chain))
         )
     }
-    own = chosen.get(project_id)
-    for candidate in chain:
-        if candidate in chosen:
-            return CountsSetting(chosen[candidate], "project" if candidate == project_id else "parent_project", own)
-    return CountsSetting(False, "default", own)
+    organization = db.scalar(
+        select(OrganizationComparisonSettings)
+        .join(Project, Project.organization_id == OrganizationComparisonSettings.organization_id).where(Project.id == project_id)
+    )
+
+    def resolved(name: str) -> SettingInEffect[Any]:
+        own = getattr(chosen.get(project_id), name, None)
+        for candidate in chain:
+            value = getattr(chosen.get(candidate), name, None)
+            if value is not None:
+                return SettingInEffect(value, "project" if candidate == project_id else "parent_project", own)
+        value = getattr(organization, name, None)
+        return SettingInEffect(SETTING_DEFAULTS[name], "default", own) if value is None else SettingInEffect(value, "organization", own)
+
+    return ComparisonSettings(resolved("concluded_counts_as_approved"), resolved("moderation_by"))
 
 
 def concluded_counts(db: Session, project_id: uuid.UUID) -> bool:
     """`LifecycleDefinition.unapproved_counts`: whether a Concluded comparison counts as approved in the project."""
-    return resolve_concluded_counts(db, project_id).value
+    return resolve_settings(db, project_id).concluded_counts_as_approved.value
 
 
-def set_concluded_counts(db: Session, project: Project, value: bool | None, *, actor_id: uuid.UUID | None) -> None:
-    """Stores the project's own choice, or removes it (`None`) so the project follows its ancestors. Not committed; a
-    choice that changes nothing writes no audit event.
+def own_settings(db: Session, owner: Project | Organization) -> dict[str, Any]:
+    """What the project or the organisation has chosen itself, `None` for a setting it has not chosen."""
+    row = _settings_row(db, owner)
+    return {name: getattr(row, name, None) for name in SETTING_DEFAULTS}
+
+
+def _settings_row(db: Session, owner: Project | Organization) -> ProjectComparisonSettings | OrganizationComparisonSettings | None:
+    if isinstance(owner, Project):
+        return db.scalar(select(ProjectComparisonSettings).where(ProjectComparisonSettings.project_id == owner.id))
+    return db.scalar(select(OrganizationComparisonSettings).where(OrganizationComparisonSettings.organization_id == owner.id))
+
+
+def set_settings(db: Session, owner: Project | Organization, changes: Mapping[str, Any], *, actor_id: uuid.UUID | None) -> None:
+    """Stores choices of a project or an organisation. Not committed; choices that change nothing write no audit event.
 
     Args:
         db: Active session.
-        project: The project.
-        value: The choice.
-        actor_id: Who made it, `None` for the system.
+        owner: Whose choices they are.
+        changes: `{setting: value}`; `None` removes the choice, so the next level applies. A setting left out is kept.
+        actor_id: Who made them, `None` for the system.
     """
-    row = db.scalar(select(ProjectComparisonSettings).where(ProjectComparisonSettings.project_id == project.id))
-    before = None if row is None else row.concluded_counts_as_approved
-    if before == value:
+    before = own_settings(db, owner)
+    after = {**before, **changes}
+    changed = sorted(name for name in after if after[name] != before[name])
+    if not changed:
         return
-    if row is None:
-        db.add(ProjectComparisonSettings(project_id=project.id, concluded_counts_as_approved=bool(value)))
-    elif value is None:
+    row = _settings_row(db, owner)
+    is_project = isinstance(owner, Project)
+    if all(value is None for value in after.values()):
         db.delete(row)
+    elif row is None:
+        db.add(
+            ProjectComparisonSettings(project_id=owner.id, **after) if is_project
+            else OrganizationComparisonSettings(organization_id=owner.id, **after)
+        )
     else:
-        row.concluded_counts_as_approved = value
+        for name in changed:
+            setattr(row, name, after[name])
     db.flush()
+
+    def said(values: Mapping[str, Any]) -> dict[str, Any]:
+        return {name: value.value if isinstance(value := values[name], ModerationBy) else value for name in changed}
+
     log_event(
-        db, entity_type=SETTINGS_ENTITY_TYPE, entity_id=project.id, action="updated", actor_id=actor_id, project_id=project.id,
-        detail=change_detail({"concluded_counts_as_approved": before}, {"concluded_counts_as_approved": value}),
+        db, entity_type=SETTINGS_ENTITY_TYPE, entity_id=owner.id, action="updated", actor_id=actor_id,
+        project_id=owner.id if is_project else None, organization_id=owner.organization_id if isinstance(owner, Project) else owner.id,
+        detail=change_detail(said(before), said(after)),
     )
 
 

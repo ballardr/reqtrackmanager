@@ -7,18 +7,20 @@ Design decisions:
 - An update and a move quote the `row_version` they were based on; a stale one is refused.
 - `ComparisonOut` is built by the router (names, lock, overdue mark and the legal next states are not columns).
 - Scoring settings are read here and changed with the matrix they belong to.
+- A setting left out of a settings update is kept, and null removes the choice, so the next level applies.
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Annotated, Literal
+from decimal import Decimal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.models.assessment import ScoringMode, WeightingMethod
-from app.modules.decisions.comparisons.enums import ComparisonStatus
+from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy
 from app.modules.decisions.comparisons.models import OptionsComparison
 from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
@@ -92,6 +94,10 @@ class ComparisonOut(ProjectScopedRow):
     scale_max: int
     weighting_method: WeightingMethod
     scoring_mode: ScoringMode
+    spread_threshold: Decimal
+    scoring_opened_at: datetime | None
+    scoring_opened_reason: str | None
+    rescored_after_opening: bool
     summary: str | None
     recommendation: str | None
     concluded_at: datetime | None
@@ -109,15 +115,37 @@ class ComparisonOut(ProjectScopedRow):
     updated_at: datetime
 
 
+_Source = Literal["project", "parent_project", "organization", "default"]
+
+
 class ComparisonSettingsOut(BaseModel):
-    """What a project has chosen for its comparisons, and where the value in effect comes from."""
+    """The comparison settings in effect in a project, where each comes from, and the project's own choices."""
 
     concluded_counts_as_approved: bool
-    source: Literal["project", "parent_project", "default"]
+    concluded_counts_as_approved_source: _Source
     own_concluded_counts_as_approved: bool | None
+    moderation_by: ModerationBy
+    moderation_by_source: _Source
+    own_moderation_by: ModerationBy | None
+
+
+class OrgComparisonSettingsOut(BaseModel):
+    """The comparison settings that apply to the organisation's projects without a choice of their own, and the
+    organisation's own choices."""
+
+    concluded_counts_as_approved: bool
+    own_concluded_counts_as_approved: bool | None
+    moderation_by: ModerationBy
+    own_moderation_by: ModerationBy | None
 
 
 class ComparisonSettingsUpdate(BaseModel):
-    """The project's own choice, or null to follow its parent project."""
+    """Choices of a project or an organisation. `concluded_counts_as_approved`: a Concluded comparison counts as approved where
+    a rule asks for an approved record. `moderation_by`: who may open independent scores and record the agreed ones."""
 
-    concluded_counts_as_approved: bool | None
+    concluded_counts_as_approved: bool | None = None
+    moderation_by: ModerationBy | None = None
+
+    def choices(self) -> dict[str, Any]:
+        """The settings the request names."""
+        return {name: getattr(self, name) for name in self.model_fields_set}

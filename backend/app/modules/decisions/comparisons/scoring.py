@@ -1,7 +1,8 @@
 """
 Module: modules.decisions.comparisons.scoring
 
-Writes the agreed scores and the pairwise answers of a comparison, and marks and confirms those that need reassessment.
+Writes the scores and the pairwise answers of a comparison, agreed ones and an evaluator's own, and marks and confirms those
+that need reassessment.
 
 Responsibilities:
 - `write_scores`: any number of cells in one request, with their rationale and evidence.
@@ -17,27 +18,33 @@ Design decisions:
   no content, so it is allowed in those states too and does not change the comparison's version.
 - An audit event names cells, scores and strengths. It says that a rationale changed and never holds it.
 - Agreed scores cannot be written while evaluators score independently and their scores are withheld.
+- An evaluator's write changes neither the comparison's version nor anything another person reads, and its audit event says that
+  scores were entered and by which evaluator, never where or what.
+- An agreed value needs a rationale when the evaluators differ by the threshold or more, or it lies outside what they gave,
+  so a reader sees why the panel settled on it. The mean is offered and never stored by itself.
+- An agreed value rests on the evaluators' values, so it is marked for reassessment when one of them changes.
 
-Dependencies: `parts` (`Work`, lookups), `matrix`, `references`.
+Dependencies: `parts` (`Work`, lookups), `evaluators`, `matrix`, `references`.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select, tuple_, update
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, exists, func, or_, select, tuple_, update
+from sqlalchemy.orm import Session, aliased
 
-from app.models.assessment import CriterionKind, WeightingMethod
-from app.modules.decisions.comparisons import edits, matrix
+from app.models.assessment import CriterionKind, ScoringMode, WeightingMethod
+from app.modules.decisions.comparisons import edits, evaluators, matrix, submissions
 from app.modules.decisions.comparisons.enums import ComparisonStatus
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
+    ComparisonEvaluator,
     ComparisonOption,
     ComparisonOptionJudgement,
     ComparisonReference,
@@ -60,6 +67,7 @@ from app.modules.decisions.comparisons.parts import (
 from app.modules.decisions.comparisons.references import Role, comparisons_of
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE
 from app.modules.registry import ArtefactChange, RecordRef
+from app.services.assessment import stored_score
 from app.services.audit import log_event
 
 #: States in which a mark may be cleared: those being worked on, and those a Decision may rest on.
@@ -78,14 +86,20 @@ def _value_text(score: Decimal | None, result: Any) -> str | None:
     return None if score is None else f"{score.normalize():f}"
 
 
-def _check_value(comparison: OptionsComparison, criterion: ComparisonCriterion, entry: ScoreEntry) -> None:
+def _check_value(comparison: OptionsComparison, criterion: ComparisonCriterion, entry: ScoreEntry, *, agrees: bool) -> None:
     """Refuses a value the criterion cannot hold.
+
+    Args:
+        comparison: The comparison.
+        criterion: The criterion.
+        entry: The value.
+        agrees: Whether it is agreed from evaluators' scores, in which case a criterion scored in pairs takes a score too.
 
     Raises:
         HTTPException: 422.
     """
     name = audit_name(criterion.label)
-    if matrix.scored_in_pairs(criterion):
+    if matrix.scored_in_pairs(criterion) and not (agrees and entry.result is None):
         raise unprocessable(f'The options are compared in pairs under "{name}", so its scores are calculated from the judgements.')
     if criterion.kind is CriterionKind.MANDATORY:
         if entry.score is not None:
@@ -96,19 +110,57 @@ def _check_value(comparison: OptionsComparison, criterion: ComparisonCriterion, 
         raise unprocessable(f'The score under "{name}" must be from {comparison.scale_min} to {comparison.scale_max}.')
 
 
-def write_scores(work: Work, entries: Sequence[ScoreEntry]) -> None:
-    """Writes agreed scores.
+def _require_assigned(db: Session, evaluator: ComparisonEvaluator, criteria: Collection[ComparisonCriterion], ids: Collection[uuid.UUID]) -> None:
+    """Refuses a criterion the evaluator does not score.
+
+    Raises:
+        HTTPException: 403.
+    """
+    allowed = {c.id for c in submissions.assigned(db, [evaluator], list(criteria))[evaluator.id]}
+    if not set(ids) <= allowed:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This evaluation criterion is not assigned to this evaluator.")
+
+
+def _moderates(comparison: OptionsComparison) -> bool:
+    """Whether an agreed value is agreed from evaluators' open scores."""
+    return comparison.scoring_mode is ScoringMode.INDEPENDENT
+
+
+def _unreasoned(summary: matrix.CellSummary | None, value: matrix.CellInput) -> str | None:
+    """Why an agreed value needs a rationale, or `None` when it does not."""
+    if summary is None:
+        return None
+    if summary.scores is not None:
+        if summary.scores.marked:
+            return "the evaluators' scores differ by the spread threshold or more"
+        if value.score is not None and not summary.scores.lowest <= stored_score(value.score) <= summary.scores.highest:
+            return "the score is outside the range the evaluators gave"
+        return None
+    if summary.marked:
+        return "the evaluators' results are not the same"
+    return "the result is not the one the evaluators gave" if value.result not in summary.results else None
+
+
+def write_scores(work: Work, entries: Sequence[ScoreEntry], evaluator: ComparisonEvaluator | None = None) -> None:
+    """Writes agreed scores, or one evaluator's.
 
     Args:
         work: The change.
         entries: One per cell.
+        evaluator: Whose scores they are; `None` for agreed ones. The caller has checked that the person is the evaluator.
 
     Raises:
-        HTTPException: 404 for an option or criterion of another comparison, or evidence the person may not view; 409 while
-            scores are withheld; 422 for a value the criterion cannot hold, a cell named twice or too long a rationale.
+        HTTPException: 404 for an option or criterion of another comparison, or evidence the person may not view; 403 for a
+            criterion not assigned to the evaluator; 409 for an agreed score while scores are withheld, or an evaluator's that
+            can no longer be changed; 422 for a value the criterion cannot hold, a cell named twice, too long a rationale, or
+            an agreed value that needs one.
     """
     db, comparison = work.db, work.comparison
-    _require_open(comparison)
+    if evaluator is None:
+        _require_open(comparison)
+    else:
+        evaluators.require_scoring(evaluator, comparison)
+    agrees = evaluator is None and _moderates(comparison)
     cells = [(e.option_id, e.criterion_id) for e in entries]
     if len(set(cells)) != len(cells):
         raise unprocessable("A cell is named more than once.")
@@ -118,22 +170,29 @@ def write_scores(work: Work, entries: Sequence[ScoreEntry]) -> None:
         criterion = criteria.get(entry.criterion_id)
         if criterion is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Evaluation criterion not found.")
-        _check_value(comparison, criterion, entry)
+        _check_value(comparison, criterion, entry, agrees=agrees)
         edits.check_markdown({"rationale": entry.rationale}, PART_MARKDOWN)
+    if evaluator is not None:
+        _require_assigned(db, evaluator, criteria.values(), {e.criterion_id for e in entries})
+    whose = ComparisonScore.evaluator_id.is_(None) if evaluator is None else ComparisonScore.evaluator_id == evaluator.id
     held = {(row.option_id, row.criterion_id): row for row in db.scalars(select(ComparisonScore).where(  # query-order-ok: a map
-        tuple_(ComparisonScore.option_id, ComparisonScore.criterion_id).in_(cells), ComparisonScore.evaluator_id.is_(None),
+        tuple_(ComparisonScore.option_id, ComparisonScore.criterion_id).in_(cells), whose,
     ))}
 
     changes: list[dict[str, Any]] = []
     evidence: dict[uuid.UUID, Any] = {}
     touched: list[ComparisonScore] = []
+    moved: dict[uuid.UUID, set[uuid.UUID]] = {}
     stamp = work.stamp()
     for entry in entries:
         given = entry.model_fields_set
         row = held.get((entry.option_id, entry.criterion_id))
         before = None if row is None else _value_text(row.score, row.result)
         if row is None:
-            row = ComparisonScore(id=uuid.uuid4(), option_id=entry.option_id, criterion_id=entry.criterion_id, **stamp)
+            row = ComparisonScore(
+                id=uuid.uuid4(), option_id=entry.option_id, criterion_id=entry.criterion_id,
+                evaluator_id=evaluator.id if evaluator else None, **stamp,
+            )
         value_given = bool({"score", "result"} & given)
         stands = value_given and row.needs_reassessment_since is not None
         if value_given:
@@ -148,6 +207,8 @@ def write_scores(work: Work, entries: Sequence[ScoreEntry]) -> None:
             row.rationale = rationale
         if entry.evidence is not None:
             evidence[row.id] = entry.evidence
+        if before != after:
+            moved.setdefault(entry.criterion_id, set()).add(entry.option_id)
         if before != after or reworded or stands:
             changes.append({
                 "option": audit_name(options[entry.option_id].label), "criterion": audit_name(criteria[entry.criterion_id].label),
@@ -157,10 +218,47 @@ def write_scores(work: Work, entries: Sequence[ScoreEntry]) -> None:
         db.add(row)
         touched.append(row)
     db.flush()
+    if agrees:
+        _require_rationales(work, criteria, {o.id: o.label for o in options.values()}, touched)
     named = work.references(Role.EVIDENCE, evidence)
     _drop_empty(db, touched)
-    if changes or named:
+    if evaluator is not None:
+        for criterion_id, option_ids in moved.items():
+            evaluators.mark_agreed(db, criterion_id, option_ids)
+        work.note("evaluator_scores_entered", {"evaluator": submissions.said(evaluator)})
+    elif changes or named:
         work.record("scores_changed", {"count": len(changes), "changes": changes, **({"evidence_changed": True} if named else {})})
+
+
+def _require_rationales(
+    work: Work, criteria: Mapping[uuid.UUID, ComparisonCriterion], labels: Mapping[uuid.UUID, str], rows: Sequence[ComparisonScore],
+) -> None:
+    """Refuses agreed values that need a rationale and have none.
+
+    Raises:
+        HTTPException: 422 naming the first cell and why.
+    """
+    valued = [row for row in rows if (row.score is not None or row.result is not None) and row.rationale is None]
+    if not valued:
+        return
+    in_pairs = [c for c in {row.criterion_id for row in valued} if matrix.scored_in_pairs(criteria[c])]
+    found = matrix.summaries(
+        work.db, work.comparison, _option_keys(work) if in_pairs else (), in_pairs,
+        cells=({row.option_id for row in valued}, {row.criterion_id for row in valued}),
+    )
+    for row in valued:
+        why = _unreasoned(found.get((str(row.option_id), str(row.criterion_id))), matrix.CellInput(row.score, row.result))
+        if why is not None:
+            option, criterion = audit_name(labels[row.option_id]), audit_name(criteria[row.criterion_id].label)
+            raise unprocessable(f'Give a rationale for "{option}" under "{criterion}", because {why}.')
+
+
+def _option_keys(work: Work) -> list[str]:
+    """Every option of the comparison, in order, as the calculations name them."""
+    return [str(option_id) for option_id in work.db.scalars(
+        select(ComparisonOption.id).where(ComparisonOption.comparison_id == work.comparison.id)
+        .order_by(ComparisonOption.position, ComparisonOption.id)
+    )]
 
 
 def _drop_empty(db: Session, rows: Sequence[ComparisonScore]) -> None:
@@ -273,40 +371,112 @@ def write_weight_judgements(work: Work, payload: JudgementsUpdate) -> None:
         work.record("weight_judgements_changed", {"count": len(changes), "changes": changes})
 
 
-def write_option_judgements(work: Work, criterion: ComparisonCriterion, payload: JudgementsUpdate) -> None:
-    """Writes agreed answers about which option is better under a criterion scored in pairs.
+def write_option_judgements(
+    work: Work, criterion: ComparisonCriterion, payload: JudgementsUpdate, evaluator: ComparisonEvaluator | None = None,
+) -> None:
+    """Writes answers about which option is better under a criterion scored in pairs: agreed ones, or one evaluator's.
+
+    Args:
+        work: The change.
+        criterion: The criterion.
+        payload: The answers.
+        evaluator: Whose answers they are; `None` for agreed ones. The caller has checked that the person is the evaluator.
 
     Raises:
-        HTTPException: 409 for a criterion scored another way or while scores are withheld; otherwise as `_write_judgements`.
+        HTTPException: 409 for a criterion scored another way, agreed answers while scores are withheld, or an evaluator's that
+            can no longer be changed; 403 for a criterion not assigned to the evaluator; 422 for agreed answers that need a
+            rationale; otherwise as `_write_judgements`.
     """
-    _require_open(work.comparison)
+    db = work.db
+    if evaluator is None:
+        _require_open(work.comparison)
+    else:
+        evaluators.require_scoring(evaluator, work.comparison)
+        _require_assigned(db, evaluator, [criterion], {criterion.id})
     if not matrix.scored_in_pairs(criterion):
         raise conflict("The options are not compared in pairs under this criterion.")
     labels = {
-        option_id: label for option_id, label in work.db.execute(  # query-order-ok: a map
+        option_id: label for option_id, label in db.execute(  # query-order-ok: a map
             select(ComparisonOption.id, ComparisonOption.label).where(ComparisonOption.comparison_id == work.comparison.id)
         ).tuples()
     }
     changes = _write_judgements(
-        work, ComparisonOptionJudgement, labels, payload, {"criterion_id": criterion.id, "evaluator_id": None},
+        work, ComparisonOptionJudgement, labels, payload,
+        {"criterion_id": criterion.id, "evaluator_id": evaluator.id if evaluator else None},
     )
-    if changes:
+    if evaluator is not None:
+        if changes:
+            # One answer moves the score of every option it is compared with.
+            evaluators.mark_agreed(db, criterion.id, labels)
+        work.note("evaluator_scores_entered", {"evaluator": submissions.said(evaluator)})
+    elif changes:
+        _replace_agreed_scores(work, criterion)
+        if _moderates(work.comparison):
+            _require_judgement_rationales(work, criterion, labels)
         work.record("option_judgements_changed", {
             "criterion": audit_name(criterion.label), "count": len(changes), "changes": changes,
         })
+
+
+def _replace_agreed_scores(work: Work, criterion: ComparisonCriterion) -> None:
+    """Deletes the scores agreed for a criterion scored in pairs, because agreed answers take their place."""
+    replaced = list(work.db.scalars(
+        select(ComparisonScore).where(ComparisonScore.criterion_id == criterion.id, ComparisonScore.evaluator_id.is_(None))
+        .order_by(ComparisonScore.id)
+    ))
+    for row in replaced:
+        work.db.delete(row)
+    if replaced:
+        work.db.flush()
+        work.notices.append(f'The scores agreed directly under "{audit_name(criterion.label)}" are replaced by those the judgements give.')
+
+
+def _require_judgement_rationales(work: Work, criterion: ComparisonCriterion, labels: Mapping[uuid.UUID, str]) -> None:
+    """Refuses agreed answers that give an option a score that needs a rationale, unless an answer about the option has one.
+
+    Raises:
+        HTTPException: 422 naming the first option and why.
+    """
+    keys = _option_keys(work)
+    table = ComparisonOptionJudgement
+    rows = list(work.db.scalars(
+        select(table).where(table.criterion_id == criterion.id, *matrix.agreed(table, work.comparison)).order_by(table.id)
+    ))
+    answers = [matrix.Judgement(str(row.preferred_id), str(row.other_id), row.strength) for row in rows]
+    reasoned = {str(option_id) for row in rows if row.rationale is not None for option_id in (row.preferred_id, row.other_id)}
+    found = matrix.summaries(work.db, work.comparison, keys, [criterion.id], cells=((), ()))
+    for key, score in matrix.judged_scores(keys, answers, work.comparison.scale_max)[0].items():
+        why = None if key in reasoned else _unreasoned(found.get((key, str(criterion.id))), matrix.CellInput(score))
+        if why is not None:
+            raise unprocessable(
+                f'Give a rationale with a judgement about "{audit_name(labels[uuid.UUID(key)])}" under '
+                f'"{audit_name(criterion.label)}", because {why}.'
+            )
 
 
 # --- reassessment -----------------------------------------------------------------------------------------------------
 
 
 def _marked(table: type[ComparisonScore] | type[ComparisonOptionJudgement], comparison: OptionsComparison) -> list[Any]:
-    """The conditions of the comparison's agreed values that carry the mark."""
+    """The conditions of the values that carry the mark and that the result uses: the agreed ones, and while scores are being
+    agreed the evaluators' of each cell, or criterion scored in pairs, with no agreed value."""
     criteria = select(ComparisonCriterion.id).where(ComparisonCriterion.comparison_id == comparison.id)
-    return [table.needs_reassessment_since.is_not(None), table.criterion_id.in_(criteria), *matrix.agreed(table, comparison)]
+    used: Any = and_(*matrix.agreed(table, comparison))
+    if _moderates(comparison) and not matrix.is_withheld(comparison):
+        other = aliased(ComparisonScore)
+        same = [other.criterion_id == table.criterion_id, other.evaluator_id.is_(None)]
+        if table is ComparisonScore:
+            same.append(other.option_id == ComparisonScore.option_id)
+        settled = exists().where(*same, or_(other.score.is_not(None), other.result.is_not(None)))
+        answer = aliased(ComparisonOptionJudgement)
+        judged = exists().where(answer.criterion_id == table.criterion_id, answer.evaluator_id.is_(None))
+        used = or_(used, and_(table.evaluator_id.in_(matrix.counted_evaluators(comparison)), ~settled, ~judged))
+    return [table.needs_reassessment_since.is_not(None), table.criterion_id.in_(criteria), used]
 
 
 def reassessment_count(db: Session, comparison: OptionsComparison) -> int:
-    """How many agreed scores and answers were given before a record they rest on changed; none while they are withheld."""
+    """How many scores and answers the result uses were given before a record they rest on changed; none while they are
+    withheld."""
     return sum(
         db.scalar(select(func.count()).select_from(table).where(*_marked(table, comparison))) or 0
         for table in (ComparisonScore, ComparisonOptionJudgement)
@@ -399,12 +569,13 @@ def on_artefact_changed(db: Session, change: ArtefactChange) -> None:
     }
     if not marked:
         return
-    # The number of values is left out, because it would disclose how far evaluators have scored while scores are withheld.
+    # The number of values is left out, and a comparison whose scores are sealed records nothing, because either would say that
+    # evaluators have scored.
     affected = set(db.scalars(  # query-order-ok: a set
         select(ComparisonCriterion.comparison_id).where(ComparisonCriterion.id.in_(marked))
     ))
     for comparison in sorted({c.id: c for c in comparisons_of(db, rows).values()}.values(), key=lambda c: str(c.id)):
-        if comparison.id in affected:
+        if comparison.id in affected and not matrix.is_withheld(comparison):
             log_event(
                 db, entity_type=COMPARISON_ARTEFACT_TYPE, entity_id=comparison.id, action="needs_reassessment",
                 actor_id=change.actor_id, project_id=comparison.project_id,

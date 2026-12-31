@@ -1,8 +1,8 @@
 """
 Module: modules.decisions.comparisons.part_export
 
-The options, evaluation criteria, weights, agreed scores, pairwise answers and named records of a comparison as part of its
-project bundle entry.
+The options, evaluation criteria, weights, scores, pairwise answers, evaluators and named records of a comparison as part of
+its project bundle entry.
 
 Responsibilities:
 - `export_parts`: the parts of many comparisons, in a number of statements that does not depend on how many there are.
@@ -14,7 +14,10 @@ Design decisions:
 - A named record travels as a reference that finds the copy this import made, or the organisation's own record. One that did
   not arrive is left out with a warning; an option keeps its name. A record deleted for good travels as its code.
 - The links are the bundle's own; a reference holds the link it made again, so the link still goes with it.
-- Evaluators' scores that are withheld stay out of the bundle, because a bundle can be read by people who may not read them.
+- While evaluators' scores are sealed, no score stays in the bundle, agreed ones included, and neither does who has submitted:
+  a bundle can be read by people who may not read them. The evaluators and what they are to score do travel.
+- An evaluator's scores sit in the evaluator's entry. A group that did not arrive is kept as a deleted group when it gave
+  scores, because they are part of the evidence, and is left out otherwise.
 - A bundle is untrusted: text is cut to its column, an address that is not a web address and a value the comparison could not
   hold are left out with a warning, and the server's ceilings apply.
 - The code of a named record is written for the project's own records only, for information.
@@ -27,7 +30,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from typing import Any, TypeVar
@@ -36,8 +39,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.code_rules import leading_code
-from app.models.assessment import CriterionKind, MandatoryResult, ScoreMethod, ValueBasis, ValueBasisMixin
-from app.models.enums import CORE_ARTEFACT_TYPES
+from app.models.assessment import CriterionKind, MandatoryResult, ScoreMethod, ScoringMode, ValueBasis, ValueBasisMixin
+from app.models.enums import CORE_ARTEFACT_TYPES, PrincipalType
 from app.models.file import FileAsset
 from app.models.organization import Organization
 from app.models.project import Project
@@ -47,6 +50,8 @@ from app.models.user import User
 from app.modules.decisions.comparisons import matrix
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
+    ComparisonEvaluator,
+    ComparisonEvaluatorCriterion,
     ComparisonFile,
     ComparisonOption,
     ComparisonOptionJudgement,
@@ -57,6 +62,7 @@ from app.modules.decisions.comparisons.models import (
 )
 from app.modules.decisions.comparisons.parts import check_criterion_count, check_option_count
 from app.modules.decisions.comparisons.references import LINK_NAMES, Role, record_label
+from app.modules.decisions.comparisons.submissions import check_evaluator_count
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE
 from app.modules.registry import (
     ArtefactSummary,
@@ -68,12 +74,15 @@ from app.services.bundle_common import BundleImportWarnings, UserResolver, expor
 from app.services.bundle_record_links import ReferenceLookup, reference_to, when_restored
 from app.services.external_references import check_web_url
 from app.services.link_graph import core_summaries
+from app.services.principals import principal_from_bundle, principal_to_bundle
 
 OPTIONS = "options"
 CRITERIA = "criteria"
 SCORES = "scores"
 WEIGHT_JUDGEMENTS = "weight_judgements"
 OPTION_JUDGEMENTS = "option_judgements"
+EVALUATORS = "evaluators"
+WITHHELD = "scores_withheld"
 
 _Choice = TypeVar("_Choice", bound=Enum)
 _LARGEST_WEIGHT = Decimal(1_000_000)
@@ -166,28 +175,41 @@ def export_parts(
     ))
     open_criteria = [c.id for c in criteria if c.comparison_id in set(readable)]
     scores = list(db.scalars(
-        select(ComparisonScore).where(ComparisonScore.criterion_id.in_(open_criteria), ComparisonScore.evaluator_id.is_(None))
+        select(ComparisonScore).where(ComparisonScore.criterion_id.in_(open_criteria))
         .order_by(ComparisonScore.created_at, ComparisonScore.id)
     ))
     answers = list(db.scalars(
         select(ComparisonOptionJudgement)
-        .where(ComparisonOptionJudgement.criterion_id.in_(open_criteria), ComparisonOptionJudgement.evaluator_id.is_(None))
+        .where(ComparisonOptionJudgement.criterion_id.in_(open_criteria))
         .order_by(ComparisonOptionJudgement.created_at, ComparisonOptionJudgement.id)
     ))
     weight_answers = list(db.scalars(
         select(ComparisonWeightJudgement).where(ComparisonWeightJudgement.preferred_id.in_([c.id for c in criteria]))
         .order_by(ComparisonWeightJudgement.created_at, ComparisonWeightJudgement.id)
     ))
+    evaluators = list(db.scalars(
+        select(ComparisonEvaluator).where(ComparisonEvaluator.comparison_id.in_(ids))
+        .order_by(ComparisonEvaluator.comparison_id, ComparisonEvaluator.created_at, ComparisonEvaluator.id)
+    ))
+    chosen: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for evaluator_id, criterion_id in db.execute(  # query-order-ok: a map of sets
+        select(ComparisonEvaluatorCriterion.evaluator_id, ComparisonEvaluatorCriterion.criterion_id)
+        .where(ComparisonEvaluatorCriterion.evaluator_id.in_([e.id for e in evaluators]))
+    ).tuples():
+        chosen.setdefault(evaluator_id, set()).add(criterion_id)
     valued: list[ValueBasisMixin] = [*criteria, *scores, *answers, *weight_answers]
     people = {user_id for row in valued for user_id in (row.recorded_by_id, row.confirmed_by_id) if user_id is not None}
+    people |= {e.submitted_by_id for e in evaluators if e.submitted_by_id is not None}
     # query-order-ok: a map
     emails = {i: e for i, e in db.execute(select(User.id, User.email).where(User.id.in_(people))).tuples()} if people else {}
     references = _References(db, project, ids)
     prime_file_links(db, ComparisonFile, "option_id", [o.id for o in options])
 
     found: dict[uuid.UUID, dict[str, Any]] = {
-        i: {OPTIONS: [], CRITERIA: [], SCORES: [], WEIGHT_JUDGEMENTS: [], OPTION_JUDGEMENTS: []} for i in ids
+        i: {OPTIONS: [], CRITERIA: [], SCORES: [], WEIGHT_JUDGEMENTS: [], OPTION_JUDGEMENTS: [], EVALUATORS: []} for i in ids
     }
+    for comparison_id in set(ids) - set(readable):
+        found[comparison_id][WITHHELD] = True
     place: dict[uuid.UUID, tuple[uuid.UUID, int]] = {}
 
     def put(comparison_id: uuid.UUID, key: str, entry: dict[str, Any], part_id: uuid.UUID | None = None) -> None:
@@ -218,9 +240,27 @@ def export_parts(
             "importance_rank": criterion.importance_rank, "lowest_meaning": criterion.lowest_meaning,
             "highest_meaning": criterion.highest_meaning, "sources": references.of(criterion.id), **basis(criterion),
         }, criterion.id)
+    given: dict[uuid.UUID, dict[str, list[dict[str, Any]]]] = {}
+    for evaluator in evaluators:
+        given[evaluator.id] = {SCORES: [], OPTION_JUDGEMENTS: []}
+        readable_here = evaluator.comparison_id in set(readable)
+        put(evaluator.comparison_id, EVALUATORS, {
+            "evaluator": principal_to_bundle(db, evaluator.evaluator_type, evaluator.evaluator_id) or {"type": evaluator.evaluator_type},
+            "criteria": None if evaluator.all_criteria else sorted(place[c][1] for c in chosen.get(evaluator.id, ())),
+            "limited": None if evaluator.all_criteria else True,
+            "submitted_at": _text(evaluator.submitted_at) if readable_here else None,
+            "submitted_by_email": emails.get(evaluator.submitted_by_id) if readable_here and evaluator.submitted_by_id else None,
+            "withdrawn_at": _text(evaluator.withdrawn_at), "withdrawn_reason": evaluator.withdrawn_reason,
+        })
+        found[evaluator.comparison_id][EVALUATORS][-1].update(given[evaluator.id])
+
+    def give(row: ComparisonScore | ComparisonOptionJudgement, comparison_id: uuid.UUID, key: str, entry: dict[str, Any]) -> None:
+        """Puts a value with the agreed ones, or in its evaluator's entry."""
+        (found[comparison_id] if row.evaluator_id is None else given[row.evaluator_id])[key].append(_filled(entry))
+
     for score in scores:
         comparison_id, criterion_at = place[score.criterion_id]
-        put(comparison_id, SCORES, {
+        give(score, comparison_id, SCORES, {
             "option": place[score.option_id][1], "criterion": criterion_at, "score": _text(score.score),
             "result": score.result.value if score.result else None, "rationale": score.rationale,
             "needs_reassessment_since": _text(score.needs_reassessment_since), "evidence": references.of(score.id), **basis(score),
@@ -233,7 +273,7 @@ def export_parts(
         })
     for answer in answers:
         comparison_id, criterion_at = place[answer.criterion_id]
-        put(comparison_id, OPTION_JUDGEMENTS, {
+        give(answer, comparison_id, OPTION_JUDGEMENTS, {
             "criterion": criterion_at, "preferred": place[answer.preferred_id][1], "other": place[answer.other_id][1],
             "strength": answer.strength, "rationale": answer.rationale,
             "needs_reassessment_since": _text(answer.needs_reassessment_since), **basis(answer),
@@ -243,7 +283,16 @@ def export_parts(
 
 def reset_parts(entry: dict[str, Any]) -> None:
     """Takes out of a comparison's entry what belongs to the template's own history: which options were recommended, the marks
-    for reassessment, and who recorded and confirmed each value."""
+    for reassessment, who recorded and confirmed each value, and every score of an independent scoring. Its evaluators stay, with
+    nothing submitted; those of a comparison that is scored directly are history and go."""
+    entry.pop(WITHHELD, None)
+    independent = entry.get("scoring_mode") == ScoringMode.INDEPENDENT.value
+    if independent:
+        entry[SCORES], entry[OPTION_JUDGEMENTS] = [], []
+    entry[EVALUATORS] = [
+        {key: value for key, value in evaluator.items() if key in ("evaluator", "criteria", "limited")}
+        for evaluator in entry.get(EVALUATORS) or [] if independent and not evaluator.get("withdrawn_at")
+    ]
     for option in entry.get(OPTIONS) or []:
         option.pop("is_recommended", None)
     for key in (CRITERIA, SCORES, WEIGHT_JUDGEMENTS, OPTION_JUDGEMENTS):
@@ -334,7 +383,7 @@ class PartImport:
             context: Prefix for warnings.
 
         Raises:
-            HTTPException: 422 when it holds more options or criteria than this server allows.
+            HTTPException: 422 when it holds more options, criteria or evaluators than this server allows.
         """
         criteria_in, options_in = _entries(entry, CRITERIA), _entries(entry, OPTIONS)
         criteria = [self._criterion(comparison, found, n, context) for n, found in enumerate(criteria_in)]
@@ -356,6 +405,11 @@ class PartImport:
             self._name(comparison, Role.SOURCE, criterion.id, found.get("sources"))
         lost = self._scores(comparison, entry, criteria, option_ids, context)
         lost += self._judgements(entry, criteria, criterion_ids, option_ids, context)
+        lost += self._evaluators(comparison, entry, criteria, option_ids, context)
+        if entry.get(WITHHELD) is True:
+            self.warnings.add(
+                f"{context}: the scores were withheld when the bundle was made and are not in it, so they have to be given again."
+            )
         self.db.flush()
         if lost:
             subject = "1 score or judgement was" if lost == 1 else f"{lost} scores or judgements were"
@@ -400,9 +454,11 @@ class PartImport:
 
     def _scores(
         self, comparison: OptionsComparison, entry: Mapping[str, Any], criteria: Sequence[ComparisonCriterion],
-        option_ids: Sequence[uuid.UUID], context: str,
+        option_ids: Sequence[uuid.UUID], context: str, evaluator_id: uuid.UUID | None = None,
+        only: Collection[uuid.UUID] | None = None,
     ) -> int:
-        """Writes the scores; returns how many the comparison could not hold."""
+        """Writes the agreed scores, or an evaluator's under the criteria `only`; returns how many the comparison could not
+        hold."""
         by_id = {c.id: c for c in criteria}
         criterion_ids = list(by_id)
         cells: set[tuple[uuid.UUID, uuid.UUID]] = set()
@@ -410,18 +466,22 @@ class PartImport:
         named: list[tuple[uuid.UUID, Any]] = []
         for found in _entries(entry, SCORES):
             option_id, criterion_id = _at(option_ids, found.get("option")), _at(criterion_ids, found.get("criterion"))
-            if option_id is None or criterion_id is None or (option_id, criterion_id) in cells:
+            if (
+                option_id is None or criterion_id is None or (option_id, criterion_id) in cells
+                or (only is not None and criterion_id not in only)
+            ):
                 lost += 1
                 continue
             criterion = by_id[criterion_id]
             mandatory = criterion.kind is CriterionKind.MANDATORY
             score = None if mandatory else _number(found.get("score"))
-            if matrix.scored_in_pairs(criterion) or (score is not None and not comparison.scale_min <= score <= comparison.scale_max):
+            derived = evaluator_id is not None and matrix.scored_in_pairs(criterion)
+            if derived or (score is not None and not comparison.scale_min <= score <= comparison.scale_max):
                 lost += 1
                 continue
             cells.add((option_id, criterion_id))
             row = ComparisonScore(
-                id=uuid.uuid4(), option_id=option_id, criterion_id=criterion_id, score=score,
+                id=uuid.uuid4(), option_id=option_id, criterion_id=criterion_id, evaluator_id=evaluator_id, score=score,
                 result=_choice(MandatoryResult, found.get("result"), MandatoryResult.NOT_ASSESSED)
                 if mandatory and found.get("result") else None,
                 rationale=found.get("rationale") or None, needs_reassessment_since=_instant(found.get("needs_reassessment_since")),
@@ -436,16 +496,18 @@ class PartImport:
 
     def _judgements(
         self, entry: Mapping[str, Any], criteria: Sequence[ComparisonCriterion], criterion_ids: Sequence[uuid.UUID],
-        option_ids: Sequence[uuid.UUID], context: str,
+        option_ids: Sequence[uuid.UUID], context: str, evaluator_id: uuid.UUID | None = None,
     ) -> int:
-        """Writes the pairwise answers; returns how many the comparison could not hold."""
+        """Writes the agreed pairwise answers, or an evaluator's about the options; returns how many the comparison could not hold.
+        `criteria` are those that may be answered about."""
         lost = 0
         pairs: set[tuple[uuid.UUID | None, frozenset[uuid.UUID]]] = set()
         in_pairs = {c.id for c in criteria if matrix.scored_in_pairs(c)}
-        listed = [(None, criterion_ids, found) for found in _entries(entry, WEIGHT_JUDGEMENTS)] + [
+        about_weights = _entries(entry, WEIGHT_JUDGEMENTS) if evaluator_id is None else []
+        listed = [(None, criterion_ids, found) for found in about_weights] + [
             (_at(criterion_ids, found.get("criterion")), option_ids, found) for found in _entries(entry, OPTION_JUDGEMENTS)
         ]
-        weights = len(_entries(entry, WEIGHT_JUDGEMENTS))
+        weights = len(about_weights)
         for n, (criterion_id, items, found) in enumerate(listed):
             preferred, other, strength = _at(items, found.get("preferred")), _at(items, found.get("other")), found.get("strength")
             key = (criterion_id, frozenset(i for i in (preferred, other) if i is not None))
@@ -464,8 +526,66 @@ class PartImport:
                 self.db.add(ComparisonWeightJudgement(**values))
             else:
                 self.db.add(ComparisonOptionJudgement(
-                    **values, criterion_id=criterion_id, needs_reassessment_since=_instant(found.get("needs_reassessment_since")),
+                    **values, criterion_id=criterion_id, evaluator_id=evaluator_id,
+                    needs_reassessment_since=_instant(found.get("needs_reassessment_since")),
                 ))
+        return lost
+
+    def _evaluators(
+        self, comparison: OptionsComparison, entry: Mapping[str, Any], criteria: Sequence[ComparisonCriterion],
+        option_ids: Sequence[uuid.UUID], context: str,
+    ) -> int:
+        """Writes the evaluators with their scores; returns how many scores the comparison could not hold. Scores and submissions
+        of a comparison whose scores are sealed are never read from a bundle."""
+        listed = _entries(entry, EVALUATORS)
+        check_evaluator_count(len(listed))
+        sealed = matrix.is_withheld(comparison)
+        criterion_ids = [c.id for c in criteria]
+        present: set[tuple[str, uuid.UUID]] = set()
+        now = datetime.now(UTC)
+        lost = 0
+        for n, found in enumerate(listed):
+            named = found.get("evaluator")
+            has_scores = not sealed and bool(_entries(found, SCORES) or _entries(found, OPTION_JUDGEMENTS))
+            ref, warning = principal_from_bundle(
+                self.db, named if isinstance(named, dict) and len(named) > 1 else None, organization_id=self.project.organization_id,
+                project_id=self.project.id, fallback_user_id=self.current_user.id, required=False, users=self.users,
+                user_cache=self.users.principal_user_cache, context=f"{context} evaluator",
+            )
+            if warning:
+                self.warnings.add(warning)
+            if ref is not None:
+                key = (ref.type.value, ref.id)
+            elif has_scores:
+                kind = named.get("type") if isinstance(named, dict) else None
+                key = (_choice(PrincipalType, kind, PrincipalType.ORG_GROUP).value, uuid.uuid4())
+            else:
+                continue
+            if key in present:
+                self.warnings.add(f"{context}: an evaluator who is listed twice was left out.")
+                continue
+            present.add(key)
+            limited = found.get("limited") is True
+            places = found.get("criteria")
+            chosen = {c for p in places if (c := _at(criterion_ids, p)) is not None} if limited and isinstance(places, list) else set()
+            evaluator = ComparisonEvaluator(
+                id=uuid.uuid4(), comparison_id=comparison.id, evaluator_type=key[0], evaluator_id=key[1], all_criteria=not limited,
+                submitted_at=None if sealed else _instant(found.get("submitted_at")),
+                submitted_by_id=None if sealed else self.users.resolve(
+                    found.get("submitted_by_email"), required=False, context=f"{context} submitted by",
+                ),
+                withdrawn_at=_instant(found.get("withdrawn_at")), withdrawn_reason=_short(found.get("withdrawn_reason"), 500),
+                created_at=now + timedelta(microseconds=n), updated_at=now,
+            )
+            self.db.add(evaluator)
+            self.db.flush()
+            self.db.add_all([ComparisonEvaluatorCriterion(evaluator_id=evaluator.id, criterion_id=c) for c in chosen])
+            if has_scores:
+                scored = [c for c in criteria if not limited or c.id in chosen]
+                lost += self._scores(
+                    comparison, found, criteria, option_ids, context, evaluator.id, {c.id for c in scored},
+                )
+                lost += self._judgements(found, scored, criterion_ids, option_ids, context, evaluator.id)
         return lost
 
     # --- named records ------------------------------------------------------------------------------------------------

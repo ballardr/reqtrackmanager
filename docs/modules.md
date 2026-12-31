@@ -5279,10 +5279,11 @@ A module that scores items against criteria builds its own tables from core part
 
 - The module declares the keys to its record, items, criteria and evaluators; the mixins name none of them.
 - A cell is unique for each evaluator, with nulls treated as equal; no evaluator means the agreed score.
-- **Every read of scores or option judgements applies `readable_scores`.** While scores are sealed it matches only the reader's own evaluators, so a sealed score never leaves the database.
+- **Every read of scores or option judgements applies `readable_scores`.** While scores are sealed it matches only the reader's own evaluators, so a sealed score never leaves the database. Once they are open, `reads_others` says whether the reader gets individual evaluators' scores or only the agreed ones and what is calculated from them.
+- **A sealed assessment says the same thing whether or not anyone has scored.** A refusal, notice, version number, audit event or link that differs once a score exists discloses it. A write by an evaluator leaves the record's version alone, its event names the evaluator only, and evidence they name makes no link.
 - `ReassessmentMixin` holds the mark set by `on_artefact_changed` when a record a value rests on changes.
 - `add_links` leaves out a link that a rule refuses and reports it; the record stays named. `remove_links` removes only links the caller made.
-- `ASSESSMENT_MAX_ITEMS` and `ASSESSMENT_MAX_CRITERIA` are read at each change and each import; the message names the setting.
+- `ASSESSMENT_MAX_ITEMS`, `ASSESSMENT_MAX_CRITERIA` and `ASSESSMENT_MAX_EVALUATORS` are read at each change and each import; the message names the setting.
 - Files of a part share the record's file table: pass `only=` to `export_file_links` and `prime_file_links`, and `columns=` to `import_file_links`.
 - An item with a missing value is incomplete and has no rank; a failed mandatory criterion rules it out whatever its total.
 

@@ -177,15 +177,17 @@ def test_deleting_a_part_takes_what_depends_on_it(matrix):
         assert matrix.count(part) == 0, part.__name__
 
 
-def test_a_sealed_read_returns_only_the_readers_own_scores(matrix):
+def test_a_read_returns_what_the_stage_and_the_reader_allow(matrix):
     agreed = matrix.add(matrix.score(score=Decimal(3), recorded_at=datetime.now(UTC)))
     mine = matrix.add(matrix.score(matrix.mine, score=Decimal(2)))
     theirs = matrix.add(matrix.score(matrix.theirs, score=Decimal(5)))
 
-    def read(*, sealed: bool, own: list[uuid.UUID]) -> set[uuid.UUID]:
-        condition = readable_scores(ComparisonScore.evaluator_id, sealed=sealed, own_evaluator_ids=own)
+    def read(*, sealed: bool, own: list[uuid.UUID], others: bool = True) -> set[uuid.UUID]:
+        condition = readable_scores(ComparisonScore.evaluator_id, sealed=sealed, own_evaluator_ids=own, reads_others=others)
         return set(matrix.db.scalars(select(ComparisonScore.id).where(condition)))  # query-order-ok: compared as a set
 
     assert read(sealed=True, own=[matrix.mine.id]) == {mine.id}
     assert read(sealed=True, own=[]) == set()
     assert read(sealed=False, own=[]) == {agreed.id, mine.id, theirs.id}
+    assert read(sealed=False, own=[matrix.mine.id], others=False) == {agreed.id, mine.id}
+    assert read(sealed=False, own=[], others=False) == {agreed.id}

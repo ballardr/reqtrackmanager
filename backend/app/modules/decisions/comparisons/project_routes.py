@@ -6,7 +6,7 @@ The project API of options comparisons: the records, their moves, their files, t
 Responsibilities:
 - `/comparisons`: list, create, read and edit; start, conclude, approve, return and reopen; attached files.
 - `/comparison-types`: the project's view of the type list, through the shared registrar.
-- `/comparison-settings`: whether a Concluded comparison counts as approved.
+- `/comparison-settings`: whether a Concluded comparison counts as approved, and who moderates independent scores.
 
 Design decisions:
 - Every route answers 404 while the Options comparisons part is off for the project; Decisions may be off.
@@ -33,7 +33,7 @@ from app.models.enums import PrincipalType
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.comparisons import attachments, edits, service
-from app.modules.decisions.comparisons.configuration_settings import CONCLUDED_COUNTS_KEY
+from app.modules.decisions.comparisons.configuration_settings import SETTING_KEYS
 from app.modules.decisions.comparisons.enums import ComparisonStatus
 from app.modules.decisions.comparisons.models import OptionsComparison
 from app.modules.decisions.comparisons.schemas import (
@@ -104,7 +104,9 @@ def comparisons_out(db: Session, project_id: UUID, comparisons: Sequence[Options
             allowed_next_statuses=moves[c.status], owner=labels[(c.owner_type, c.owner_id)],
             moderator=label_of(labels, c.moderator_type, c.moderator_id), due_date=c.due_date,
             is_overdue=edits.is_overdue(c, today), scale_min=c.scale_min, scale_max=c.scale_max,
-            weighting_method=c.weighting_method, scoring_mode=c.scoring_mode, summary=c.summary, recommendation=c.recommendation,
+            weighting_method=c.weighting_method, scoring_mode=c.scoring_mode, spread_threshold=c.spread_threshold,
+            scoring_opened_at=c.scoring_opened_at, scoring_opened_reason=c.scoring_opened_reason,
+            rescored_after_opening=c.rescored_after_opening, summary=c.summary, recommendation=c.recommendation,
             concluded_at=c.concluded_at, concluded_by_id=c.concluded_by_id, concluded_by_name=person(c.concluded_by_id),
             approved_at=c.approved_at, approved_by_id=c.approved_by_id, approved_by_name=person(c.approved_by_id),
             approval_comment=c.approval_comment, status_reason=c.status_reason, creator_id=c.creator_id,
@@ -347,15 +349,18 @@ def remove_comparison_file(
 
 
 def _settings_out(db: Session, project_id: UUID) -> ComparisonSettingsOut:
-    found = service.resolve_concluded_counts(db, project_id)
+    found = service.resolve_settings(db, project_id)
+    counts, moderation = found.concluded_counts_as_approved, found.moderation_by
     return ComparisonSettingsOut(
-        concluded_counts_as_approved=found.value, source=found.source, own_concluded_counts_as_approved=found.own,
+        concluded_counts_as_approved=counts.value, concluded_counts_as_approved_source=counts.source,
+        own_concluded_counts_as_approved=counts.own, moderation_by=moderation.value, moderation_by_source=moderation.source,
+        own_moderation_by=moderation.own,
     )
 
 
 @router.get("/comparison-settings", response_model=ComparisonSettingsOut)
 def get_comparison_settings(project_id: UUID, _: User = Depends(require_view), db: Session = Depends(get_db)):
-    """What the project has chosen for its comparisons, and where the value in effect comes from."""
+    """What applies to the project's comparisons, where each value comes from, and what the project has chosen itself."""
     return _settings_out(db, project_id)
 
 
@@ -364,9 +369,12 @@ def update_comparison_settings(
     project_id: UUID, payload: ComparisonSettingsUpdate, current_user: User = Depends(require_view),
     project: Project = Depends(require_project_manage), db: Session = Depends(get_db),
 ):
-    """Sets whether a Concluded comparison counts as approved, or clears the choice (null) so the project follows its
-    parent. Needs the right to manage the project. 409 when a governance profile locks the setting."""
-    service.set_concluded_counts(db, project, payload.concluded_counts_as_approved, actor_id=current_user.id)
-    configuration_enforcement.require_locked_values_held(db, project, CONCLUDED_COUNTS_KEY)
+    """Sets the project's own choices. Null removes one, so the project follows its parent project and then the organisation;
+    a setting left out is kept. Needs the right to manage the project. 409 when a governance profile locks the setting."""
+    choices = payload.choices()
+    service.set_settings(db, project, choices, actor_id=current_user.id)
+    for name in sorted(choices):
+        configuration_enforcement.require_locked_values_held(db, project, SETTING_KEYS[name])
+    configuration_enforcement.sync_project_tree(db, project, actor=current_user)
     db.commit()
     return _settings_out(db, project_id)

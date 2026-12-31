@@ -5,12 +5,14 @@ The options comparison settings a governance profile can require, apply or lock
 (`ModuleDefinition.configuration_settings`), and what a project reads through its configuration.
 
 Responsibilities:
-- `CONFIGURATION_SETTINGS`: which comparisons count as approved where a rule asks for an approved record.
+- `CONFIGURATION_SETTINGS`: which comparisons count as approved where a rule asks for an approved record, and who moderates
+  independent scores.
 - `CONFIGURATION_SECTIONS`: the comparison types in effect in the project.
 
 Design decisions:
 - The values are ordered from the weakest to the strictest, so a project that accepts only approved comparisons meets a
-  profile that allows both, and of two profiles the one asking for approval wins.
+  profile that allows both, and of two profiles the one asking for approval wins. Moderation by the moderator only is stricter
+  than by everyone who may edit.
 
 Dependencies: `service`, `modules.seams`.
 """
@@ -26,16 +28,23 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.modules.decisions.comparisons import service
+from app.modules.decisions.comparisons.enums import ModerationBy
 from app.modules.decisions.service import COMPARISON_SUBCOMPONENT_KEY, DECISIONS_MODULE_KEY
 from app.modules.seams import ConfigurationScope, ConfigurationSection, ProjectConfigurationSetting, SettingChoice
 from app.schemas.type_vocabulary import EffectiveTypeOut
 
 _SETTING = "comparisons_counted_as_approved"
-#: The setting's key in the registry, which the settings route names when it checks a lock.
-CONCLUDED_COUNTS_KEY = f"{DECISIONS_MODULE_KEY}:{_SETTING}"
 
 _CONCLUDED = "concluded_or_approved"
 _APPROVED = "approved_only"
+
+
+_MODERATION = "comparison_moderation_by"
+#: The registry keys of the settings, by the name each has in the settings API, for the check of a lock.
+SETTING_KEYS = {
+    "concluded_counts_as_approved": f"{DECISIONS_MODULE_KEY}:{_SETTING}",
+    "moderation_by": f"{DECISIONS_MODULE_KEY}:{_MODERATION}",
+}
 
 
 def _choices(db: Session, organization_id: uuid.UUID) -> Sequence[SettingChoice]:
@@ -47,7 +56,22 @@ def _read(db: Session, project: Project) -> str:
 
 
 def _write(db: Session, project: Project, value: Any, actor_id: uuid.UUID | None) -> None:
-    service.set_concluded_counts(db, project, value == _CONCLUDED, actor_id=actor_id)
+    service.set_settings(db, project, {"concluded_counts_as_approved": value == _CONCLUDED}, actor_id=actor_id)
+
+
+def _moderation_choices(db: Session, organization_id: uuid.UUID) -> Sequence[SettingChoice]:
+    return [
+        SettingChoice(ModerationBy.EDITORS.value, "Moderator, owner and Comparison Leads"),
+        SettingChoice(ModerationBy.MODERATOR.value, "Moderator only"),
+    ]
+
+
+def _read_moderation(db: Session, project: Project) -> str:
+    return service.resolve_settings(db, project.id).moderation_by.value.value
+
+
+def _write_moderation(db: Session, project: Project, value: Any, actor_id: uuid.UUID | None) -> None:
+    service.set_settings(db, project, {"moderation_by": ModerationBy(value)}, actor_id=actor_id)
 
 
 CONFIGURATION_SETTINGS: tuple[ProjectConfigurationSetting, ...] = (
@@ -57,6 +81,15 @@ CONFIGURATION_SETTINGS: tuple[ProjectConfigurationSetting, ...] = (
             "Which options comparisons meet a rule that asks for an approved record: only Approved ones, or Concluded ones as well."
         ),
         value_type="choice", ordered=True, read=_read, write=_write, choices=_choices, sub_component=COMPARISON_SUBCOMPONENT_KEY,
+    ),
+    ProjectConfigurationSetting(
+        key=_MODERATION, name="Moderation of options comparisons",
+        description=(
+            "Who may open the evaluators' scores of an options comparison and record the agreed scores: everyone who may edit it, "
+            "or its moderator only. Where no moderator is named, the owner is the moderator."
+        ),
+        value_type="choice", ordered=True, read=_read_moderation, write=_write_moderation, choices=_moderation_choices,
+        sub_component=COMPARISON_SUBCOMPONENT_KEY,
     ),
 )
 
