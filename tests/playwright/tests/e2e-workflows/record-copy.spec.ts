@@ -106,24 +106,39 @@ test.describe("copy a record", () => {
     expect(list.map((cr) => cr.requirement_id).sort()).toEqual([first.id, second.id].sort());
   });
 
-  test("a stakeholder who may not create requirements sees no Copy row", async ({ page }) => {
+  test("a stakeholder may copy a requirement and a plain member sees no Copy row", async ({ page }) => {
     const project = await createDisposableProject(page.request, PERSONAS.orgAdminAlphaBeta.email, "E2E Copy Denied");
     const created = await page.request.post(`${API}/projects/${project.projectId}/requirements`, {
       headers: project.headers,
       data: { name: `E2E Copy denied ${Date.now()}`, component_id: project.components[0].id, category_id: project.categories[0].id },
     });
+    expect(created.ok(), await created.text()).toBeTruthy();
     const requirementId: string = (await created.json()).id;
     const users: { user_id: string; email: string }[] = await (
       await page.request.get(`${API}/orgs/${project.organizationId}/users`, { headers: project.headers })
     ).json();
-    const stakeholder = users.find((u) => u.email === PERSONAS.stakeholderAlpha.email)!;
-    await page.request.post(`${API}/projects/${project.projectId}/roles`, {
-      headers: project.headers, data: { user_id: stakeholder.user_id, role: "stakeholder" },
-    });
+    const person = users.find((u) => u.email === PERSONAS.stakeholderAlpha.email)!;
+    const roles = `${API}/projects/${project.projectId}/roles`;
+    const grant = async (role: string) => {
+      const granted = await page.request.post(roles, { headers: project.headers, data: { user_id: person.user_id, role } });
+      expect(granted.ok(), await granted.text()).toBeTruthy();
+    };
+    const copyRow = page.getByRole("menu", { name: "Requirement actions" }).getByRole("menuitem", { name: "Copy", exact: true });
+    const openMenu = () => page.getByRole("button", { name: "Requirement actions" }).click();
 
+    await grant("member");
     await loginAs(page, PERSONAS.stakeholderAlpha.email);
+    // The row is drawn once the page's combined read says the person may copy, so its absence means something only after that.
+    const panels = page.waitForResponse((response) => response.url().endsWith(`/requirement/${requirementId}/page-panels`));
     await page.goto(`/projects/${project.projectId}/requirements/${requirementId}`);
-    await page.getByRole("button", { name: "Requirement actions" }).click();
-    await expect(page.getByRole("menu", { name: "Requirement actions" }).getByRole("menuitem", { name: "Copy", exact: true })).toHaveCount(0);
+    const read: { parts: { path: string; body: { can_copy?: boolean } }[] } = await (await panels).json();
+    expect(read.parts.find((part) => part.path.endsWith("/records/requirement/columns"))?.body.can_copy).toBe(false);
+    await openMenu();
+    await expect(copyRow).toHaveCount(0);
+
+    await grant("stakeholder");
+    await page.reload();
+    await openMenu();
+    await expect(copyRow).toBeVisible();
   });
 });

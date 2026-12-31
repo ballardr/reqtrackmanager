@@ -258,8 +258,11 @@ const SHARED_READ_MS = 100;
 /** Reads that have just started, by path. A write empties it when it starts and when it ends. */
 const sharedReads = new Map<string, Promise<Response>>();
 
-/** Forgets every answer kept for a later read: the shared reads and the parts of combined reads. */
-function dropKeptReads(): void {
+/**
+ * Forgets every answer kept for a later read: the shared reads and the parts of combined reads, arrived or on their way.
+ * Writes and session changes do this themselves; a listener told of a change by other means calls it before it reads again.
+ */
+export function dropKeptReads(): void {
   sharedReads.clear();
   clearPrimedReads();
 }

@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 
+import { dropKeptReads } from "../api/client";
 import { reportRunsApi, type ReportRun } from "../api/reports";
 import { useLatest } from "./useLatest";
 
@@ -44,7 +45,11 @@ export function useActiveReportRuns(): { runs: ReportRun[]; reload: () => void }
   }, [busy, latestReload]);
 
   useEffect(() => {
-    const onQueued = () => latestReload.current();
+    const onQueued = () => {
+      // The page's combined read may still be on its way with an answer from before the run was queued.
+      dropKeptReads();
+      latestReload.current();
+    };
     window.addEventListener(REPORT_RUN_QUEUED_EVENT, onQueued);
     return () => window.removeEventListener(REPORT_RUN_QUEUED_EVENT, onQueued);
   }, [latestReload]);

@@ -1434,7 +1434,7 @@ function ProjectAdminSettings() {
           <div key={s.id} className="stack" data-reorder-row="" style={{ borderBottom: "1px solid var(--color-border)", paddingBottom: "var(--space-3)" }}>
             <div className="row" style={{ justifyContent: "space-between" }}>
               <div className="row">
-                <ReorderGrip id={s.id} />
+                <ReorderGrip id={s.id} size="md" />
                 <InlineTextInput
                   maxWidth={220} value={nameEdit} ariaLabel={`${strings.admin.name}: ${s.name}`}
                   onChange={(next) => setStageNameEdits((m) => ({ ...m, [s.id]: next }))}

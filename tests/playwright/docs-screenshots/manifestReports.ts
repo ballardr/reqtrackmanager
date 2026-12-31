@@ -63,7 +63,7 @@ const setupRow = async (ctx: Ctx, name: string): Promise<Locator> => {
 const openLayout = async (ctx: Ctx, name: string, where?: "project" | "organisation"): Promise<void> => {
   await openSetup(ctx, where);
   const row = await setupRow(ctx, name);
-  await row.getByRole("button", { name: new RegExp(`^${name.replace(/[()]/g, "\\$&")}`) }).click();
+  await row.getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).click();
   await ctx.settle();
 };
 

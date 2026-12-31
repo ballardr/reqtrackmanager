@@ -378,6 +378,7 @@ def fake_docker(tmp_path):
     )
     script.chmod(0o755)
     env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "DEMO_PROMETHEUS_URL": "http://127.0.0.1:1"}
+    env["DEMO_SECRETS_FILE"] = str(tmp_path / "secrets.env")
     return log, env
 
 

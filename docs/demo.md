@@ -73,6 +73,7 @@ Each option defaults from the environment variable shown.
 | `DEMO_RESET_AT`, `DEMO_RESET_TZ`, `DEMO_ROTATE_PASSWORDS`, `DEMO_ALLOW_UPLOADS`, `DEMO_CONFIRM_DATABASE` | Compose (`demo-scheduler`) | Passed to the scheduler (defaults `00:00`, `UTC`, off, off, empty). |
 | `DEMO_RESET_AT`, `DEMO_RESET_TZ` | `demo.sh` | When set, passed to the run so the sign-in details and the warning state the next reset. Must equal the host timer's time and zone. |
 | `IMAGE_TAG`, `GHCR_IMAGE_PREFIX` | `demo.sh --pull` | The published image tag (default `latest`, the tip of `main`; a version or commit SHA pins) and registry prefix (default `ghcr.io/ballardr/reqtrackmanager`). |
+| `DEMO_SECRETS_FILE` | `demo.sh` | Absolute path of the generated secrets file (default `tests/container/.demo-secrets.env`), for a checkout that cannot be written to. Keep it outside version control. |
 | `DEMO_HOST_STATE_DIR` | `demo.sh --pull` | Holds the host-side lock (default `${XDG_STATE_HOME:-~/.local/state}/reqtrack-demo`). |
 
 Exit status: `0` done, `1` failed, `2` refused or invalid options, `75` another run holds the lock.

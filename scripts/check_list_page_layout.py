@@ -75,7 +75,7 @@ TILES = re.compile(r"<(RecordList|RecordTileView|TileGrid|RecordListView|SymbolL
 # A card's opening tag, then at most plain wrappers and one condition, then a table.
 CARD_AROUND_TABLE = re.compile(
     r"""<(?:div|section)\b[^<>]*className=(?:"[^"]*(?<![\w-])card(?![\w-])[^"]*"|\{[^{}]*(?<![\w-])card(?![\w-])[^{}]*\})[^<>]*>"""
-    r"""(?:\s|<(?:div|section)\b[^<>]*>|\{[^{}]*(?:&&|\?)\s*\(?)*"""
+    r"""(?:\s|<(?:div|section)\b[^<>]*>|\{[^{}]*(?:&&|\?)(?:\s*\()?)*"""
     r"""<(?:table|DirectoryTable|RecordList|RecordListView|FilesTable|OrgResourcesTable|FilteredRows)\b"""
 )
 

@@ -29382,3 +29382,23 @@ The four corrected files ran five times with three workers: 64 of 65 passed, and
 ### Open
 
 - **The pull request cannot be merged until Pillow 13.1.0 is pinned.** The rules of `main` require "Dependency vulnerability scan", and its failure also stops the required image job. The ruleset has no bypass.
+
+## Pull request 83: pipeline failures after the local CI review (2026-12-31)
+
+The first pipeline run of the branch failed in more places than the expected Pillow finding, although Phase 24 had passed every job locally. **Decided by: Agent** unless stated. No migration.
+
+| Failure | Cause | Why the local run passed | Remedy |
+| --- | --- | --- | --- |
+| 28 tests of `test_demo_https.py`, `test_demo_images.py` and `test_demo_metrics.py` | `scripts/demo.sh` writes its generated secrets into `tests/container/`, and CI mounts the checkout read-only | The git-ignored secrets file already existed, so nothing was written | `DEMO_SECRETS_FILE` names another file; the tests use a temporary one, and one test checks its contents, mode 600 and reuse |
+| Two stories of `ProjectAdminPage` (stages) | The drag handle was 28px beside a 36px actions button | Storybook ran on macOS, where the check passes; the CI image reproduces both failures | The handle is `size="md"`, as the style guide requires for neighbours |
+| `custom-report-background-run.spec.ts`, top bar indicator, all three attempts | A queued event that arrived while the page's combined read was on its way was answered from that read, so the report did not appear until the next poll, 60 seconds later | Timing | The indicator drops kept reads before it reads again (`dropKeptReads`); a story holds the combined read back and fails without the call |
+| `record-copy.spec.ts`, stakeholder sees no Copy row, passed on retry | The test was wrong: a stakeholder may add requirements, so Copy is correct. It passed only when it looked before the permission had loaded | Timing | A plain member sees no Copy row, checked after the permission is read; a stakeholder sees it |
+| CodeQL: inefficient regular expression in `check_list_page_layout.py`; incomplete escaping in `manifestReports.ts` | White space could match in two ways; only parentheses were escaped | CodeQL was not run locally | One way to match; every special character is escaped |
+| CodeQL: `py/path-injection` twice in `LocalFileStorageBackend.save` | The guard was sound, but CodeQL does not recognise `os.path.commonpath` as a check | As above | The guard is `startswith` on the resolved path with a root that ends in a separator, inline in `save` and `save_file`. The checks of the key itself are unchanged; tests cover each refused key and a link out of the store |
+| `dependency-scan` | Pillow 13.0.0; 13.1.0 is not released | Failed there too | **Open** |
+
+The image job and the E2E suite job failed only because of the jobs above.
+
+The CodeQL command line reproduced the two path alerts at the reported lines, and reports none for the four rules after the change. It replaces the guesswork of the earlier attempts at the path alert.
+
+**For the next local CI review:** run the jobs from a clean copy of the tracked files, run Storybook in the pipeline's Playwright image, and run CodeQL. Each of the three would have found a failure listed here.

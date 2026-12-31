@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
-import { api } from "../api/client";
+import { api, startCombinedRead } from "../api/client";
+import { REPORT_RUN_QUEUED_EVENT } from "../hooks/useActiveReportRuns";
 import { buildReportRun } from "../testing/reportRunFixtures";
 import { ReportRunsIndicator } from "./ReportRunsIndicator";
 
@@ -40,5 +41,30 @@ export const ListsTheReportsBeingPrepared: Story = {
     await expect(popover.getByText("Busy report")).toBeInTheDocument();
     await expect(popover.getByText(/Preparing · requested/)).toBeInTheDocument();
     await expect(popover.queryByRole("button", { name: /Download|Delete|Cancel/ })).not.toBeInTheDocument();
+  },
+};
+
+/** A report queued while the page's combined read is still on its way is shown, not hidden by that read's older answer. */
+export const ShowsAReportQueuedWhileThePageLoads: Story = {
+  beforeEach: () => {
+    const active = "/api/v1/report-runs?active=true";
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    let arrive = () => {};
+    const released = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    spyOn(window, "fetch").mockImplementation(async (url) => {
+      if (!String(url).endsWith("/page")) return json([buildReportRun({ status: "running" })]);
+      await released;
+      return json({ parts: [{ path: active, live: true, headers: {}, body: [] }] });
+    });
+    startCombinedRead("/page", [active]);
+    return arrive;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
+    window.dispatchEvent(new Event(REPORT_RUN_QUEUED_EVENT));
+    await expect(await canvas.findByRole("button", { name: "1 file being prepared" })).toBeInTheDocument();
   },
 };
