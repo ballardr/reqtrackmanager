@@ -46,7 +46,7 @@ from app.modules.decisions.comparisons.models import (
     OptionsComparison,
 )
 from app.modules.decisions.comparisons.part_schemas import Assignment, EvaluatorAdd
-from app.modules.decisions.comparisons.parts import Work, audit_name, conflict, unprocessable
+from app.modules.decisions.comparisons.parts import Work, audit_name, conflict, needs_confirmation, unprocessable
 from app.modules.decisions.comparisons.submissions import listed, names_of, said
 from app.schemas.principal import PrincipalRef
 from app.services.assessment import readable_scores
@@ -480,9 +480,10 @@ def change_mode(work: Work, mode: ScoringMode, *, confirmed: bool) -> None:
         if matrix.is_withheld(comparison) and matrix.has_agreed_values(db, comparison.id):
             if not confirmed:
                 comparison.scoring_mode = ScoringMode.AGREED
-                raise conflict(
+                raise needs_confirmation(
                     "This comparison has scores. They are kept as agreed scores and withheld until the evaluators' scores are opened. "
-                    "Confirm the change to continue."
+                    "Confirm the change to continue.",
+                    "confirm_mode_change",
                 )
             work.notices.append("The scores entered so far are kept as agreed scores and withheld until the evaluators' scores are opened.")
         return

@@ -444,6 +444,10 @@ def test_a_copy_takes_options_criteria_and_records_and_no_scores(world):
 
 def test_a_template_gives_fresh_parts_without_its_history(world):
     record, _ = _full(world)
+    comments = f"/artefacts/{TYPE}/{{}}/comments"
+    world.ok(world.client.post(
+        f"/api/v1/projects/{world.project['id']}{comments.format(record)}", json={"body": "Review note"}, headers=world.headers,
+    ))
     world.ok(world.client.patch(f"/api/v1/projects/{world.project['id']}", json={"is_template": True}, headers=world.headers))
     made = world.ok(world.client.post("/api/v1/projects", headers=world.headers, json={
         "organization_id": world.org["id"], "name": f"From template {uuid.uuid4().hex[:6]}", "summary": "",
@@ -454,6 +458,8 @@ def test_a_template_gives_fresh_parts_without_its_history(world):
     [copy] = world.ok(world.client.get(world.url(), headers=world.headers))
     assert copy["status"] == "draft" and world.read(copy["id"], "/scores")["values"] == values
     assert not any(_marks(world, copy["id"]))
+    url = f"/api/v1/projects/{made['id']}{comments.format(copy['id'])}"
+    assert world.ok(world.client.get(url, headers=world.headers))["comments"] == []
     look, cost, rule = (c["id"] for c in world.read(copy["id"], "/criteria")["items"])
     cells = {c["criterion_id"]: c["basis"] for c in _options(world, copy["id"])[0]["cells"]}
     assert cells[cost] == cells[rule] == "entered"

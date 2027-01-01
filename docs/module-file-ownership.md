@@ -65,6 +65,7 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `backend/tests/test_repo_demo_fixture.py` | decisions, risk_management |
 | `backend/tests/test_report_tones.py` | compliance, context_strategy, decisions, risk_management, stakeholders |
 | `backend/tests/test_search.py` | context_strategy, risk_management |
+| `backend/tests/test_seed_scripts_run.py` | decisions, traceability |
 | `backend/tests/test_seed_template_projects.py` | compliance, decisions, risk_management, stakeholders |
 | `backend/tests/test_server_admin_isolation.py` | compliance, decisions |
 | `backend/tests/test_tags.py` | context_strategy, decisions, stakeholders |
@@ -73,10 +74,10 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `frontend/src/testing/lazyContributions.stories.tsx` | architecture, compliance |
 | `frontend/src/testing/navGroupFixtures.ts` | context_strategy, decisions |
 | `perf/loadgen/scenarios.py` | context_strategy, decisions, stakeholders, traceability |
-| `scripts/check_every_column_sortable.py` | traceability, workflow_capture |
+| `scripts/check_every_column_sortable.py` | decisions, traceability, workflow_capture |
 | `scripts/check_headed_section.py` | compliance, context_strategy, stakeholders |
 | `scripts/check_list_page_layout.py` | architecture, compliance, traceability |
-| `scripts/check_optional_columns.py` | product_feedback, workflow_capture |
+| `scripts/check_optional_columns.py` | decisions, product_feedback, workflow_capture |
 | `scripts/check_record_copy.py` | architecture, compliance, decisions, traceability, workflow_capture |
 | `scripts/check_sortable_columns.py` | traceability, workflow_capture |
 | `tests/playwright/docs-screenshots/manifestPages.ts` | decisions, risk_management, traceability |

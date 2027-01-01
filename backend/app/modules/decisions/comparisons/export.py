@@ -2,7 +2,7 @@
 Module: modules.decisions.comparisons.export
 
 The options comparison part of the organisation and project bundles: the comparison types, the settings, and the
-comparisons with their parts, attached files, tags, places, review dates, references and links.
+comparisons with their parts, attached files, comments, tags, places, review dates, references and links.
 
 Design decisions:
 - The status and the conclusion are imported as exported, because a bundle is a backup. The approver and the person who
@@ -10,7 +10,7 @@ Design decisions:
 - Types travel by name and people as principals; a code is information only and an import numbers afresh.
 - An instant travels in UTC and a due date as a plain date.
 - Options, criteria, scores, pairwise answers and evaluators are written by `part_export`, and concluded versions by
-  `version_export`. A project template carries no version.
+  `version_export`. A project template carries no version and no comment.
 - A comparison whose independent scores are sealed says so, and an import warns that the evaluators have to score again.
 
 Dependencies: `part_export`, `services.bundle_common`, `services.vocabulary_bundle`, `service`.
@@ -35,6 +35,7 @@ from app.modules.decisions.comparisons import part_export, service, version_expo
 from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy
 from app.modules.decisions.comparisons.models import ComparisonFile, OptionsComparison
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE
+from app.services.bundle_comments import export_comments, import_comments, strip_comments
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_file_links, prime_file_links
 from app.services.bundle_links import export_artefact_links, import_artefact_links
 from app.services.bundle_record_links import link_key, restored_record
@@ -103,6 +104,7 @@ def export_project(db: Session, project: Project, assets: dict[uuid.UUID, FileAs
     prime_record_references(db, COMPARISON_ARTEFACT_TYPE, ids)
     of_the_whole = ComparisonFile.option_id.is_(None)
     prime_file_links(db, ComparisonFile, "comparison_id", ids, only=of_the_whole)
+    comments = export_comments(db, COMPARISON_ARTEFACT_TYPE, ids, lambda kind, key: None)
     parts = part_export.export_parts(db, project, records, assets)
     versions = version_export.export_versions(db, project, ids)
     return {
@@ -127,6 +129,7 @@ def export_project(db: Session, project: Project, assets: dict[uuid.UUID, FileAs
                 "review": record_review_entry(db, COMPARISON_ARTEFACT_TYPE, c.id),
                 "external_references": record_references(db, COMPARISON_ARTEFACT_TYPE, c.id),
                 "attachments": export_file_links(db, ComparisonFile, "comparison_id", c.id, assets, only=of_the_whole),
+                **comments.get(c.id, {}),
                 **parts[c.id],
                 VERSIONS_KEY: versions.get(c.id, []),
             }
@@ -139,6 +142,7 @@ def export_project(db: Session, project: Project, assets: dict[uuid.UUID, FileAs
 def reset_for_template(data: dict[str, Any]) -> None:
     """Turns the comparisons of a project template into fresh drafts: no due date, conclusion or approval. The options, criteria,
     weights and agreed scores stay, because a template may hold them on purpose; an independent scoring starts again."""
+    strip_comments(data.get(RECORDS_KEY) or [])
     fresh_drafts(
         data.get(RECORDS_KEY) or [], status=ComparisonStatus.DRAFT.value,
         clear=(
@@ -235,6 +239,10 @@ def import_project(
             db, organization_id=organization_id, file_model=ComparisonFile, fk="comparison_id", record_id=comparison.id,
             entries=entry.get("attachments", []), file_bytes_by_ref=file_bytes_by_ref, current_user=current_user,
             users=users, context=context,
+        )
+        import_comments(
+            db, project=project, artefact_type=COMPARISON_ARTEFACT_TYPE, record_id=comparison.id, entry=entry, users=users,
+            warnings=warnings, context=context, resolve_anchor=lambda kind, code: None,
         )
         parts.restore(comparison, entry, context)
         versions.restore(comparison, entry.get(VERSIONS_KEY), context)

@@ -4,14 +4,14 @@
  * One conclusion of an options comparison as it was recorded
  * (`/projects/:projectId/modules/decisions/comparisons/:comparisonId/versions/:versionNumber`).
  *
- * Responsibilities: show the title, the question, the conclusion, the result and the files of that version, say whether it is
+ * Responsibilities: show the title, the question, the conclusion, the result, the matrix and the files of that version, say whether it is
  * the present one and, where it is not, who ended it, when and why, and lead back to the comparison.
  *
  * Design decisions:
  * - The page is read-only and has an address of its own, so a report or a message can cite exactly what was approved.
  * - A file that is no longer attached is named without a link, because the version records that it was there.
  *
- * External dependencies: `RecordHeader`, `ComparisonConclusion`, `ComparisonResult`.
+ * External dependencies: `RecordHeader`, `ComparisonConclusion`, `ComparisonResult`, `ComparisonVersionContent`.
  */
 import { useState } from "react";
 import { useParams } from "react-router-dom";
@@ -31,6 +31,7 @@ import { useLoadOnChange } from "../../../hooks/useLoadOnChange";
 import { getComparison, getVersion } from "./api";
 import { ComparisonConclusion } from "./ComparisonConclusion";
 import { ComparisonResult } from "./ComparisonResult";
+import { ComparisonVersionContent } from "./ComparisonVersionContent";
 import { ConclusionWarnings } from "./ConcludeComparisonDialog";
 import { COMPARISONS_HELP } from "./help";
 import { versionStatus } from "./versionText";
@@ -91,6 +92,7 @@ export function ComparisonVersionPage() {
       </DetailCard>
       <ComparisonConclusion conclusion={version} />
       <ComparisonResult ranking={version.ranking} criteria={version.criteria} scale={{ min: version.scale_min, max: version.scale_max }} />
+      <ComparisonVersionContent projectId={projectId} comparisonId={comparisonId} version={version} />
       {version.files.length > 0 && (
         <DetailCard heading="Attachments" rank="supporting">
           <ul style={{ margin: 0, overflowWrap: "anywhere" }}>

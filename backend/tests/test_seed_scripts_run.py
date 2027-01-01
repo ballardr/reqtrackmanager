@@ -75,6 +75,38 @@ def test_the_demonstration_seed_for_testing_runs_every_registered_hook_it_uses(c
     seed.main(for_testing=True)
     assert "already seeded" in capsys.readouterr().out
     _assert_product_policy_is_demonstrated(client, seed.PASSWORD)
+    _assert_comparisons_are_demonstrated(client, seed.PASSWORD)
+
+
+def _assert_comparisons_are_demonstrated(client, password: str) -> None:
+    """Asserts that Falcon-3 holds one comparison of each kind the demonstration explains, each in the state it explains."""
+    headers = auth_headers(login(client, "demo.admin@example.com", password))
+    drone = next(p for p in client.get("/api/v1/projects", headers=headers).json() if p["name"] == "Falcon-3 Inspection Drone")
+    base = f"/api/v1/projects/{drone['id']}/modules/decisions/comparisons"
+    held = {c["title"]: c for c in client.get(base, headers=headers).json()}
+
+    def read(title: str, part: str) -> dict:
+        response = client.get(f"{base}/{held[title]['id']}/{part}", headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert {title: c["status"] for title, c in held.items()} == {
+        "Choose the positioning source for close inspection": "concluded",
+        "Choose a fleet maintenance system": "in_progress",
+        "Prioritise the Pain Points for the next release": "in_progress",
+        "Evaluate the battery supply tender": "in_progress",
+        "Choose the ground crew tablet": "in_progress",
+        "Choose the landing gear material": "approved",
+    }
+    positioning = read("Choose the positioning source for close inspection", "ranking")["options"]
+    assert sorted((o["state"], o["rank"], o["is_recommended"]) for o in positioning) == [
+        ("ranked", 1, False), ("ranked", 2, True), ("ruled_out", None, False),
+    ]
+    assert read("Choose a fleet maintenance system", "ranking")["proposed_values"] == 1
+    assert read("Prioritise the Pain Points for the next release", "weight-judgements")["conflicts"]
+    assert read("Evaluate the battery supply tender", "evaluators")["scoring_stage"] == "moderation"
+    assert read("Evaluate the battery supply tender", "moderation?show=marked")["total_count"] > 0
+    assert read("Choose the ground crew tablet", "evaluators")["scoring_stage"] == "scoring"
 
 
 def _assert_product_policy_is_demonstrated(client, password: str) -> None:

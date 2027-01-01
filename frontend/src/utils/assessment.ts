@@ -1,0 +1,200 @@
+/**
+ * Module: utils/assessment
+ *
+ * The result of a structured assessment in the browser: items scored against mandatory and weighted criteria, their totals,
+ * states and ranks, and how far each weight can move before the result changes. A person therefore sees the effect of a score or
+ * a weight before it is stored. The server calculates the stored result itself.
+ *
+ * Design: mirrors `backend/app/services/assessment.py` and `backend/app/services/sensitivity.py`, which explain every rule;
+ * change them together. `assessmentCases.json` holds the cases both are tested against. It has no dependencies.
+ */
+
+export interface AssessmentCriterion {
+  key: string;
+  kind: "mandatory" | "weighted";
+  /** Read for a weighted criterion only. */
+  weight: number;
+}
+
+/** A score, the result of a mandatory criterion, or null for no value. */
+export type AssessmentValue = number | string | null;
+
+export type AssessmentState = "ranked" | "incomplete" | "ruled_out" | "passed";
+
+export interface AssessmentItemResult {
+  key: string;
+  state: AssessmentState;
+  total: number | null;
+  rank: number | null;
+  /** The criteria with no value, in the criteria's order. */
+  missing: string[];
+  /** The mandatory criteria that failed, in the criteria's order. */
+  failed: string[];
+}
+
+export interface AssessmentSensitivity {
+  criterion: string;
+  /** The criterion's present percentage of the total weight. */
+  share: number;
+  /** The share at or below which the result changes, and the item that draws level there; null when it never does. */
+  lower: number | null;
+  lowerItem: string | null;
+  /** The share at or above which the result changes, and the item that draws level there. */
+  upper: number | null;
+  upperItem: string | null;
+  /** The smaller of the two moves in percentage points, negative for a reduction. */
+  change: number | null;
+}
+
+/** Differences smaller than this are not a lead: the precision at which totals are compared. */
+const LEVEL = 1e-6;
+
+const round = (value: number, places = 6) => {
+  const rounded = Number(Math.round(Number(`${value.toFixed(12)}e${places}`)) + `e-${places}`);
+  return rounded === 0 ? 0 : rounded;
+};
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+
+/** Why the weights give no result, in the server's words, or null when they do. */
+export function weightProblem(weights: readonly number[]): string | null {
+  if (weights.some((weight) => weight < 0)) return "A weight cannot be negative.";
+  if (weights.length > 0 && sum([...weights]) === 0) return "At least one weighted criterion needs a weight above zero.";
+  return null;
+}
+
+/**
+ * Weights as percentages of their total.
+ *
+ * @param weights A non-negative weight for each criterion.
+ * @returns The share of each, unrounded; empty for no criteria.
+ * @throws Error when a weight is negative or all of them are zero.
+ */
+export function weightShares(weights: Record<string, number>): Record<string, number> {
+  const problem = weightProblem(Object.values(weights));
+  if (problem) throw new Error(problem);
+  const total = sum(Object.values(weights));
+  return Object.fromEntries(Object.entries(weights).map(([key, weight]) => [key, (weight * 100) / total]));
+}
+
+/**
+ * Weights from an order of importance (rank-order centroid).
+ *
+ * @param ranks The place of each criterion, 1 first. Equal numbers are tied and share the mean of the places they take up.
+ * @returns The weights, which total 1.
+ */
+export function rankOrderWeights(ranks: Record<string, number>): Record<string, number> {
+  const ordered = Object.keys(ranks).sort((a, b) => ranks[a] - ranks[b]);
+  const count = ordered.length;
+  const centroid = new Array<number>(count).fill(0);
+  let tail = 0;
+  for (let place = count; place > 0; place -= 1) {
+    tail += 1 / place;
+    centroid[place - 1] = tail / count;
+  }
+  const weights: Record<string, number> = {};
+  for (let start = 0; start < count;) {
+    let end = start;
+    while (end < count && ranks[ordered[end]] === ranks[ordered[start]]) end += 1;
+    const shared = sum(centroid.slice(start, end)) / (end - start);
+    for (const key of ordered.slice(start, end)) weights[key] = shared;
+    start = end;
+  }
+  return weights;
+}
+
+/**
+ * Totals, states and ranks of the items.
+ *
+ * @param items The items.
+ * @param criteria The criteria, in display order.
+ * @param value The value of an item under a criterion.
+ * @returns One result per item, in the order of `items`. Equal totals share a rank and the next one is skipped.
+ * @throws Error when the weights cannot be used (`weightShares`).
+ */
+export function rankItems(
+  items: readonly string[], criteria: readonly AssessmentCriterion[], value: (item: string, criterion: string) => AssessmentValue,
+): AssessmentItemResult[] {
+  const weighted = criteria.filter((c) => c.kind === "weighted");
+  const shares = weightShares(Object.fromEntries(weighted.map((c) => [c.key, c.weight])));
+  const results = items.map((item): AssessmentItemResult => {
+    const failed: string[] = [];
+    const missing: string[] = [];
+    let total = 0;
+    let complete = true;
+    for (const { key, kind } of criteria) {
+      const held = value(item, key);
+      if (kind === "mandatory") {
+        if (held === "fail") failed.push(key);
+        else if (held !== "pass") missing.push(key);
+      } else if (typeof held === "number") total += (shares[key] * held) / 100;
+      else {
+        missing.push(key);
+        complete = false;
+      }
+    }
+    const state = failed.length > 0 ? "ruled_out" : missing.length > 0 || criteria.length === 0 ? "incomplete" : weighted.length > 0 ? "ranked" : "passed";
+    return { key: item, state, total: weighted.length > 0 && complete ? round(total) : null, rank: null, missing, failed };
+  });
+  const places = new Map<number, number>();
+  results.flatMap((r) => (r.state === "ranked" && r.total !== null ? [r.total] : [])).sort((a, b) => b - a)
+    .forEach((total, index) => { if (!places.has(total)) places.set(total, index + 1); });
+  return results.map((r) => (r.state === "ranked" && r.total !== null ? { ...r, rank: places.get(r.total) ?? null } : r));
+}
+
+/** The first share, coming back from `start`, at which the leading lines are level with the others; each line is `[total at 0, slope]`. */
+function threshold(
+  leading: [number, number][], others: [number, number][], names: string[], start: number,
+): { share: number; item: string } | null {
+  let share = start;
+  let found: string | null = null;
+  const at = ([base, slope]: [number, number]) => base + slope * share;
+  for (let step = 0; step < leading.length + others.length; step += 1) {
+    const last = leading.reduce((low, line) => (at(line) < at(low) ? line : low));
+    const place = others.reduce((high, line, index) => (at(line) > at(others[high]) ? index : high), 0);
+    const first = others[place];
+    if (at(last) - at(first) >= -LEVEL || last[1] === first[1]) break;
+    share = (first[0] - last[0]) / (last[1] - first[1]);
+    found = names[place];
+  }
+  return found === null ? null : { share, item: found };
+}
+
+/**
+ * How far each weight can move, the others keeping their proportions, before a set of leading items stops being ahead.
+ *
+ * @param shares Each weighted criterion's percentage of the total weight.
+ * @param scores `{item: {criterion: score}}` for the items that have a total.
+ * @param leading The items whose lead is examined.
+ * @returns One entry per criterion, or null when the set is not ahead now.
+ */
+export function sensitivity(
+  shares: Record<string, number>, scores: Record<string, Record<string, number>>, leading: readonly string[],
+): AssessmentSensitivity[] | null {
+  if (leading.length === 0 || leading.some((item) => !(item in scores))) return null;
+  const inside = Object.keys(scores).filter((item) => leading.includes(item));
+  const outside = Object.keys(scores).filter((item) => !leading.includes(item));
+  const totals = Object.fromEntries(Object.entries(scores).map(([item, held]) => (
+    [item, sum(Object.entries(shares).map(([key, share]) => (share / 100) * held[key]))]
+  )));
+  if (Math.min(...inside.map((i) => totals[i])) - Math.max(...outside.map((i) => totals[i])) < -LEVEL) return null;
+  return Object.entries(shares).map(([criterion, exact]) => {
+    const share = round(exact);
+    const weight = exact / 100;
+    const rest = 1 - weight;
+    if (outside.length === 0 || rest <= LEVEL) return { criterion, share, lower: null, lowerItem: null, upper: null, upperItem: null, change: null };
+    const line = (item: string): [number, number] => {
+      const score = scores[item][criterion];
+      const base = (totals[item] - weight * score) / rest;
+      return [base, score - base];
+    };
+    const ahead = inside.map(line);
+    const behind = outside.map(line);
+    const lower = threshold(ahead, behind, outside, 0);
+    const upper = threshold(ahead, behind, outside, 1);
+    const moves = [lower, upper].flatMap((found) => (found ? [found.share * 100 - exact] : []));
+    return {
+      criterion, share, lower: lower && round(lower.share * 100), lowerItem: lower?.item ?? null, upper: upper && round(upper.share * 100),
+      upperItem: upper?.item ?? null, change: moves.length === 0 ? null : round(moves.reduce((near, move) => (Math.abs(move) < Math.abs(near) ? move : near))),
+    };
+  });
+}

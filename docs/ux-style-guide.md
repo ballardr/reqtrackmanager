@@ -61,6 +61,7 @@ The binding rules for frontend UI, one line per rule, each naming its pattern an
 - **A standing notice is a `Notice`, never coloured text or a hand-drawn card.** A condition of the page a person should know (figures left out, a read-only editor, an unsaved draft) is `Notice` (`components/Notice.tsx`) in its `info`, `warning` or `error` tone. The result of an action is an `InlineMessage` beside its control, and an explanation that is always true is `help`, not a notice. `scripts/check_notices.py` fails otherwise (empty baseline). See "Pattern: standing notice".
 - **A table, row or cell never paints the card surface off a card.** A table is drawn on the page as well as in a card, so a fill on a table part (a sticky first column, a folder-tree row, a hover or band) is `var(--ground)` (the colour directly behind it; `.card` sets it to the surface) or a tint mixed into it, never `var(--color-surface)`, `#fff` or `white`. `scripts/check_table_ground.py` fails such a stylesheet rule (empty baseline) and `tableGroundViolations` fails it after every story (`parameters.tableGroundMayDiffer` states why a story shows a defect). See "Pattern: table ground".
 - **A list page's table stands on the page, never in a card.** A card around a table belongs to a settings section or to a card of a record's page. `scripts/check_list_page_layout.py` fails a card directly around the table of a list page. See "Pattern: table ground".
+- **Options scored against criteria use the evaluation matrix, and records are chosen with `RecordPickerDialog`.** A value is typed in its cell, its reasons are in a dialog, and nothing is stored until Save. See "Pattern: evaluation matrix".
 - **A diagram about one record opens with that record in view, and a dialog with alternative views opens on the one last used.** See "Pattern: scroll region" and "Pattern: view toggle (tile vs. list)".
 - **Never a native `title` on a control that opens a list or on a choice inside one.** A button with `aria-haspopup`, a tree chevron, a checkbox and a radio use the shared `Tooltip` or have none; a picker's closed trigger shows its summary in a tooltip only while the text is cut off (`useIsClipped`), and an open picker shows none except a disabled row's reason. `scripts/check_native_title.py` fails otherwise (empty baseline). See "Pattern: help on interactive elements".
 - **Help for a button, toggle or menu trigger is a tooltip on the control, never a `(?)` beside it.** A `(?)` belongs only on the caption of a form field, filter or settings row. Pass `help` to `ToggleButton` or `MenuButton` (or wrap a hand-written button in `Tooltip`), state both states of a toggle on one line each, and give an icon-only button an `aria-label` and a tooltip with the same text. `scripts/check_help_beside_button.py` fails a `FieldHelp` beside a button (empty baseline). See "Pattern: help on interactive elements".
@@ -2238,6 +2239,29 @@ Read left to right: each changed row is its own request, so one refusal never bl
 - A row that cannot be edited (a locked record, another project's, or no permission) and a single cell that cannot (`RecordColumn.cell_lock`, e.g. a score on a Pain Point scored per persona) show their value as text with the reason in a tooltip that keyboard focus reaches. A locked value is drawn at the same left offset as the select or input text in its column, so the column lines up.
 - Result feedback is one `Toast`: "N saved, M failed". A failed row keeps its changes and shows its message in place. The toolbar is a **Columns** icon menu (`Columns3`), an undo icon (**Discard changes**, restores the saved values) and **Save**, on the same row as the view toggle and before it, with a divider between the two groups (`<columns> <discard> <save> | <list> <grid>`): the page gives `RecordGrid` a `toolbarHost` element on that row and the grid renders its controls into it; the record count stays above the table; there is no Reload (the version lock catches a record changed elsewhere, and a page refresh reads the list again).
 - The list is cut at 500 rows and says so; narrow the filters to reach the rest. The grid is offered only to a person who may update the type's records.
+
+## Pattern: evaluation matrix
+
+*(**Decided by: User**, 2027-01-01.)*
+
+Options scored against criteria are entered and read in `AssessmentMatrix` (`frontend/src/modules/decisions/comparisons/AssessmentMatrix.tsx`), one value in each cell. First use: options comparisons. It follows the saving rules of the [bulk edit grid](#pattern-bulk-edit-grid); it is a pattern of its own because both axes are records a person adds, and because a change recalculates a result.
+
+```mermaid
+flowchart LR
+    C["Type values in the cells<br/>(marked, counted)"] --> T["Totals and ranks follow at once:<br/>'Trial result (not saved)'"]
+    T -- "Save (n)" --> S["Stored together"]
+    T -- "Discard" --> O["Stored values again"]
+    B["Button in the cell"] --> D["Dialog: score, rationale,<br/>evidence, its own Save"]
+```
+
+- **Where it stands.** On tabs of the record page, under the header and the lifecycle: Result, Matrix, Weights, then Evaluators and Moderation where people score independently, and Details last (question, conclusion, versions, attachments, comments). The page opens on the Matrix while there is nothing to rank and on the Result after that.
+- **Value in the cell, reasons in a dialog.** A score is a number field and a mandatory criterion is Pass, Fail or Not assessed. The small button of a cell opens its rationale and evidence; its icon changes from a notepad to a page of text when the cell has either. Never a side panel.
+- **Nothing is stored until Save.** The button counts the changes, Cmd/Ctrl+S saves, Discard restores, and unsaved changes are kept as a draft in the browser. A changed rank reads "Rank 1 (was 2)". Weights work the same way. A dialog sends only the fields the person changed.
+- **Keyboard.** Tab moves as in any form; Enter and Shift+Enter move down and up; so do the arrows in a number.
+- **Orientation.** Criteria in rows suit a few options; options in rows suit many (the default above eight). The switch is remembered for the person.
+- **Shape.** Fixed row and column sizes, the first column and the heading row held in view, the matrix scrolling in its own box. Only the part in view is drawn. It stays a table on a phone, where the buttons of a row stand under its name; it never stacks its cells.
+- **States in words.** "Ruled out", "Incomplete", "Proposed by AI", "Needs reassessment". A tint only repeats them.
+- **Adding.** An option is added by typing its name. "Add from records…" opens `RecordPickerDialog` (`frontend/src/components/RecordPickerDialog.tsx`): record type, that type's filters, many at once, records already present shown unavailable. Use it wherever a record is named by its type and id; records are added from inside the record that names them, never from their own lists.
 
 ## Pattern: text designer (report layout designer)
 

@@ -20,9 +20,36 @@ export const RankedOptions: Story = {
   play: async ({ canvasElement }) => {
     const table = within(within(canvasElement).getByRole("table", { name: "Options by rank" }));
     const rows = table.getAllByRole("row").slice(1);
-    await expect(rows.map((r) => r.querySelector("td")?.textContent)).toEqual(["1", "2", "Ruled out"]);
-    await expect(rows[0]).toHaveTextContent("Managed queueRecommended4.25");
-    await expect(within(canvasElement).getByRole("cell", { name: "75%" })).toBeInTheDocument();
+    await expect(rows.map((r) => r.querySelector("td")?.textContent)).toEqual(["1", "2", "Incomplete"]);
+    await expect(rows[0]).toHaveTextContent("Managed queueRecommended4.75");
+    await expect(rows[2]).toHaveTextContent('No value for "Total cost"');
+    const first = within(within(canvasElement).getByRole("table", { name: "Sensitivity of the first ranked option" })).getAllByRole("row")[1];
+    await expect(first).toHaveTextContent("Fit with the need75%16.7%Same total as Self-hosted brokerNever");
+  },
+};
+
+/** Each thing that keeps an option from a rank names its criterion, and an incomplete pairwise comparison names the options left out. */
+export const WhyAnOptionHasNoRank: Story = {
+  args: {
+    ranking: buildRanking({
+      rescored_after_opening: true, unconnected_options: { "criterion-1": ["option-3"] }, first_ranked: null,
+      options: [{ ...buildRanking().options[2], state: "ruled_out", missing_criterion_ids: [], failed_criterion_ids: ["criterion-2"] }],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("table", { name: "Options by rank" })).toHaveTextContent('Fails "Total cost"');
+    await expect(canvas.getByText("Not compared with the others yet: Shared database table.")).toBeInTheDocument();
+    await expect(canvas.queryByRole("region", { name: "Sensitivity" })).not.toBeInTheDocument();
+  },
+};
+
+/** Where the recommended options are not the first ranked, both leads are examined. */
+export const TwoLeadsExamined: Story = {
+  args: { ranking: buildRanking({ recommended: [{ ...buildRanking().first_ranked![0], lower: null, lower_option_id: null, change: null }] }) },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("table", { name: "Sensitivity of the recommended options" })).toBeInTheDocument();
+    await expect(within(canvasElement).getByRole("table", { name: "Sensitivity of the first ranked option" })).toBeInTheDocument();
   },
 };
 
@@ -45,10 +72,9 @@ export const ProvisionalWithoutWeights: Story = {
 };
 
 export const Empty: Story = {
-  args: { ranking: buildRanking({ options: [] }), criteria: buildCriteria({ items: [] }) },
+  args: { ranking: buildRanking({ options: [], first_ranked: null }), criteria: buildCriteria({ items: [] }) },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("This comparison has no options yet.")).toBeInTheDocument();
-    await expect(within(canvasElement).getByText("This comparison has no evaluation criteria yet.")).toBeInTheDocument();
   },
 };
 

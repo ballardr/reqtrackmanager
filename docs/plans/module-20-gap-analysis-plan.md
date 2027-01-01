@@ -94,7 +94,7 @@ stateDiagram-v2
 
 ### 3.2 Items, measures and levels
 
-- **Items** are free text or any record, added in bulk from the picker or from a list ("Compare selected"), and follow the option rules of [the MCA plan](options-comparison-mca-plan.md) section 3.2: linked back, marked when the record changes, and nothing written back. Only a record's code and title are copied, because a Finding's text can quote participants.
+- **Items** are free text or any record, added in bulk from the picker inside the analysis (`RecordPickerDialog`; lists of other records offer no such action, **Decided by: User**), and follow the option rules of [the MCA plan](options-comparison-mca-plan.md) section 3.2: linked back, marked when the record changes, and nothing written back. Only a record's code and title are copied, because a Finding's text can quote participants.
 - **Measures.** A measure is one criterion or a weighted group with its own total. Cost of Delay is the group value, time criticality and risk reduction, as in Pain Point scoring; Toil is one criterion.
 - Each measure is scored on the scale or by pairwise comparison of the items. A Pain Point already scored on the same criteria offers its scores as the starting values.
 - **Toil is a judgement** (**Decided by: User**): the repeated manual effort a problem causes, considering the time lost each occurrence, how often and how many people. A measured figure goes in the rationale.

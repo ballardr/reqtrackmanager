@@ -60,6 +60,7 @@ def test_a_requirements_grid_offers_its_closed_value_columns_and_leaves_free_tex
     assert not editable & {"name", "description", "reasoning", "clarification"}, "free text is edited in the form"
     level = next(c for c in grid["columns"] if c["key"] == "level")
     assert level["kind"] == "enum" and level["choices"]
+    assert [row["cells"][grid["title_column"]] for row in grid["rows"]] == ["Alpha"], "the column that names a record"
 
 
 def test_saving_an_enum_cell_writes_a_new_version_through_the_requirements_own_edit(world):

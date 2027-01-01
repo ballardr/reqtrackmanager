@@ -36,7 +36,8 @@ import type {
 
 const projectBase = (projectId: string) => `/api/v1/projects/${projectId}/modules/decisions`;
 const orgBase = (organizationId: string) => `/api/v1/orgs/${organizationId}/modules/decisions`;
-const comparisonUrl = (projectId: string, comparisonId: string) => `${projectBase(projectId)}/comparisons/${comparisonId}`;
+/** The address of one comparison. */
+export const comparisonUrl = (projectId: string, comparisonId: string) => `${projectBase(projectId)}/comparisons/${comparisonId}`;
 
 // --- records ----------------------------------------------------------------------------------------------------------
 

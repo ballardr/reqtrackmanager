@@ -6,11 +6,13 @@
  *
  * Design decisions:
  * - A decimal arrives as a string, as the server sends it, so no score is changed by a conversion; `amount` shows one.
- * - Only the fields a screen reads are declared for the parts of a comparison.
+ * - Only the fields a screen reads are declared for the parts of a comparison. Options, scores, pairwise answers, proposals and
+ *   evaluators are in `partTypes`.
  */
 import type { ProjectScopedRow } from "../../../api/projectScope";
 import type { BadgeTone, Principal, PrincipalRef } from "../../../api/types";
 import type { EffectiveTypeRow, OrgTypeRow } from "../../../components/TypeVocabularyPanels";
+import type { Evaluator } from "./partTypes";
 
 // --- the record -------------------------------------------------------------------------------------------------------
 
@@ -148,21 +150,53 @@ export interface SupportingComparison extends ProjectScopedRow {
 
 // --- the parts a screen reads -----------------------------------------------------------------------------------------
 
+/** A record a part names. With `is_readable` false the reader is told only that there is one. */
+export interface PartReference {
+  is_readable: boolean;
+  is_deleted: boolean;
+  record_type: string | null;
+  record_type_label: string | null;
+  record_id: string | null;
+  unique_code: string | null;
+  title: string | null;
+  status: string | null;
+  is_ended: boolean;
+  project_id: string | null;
+  project_code: string | null;
+  organization_id: string | null;
+  organization_code: string | null;
+}
+
+/** Whose judgement a value is: entered by a person, a person's answer recorded by an AI client, or the client's own view. */
+export type ValueBasis = "entered" | "answered" | "proposed";
+
+/** Who recorded a value and who confirmed it. */
+export interface ValueOrigin {
+  basis: ValueBasis | null;
+  /** Proposed by an AI client and not confirmed by a person. */
+  is_proposed: boolean;
+  recorded_by_name: string | null;
+  recorded_at: string | null;
+  confirmed_by_name: string | null;
+  confirmed_at: string | null;
+}
+
 /** One criterion of a comparison or a version. */
-export interface Criterion {
+export interface Criterion extends ValueOrigin {
   id: string;
   label: string;
   description: string | null;
   kind: CriterionKind;
   score_method: ScoreMethod;
-  /** How the weight was given; null while nobody has given one. */
-  basis: string | null;
   weight: string;
   /** Percentage of the total weight; null for a mandatory criterion and while the weights give no result. */
   share: number | null;
   importance_rank: number | null;
   lowest_meaning: string | null;
   highest_meaning: string | null;
+  importance_rationale: string | null;
+  sources: PartReference[];
+  hidden_sources: number;
 }
 
 export interface Criteria {
@@ -182,22 +216,52 @@ export const OPTION_STATE_LABEL: Record<OptionState, string> = {
   passed: "Meets every mandatory criterion",
 };
 
-/** One option's place in the result. */
-export interface RankedOption {
-  option_id: string;
-  label: string;
-  is_recommended: boolean;
+/** What the scores say about one option. */
+export interface OptionResult {
   state: OptionState;
   total: string | null;
   rank: number | null;
+  missing_criterion_ids: string[];
+  failed_criterion_ids: string[];
+}
+
+/** One option's place in the result. */
+export interface RankedOption extends OptionResult {
+  option_id: string;
+  label: string;
+  is_recommended: boolean;
+}
+
+/** How far one criterion's share of the weight can move before the result changes. */
+export interface CriterionSensitivity {
+  criterion_id: string;
+  share: number;
+  lower: number | null;
+  lower_option_id: string | null;
+  upper: number | null;
+  upper_option_id: string | null;
+  change: number | null;
 }
 
 /** A comparison's result, or a version's. */
 export interface Ranking {
   scores_withheld: boolean;
   is_provisional: boolean;
+  /** Values of the result that an AI client proposed and nobody has confirmed. */
+  proposed_values: number;
+  unagreed_cells: number;
+  rescored_after_opening: boolean;
   weight_problem: string | null;
+  /** By criterion scored in pairs: the options its answers do not reach. */
+  unconnected_options: Record<string, string[]>;
   options: RankedOption[];
+  /** Null where there is no lead to examine. */
+  first_ranked: CriterionSensitivity[] | null;
+  recommended: CriterionSensitivity[] | null;
+  /** Values given before a record they rest on changed. */
+  needs_reassessment: number;
+  weights_changed_at: string | null;
+  weights_changed_by_name: string | null;
 }
 
 // --- concluding -------------------------------------------------------------------------------------------------------
@@ -281,6 +345,9 @@ export interface ComparisonVersion extends ComparisonVersionRow {
   files: { file_id: string | null; filename: string; option_id: string | null }[];
   criteria: Criteria;
   ranking: Ranking;
+  /** Whether the reader is shown each evaluator's scores and reasons. */
+  shows_individual: boolean;
+  evaluators: Evaluator[];
 }
 
 // --- types and their templates ----------------------------------------------------------------------------------------

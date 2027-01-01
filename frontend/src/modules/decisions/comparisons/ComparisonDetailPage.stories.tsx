@@ -6,7 +6,8 @@ import { chooseRecordAction, recordActionNames } from "../../../testing/recordAc
 import { buildUser, withAuth, withRouter, withToast } from "../../../testing/storybook-helpers";
 import { ComparisonDetailPage } from "./ComparisonDetailPage";
 import {
-  buildComparison, buildComparisonLifecycle, buildConcluded, buildCriteria, buildCriterion, buildVersionRow, mockComparisonReads,
+  buildComparison, buildComparisonLifecycle, buildConcluded, buildCriteria, buildCriterion, buildRanking, buildScores, buildVersionRow,
+  mockComparisonReads,
 } from "./fixtures";
 
 const meta: Meta<typeof ComparisonDetailPage> = {
@@ -31,8 +32,10 @@ export const InProgress: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await title(canvas)).toHaveTextContent("Choose a message broker");
-    await expect(canvas.getByText("order events").tagName).toBe("STRONG");
     await expect(await canvas.findByRole("table", { name: "Options by rank" })).toBeInTheDocument();
+    await expect(within(canvas.getAllByRole("tablist")[0]).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Result", "Matrix", "Weights", "Details"]);
+    await userEvent.click(canvas.getByRole("tab", { name: "Details" }));
+    await expect(canvas.getByText("order events").tagName).toBe("STRONG");
     await expect(canvas.queryByRole("region", { name: "Conclusion" })).not.toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Comparison")).toEqual(["Promote to Concluded", "Copy", "Save as type template…"]);
   },
@@ -58,6 +61,7 @@ export const Concludes: Story = {
       "/api/v1/projects/project-1/modules/decisions/comparisons/comparison-1/conclude", expect.objectContaining({ row_version: 3 }),
     ));
     await expect(await screen.findByText("2 scores have no evidence.")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("tab", { name: "Details" }));
     await expect(canvas.getByRole("region", { name: "Conclusion" })).toBeInTheDocument();
   },
 };
@@ -71,8 +75,9 @@ export const ConcludedOffersItsMoves: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await title(canvas);
+    await canvas.findByRole("table", { name: "Options by rank" });
+    await userEvent.click(canvas.getByRole("tab", { name: "Details" }));
     await canvas.findByRole("table", { name: "Versions" });
-    await canvas.findByRole("table", { name: "Evaluation criteria" });
     await expect(canvas.queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Comparison")).toEqual([
       "Promote to Approved", "Copy", "Create Decision…", "Return to work…", "Reopen…", "Save as type template…",
@@ -97,6 +102,7 @@ export const ReaderSeesAPadlock: Story = {
     await expect(canvas.queryByRole("button", { name: /^Next step/ })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Apply template" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("tab", { name: "Details" }));
     await expect(canvas.queryByRole("button", { name: "Attach a file" })).not.toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Comparison")).toEqual(["Copy"]);
   },
@@ -109,7 +115,7 @@ export const ApproverApprovesAndReturns: Story = {
     const canvas = within(canvasElement);
     await title(canvas);
     await expect(await canvas.findByRole("button", { name: "Next step: Approved" })).toBeInTheDocument();
-    await canvas.findByRole("table", { name: "Evaluation criteria" });
+    await canvas.findByRole("table", { name: "Options by rank" });
     await expect(await recordActionNames(canvas, "Comparison")).toEqual(["Promote to Approved", "Copy", "Create Decision…", "Return to work…"]);
   },
 };
@@ -121,7 +127,7 @@ export const EditorMayNotApprove: Story = {
     const canvas = within(canvasElement);
     await title(canvas);
     await expect(await canvas.findByRole("img", { name: /You do not have permission to promote this record to Approved/ })).toBeInTheDocument();
-    await canvas.findByRole("table", { name: "Evaluation criteria" });
+    await canvas.findByRole("table", { name: "Options by rank" });
     await expect(await recordActionNames(canvas, "Comparison")).toEqual(["Copy", "Create Decision…", "Reopen…"]);
   },
 };
@@ -135,7 +141,7 @@ export const ApprovalTurnedOff: Story = {
     const canvas = within(canvasElement);
     await title(canvas);
     await waitFor(() => expect(canvas.queryByText("Approved")).not.toBeInTheDocument());
-    await canvas.findByRole("table", { name: "Evaluation criteria" });
+    await canvas.findByRole("table", { name: "Options by rank" });
     await expect(await recordActionNames(canvas, "Comparison")).toEqual(["Copy", "Create Decision…", "Reopen…", "Save as type template…"]);
   },
 };
@@ -146,7 +152,7 @@ export const DecisionsSwitchedOff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await title(canvas);
-    await canvas.findByRole("table", { name: "Evaluation criteria" });
+    await canvas.findByRole("table", { name: "Options by rank" });
     await expect(await recordActionNames(canvas, "Comparison")).toEqual(["Promote to Approved", "Copy", "Return to work…", "Reopen…", "Save as type template…"]);
   },
 };
@@ -189,7 +195,7 @@ export const SavesItsCriteriaAsTheTemplate: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("table", { name: "Evaluation criteria" });
+    await canvas.findByRole("table", { name: "Options by rank" });
     await chooseRecordAction(canvas, "Comparison", "Save as type template…");
     const dialog = within(await screen.findByRole("dialog", { name: "Save as the type's template?" }));
     await expect(dialog.getByText(/Existing comparisons do not change/)).toBeInTheDocument();
@@ -220,6 +226,32 @@ export const SkipsToConcluded: Story = {
     await userEvent.type(dialog.getByRole("textbox"), "Decided in a workshop.");
     await userEvent.click(dialog.getByRole("button", { name: /^(Save|Skip|Move)/ }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringMatching(/\/conclude$/), expect.objectContaining({ row_version: 3 })));
+  },
+};
+
+/** Independent scoring adds the evaluators and moderation, each after the tabs that every comparison has. */
+export const IndependentScoring: Story = {
+  beforeEach: () => mockComparisonReads({ comparison: buildComparison({ scoring_mode: "independent" }) }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await title(canvas);
+    await userEvent.click(await canvas.findByRole("tab", { name: "Evaluators" }));
+    await expect(await canvas.findByRole("table", { name: "Evaluators" })).toBeInTheDocument();
+    await expect(await canvas.findByRole("table", { name: "Scores of Alex Morgan" })).toBeInTheDocument();
+    await expect(within(canvas.getAllByRole("tablist")[0]).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Result", "Matrix", "Weights", "Evaluators", "Moderation", "Details"]);
+  },
+};
+
+/** A comparison without options opens where the first one is added, and stays there. */
+export const WithoutOptionsOpensOnTheMatrix: Story = {
+  beforeEach: () => mockComparisonReads({
+    scores: buildScores({ option_ids: [], option_labels: [], values: [] }), ranking: buildRanking({ options: [], first_ranked: null }), options: [],
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("textbox", { name: "Name of the new option" })).toBeInTheDocument();
+    await expect(canvas.getByRole("tab", { name: "Matrix" })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByText("This comparison has no options yet.")).toBeInTheDocument();
   },
 };
 

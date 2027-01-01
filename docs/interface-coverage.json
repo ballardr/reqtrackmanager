@@ -72,7 +72,7 @@
   {
     "address": "/orgs/:orgId/admin/:group?/:section?",
     "role": "Organisation administrator",
-    "operations": 422
+    "operations": 468
   },
   {
     "address": "/orgs/:orgId/admin/architecture/architecture-connection-types",
@@ -422,7 +422,12 @@
   {
     "address": "/projects/:projectId/modules/decisions/comparisons/:comparisonId",
     "role": "Project member",
-    "operations": 3
+    "operations": 49
+  },
+  {
+    "address": "/projects/:projectId/modules/decisions/comparisons/:comparisonId/versions/:versionNumber",
+    "role": "Project member",
+    "operations": 46
   },
   {
     "address": "/projects/:projectId/modules/product_feedback/requests/:requestId",

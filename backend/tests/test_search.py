@@ -609,6 +609,20 @@ def test_comments_are_found_for_module_types_too(client, admin_token):
     assert [h["id"] for h in found["hits"]] == [risk["id"]] and found["hits"][0]["snippet"]["field_key"] == "comments"
 
 
+def test_a_type_searchable_by_comment_can_be_commented_on():
+    """The scaling probe of a type with comments posts some through the API, so it stands for a route that works."""
+    from app.modules.registry import get_record_comment_providers, get_scaling_probes, get_search_providers
+
+    probes, shared = get_scaling_probes(), get_record_comment_providers()
+    unreachable = [
+        artefact_type for artefact_type, provider in get_search_providers().items()
+        if provider.comments is not None and artefact_type not in shared
+        and not (artefact_type in probes and probes[artefact_type].has_comments)
+    ]
+    assert sorted(unreachable) == []
+    assert sorted(t for t in shared if t in probes and not probes[t].has_comments) == []
+
+
 def test_every_commenting_type_declares_a_real_comment_table():
     from sqlalchemy import inspect
 

@@ -36,6 +36,10 @@ NO_CHOOSER = {
         "the Product Feedback list has its own chooser (RequestColumnChooser) because its Score columns follow the "
         "organisation's scoring models"
     ),
+    "modules/decisions/comparisons/ComparisonWeightsTab.tsx": (
+        "the Weights list shows four data columns at once: the weight column belongs to entered weights and the tie column to an "
+        "order of importance, and a comparison uses one of the two"
+    ),
 }
 # Lists of sub-records, whose Code may be optional: file -> the parent record the rows exist inside.
 SUB_RECORD_LISTS = {

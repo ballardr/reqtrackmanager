@@ -26,6 +26,7 @@ from app.services import client_date
 from app.services.lifecycles import approved_states_in
 from tests.conftest import (
     auth_headers,
+    create_org_admin_in,
     create_org_group,
     create_org_user,
     create_project,
@@ -673,6 +674,22 @@ def test_a_copy_is_a_draft_without_the_conclusion_or_approval(world):
     assert all(copy[k] is None for k in ("summary", "recommendation", "concluded_at", "approved_at", "approved_by_id"))
 
 
+def _comments_url(project_id: str, record_id: str) -> str:
+    return f"/api/v1/projects/{project_id}/artefacts/options_comparison/{record_id}/comments"
+
+
+def test_a_comparison_takes_comments_from_a_reader_and_none_from_outside(world, client, admin_token):
+    project_id = world.project["id"]
+    url = _comments_url(project_id, world.create()["id"])
+    _uid, reader = world.person("reader")
+    posted = client.post(url, json={"body": "Compare the running cost too."}, headers=auth_headers(reader))
+    assert posted.status_code == 201, posted.text
+    assert [c["body"] for c in world.ok(client.get(url, headers=world.headers))["comments"]] == ["Compare the running cost too."]
+    _org, outsider = create_org_admin_in(client, admin_token, f"Outside {uuid.uuid4().hex[:6]}")
+    assert client.get(url, headers=auth_headers(outsider)).status_code in (403, 404)
+    assert client.post(url, json={"body": "Hello"}, headers=auth_headers(outsider)).status_code in (403, 404)
+
+
 def test_a_project_bundle_restores_the_comparisons_their_types_files_and_setting(world, client):
     project_id = world.project["id"]
     base = f"/api/v1/projects/{project_id}/modules/decisions/comparison-types"
@@ -688,6 +705,7 @@ def test_a_project_bundle_restores_the_comparisons_their_types_files_and_setting
     world.ok(world.move(record, "conclude"))
     before = world.ok(world.move(record, "approve", comment="Sound."))
     world.ok(client.put(_settings_url(project_id), json={"concluded_counts_as_approved": True}, headers=world.headers))
+    world.ok(client.post(_comments_url(project_id, record), json={"body": "Is the road open?"}, headers=world.headers))
 
     bundle = client.get(f"/api/v1/projects/{project_id}/export", headers=world.headers)
     assert bundle.status_code == 200, bundle.text
@@ -705,6 +723,8 @@ def test_a_project_bundle_restores_the_comparisons_their_types_files_and_setting
     assert {k: after[k] for k in same} == {k: before[k] for k in same}
     files = world.ok(client.get(world.url(f"/{after['id']}/files", project_id=target), headers=world.headers))
     assert [f["filename"] for f in files] == ["map.txt"]
+    thread = world.ok(client.get(_comments_url(target, after["id"]), headers=world.headers))
+    assert [c["body"] for c in thread["comments"]] == ["Is the road open?"]
     names = world.types(project_id=target)
     assert "Site selection" in names and "Tender evaluation" not in names
     assert world.ok(client.get(_settings_url(target), headers=world.headers))["own_concluded_counts_as_approved"] is True

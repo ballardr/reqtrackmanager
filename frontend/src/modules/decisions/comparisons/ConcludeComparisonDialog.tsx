@@ -15,12 +15,10 @@
  */
 import { useState } from "react";
 
-import { FieldCaption } from "../../../components/FieldHelp";
 import { FormActions } from "../../../components/FormActions";
 import { TextAreaField } from "../../../components/FormFields";
 import { LoadFailed } from "../../../components/LoadFailed";
 import { Modal } from "../../../components/Modal";
-import { MultiSelectDropdown } from "../../../components/MultiSelectDropdown";
 import { Notice } from "../../../components/Notice";
 import { Spinner } from "../../../components/Spinner";
 import { toErrorMessage } from "../../../context/ToastContext";
@@ -29,11 +27,8 @@ import { useRecordCode } from "../../../hooks/useRecordCode";
 import { getConclusionCheck, getRanking } from "./api";
 import { COMPARISONS_HELP } from "./help";
 import { needsReason } from "./recommendation";
-import { OPTION_STATE_LABEL } from "./types";
+import { RecommendedOptionsField } from "./RecommendedOptionsField";
 import type { Comparison, ConcludeValues, ConclusionWarning, RankedOption } from "./types";
-
-/** More options than this get a filter box in the list. */
-const FILTER_FROM = 10;
 
 /** The warnings of a conclusion, for the person who concludes or approves. Nothing is drawn when there are none. */
 export function ConclusionWarnings({ warnings }: { warnings: ConclusionWarning[] }) {
@@ -80,7 +75,6 @@ export function ConcludeComparisonDialog({ projectId, comparison, error, onConcl
 
   const options = loaded?.options ?? [];
   const reasonNeeded = needsReason(options, chosen);
-  const toggle = (id: string) => setChosen((now) => (now.includes(id) ? now.filter((other) => other !== id) : [...now, id]));
 
   return (
     <Modal title={`Conclude ${recordCode.code(comparison.unique_code)}`} onClose={onCancel} size="lg">
@@ -94,17 +88,7 @@ export function ConcludeComparisonDialog({ projectId, comparison, error, onConcl
           <>
             <ConclusionWarnings warnings={loaded.warnings} />
             {options.length > 0 && (
-              <div className="stack" style={{ gap: "var(--space-1)" }}>
-                <FieldCaption label="Recommended options" help={COMPARISONS_HELP.recommendedOptions} htmlFor="recommended-options" />
-                <MultiSelectDropdown
-                  id="recommended-options" triggerLabel="Recommended options" emptyLabel="No option recommended"
-                  filterable={options.length > FILTER_FROM} summaryMaxLength={60}
-                  options={options.map((o) => ({
-                    value: o.option_id, label: o.label, checked: chosen.includes(o.option_id), optionLabel: `Recommend ${o.label}`,
-                    hint: o.rank === null ? OPTION_STATE_LABEL[o.state] : `Rank ${o.rank}`, onToggle: () => toggle(o.option_id),
-                  }))}
-                />
-              </div>
+              <RecommendedOptionsField options={options} chosen={chosen} onChange={setChosen} />
             )}
             {reasonNeeded && (
               <TextAreaField

@@ -19,14 +19,14 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2199 | 2060 | 90 | 49 | 0 |
+| Operations | 2199 | 2106 | 93 | 0 | 0 |
 | Settings fields | 340 | 340 | 0 | 0 | 0 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
 | Module roles | 46 | 46 | 0 | 0 | 0 |
 | Lifecycle types | 24 | 24 | 0 | 0 | 0 |
 | Record-type capabilities | 145 | 145 | 0 | 0 | 0 |
 
-Match tiers of the 2060 reachable operations: exact 1756, literal 27, catalogue 71, dynamic 171, suffix 35. 1543 of 1573 frontend files are loadable from `main.tsx`; 2012 of 2018 API calls are live.
+Match tiers of the 2106 reachable operations: exact 1756, literal 27, catalogue 71, dynamic 171, suffix 81. 1582 of 1612 frontend files are loadable from `main.tsx`; 2058 of 2064 API calls are live.
 
 How to read the tiers: `exact` resolves the whole request path of a call; `literal` is a full path named in a file
 that makes calls of that verb, without the call itself being read (an address held in an object); `dynamic` has a
@@ -43,7 +43,7 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 | compliance | 124 | 113 | 11 | 0 | 0 |
 | context_strategy | 146 | 146 | 0 | 0 | 0 |
 | core | 1093 | 1041 | 52 | 0 | 0 |
-| decisions | 96 | 45 | 2 | 49 | 0 |
+| decisions | 96 | 91 | 5 | 0 | 0 |
 | product_feedback | 58 | 56 | 2 | 0 | 0 |
 | risk_management | 33 | 31 | 2 | 0 | 0 |
 | stakeholders | 213 | 200 | 13 | 0 | 0 |
@@ -56,46 +56,7 @@ None.
 
 ## Known gaps
 
-| Family | Operations | Verdict detail |
-| --- | --- | --- |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/criteria` (POST) | 1 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/order` (PUT) | 1 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}` (DELETE, PUT) | 2 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}/judgements` (GET, PUT) | 2 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}/judgements/question` (GET) | 1 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators` (GET, POST) | 2 | Independent scoring has no screen yet; evaluators score through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}` (DELETE, PUT) | 2 | Independent scoring has no screen yet; evaluators score through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/criteria/{}/judgements` (GET, PUT) | 2 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/criteria/{}/judgements/question` (GET) | 1 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/proposals` (GET) | 1 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/proposals/confirm` (POST) | 1 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/proposals/discard` (POST) | 1 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/reinstate` (POST) | 1 | Independent scoring has no screen yet; evaluators score through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/scores` (GET, PUT) | 2 | Independent scoring has no screen yet; evaluators score through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/submit` (POST) | 1 | Independent scoring has no screen yet; evaluators score through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/withdraw` (POST) | 1 | Independent scoring has no screen yet; evaluators score through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/withdraw-submission` (POST) | 1 | Independent scoring has no screen yet; evaluators score through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/moderation` (GET) | 1 | Independent scoring has no screen yet; evaluators score through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/options` (GET, POST) | 2 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/options/from-records` (POST) | 1 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/options/order` (PUT) | 1 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/options/{}` (DELETE, PUT) | 2 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/options/{}/files` (GET, POST) | 2 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/options/{}/files/{}` (DELETE) | 1 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/proposals` (GET) | 1 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/proposals/confirm` (POST) | 1 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/proposals/discard` (POST) | 1 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/recommended-options` (PUT) | 1 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/scores` (GET, PUT) | 2 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/scores/confirm` (POST) | 1 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/scoring` (PUT) | 1 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/scoring/open` (POST) | 1 | Independent scoring has no screen yet; evaluators score through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/scoring/reopen` (POST) | 1 | Independent scoring has no screen yet; evaluators score through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/versions/{}/judgements` (GET) | 1 | A version's page shows its result; the options and judgements it was based on are read through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/versions/{}/options` (GET) | 1 | A version's page shows its result; the options and judgements it was based on are read through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/weight-judgements` (GET, PUT) | 2 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/weight-judgements/question` (GET) | 1 | Pairwise judgements and the confirmation of proposed values have no screen yet; they are made through the API and the agent tools. |
-| `decisions: /projects/*/modules/decisions/comparisons/{}/weights` (PUT) | 1 | Options, evaluation criteria, weights and scores are edited through the API and the agent tools until the evaluation matrix exists. |
+None.
 
 ## Not for people
 
@@ -158,6 +119,9 @@ None.
 | `core: /system/modules/mcp-record-types` (GET) | 1 | Read by the MCP server at start-up; no person calls it. |
 | `core: /system/modules/mcp-tools` (GET) | 1 | Read by the MCP server at start-up; no person calls it. |
 | `core: /system/storage-health` (GET) | 1 | Operator probe of the file storage; not a screen. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}/judgements/question` (GET) | 1 | The screen calculates the next question in the browser as each answer is given; the route serves API and agent clients. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/criteria/{}/judgements/question` (GET) | 1 | The screen calculates the next question in the browser as each answer is given; the route serves API and agent clients. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/weight-judgements/question` (GET) | 1 | The screen calculates the next question in the browser as each answer is given; the route serves API and agent clients. |
 | `decisions: /projects/*/modules/decisions/{}/propose` (POST) | 1 | The released alias of the move to Under review, kept for API and agent clients; the Promote control calls the submit-for-review route. |
 | `decisions: /projects/*/modules/decisions/{}/relationships` (GET) | 1 | Read through the agent tools' relationship part; the page's Links panel reads the shared artefact link route. |
 | `product_feedback: /orgs/*/modules/product_feedback/scoring-scheme` (GET) | 1 | The scoring scheme as applied, read by the agent tools; screens read and edit the scheme through the shared scoring-scheme routes. |

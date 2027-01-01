@@ -113,7 +113,7 @@ export function buildGrid(overrides: Partial<RecordGridData> = {}): RecordGridDa
     { id: "r4", code: "PNP-004", project_id: "project-1", read_only: "This Pain Point has reached a terminal outcome; its content can no longer be edited.", locks: {}, cells: { status: "Completed", title: "Completed one", priority: "Low", severity: "Minor", frequency: "Rare", confidence: "Low", is_intentional: "false", date_identified: "" } },
   ];
   return {
-    label: "Pain points",
+    label: "Pain points", title_column: "title",
     columns: [
       gridColumn({ key: "title", label: "Title", required: true }),
       gridColumn({ key: "priority", label: "Priority", kind: "enum", editable: true, required: true, choices: ["Low", "Medium", "High"] }),

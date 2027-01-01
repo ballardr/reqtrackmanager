@@ -308,6 +308,10 @@ def seed_summary(ctx: SeedContext) -> None:
           " accepted Pain Point and implements the GPS requirement through the generic link endpoint (a Pain Point ->"
           " Decision -> Requirement chain, readable as a link graph from any of the three), and the org has a"
           " restricted link type ('Is validated in simulation by', requirement -> action only)")
+    print("  Options comparisons on Falcon-3: 6 (architecture elements with one ruled out, concluded with a Decision; products in"
+          " progress with a value proposed by AI; Pain Points weighted in pairs with an inconsistent answer; a tender in moderation with"
+          " three evaluators; a tablet comparison whose scores are sealed, for demo.admin to score; and an approved one), with two"
+          " further architecture elements as options")
 
 
 def seed_repo_records(ctx: SeedContext) -> None:

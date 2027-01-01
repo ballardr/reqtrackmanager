@@ -123,6 +123,8 @@ export interface GridRow {
 /** A list prepared for the bulk edit grid (`RecordGridOut`). */
 export interface RecordGridData {
   label: string;
+  /** The key of the column that names a record; the policy may have left it out of `columns`. */
+  title_column: string;
   columns: GridColumn[];
   rows: GridRow[];
   total: number;

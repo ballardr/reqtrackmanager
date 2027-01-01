@@ -1,0 +1,124 @@
+/* The evaluation matrix (AssessmentMatrix): fixed rows and columns in a box of its own, so only the part in view is drawn and no
+   name changes its shape. The component sets the width of the columns and the height of the rows. */
+.assessment-matrix-box {
+  max-height: 70vh;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.assessment-matrix {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+/* A matrix is read by its rows and columns, so it stays a table where other tables stack their cells. */
+table.assessment-matrix {
+  display: table;
+}
+.assessment-matrix thead {
+  display: table-header-group;
+}
+.assessment-matrix tbody {
+  display: table-row-group;
+}
+.assessment-matrix tbody tr,
+.assessment-matrix thead tr {
+  display: table-row;
+}
+.assessment-matrix th,
+.assessment-matrix td {
+  display: table-cell;
+}
+.assessment-matrix th,
+.assessment-matrix td {
+  box-sizing: border-box;
+  padding: var(--space-1) var(--space-2);
+  border-right: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+}
+.assessment-matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 120px;
+  vertical-align: top;
+  background: var(--ground);
+}
+.assessment-matrix tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--ground);
+  font-weight: inherit;
+}
+.assessment-matrix thead th.assessment-matrix__corner {
+  left: 0;
+  z-index: 3;
+}
+.assessment-matrix td.assessment-matrix__gap {
+  height: auto;
+  padding: 0;
+  border: 0;
+}
+.assessment-matrix__heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.assessment-matrix__heading > :not(.assessment-matrix__names) {
+  flex: none;
+}
+.assessment-matrix__names {
+  flex: 1;
+  min-width: 0;
+}
+/* The grip and the menu stand under the name, which needs the width. */
+.assessment-matrix--narrow tbody .assessment-matrix__heading {
+  flex-wrap: wrap;
+}
+.assessment-matrix--narrow tbody .assessment-matrix__names {
+  flex: 1 0 100%;
+  order: -1;
+}
+.assessment-matrix__names > .link-button {
+  display: block;
+  max-width: 100%;
+  text-align: left;
+}
+.assessment-matrix__line,
+.assessment-matrix__note {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.assessment-matrix__note--problem {
+  color: var(--color-danger);
+}
+.assessment-matrix__value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.assessment-matrix__value > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.assessment-matrix__value .input {
+  width: 100%;
+  min-width: 0;
+  padding-block: var(--space-1);
+}
+.assessment-matrix td.assessment-matrix__changed {
+  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-warning);
+}
+
+/* A weight that is changed and not saved, marked as a changed cell of the matrix is. */
+.comparison-weights__changed > td {
+  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+}
+.comparison-weights__changed > td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-warning);
+}

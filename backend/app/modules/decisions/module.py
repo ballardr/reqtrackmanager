@@ -91,6 +91,7 @@ from app.modules.registry import (
     OrgCreationChoiceOption,
     PerfDatasetGenerator,
     PrincipalReference,
+    RecordCommentProvider,
     RecordCopier,
     SeedHook,
     with_mcp_parts,
@@ -339,6 +340,7 @@ MODULE_DEFINITION = ModuleDefinition(
     record_copiers={COMPARISON_ARTEFACT_TYPE: RecordCopier(copy_parts=copy_comparison_parts)},
     baseline_snapshots={COMPARISON_ARTEFACT_TYPE: COMPARISON_SNAPSHOTS},
     approval_advisories=APPROVAL_ADVISORIES,
+    record_comments={COMPARISON_ARTEFACT_TYPE: RecordCommentProvider()},
     record_rights=RECORD_RIGHTS,
     activity_action_kinds=_ACTIVITY_ACTION_KINDS,
     artefact_dependents=artefact_dependents,
@@ -350,6 +352,7 @@ MODULE_DEFINITION = ModuleDefinition(
     seed_hooks=(
         SeedHook("demo", "records", "app.modules.decisions.seed_demo:seed_records", 30),
         SeedHook("demo", "links", "app.modules.decisions.seed_demo:seed_links", 30),
+        SeedHook("demo", "late_records", "app.modules.decisions.comparisons.seed_demo:seed_comparisons", 95),
         SeedHook("demo", "summary", "app.modules.decisions.seed_demo:seed_summary", 30),
         SeedHook("repo_demo", "prepare", "app.modules.decisions.seed_demo:seed_repo_prepare", 10),
         SeedHook("repo_demo", "records", "app.modules.decisions.seed_demo:seed_repo_records", 10),

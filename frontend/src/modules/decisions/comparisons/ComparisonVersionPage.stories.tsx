@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, within } from "storybook/test";
+import { expect, screen, spyOn, userEvent, within } from "storybook/test";
 
 import { api } from "../../../api/client";
 import { buildUser, withAuth, withRouter, withToast } from "../../../testing/storybook-helpers";
@@ -36,6 +36,20 @@ export const AnEarlierVersion: Story = {
     await expect(canvas.getByRole("link", { name: "quote.pdf" })).toBeInTheDocument();
     await expect(canvas.getByText("draft.pdf (no longer attached)")).toBeInTheDocument();
     await expect(canvas.getByRole("link", { name: /Comparison$/ })).toHaveAttribute("href", expect.stringMatching(/comparisons\/comparison-1$/));
+  },
+};
+
+/** A score of a version is read with its rationale, and nothing can be changed. */
+export const ReadsACell: Story = {
+  beforeEach: () => mockComparisonReads({ version: buildVersion() }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const matrix = within(await canvas.findByRole("table", { name: "Evaluation matrix" }));
+    await expect(matrix.queryByRole("spinbutton")).not.toBeInTheDocument();
+    await userEvent.click(matrix.getByRole("button", { name: /^Details of Managed queue under Fit with the need/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByText("every").tagName).toBe("STRONG");
+    await expect(dialog.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   },
 };
 

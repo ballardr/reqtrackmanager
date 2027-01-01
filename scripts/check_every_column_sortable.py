@@ -59,6 +59,10 @@ UNSORTABLE: dict[tuple[str, str], str] = {
         )
         for key in ("symbol", "type", "meaning", "common")
     },
+    ("modules/decisions/comparisons/ComparisonWeightsTab.tsx", "tied"): (
+        "shown only while the criteria stand in their order of importance, changed with the row grip; it says whether a criterion is "
+        "as important as the one above it, which has a meaning in that order alone"
+    ),
     ("modules/traceability/MatrixResult.tsx", "record"): (
         "a generated matrix grid: its rows are the first column's records in the matrix's own order, a page at a time"
     ),

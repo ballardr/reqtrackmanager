@@ -129,12 +129,14 @@ export function useUrlFlag(name: string, defaultValue = false, options: { explic
  * @param allowed The accepted values; anything else in the URL reads as no filter.
  * @param aliases Spellings from earlier links and bookmarks (`{ delivered: "completed" }`), read as the value they name
  *   when that value is `allowed` and the spelling itself is not.
+ * @param inUrl False keeps the choice in component state instead (see `useUrlText`).
  * @returns The chosen value (`""` for none) and its setter.
  */
 export function useUrlChoice<T extends string>(
-  name: string, allowed: readonly T[], aliases: Readonly<Record<string, string>> = {},
+  name: string, allowed: readonly T[], aliases: Readonly<Record<string, string>> = {}, inUrl = true,
 ): [T | "", UrlSetter<T | "">] {
   const [params, setParams] = useSearchParams();
+  const [local, setLocal] = useState<T | "">("");
   const known = (raw: string | null): T | "" => {
     if (raw !== null && allowed.includes(raw as T)) return raw as T;
     const named = raw === null ? undefined : aliases[raw];
@@ -142,6 +144,7 @@ export function useUrlChoice<T extends string>(
   };
   const fromUrl = known(params.get(name));
   const [value, remember] = useJustSet<T | "">(fromUrl, fromUrl);
+  if (!inUrl) return [local, setLocal];
   const set: UrlSetter<T | ""> = (next) => {
     let chosen: T | "" = "";
     write(params, setParams, (p) => {
@@ -158,14 +161,17 @@ export function useUrlChoice<T extends string>(
  * A repeated parameter (`tag=a&tag=b`).
  *
  * @param name The query parameter.
+ * @param inUrl False keeps the values in component state instead (see `useUrlText`).
  * @returns The values in URL order and a setter; an empty list removes the parameter.
  */
-export function useUrlList(name: string): [string[], UrlSetter<string[]>] {
+export function useUrlList(name: string, inUrl = true): [string[], UrlSetter<string[]>] {
   const [params, setParams] = useSearchParams();
+  const [local, setLocal] = useState<string[]>([]);
   const key = JSON.stringify(params.getAll(name));
   // The same array while the list is unchanged: pages use it as an effect dependency.
   const fromUrl = useMemo<string[]>(() => JSON.parse(key) as string[], [key]);
   const [value, remember] = useJustSet(fromUrl, key);
+  if (!inUrl) return [local, setLocal];
   const set: UrlSetter<string[]> = (next) => {
     let chosen: string[] = [];
     write(params, setParams, (p) => {

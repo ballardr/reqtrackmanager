@@ -35,7 +35,7 @@ def _body(**values: Any) -> Callable[[Any, str], Mapping[str, Any]]:
 
 
 COMPARISON_PROBE = ScalingProbe(
-    list_path=_LIST, create=_create, has_comments=False,
+    list_path=_LIST, create=_create,
     writes=WriteCeilings(create=45, tags=44, steps=(
         WriteStep("start", 43, _body()), WriteStep("conclude", 51, _body()), WriteStep("approve", 66, _body(comment="Write guard")),
     )),

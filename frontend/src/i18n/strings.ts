@@ -3715,6 +3715,24 @@ const en = {
     traceUnclassifiedHint:
       "Most of these links have no direction, so they all appear under Related. An organisation administrator can give a link type a direction (Organisation admin, Workflow, Link types) to fill the Upstream and Downstream views.",
   },
+  /** The dialog that chooses records of any type. */
+  recordPicker: {
+    type: "Record type",
+    search: "Search by code or title",
+    status: "Status",
+    allStatuses: "All statuses",
+    organisingFilters: "Tags, components and references",
+    records: "Records",
+    code: "Code",
+    title: "Title",
+    choose: (code: string) => `Select ${code}`,
+    chooseAll: "Select all listed records",
+    present: "Added already",
+    none: "There are no records of this type in the {project}.",
+    noMatch: "No record matches the search and filters.",
+    truncated: (shown: number, total: number) => `The first ${shown} of ${total} records are listed. Use the filters to find the others.`,
+    loadFailed: "Could not load the records.",
+  },
   /** The list scope filter: widening a list to the parent and/or child {projects}. */
   projectScope: {
     label: "Show records from",

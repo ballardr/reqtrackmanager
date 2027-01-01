@@ -14,12 +14,15 @@ import type { ModuleRoleLink } from "../../../api/moduleRoleLinks";
 import type { Principal } from "../../../api/types";
 import { buildGraph } from "../../../testing/artefactLinksFixtures";
 import { buildProjectLifecycles } from "../../../testing/lifecycleFixtures";
-import { buildRecordColumns } from "../../../testing/recordTablesFixtures";
+import { buildGrid, buildRecordColumns } from "../../../testing/recordTablesFixtures";
 import { buildEndState, buildProject } from "../../../testing/storybook-helpers";
 import { DECISION_TYPES } from "../decisionTypeFixtures";
 import type {
+  Cell, ComparisonOption, Evaluator, Evaluators, EvaluatorScoresPage, Judgement, ModerationCell, ModerationPage, Proposal, ProposalsPage, ScoreGrid,
+} from "./partTypes";
+import type {
   Comparison, ComparisonSettings, ComparisonTypeEntry, ComparisonVersion, ComparisonVersionRow, ConclusionCheck, Criteria, Criterion,
-  OrgComparisonSettings, Ranking, SupportingComparison, TypeTemplate,
+  OrgComparisonSettings, Ranking, SupportingComparison, TypeTemplate, ValueOrigin,
 } from "./types";
 
 export const PROJECT_ID = "project-1";
@@ -51,11 +54,20 @@ export function buildConcluded(overrides: Partial<Comparison> = {}): Comparison 
   });
 }
 
+/** A value a person entered. */
+const ENTERED: ValueOrigin = {
+  basis: "entered", is_proposed: false, recorded_by_name: "Alex Morgan", recorded_at: "2027-01-12T09:00:00Z", confirmed_by_name: null,
+  confirmed_at: null,
+};
+
+/** A value an AI client proposed and nobody has confirmed. */
+export const PROPOSED: ValueOrigin = { ...ENTERED, basis: "proposed", is_proposed: true };
+
 export function buildCriterion(overrides: Partial<Criterion> = {}): Criterion {
   return {
     id: "criterion-1", label: "Fit with the need", description: "How completely the option solves the problem.", kind: "weighted",
-    score_method: "scale", basis: "entered", weight: "3.000000", share: 75, importance_rank: null, lowest_meaning: "Solves little of it",
-    highest_meaning: "Solves all of it", ...overrides,
+    score_method: "scale", ...ENTERED, weight: "3.000000", share: 75, importance_rank: null, lowest_meaning: "Solves little of it",
+    highest_meaning: "Solves all of it", importance_rationale: null, sources: [], hidden_sources: 0, ...overrides,
   };
 }
 
@@ -67,15 +79,25 @@ export function buildCriteria(overrides: Partial<Criteria> = {}): Criteria {
   };
 }
 
+const NO_GAPS = { missing_criterion_ids: [], failed_criterion_ids: [] };
+
 export function buildRanking(overrides: Partial<Ranking> = {}): Ranking {
   return {
-    scores_withheld: false, is_provisional: false, weight_problem: null,
+    scores_withheld: false, is_provisional: false, proposed_values: 0, unagreed_cells: 0, rescored_after_opening: false, weight_problem: null,
+    unconnected_options: {}, needs_reassessment: 0, weights_changed_at: null, weights_changed_by_name: null,
     options: [
-      { option_id: "option-1", label: "Managed queue", is_recommended: false, state: "ranked", total: "4.2500", rank: 1 },
-      { option_id: "option-2", label: "Self-hosted broker", is_recommended: false, state: "ranked", total: "3.5000", rank: 2 },
-      { option_id: "option-3", label: "Shared database table", is_recommended: false, state: "ruled_out", total: null, rank: null },
+      { option_id: "option-1", label: "Managed queue", is_recommended: false, state: "ranked", total: "4.7500", rank: 1, ...NO_GAPS },
+      { option_id: "option-2", label: "Self-hosted broker", is_recommended: false, state: "ranked", total: "3.5000", rank: 2, ...NO_GAPS },
+      {
+        option_id: "option-3", label: "Shared database table", is_recommended: false, state: "incomplete", total: null, rank: null,
+        missing_criterion_ids: ["criterion-2"], failed_criterion_ids: [],
+      },
     ],
-    ...overrides,
+    first_ranked: [
+      { criterion_id: "criterion-1", share: 75, lower: 16.6667, lower_option_id: "option-2", upper: null, upper_option_id: null, change: -58.3333 },
+      { criterion_id: "criterion-2", share: 25, lower: null, lower_option_id: null, upper: 83.3333, upper_option_id: "option-2", change: 58.3333 },
+    ],
+    recommended: null, ...overrides,
   };
 }
 
@@ -105,7 +127,7 @@ export function buildVersion(overrides: Partial<ComparisonVersion> = {}): Compar
     scoring_mode: "agreed", summary: "Operation cost separates the options.", recommendation: "Use the managed queue.",
     recommendation_reason: null, warnings: [],
     files: [{ file_id: "file-1", filename: "quote.pdf", option_id: null }, { file_id: null, filename: "draft.pdf", option_id: null }],
-    criteria: buildCriteria(), ranking: buildRanking(), ...overrides,
+    criteria: buildCriteria(), ranking: buildRanking(), shows_individual: true, evaluators: [], ...overrides,
   };
 }
 
@@ -178,6 +200,138 @@ export function buildComparisonLifecycle(overrides: Partial<ProjectLifecycle> = 
   };
 }
 
+// --- the parts --------------------------------------------------------------------------------------------------------
+
+export function buildCell(overrides: Partial<Cell> = {}): Cell {
+  return {
+    criterion_id: "criterion-1", score: null, result: null, is_derived: false, rationale: null, needs_reassessment_since: null, is_provisional: false,
+    evidence: [], hidden_evidence: 0, ...ENTERED, ...overrides,
+  };
+}
+
+export function buildOption(overrides: Partial<ComparisonOption> = {}): ComparisonOption {
+  return {
+    id: "option-1", label: "Managed queue", description: "A queue run by the **provider**.", position: 0, supplier: "Example Cloud",
+    external_reference: "Q-1042", url: "https://example.com/queue", is_recommended: false, record: null, record_rating: null, file_count: 0,
+    result: { state: "ranked", total: "4.7500", rank: 1, ...NO_GAPS },
+    cells: [
+      buildCell({ score: "5.000", rationale: "Covers **every** need." }), buildCell({ criterion_id: "criterion-2", score: "4.000" }),
+    ],
+    ...overrides,
+  };
+}
+
+/** The options of `buildScores`, with their texts. */
+export const OPTIONS: ComparisonOption[] = [
+  buildOption(),
+  buildOption({
+    id: "option-2", label: "Self-hosted broker", position: 1, supplier: null, external_reference: null, url: null, description: null,
+    result: { state: "ranked", total: "3.5000", rank: 2, ...NO_GAPS },
+    cells: [buildCell({ score: "3.000", ...PROPOSED }), buildCell({ criterion_id: "criterion-2", score: "5.000" })],
+  }),
+  buildOption({
+    id: "option-3", label: "Shared database table", position: 2, supplier: null, external_reference: null, url: null, description: null,
+    result: { state: "incomplete", total: null, rank: null, missing_criterion_ids: ["criterion-2"], failed_criterion_ids: [] },
+    cells: [buildCell({ score: "2.000", needs_reassessment_since: "2027-01-15T09:00:00Z" })],
+  }),
+];
+
+export function buildScores(overrides: Partial<ScoreGrid> = {}): ScoreGrid {
+  return {
+    row_version: 3, scale_min: 1, scale_max: 5, scores_withheld: false, is_provisional: false, proposed_values: 0,
+    option_ids: ["option-1", "option-2", "option-3"], option_labels: ["Managed queue", "Self-hosted broker", "Shared database table"],
+    recommended_option_ids: [], criterion_ids: ["criterion-1", "criterion-2"], criterion_kinds: ["weighted", "weighted"], weights: [3, 1],
+    values: [[5, 4], [3, 5], [2, null]], ...overrides,
+  };
+}
+
+export function buildEvaluator(overrides: Partial<Evaluator> = {}): Evaluator {
+  return {
+    id: "evaluator-1", evaluator: ALEX, all_criteria: true, criterion_ids: ["criterion-1", "criterion-2"], is_own: false, submitted_at: null,
+    submitted_by_name: null, withdrawn_at: null, withdrawn_reason: null, missing: null, ...overrides,
+  };
+}
+
+export function buildEvaluators(overrides: Partial<Evaluators> = {}): Evaluators {
+  return {
+    row_version: 3, scoring_stage: "scoring", opened_at: null, opened_by_name: null, opened_reason: null, rescored_after_opening: false,
+    may_moderate: true, may_edit: true,
+    items: [
+      buildEvaluator({ is_own: true, missing: { "criterion-2": 1 } }),
+      buildEvaluator({ id: "evaluator-2", evaluator: PLATFORM, all_criteria: false, criterion_ids: ["criterion-1"], submitted_at: "2027-01-14T09:00:00Z" }),
+    ],
+    ...overrides,
+  };
+}
+
+/** The reader's own scores as an evaluator. */
+export function buildOwnScores(overrides: Partial<EvaluatorScoresPage> = {}): EvaluatorScoresPage {
+  return {
+    row_version: 3, evaluator_id: "evaluator-1", is_editable: true, total_count: 3,
+    items: OPTIONS.map(({ id, label, cells }) => ({
+      option_id: id, label,
+      cells: ["criterion-1", "criterion-2"].map((criterion) => ({ ...(cells.find((c) => c.criterion_id === criterion) ?? buildCell({ criterion_id: criterion })), ...ENTERED })),
+    })),
+    ...overrides,
+  };
+}
+
+export function buildModerationCell(overrides: Partial<ModerationCell> = {}): ModerationCell {
+  const value = { result: null, is_counted: true, is_proposed: false, is_submitted: true, evidence: [], hidden_evidence: 0 };
+  return {
+    option_id: "option-1", option_label: "Managed queue", criterion_id: "criterion-1", criterion_label: "Fit with the need", kind: "weighted",
+    lowest: "2.000", highest: "5.000", mean: "3.500", spread: "3.000", unanimous_result: null, is_marked: true, is_agreed: false, agreed_score: null,
+    agreed_result: null, agreed_rationale: null, proposed_score: null, proposed_result: null, proposed_rationale: null,
+    values: [
+      { ...value, evaluator_id: "evaluator-1", score: "5.000", rationale: "Covers every need." },
+      { ...value, evaluator_id: "evaluator-2", score: "2.000", rationale: "Ordering is **not** kept." },
+    ],
+    ...overrides,
+  };
+}
+
+export function buildModeration(overrides: Partial<ModerationPage> = {}): ModerationPage {
+  const items = [
+    buildModerationCell(),
+    buildModerationCell({ criterion_id: "criterion-2", criterion_label: "Total cost", lowest: "4.000", highest: "4.000", mean: "4.000", spread: "0.000", is_marked: false }),
+  ];
+  return {
+    row_version: 3, scoring_stage: "moderation", shows_individual: true, spread_threshold: "2", cell_count: 2, unagreed_cells: 2, marked_cells: 1,
+    total_count: items.length, items, ...overrides,
+  };
+}
+
+export function buildProposal(overrides: Partial<Proposal> = {}): Proposal {
+  return {
+    id: "proposal-1", kind: "score", criterion_label: "Fit with the need", criterion_kind: "weighted", option_label: "Self-hosted broker", score: "3.000",
+    result: null, weight: null, importance_rank: null, preferred_label: null, other_label: null, strength: null, rationale: "Needs an operator.",
+    ...PROPOSED, ...overrides,
+  };
+}
+
+export function buildProposals(overrides: Partial<ProposalsPage> = {}): ProposalsPage {
+  const items = [
+    buildProposal(),
+    buildProposal({
+      id: "proposal-2", kind: "weight_judgement", option_label: null, score: null, criterion_label: null, preferred_label: "Fit with the need",
+      other_label: "Total cost", strength: 3, rationale: null,
+    }),
+  ];
+  return { row_version: 3, total_count: items.length, recorded_until: "2027-01-12T09:00:00Z", items, ...overrides };
+}
+
+export function buildJudgement(overrides: Partial<Judgement> = {}): Judgement {
+  return {
+    id: "judgement-1", preferred_id: "criterion-1", other_id: "criterion-2", strength: 3, rationale: "Fit decides.", needs_reassessment_since: null,
+    ...ENTERED, ...overrides,
+  };
+}
+
+/** The record types a comparison can name, as the links options answer them. */
+const LINK_OPTIONS = [{
+  link_type_id: "lt-1", other_types: [{ type: "pain_point", label: "Pain Points" }, { type: "requirement", label: "Requirements" }],
+}];
+
 /** What a story's page reads; each part has an ordinary value. */
 export interface ComparisonPageData {
   comparison?: Comparison;
@@ -189,6 +343,13 @@ export interface ComparisonPageData {
   version?: ComparisonVersion;
   types?: ComparisonTypeEntry[];
   lifecycle?: ProjectLifecycle;
+  scores?: ScoreGrid;
+  options?: ComparisonOption[];
+  evaluators?: Evaluators;
+  ownScores?: EvaluatorScoresPage;
+  moderation?: ModerationPage;
+  proposals?: ProposalsPage;
+  judgements?: Judgement[];
   /** What the reader may do to the comparison; everything when left out. */
   rights?: string[];
   /** Whether the reader may create comparisons; true when left out. */
@@ -201,6 +362,7 @@ export interface ComparisonPageData {
 export function mockComparisonReads(data: ComparisonPageData = {}): void {
   const comparison = data.comparison ?? buildComparison();
   const versions = data.versions ?? [];
+  const options = data.options ?? OPTIONS;
   const base = `/api/v1/projects/${PROJECT_ID}/modules/decisions`;
   const own = `${base}/comparisons/${COMPARISON_ID}`;
   spyOn(api, "get").mockImplementation(async (path: string) => {
@@ -208,6 +370,22 @@ export function mockComparisonReads(data: ComparisonPageData = {}): void {
     if (address === own) return comparison;
     if (address === `${own}/criteria`) return data.criteria ?? buildCriteria();
     if (address === `${own}/ranking`) return data.ranking ?? buildRanking();
+    if (address === `${own}/scores`) return data.scores ?? buildScores();
+    if (address === `${own}/options`) return { row_version: 3, total_count: options.length, scores_withheld: false, items: options };
+    if (address.startsWith(`${own}/options/`)) return [];
+    if (address === `${own}/evaluators`) return data.evaluators ?? buildEvaluators();
+    if (/\/evaluators\/[^/]+\/scores$/.test(address)) return data.ownScores ?? buildOwnScores();
+    if (address === `${own}/moderation`) return data.moderation ?? buildModeration();
+    if (address.endsWith("/proposals")) return data.proposals ?? buildProposals();
+    if (address.endsWith("judgements")) {
+      return { row_version: 3, scores_withheld: false, items: [], judgements: data.judgements ?? [buildJudgement()], proposed_pairs: 0 };
+    }
+    if (/\/versions\/\d+\/options$/.test(address)) {
+      return { total_count: options.length, shows_individual: true, items: options.map((option) => ({ ...option, moderation: [] })) };
+    }
+    if (address.endsWith("/link-types")) return LINK_OPTIONS;
+    if (address.endsWith("/grid")) return buildGrid();
+    if (address.endsWith("/scope-options")) return [];
     if (address === `${own}/conclusion-check`) return data.check ?? buildCheck();
     if (address === `${own}/versions`) return { total_count: versions.length, items: versions };
     if (address.startsWith(`${own}/versions/`)) return data.version ?? buildVersion();
@@ -224,6 +402,7 @@ export function mockComparisonReads(data: ComparisonPageData = {}): void {
     if (address.endsWith("/records/options_comparison/columns")) {
       return buildRecordColumns({ label: "Options comparisons", can_copy: data.mayCreate ?? true });
     }
+    if (/\/records\/[^/]+\/columns$/.test(address)) return buildRecordColumns();
     if (address.endsWith("/link-graph")) return buildGraph([]);
     if (address.endsWith("/end-state")) return buildEndState({ state: comparison.status });
     if (address.endsWith("/approval-advisories")) return [];

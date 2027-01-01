@@ -116,6 +116,11 @@ def conflict(message: str) -> HTTPException:
     return _refuse(status.HTTP_409_CONFLICT, message)
 
 
+def needs_confirmation(message: str, field: str) -> HTTPException:
+    """A 409 that the same request passes once `field` is true, so a screen can ask the person instead of only refusing."""
+    return HTTPException(status.HTTP_409_CONFLICT, {"message": message, "confirm_with": field})
+
+
 def audit_name(label: str) -> str:
     """A part's name as an audit event keeps it: the code alone when the name is a record's code and title, because the event
     outlives the record and the title may name a person."""
@@ -624,10 +629,11 @@ def update_criterion(work: Work, criterion: ComparisonCriterion, payload: Criter
         else:
             valued = bool(db.scalar(select(or_(*_values_of(ComparisonCriterion.id == criterion.id)))))
         if valued and not payload.discard_scores:
-            raise conflict(
+            raise needs_confirmation(
                 "This criterion may have scores that its new kind or scoring method cannot keep. Ask for them to be deleted to change it."
                 if matrix.is_withheld(work.comparison) else
-                "This criterion has scores that its new kind or scoring method cannot keep. Ask for them to be deleted to change it."
+                "This criterion has scores that its new kind or scoring method cannot keep. Ask for them to be deleted to change it.",
+                "discard_scores",
             )
         db.execute(delete(ComparisonOptionJudgement).where(ComparisonOptionJudgement.criterion_id == criterion.id))
         db.execute(delete(ComparisonScore).where(ComparisonScore.criterion_id == criterion.id))

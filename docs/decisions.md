@@ -29890,3 +29890,37 @@ The style guide asks for a padlock on a next step a person may not make and no o
 The published performance figures were measured with the pauses, so they are pessimistic until the next baseline run. `tests/test_garbage_collection.py` fails if start-up leaves the objects in reach.
 
 **Access review.** Identified: the route could tell a person about a record they may not open, or state a right the server refuses. Verified: it answers 404 for a record of another project and for one the caller may not open; tests compare each right with the response of the operations, for a holder, an owner and a plain member. The route reads and authorises nothing. No permission, role or audit event changed.
+
+## Options comparison: the matrix and judging screens (2027-01-01)
+
+Options, criteria, weights and scores are entered on the record page, by one person or by independent evaluators and a moderator. The demonstration data holds six comparisons. The screen rules are in the style guide, "Pattern: evaluation matrix".
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| Tabs on the record page: Result, Matrix, Weights, Evaluators, Moderation, Details | The matrix needs the width, and the status stays in view | User |
+| A cell's rationale and evidence open in a dialog | Chosen over a side panel | User |
+| Changes are stored with one Save that counts them; totals and ranks follow at once | A trial change can be seen and discarded | User |
+| No "Compare selected" on the lists of other records, and no extension point for it. Records are added inside the comparison | One place to add items | User |
+| The page opens on the Matrix while the comparison has no options, and on the Result after that; the choice holds while the page is open | The first useful view of each stage | Agent |
+| The record picker reads the grid endpoint every registered type has. That answer names the column that holds the title (`title_column`) | A type added later is offered with no change to the picker | Agent |
+| The options' texts are read a page at a time as they come into view; the scores are read whole | The result is calculated from every score, and the texts can be many megabytes | Agent |
+| Before Save, the scores are read again, and a cell another person changed is reported and not overwritten | Two people may score at once | Agent |
+| A dialog sends only the fields that changed | See the first defect below | Agent |
+| Answers in pairs are given in a dialog with Save and Cancel | A set of answers belongs together | Agent |
+| A refusal that a person may confirm names the field to send (`confirm_with`) | The screen need not recognise the wording of a message | Agent |
+| With independent evaluators the Matrix is read-only and shows the agreed scores. An evaluator scores under Evaluators, without totals | A total shown while scoring would steer the scores | Agent |
+| In moderation the mean is filled in as the agreed score only where the scores are close | Where they differ, the value needs a discussion | Agent |
+| No record rights were added | The evaluation answer already says what an evaluator or moderator may do | Agent |
+| The rating a named record already has stands beside the option as "Rated ..." and never enters the total | It informs a priority without deciding it | Agent |
+| The Weights table is listed in `check_every_column_sortable.py` (the "tied" control of a ranked order) and `check_optional_columns.py` | The column holds only a control; four columns are all needed while weighting | Agent |
+| A sixth demonstration comparison has sealed scores waiting for the demonstration administrator | The evaluator's view needs a comparison that is still being scored | Agent |
+
+**Defects found and fixed**
+
+- **A score could be lost.** A cell's dialog opened just after a save started from the value before the save, and saving a rationale there cleared the score. Dialog fields follow the stored value until the person changes them (`useStoredField`), and only changed fields are sent.
+- **Comments on a comparison never worked.** The page drew the comment card and the search offered comments, but the type was not registered for the shared comments, so every read and post answered 404. It is registered (`ModuleDefinition.record_comments`), and comments travel in the project bundle and not in a template. `test_a_type_searchable_by_comment_can_be_commented_on` guards every type.
+- On a phone the matrix stacked its cells and could not be read. It stays a table.
+- On a phone a card's heading broke inside a word beside its buttons, on every record page. The buttons move under it.
+- A sortable column heading of two lines was centred over left-aligned values, in every table.
+
+**Access review.** Identified: sealed scores shown or calculated in the browser; comments readable by a person who may not open the record. Verified: the server withholds sealed scores and the screens draw only what it sends, and a browser test has two evaluators score without seeing each other's values; an outsider can neither read nor post a comment. No permission or role changed, and no audit event holds rationale text.

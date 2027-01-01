@@ -233,7 +233,8 @@ def test_a_scale_that_would_strand_a_score_is_refused_with_the_cells_named(world
 def test_a_new_kind_or_method_needs_consent_to_delete_the_scores(world):
     record, _, criteria = _worked(world)
     body = {"label": "Cost", "kind": "mandatory"}
-    assert world.call("PUT", record, f"/criteria/{criteria['Cost']}", body).status_code == 409
+    refused = world.call("PUT", record, f"/criteria/{criteria['Cost']}", body)
+    assert refused.status_code == 409 and refused.json()["detail"]["confirm_with"] == "discard_scores"
     world.ok(world.call("PUT", record, f"/criteria/{criteria['Cost']}", {**body, "discard_scores": True}))
     assert {r[0] for r in world.results(record).values()} == {"incomplete"}
     assert world.ranking(record)["weights_changed_at"]

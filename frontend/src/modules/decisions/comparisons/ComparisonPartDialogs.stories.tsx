@@ -1,0 +1,116 @@
+/** The dialogs of a comparison's parts in the states their tabs do not show: a new and a read-only option and criterion, a cell to confirm, and the scoring settings. */
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, screen, spyOn, userEvent, within } from "storybook/test";
+
+import { api } from "../../../api/client";
+import { withRouter, withToast } from "../../../testing/storybook-helpers";
+import { CellDialog } from "./CellDialog";
+import { CriterionDialog } from "./CriterionDialog";
+import { buildCell, buildComparison, buildCriterion, buildOption, COMPARISON_ID, mockComparisonReads, PROJECT_ID } from "./fixtures";
+import { OptionDialog } from "./OptionDialog";
+import { ScoringSettingsDialog } from "./ScoringSettingsDialog";
+import type { PartReference } from "./types";
+
+const at = { projectId: PROJECT_ID, comparisonId: COMPARISON_ID };
+const REQUIREMENT: PartReference = {
+  is_readable: true, is_deleted: false, record_type: "requirement", record_type_label: "Requirement", record_id: "req-1", unique_code: "REQ-001",
+  title: "Keep the order of events", status: "approved", is_ended: false, project_id: PROJECT_ID, project_code: "ALPHA", organization_id: "org-1",
+  organization_code: "ORG",
+};
+const onSave = fn();
+const onConfirm = fn();
+
+const meta: Meta = {
+  title: "Modules/Decisions/Comparisons/ComparisonPartDialogs",
+  decorators: [withRouter("/"), withToast()],
+  beforeEach: () => {
+    mockComparisonReads();
+    spyOn(api, "post").mockResolvedValue({});
+  },
+};
+export default meta;
+
+type Story = StoryObj;
+
+const dialogNamed = async (name: string) => within(await screen.findByRole("dialog", { name }));
+
+/** Either a name or a record is enough for a new option. */
+export const NewOption: Story = {
+  render: () => <OptionDialog {...at} option={null} editable onSave={onSave} onClose={fn()} />,
+  play: async () => {
+    const dialog = await dialogNamed("New option");
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "Tender of Example Ltd");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Supplier" }), "Example Ltd");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(onSave).toHaveBeenCalledWith({
+      label: "Tender of Example Ltd", supplier: "Example Ltd", description: null, external_reference: null, url: null, record: null,
+    });
+  },
+};
+
+/** An address that is not a web address is shown and never a link. */
+export const ReadOnlyOption: Story = {
+  render: () => <OptionDialog {...at} option={buildOption({ url: "javascript:alert(1)", record: REQUIREMENT, record_rating: "High" })} editable={false} onSave={onSave} onClose={fn()} />,
+  play: async () => {
+    const dialog = await dialogNamed("Managed queue");
+    await expect(dialog.getByText("javascript:alert(1)").closest("a")).toBeNull();
+    await expect(dialog.getByRole("link", { name: /REQ-001/ })).toBeInTheDocument();
+    await expect(dialog.getByText("High")).toBeInTheDocument();
+    await expect(dialog.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+  },
+};
+
+/** A mandatory criterion has no scoring method and no meaning of a lowest or highest score. */
+export const NewCriterion: Story = {
+  render: () => <CriterionDialog {...at} criterion={null} editable onSave={onSave} onClose={fn()} />,
+  play: async () => {
+    const dialog = await dialogNamed("New evaluation criterion");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "Meets the security policy");
+    await expect(dialog.getByRole("textbox", { name: "Meaning of the lowest score" })).toBeInTheDocument();
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Kind" }), "mandatory");
+    await expect(dialog.queryByRole("textbox", { name: "Meaning of the lowest score" })).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ label: "Meets the security policy", kind: "mandatory", sources: [] }));
+  },
+};
+
+/** Records a reader may not view are a number and nothing else. */
+export const ReadOnlyCriterion: Story = {
+  render: () => <CriterionDialog {...at} criterion={buildCriterion({ sources: [REQUIREMENT], hidden_sources: 2 })} editable={false} onSave={onSave} onClose={fn()} />,
+  play: async () => {
+    const dialog = await dialogNamed("Fit with the need");
+    await expect(dialog.getByText("2 more records you do not have access to")).toBeInTheDocument();
+  },
+};
+
+/** A value whose record changed is confirmed as it is; its evidence can be removed. */
+export const ACellToConfirm: Story = {
+  render: () => (
+    <CellDialog
+      {...at} option={{ id: "option-1", label: "Managed queue" }} criterion={buildCriterion()} scale={{ min: 1, max: 5 }} editable onSave={onSave}
+      onConfirm={onConfirm} onClose={fn()} cell={buildCell({ score: "4.000", evidence: [REQUIREMENT], hidden_evidence: 1, needs_reassessment_since: "2027-01-15T09:00:00Z" })}
+    />
+  ),
+  play: async () => {
+    const dialog = await dialogNamed("Managed queue: Fit with the need");
+    await userEvent.click(dialog.getByRole("button", { name: "Confirm value" }));
+    await expect(onConfirm).toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: /^Remove Keep the order of events/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(onSave).toHaveBeenLastCalledWith({ option_id: "option-1", criterion_id: "criterion-1", evidence: [] });
+  },
+};
+
+/** The server's question is repeated before scores are withheld. */
+export const ScoringSettings: Story = {
+  render: () => (
+    <ScoringSettingsDialog comparison={buildComparison()} confirm="This comparison has scores." onSave={onSave} onDismiss={fn()} onClose={fn()} />
+  ),
+  play: async () => {
+    const question = await dialogNamed("Change how the comparison is scored?");
+    await expect(question.getByText("This comparison has scores.")).toBeInTheDocument();
+    await userEvent.click(question.getByRole("button", { name: "Change scoring" }));
+    await expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ confirm_mode_change: true, scale_min: 1, scale_max: 5, spread_threshold: "2" }));
+  },
+};

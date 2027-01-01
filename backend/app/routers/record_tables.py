@@ -310,6 +310,7 @@ def record_grid(
     )
     return RecordGridOut(
         label=reading_terms.type_name(record_type, provider.label),
+        title_column=provider.title_column,
         columns=[
             GridColumnOut(
                 key=c.key, label=c.label, kind=c.kind, editable=grid_editable(c), required=c.required,

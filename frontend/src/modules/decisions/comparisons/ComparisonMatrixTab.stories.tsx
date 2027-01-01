@@ -1,0 +1,206 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
+
+import { api, ApiError } from "../../../api/client";
+import { buildUser, withAuth, withRouter, withToast } from "../../../testing/storybook-helpers";
+import { removeEditorDraft, writeEditorDraft } from "../../../utils/editorDrafts";
+import { ComparisonMatrixTab } from "./ComparisonMatrixTab";
+import { buildComparison, buildCriteria, buildCriterion, buildScores, COMPARISON_ID, mockComparisonReads, PROJECT_ID } from "./fixtures";
+import type { Comparison, Criteria } from "./types";
+import { useMatrixContent } from "./useMatrixContent";
+
+const OWN = `/api/v1/projects/${PROJECT_ID}/modules/decisions/comparisons/${COMPARISON_ID}`;
+const DRAFT = `comparison-scores-${COMPARISON_ID}`;
+
+/** The tab with the scores its page would read for it. */
+function Tab({ comparison = buildComparison(), criteria = buildCriteria(), editable = true, onChanged = () => undefined }: {
+  comparison?: Comparison; criteria?: Criteria; editable?: boolean; onChanged?: () => void;
+}) {
+  const content = useMatrixContent(PROJECT_ID, COMPARISON_ID, comparison.row_version);
+  return (
+    <ComparisonMatrixTab projectId={PROJECT_ID} comparison={comparison} criteria={criteria} content={content} editable={editable} onChanged={onChanged} />
+  );
+}
+
+const meta: Meta<typeof Tab> = {
+  title: "Modules/Decisions/Comparisons/ComparisonMatrixTab",
+  component: Tab,
+  args: { onChanged: fn() },
+  decorators: [withAuth(buildUser({ id: "user-1" })), withRouter("/"), withToast()],
+  beforeEach: () => {
+    removeEditorDraft("user-1", DRAFT);
+    mockComparisonReads();
+    spyOn(api, "put").mockResolvedValue({ row_version: 4, notices: [] });
+    spyOn(api, "post").mockResolvedValue({ row_version: 4, notices: [], option_id: "option-9" });
+    return () => removeEditorDraft("user-1", DRAFT);
+  },
+};
+export default meta;
+
+type Story = StoryObj<typeof Tab>;
+
+const scoreOf = (canvas: ReturnType<typeof within>, option: string, criterion: string) => (
+  canvas.findByRole("spinbutton", { name: `Score of ${option} under ${criterion}` })
+);
+
+/** A changed score moves the ranks at once; nothing is stored until Save, which sends only what changed. */
+export const ATrialThenSave: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const score = await scoreOf(canvas, "Managed queue", "Fit with the need");
+    await expect(canvas.getByText("Rank 1 · 4.75")).toBeInTheDocument();
+    await userEvent.clear(score);
+    await userEvent.type(score, "1");
+    await expect(canvas.getByText("Rank 2 (was 1) · 1.75")).toBeInTheDocument();
+    await expect(canvas.getByText("Trial result (not saved)")).toBeInTheDocument();
+    await expect(api.put).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save 1 change" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${OWN}/scores`, { scores: [{ option_id: "option-1", criterion_id: "criterion-1", score: "1" }] }));
+    await waitFor(() => expect(args.onChanged).toHaveBeenCalled());
+    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+  },
+};
+
+/** Discarding returns to the stored scores; a score outside the scale cannot be saved. */
+export const DiscardsAndRefusesAnImpossibleScore: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const score = await scoreOf(canvas, "Self-hosted broker", "Total cost");
+    await userEvent.clear(score);
+    await userEvent.type(score, "7");
+    await expect(canvas.getByText("Between 1 and 5")).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Save 1 change" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Discard changes" }));
+    await expect(score).toHaveValue(5);
+    await expect(canvas.queryByText("Between 1 and 5")).not.toBeInTheDocument();
+  },
+};
+
+/** Unsaved scores are put back when the tab is opened again. */
+export const PutsUnsavedScoresBack: Story = {
+  beforeEach: () => writeEditorDraft("user-1", DRAFT, {
+    baseVersion: 0, value: { "option-3:criterion-2": { value: "4", base: "" }, "option-1:criterion-1": { value: "2", base: "3" } },
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await scoreOf(canvas, "Shared database table", "Total cost")).toHaveValue(4);
+    await expect(await scoreOf(canvas, "Managed queue", "Fit with the need")).toHaveValue(5);
+    await expect(await screen.findByText(/1 score not saved earlier was not restored/)).toBeInTheDocument();
+  },
+};
+
+/** A score somebody else changed meanwhile is not overwritten. */
+export const KeepsWhatSomebodyElseChanged: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(await scoreOf(canvas, "Shared database table", "Total cost"), "4");
+    mockComparisonReads({ scores: buildScores({ values: [[5, 4], [3, 5], [2, 1]] }) });
+    await userEvent.click(canvas.getByRole("button", { name: "Save 1 change" }));
+    await expect(await screen.findByText(/1 score changed by someone else since/)).toBeInTheDocument();
+    await expect(api.put).not.toHaveBeenCalled();
+  },
+};
+
+/** An option is added by typing its name and pressing Enter. */
+export const AddsAnOption: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const name = await canvas.findByRole("textbox", { name: "Name of the new option" });
+    await expect(canvas.getByRole("button", { name: "Add option" })).toBeDisabled();
+    await userEvent.type(name, "Tender of Example Ltd{Enter}");
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${OWN}/options`, expect.objectContaining({ label: "Tender of Example Ltd", record: null })));
+    await waitFor(() => expect(name).toHaveValue(""));
+  },
+};
+
+/** Several records become options at once, each already present one left out. */
+export const AddsOptionsFromRecords: Story = {
+  beforeEach: () => {
+    spyOn(api, "post").mockResolvedValue({ row_version: 4, notices: [], option_ids: ["a", "b"], already_present: 1 });
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Add from records…" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Add options from records" }));
+    await dialog.findByRole("table");
+    await userEvent.click(dialog.getAllByRole("checkbox")[1]);
+    await userEvent.click(dialog.getByRole("button", { name: "Add 1 option" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${OWN}/options/from-records`, { records: [{ type: "pain_point", id: expect.any(String) }] }));
+    await expect(await screen.findByText("2 options added. 1 already present.")).toBeInTheDocument();
+  },
+};
+
+/** The dialog of a cell stores its value with the rationale. */
+export const SavesARationale: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /^Details of Self-hosted broker under Fit with the need/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Self-hosted broker: Fit with the need" }));
+    await expect(dialog.getByText("Proposed by AI")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${OWN}/scores`, {
+      scores: [{ option_id: "option-2", criterion_id: "criterion-1", score: "3" }],
+    }));
+  },
+};
+
+/** A rationale added to a cell is sent without the score, so it never stores an older one. */
+export const ARationaleLeavesTheScore: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /^Details of Self-hosted broker under Total cost/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Self-hosted broker: Total cost" }));
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Rationale" }), "No licence.");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${OWN}/scores`, {
+      scores: [{ option_id: "option-2", criterion_id: "criterion-2", rationale: "No licence." }],
+    }));
+  },
+};
+
+/** A change that would delete scores asks first, in the server's words. */
+export const AsksBeforeScoresAreDeleted: Story = {
+  beforeEach: () => {
+    spyOn(api, "put").mockImplementation(async (_path: string, body: unknown) => {
+      if ((body as { discard_scores?: boolean }).discard_scores) return { row_version: 4, notices: [] };
+      throw new ApiError(409, "This criterion has scores.", { message: "This criterion has scores.", confirm_with: "discard_scores" });
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Total cost" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Edit Total cost" }));
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Kind" }), "mandatory");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    const question = within(await screen.findByRole("dialog", { name: "Delete the scores of this criterion?" }));
+    await expect(question.getByText("This criterion has scores.")).toBeInTheDocument();
+    await userEvent.click(question.getByRole("button", { name: "Delete scores and save" }));
+    await waitFor(() => expect(api.put).toHaveBeenLastCalledWith(`${OWN}/criteria/criterion-2`, expect.objectContaining({ kind: "mandatory", discard_scores: true })));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  },
+};
+
+/** A criterion scored in pairs opens its comparison of the options, and its scores are read. */
+export const ACriterionScoredInPairs: Story = {
+  args: { criteria: buildCriteria({ items: [buildCriterion({ score_method: "pairwise" }), buildCriterion({ id: "criterion-2", label: "Total cost", share: 25 })] }) },
+  beforeEach: () => mockComparisonReads({ judgements: [] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await scoreOf(canvas, "Managed queue", "Total cost");
+    await expect(canvas.queryByRole("spinbutton", { name: /under Fit with the need/ })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: /^Details of Managed queue under Fit with the need/ }));
+    await expect(await screen.findByRole("dialog", { name: "Compare options: Fit with the need" })).toBeInTheDocument();
+  },
+};
+
+/** With independent evaluators the matrix is read, and a reader has no control that changes it. */
+export const SealedForIndependentEvaluators: Story = {
+  args: { comparison: buildComparison({ scoring_mode: "independent" }), editable: false },
+  beforeEach: () => mockComparisonReads({ scores: buildScores({ scores_withheld: true, values: [[null, null], [null, null], [null, null]] }) }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/The evaluators' scores are sealed/)).toBeInTheDocument();
+    await expect(canvas.queryByRole("spinbutton")).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Add option" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+  },
+};

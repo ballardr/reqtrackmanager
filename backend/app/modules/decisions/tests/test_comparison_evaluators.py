@@ -511,7 +511,8 @@ def test_agreed_scores_are_kept_and_withheld_when_scoring_becomes_independent(wo
     record = world.create()["id"]
     option, criterion = world.option(record, "A"), world.criterion(record, "Cost")
     world.ok(world.score(record, {(option, criterion): 2}))
-    assert world.scoring(record, **INDEPENDENT).status_code == 409
+    refused = world.scoring(record, **INDEPENDENT)
+    assert refused.status_code == 409 and refused.json()["detail"]["confirm_with"] == "confirm_mode_change"
     assert world.get(record)["scoring_mode"] == "agreed"
     changed = world.ok(world.scoring(record, **INDEPENDENT, confirm_mode_change=True))
     assert "kept as agreed scores" in changed["notices"][0] and world.ranking(record)["options"] == []

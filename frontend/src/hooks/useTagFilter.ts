@@ -43,17 +43,22 @@ export interface TagFilterState {
   listFilters: TagListFilters;
 }
 
-/** Holds a list's tag filter. */
-export function useTagFilter(): TagFilterState {
-  const [tags, setTags] = useUrlList("tag");
-  const [chosenMode, setChosenMode] = useUrlChoice("tag_mode", MODES);
+/**
+ * Holds a list's tag filter.
+ *
+ * @param inUrl False keeps the choice in component state, for a list in a dialog, which must not change the address of the page
+ *   beneath it.
+ */
+export function useTagFilter(inUrl = true): TagFilterState {
+  const [tags, setTags] = useUrlList("tag", inUrl);
+  const [chosenMode, setChosenMode] = useUrlChoice("tag_mode", MODES, {}, inUrl);
   const mode = chosenMode || "any";
   const setMode = (next: "any" | "all") => setChosenMode(next === "any" ? "" : next);
-  const [components, setComponents] = useUrlList("in_component");
-  const [categories, setCategories] = useUrlList("in_category");
-  const [referenceSystems, setReferenceSystems] = useUrlList("ref_system");
-  const [referenceKey, setReferenceKey] = useUrlText("ref_key");
-  const [recordFilters, setRecordFilters] = useUrlList("record_filter");
+  const [components, setComponents] = useUrlList("in_component", inUrl);
+  const [categories, setCategories] = useUrlList("in_category", inUrl);
+  const [referenceSystems, setReferenceSystems] = useUrlList("ref_system", inUrl);
+  const [referenceKey, setReferenceKey] = useUrlText("ref_key", inUrl);
+  const [recordFilters, setRecordFilters] = useUrlList("record_filter", inUrl);
   const query = useMemo(() => {
     const params = new URLSearchParams(tagQuery(tags, mode));
     appendPlacementParams(params, { component_ids: components, category_ids: categories });

@@ -1,26 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import {
-  chooseRecordAction, expectCanPromote, expectCurrentStep, expectMayNotPromote, expectRecordLocked, installCleanupHook, loginAs, logout,
-  PASSWORD, promoteTo,
+  chooseRecordAction, expectCanPromote, expectCurrentStep, expectMayNotPromote, expectRecordLocked, installCleanupHook, loginAs, logout, promoteTo,
 } from "../../e2e-workflows/helpers";
-import { API_BASE_URL, setUpOrg } from "../stakeholders/helpers";
+import { setUpOrg } from "../stakeholders/helpers";
+import { addMember, send, type Setup } from "./comparisonHelpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
-
-type Setup = Awaited<ReturnType<typeof setUpOrg>>;
-
-/** Sends a request below the project's Decisions module as the organisation administrator and returns its body. */
-async function send<T = { id: string; row_version: number }>(
-  page: Page, { project, adminHeaders }: Setup, method: "GET" | "POST" | "PUT", path: string, data?: unknown,
-): Promise<T> {
-  const response = await page.request.fetch(`${API_BASE_URL}/api/v1/projects/${project.id}/modules/decisions${path}`, {
-    method, headers: adminHeaders, data,
-  });
-  expect(response.ok(), await response.text()).toBeTruthy();
-  return (await response.json()) as T;
-}
 
 /** Gives the comparison two options, one weighted criterion and a score for each, so the first ranks above the second. */
 async function addScoredOptions(page: Page, setup: Setup, comparisonId: string): Promise<void> {
@@ -33,23 +20,6 @@ async function addScoredOptions(page: Page, setup: Setup, comparisonId: string):
   await send(page, setup, "PUT", `${base}/scores`, {
     scores: [first, second].map(({ option_id }, index) => ({ option_id, criterion_id: criterion.criterion_id, score: index === 0 ? 5 : 2 })),
   });
-}
-
-/** Adds a member of the project, with the given Decision Management role if any, and returns their email. */
-async function addMember(
-  page: Page, { org, project, suffix, adminHeaders }: Setup, key: string, display_name: string, role_key?: string,
-): Promise<string> {
-  const email = `e2e-cmp-${key}-${suffix}@example.com`;
-  const post = async (path: string, data: unknown) => {
-    const response = await page.request.post(`${API_BASE_URL}/api/v1${path}`, { headers: adminHeaders, data });
-    expect(response.ok(), await response.text()).toBeTruthy();
-    return response;
-  };
-  const created = await post(`/orgs/${org.id}/users`, { email, display_name, password: PASSWORD, role: "member" });
-  const userId = (await created.json()).user_id;
-  await post(`/projects/${project.id}/roles`, { user_id: userId, role: "member" });
-  if (role_key) await post(`/projects/${project.id}/members/${userId}/module-roles`, { module_key: "decisions", role_key });
-  return email;
 }
 
 /** Adds a member who holds the Comparison Approver role and returns their email. */
@@ -92,20 +62,21 @@ test.describe("Decisions: options comparisons", () => {
       await expect(dialog).toHaveCount(0);
       await page.getByRole("row", { name: title }).getByRole("link").click();
       await expect(page).toHaveURL(/\/modules\/decisions\/comparisons\/[0-9a-f-]+$/);
+      await page.getByRole("tab", { name: "Details" }).click();
       await expect(page.getByText("Which database does the service use?")).toBeVisible();
     });
-    const address = page.url();
+    const address = page.url().split("?")[0];
     const comparisonId = address.split("/").pop()!;
 
     await test.step("start and read the result", async () => {
       await promoteTo(page, "In progress");
       await expect(page.getByText("Comparison started.")).toBeVisible();
       await addScoredOptions(page, setup, comparisonId);
-      await page.reload();
+      await page.goto(address);
       const result = page.getByRole("table", { name: "Options by rank" });
       await expect(result.getByRole("row").nth(1)).toContainText("Managed service");
       await expect(result.getByRole("row").nth(2)).toContainText("Self-hosted");
-      await expect(page.getByRole("table", { name: "Evaluation criteria" })).toContainText("Running effort");
+      await expect(page.getByRole("tab", { name: "Result" })).toHaveAttribute("aria-selected", "true");
     });
 
     await test.step("conclude with a lower-ranked option, which needs a reason", async () => {
@@ -120,7 +91,15 @@ test.describe("Decisions: options comparisons", () => {
       await expect(page.getByText("Comparison concluded as version 1.")).toBeVisible();
       await expectCurrentStep(page, "Concluded");
       await expectRecordLocked(page);
+      await page.getByRole("tab", { name: "Details" }).click();
       await expect(page.getByText("The data stays on site.")).toBeVisible();
+    });
+
+    await test.step("a comment is added and stays", async () => {
+      await page.getByRole("textbox", { name: "Add a comment" }).fill("Has the supplier confirmed the price?");
+      await page.getByRole("button", { name: "Add comment" }).click();
+      await page.goto(`${address}?view=details`);
+      await expect(page.getByText("Has the supplier confirmed the price?")).toBeVisible();
     });
 
     await test.step("a second person returns it with a reason", async () => {
@@ -144,7 +123,7 @@ test.describe("Decisions: options comparisons", () => {
       await send(page, setup, "POST", `/comparisons/${comparisonId}/conclude`, {
         row_version: now.row_version, recommended_option_ids: [ranking.options[0].option_id], recommendation_reason: null,
       });
-      await page.reload();
+      await page.goto(`${address}?view=details`);
       await promoteTo(page, "Approved");
       const dialog = page.getByRole("dialog", { name: "Approve this comparison?" });
       await dialog.getByLabel("Approval comment").fill("Agreed.");
@@ -165,6 +144,7 @@ test.describe("Decisions: options comparisons", () => {
       await expect(page.getByText("Comparison reopened.")).toBeVisible();
       await expectCurrentStep(page, "In progress");
 
+      await page.getByRole("tab", { name: "Details" }).click();
       await page.getByRole("table", { name: "Versions" }).getByRole("link", { name: "Version 1" }).click();
       await expect(page).toHaveURL(`${address}/versions/1`);
       await expect(page.getByRole("note", { name: "Earlier version" })).toBeVisible();
@@ -221,7 +201,7 @@ test.describe("Decisions: options comparisons", () => {
       await page.goto(`${list}?open=0`);
       await expect(page.getByRole("link", { name: /MCA-001$/ })).toBeVisible();
       await expect(page.getByRole("button", { name: "New comparison" })).toHaveCount(0);
-      await page.goto(`${list}/${made.id}`);
+      await page.goto(`${list}/${made.id}?view=details`);
       await expectCurrentStep(page, "Concluded");
       await expectMayNotPromote(page, "Approved");
       await expectActions(page, ["Create Decision…"]);

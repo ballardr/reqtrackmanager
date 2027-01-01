@@ -44,7 +44,7 @@ test.describe("Decisions: options comparison administration", () => {
       const added = await page.request.post(`${base}/comparisons/${comparison.id}/criteria`, { headers: adminHeaders, data: { label: "Data return" } });
       expect(added.ok(), await added.text()).toBeTruthy();
       await page.goto(`/projects/${project.id}/modules/decisions/comparisons/${comparison.id}`);
-      await expect(page.getByRole("table", { name: "Evaluation criteria" })).toContainText("Notice period");
+      await expect(page.getByRole("table", { name: "Evaluation matrix" })).toContainText("Notice period");
       await chooseRecordAction(page, "Comparison", "Save as type template…");
       await page.getByRole("dialog", { name: "Save as the type's template?" }).getByRole("button", { name: "Save as template" }).click();
       await expect(page.getByText("The type's template was replaced.")).toBeVisible();

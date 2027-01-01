@@ -2904,6 +2904,7 @@ th:has(> .th-with-action > .th-sort) {
   margin: 0;
   font: inherit;
   font-weight: inherit;
+  text-align: inherit;
   color: inherit;
   cursor: pointer;
 }
@@ -3749,6 +3750,14 @@ th.directory-table-floor {
 @media (max-width: 720px) {
   .grid-metrics {
     grid-template-columns: 1fr 1fr;
+  }
+  /* The title keeps the room for a word; the actions move under it when they need the rest. */
+  .detail-card__head {
+    flex-wrap: wrap;
+  }
+  .detail-card__head > .detail-card__title,
+  .detail-card__head > .field-caption {
+    flex-basis: 9rem;
   }
   table,
   thead,

@@ -176,6 +176,7 @@ class RecordGridOut(BaseModel):
 
     Attributes:
         label: The plural name of the type.
+        title_column: The key of the column that names a record; the policy may have left it out of `columns`.
         columns: Every column the personal-data policy lets through, `code` excluded.
         rows: At most `max_rows` records.
         total: How many records the filters matched.
@@ -186,6 +187,7 @@ class RecordGridOut(BaseModel):
     """
 
     label: str
+    title_column: str
     columns: list[GridColumnOut]
     rows: list[GridRowOut]
     total: int

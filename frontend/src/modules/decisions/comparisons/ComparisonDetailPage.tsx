@@ -1,25 +1,30 @@
 /**
  * Module: modules/decisions/comparisons/ComparisonDetailPage
  *
- * An options comparison as a page (`/projects/:projectId/modules/decisions/comparisons/:comparisonId`): its question, its
- * result, its conclusion, its versions, and every move of its path.
+ * An options comparison as a page (`/projects/:projectId/modules/decisions/comparisons/:comparisonId`): every move of its path
+ * in the header, and below it a tab each for the result, the evaluation matrix, the weights, the evaluators and moderation of
+ * independent scoring, and the details (question, conclusion, versions, attachments and comments).
  *
  * Responsibilities:
  * - Offer the next step: start, conclude (`ConcludeComparisonDialog`), approve; and from the menu return, reopen, create a
  *   Decision and save the criteria as the type's template.
  * - Say why a comparison is back in progress, and offer the type's template to one without criteria.
+ * - Read what several tabs show (criteria, result, scores, evaluators) once, and again when the comparison changes.
  *
  * Design decisions:
  * - The page offers what the reader may do (`useRecordRights`): a control they may not use is absent, and a next step they may
  *   not make is a padlock with the reason. Content controls are left out while the comparison is locked.
  * - A Decision may be created by any reader, so that row does not depend on the rights on the comparison.
- * - The result and the criteria are read again whenever the comparison's version changes, because a move can change both.
+ * - The result, the criteria and the scores are read again whenever the comparison's version changes, because a move can change
+ *   them all.
+ * - The tab is part of the address (`?view=`). Without one the page opens on the result, or on the matrix while there are no
+ *   options, and stays there when the first option is added.
  * - A Decision is offered only where the project uses Decisions, which is a part of the module of its own.
  * - Returning is an approver's act, so it is offered only where the project approves comparisons.
  *
  * External dependencies: `DetailLayout`, `RecordHeader`, the lifecycle hooks, `api`.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { withLifecycleSkip } from "../../../api/client";
@@ -44,6 +49,7 @@ import { RecordFieldGroup } from "../../../components/RecordDetailParts";
 import { RecordHeader } from "../../../components/RecordHeader";
 import { RecordTags } from "../../../components/RecordTags";
 import { Spinner } from "../../../components/Spinner";
+import { Tabs, tabPanelProps, type TabDef } from "../../../components/Tabs";
 import { useSkipSteps } from "../../../components/useSkipSteps";
 import { useAuth } from "../../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../../context/ToastContext";
@@ -54,21 +60,37 @@ import { useProjectLifecycle } from "../../../hooks/useProjectLifecycle";
 import { useProjectPeople } from "../../../hooks/useProjectPeople";
 import { useRecordRights } from "../../../hooks/useRecordRights";
 import { useProjectSubComponentEnabled } from "../../../hooks/useSubComponentEnabled";
+import { useUrlChoice } from "../../../hooks/useUrlFilter";
 import * as comparisonsApi from "./api";
 import { ComparisonConclusion } from "./ComparisonConclusion";
+import { ComparisonEvaluatorsTab } from "./ComparisonEvaluatorsTab";
 import { ComparisonFormModal } from "./ComparisonFormModal";
-import { ComparisonResult } from "./ComparisonResult";
+import { ComparisonMatrixTab } from "./ComparisonMatrixTab";
+import { ComparisonModerationTab } from "./ComparisonModerationTab";
+import { ComparisonResultTab } from "./ComparisonResultTab";
 import { ComparisonVersionsCard } from "./ComparisonVersionsCard";
+import { ComparisonWeightsTab } from "./ComparisonWeightsTab";
 import { ConcludeComparisonDialog } from "./ConcludeComparisonDialog";
 import { CreateDecisionFromComparisonDialog } from "./CreateDecisionFromComparisonDialog";
 import { COMPARISONS_HELP } from "./help";
+import type { Evaluators } from "./partTypes";
+import { getEvaluators } from "./partsApi";
 import { hasContent, templateOf } from "./templateText";
 import { COMPARISON_STATUS_DESCRIPTION, COMPARISON_STATUS_LABEL } from "./types";
 import type { Comparison, ComparisonTypeEntry, ComparisonUpdateValues, ConcludeValues, Criteria, Ranking } from "./types";
+import { useMatrixContent } from "./useMatrixContent";
 
 /** The main path; a project may turn Approved off. */
 const PATH = ["draft", "in_progress", "concluded", "approved"] as const;
 const LOCKED_REASON = "Locked: a concluded comparison is changed by reopening it.";
+
+/** The tabs, the most used first; the evaluators and moderation only with independent scoring. */
+type View = "result" | "matrix" | "weights" | "evaluators" | "moderation" | "details";
+const VIEW_LABEL: Record<View, string> = {
+  result: "Result", matrix: "Matrix", weights: "Weights", evaluators: "Evaluators", moderation: "Moderation", details: "Details",
+};
+const VIEWS = Object.keys(VIEW_LABEL) as View[];
+const INDEPENDENT_ONLY: readonly View[] = ["evaluators", "moderation"];
 
 /** The dialog that is open, if any. */
 type Dialog = "edit" | "conclude" | "approve" | "return" | "reopen" | "decision" | "save-template";
@@ -82,6 +104,11 @@ export function ComparisonDetailPage() {
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [parts, setParts] = useState<{ criteria: Criteria; ranking: Ranking } | null>(null);
+  const [evaluators, setEvaluators] = useState<Evaluators | null>(null);
+  const [view, setView] = useUrlChoice<View>("view", VIEWS);
+  /** The tab shown while the address names none, decided once the options are known. */
+  const [firstView, setFirstView] = useState<View | null>(null);
+  const tabsId = useId();
   const [types, setTypes] = useState<ComparisonTypeEntry[]>([]);
   const [files, setFiles] = useState<FileAsset[]>([]);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -134,6 +161,19 @@ export function ComparisonDetailPage() {
     }
   }
   useLoadOnChange(loadParts, [projectId, comparisonId, comparison?.row_version]);
+  const content = useMatrixContent(projectId, comparisonId, comparison?.row_version ?? 0);
+  if (firstView === null && content.grid) setFirstView(content.grid.option_ids.length === 0 ? "matrix" : "result");
+
+  const independent = comparison?.scoring_mode === "independent";
+  async function loadEvaluators() {
+    if (!independent) return;
+    try {
+      setEvaluators(await getEvaluators(projectId, comparisonId));
+    } catch (err) {
+      showToast(toErrorMessage(err, "Could not load the evaluators of this comparison."), "error");
+    }
+  }
+  useLoadOnChange(loadEvaluators, [projectId, comparisonId, comparison?.row_version, independent]);
 
   /** Runs a move that needs no answer from a form; a refusal is a toast. */
   async function run(action: () => Promise<Comparison>, message: string) {
@@ -170,6 +210,10 @@ export function ComparisonDetailPage() {
   const criteria = parts?.criteria.items ?? [];
   const canEdit = mayEdit && !comparison.is_locked;
   const canApplyTemplate = canEdit && parts !== null && criteria.length === 0 && hasContent(template);
+
+  const tabs: TabDef<View>[] = VIEWS.filter((key) => independent || !INDEPENDENT_ONLY.includes(key)).map((key) => ({ key, label: VIEW_LABEL[key] }));
+  const active = tabs.find((tab) => tab.key === view)?.key ?? firstView ?? "result";
+  const changed = () => void reload();
 
   const next = lifecycle.nextOnPath(PATH, status);
   const promote: LifecyclePromote | undefined =
@@ -307,35 +351,64 @@ export function ComparisonDetailPage() {
         </Notice>
       )}
 
-      <DetailCard>
-        {comparison.question ? <MarkdownView math text={comparison.question} /> : <p className="text-muted">No question recorded.</p>}
-        <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
-          <RecordFieldGroup help={COMPARISONS_HELP.owner} label="Owner"><PrincipalBadge principal={comparison.owner} /></RecordFieldGroup>
-          {comparison.moderator && (
-            <RecordFieldGroup help={COMPARISONS_HELP.moderator} label="Moderator"><PrincipalBadge principal={comparison.moderator} /></RecordFieldGroup>
-          )}
-          <RecordFieldGroup help={COMPARISONS_HELP.dueDate} label="Due date"><span>{comparison.due_date ?? "—"}</span></RecordFieldGroup>
-        </div>
-      </DetailCard>
+      <Tabs idPrefix={tabsId} tabs={tabs} active={active} onChange={setView} />
+      <div key={active} className="stack" {...tabPanelProps(tabsId, active)}>
+        {(!parts || firstView === null) && active !== "details" && <Spinner />}
+        {parts && active === "result" && (
+          <ComparisonResultTab
+            projectId={projectId} comparison={comparison} criteria={parts.criteria} ranking={parts.ranking} editable={canEdit}
+            mayConfirm={independent ? evaluators?.may_moderate ?? false : mayEdit} onChanged={changed}
+          />
+        )}
+        {parts && active === "matrix" && (
+          <ComparisonMatrixTab projectId={projectId} comparison={comparison} criteria={parts.criteria} content={content} editable={canEdit} onChanged={changed} />
+        )}
+        {parts && active === "weights" && (
+          <ComparisonWeightsTab projectId={projectId} comparison={comparison} criteria={parts.criteria} grid={content.grid} editable={canEdit} onChanged={changed} />
+        )}
+        {INDEPENDENT_ONLY.includes(active) && !evaluators && <Spinner />}
+        {parts && evaluators && active === "evaluators" && (
+          <ComparisonEvaluatorsTab
+            projectId={projectId} comparison={comparison} criteria={parts.criteria} evaluators={evaluators} orgUsers={orgUsers ?? []}
+            organizationId={project.organization_id} onChanged={changed} onEvaluatorsChanged={() => void loadEvaluators()}
+          />
+        )}
+        {parts && evaluators && active === "moderation" && (
+          <ComparisonModerationTab
+            projectId={projectId} comparison={comparison} criteria={parts.criteria} evaluators={evaluators} grid={content.grid} onChanged={changed}
+          />
+        )}
+        {active === "details" && (
+          <>
+          <DetailCard>
+            {comparison.question ? <MarkdownView math text={comparison.question} /> : <p className="text-muted">No question recorded.</p>}
+            <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
+              <RecordFieldGroup help={COMPARISONS_HELP.owner} label="Owner"><PrincipalBadge principal={comparison.owner} /></RecordFieldGroup>
+              {comparison.moderator && (
+                <RecordFieldGroup help={COMPARISONS_HELP.moderator} label="Moderator"><PrincipalBadge principal={comparison.moderator} /></RecordFieldGroup>
+              )}
+              <RecordFieldGroup help={COMPARISONS_HELP.dueDate} label="Due date"><span>{comparison.due_date ?? "—"}</span></RecordFieldGroup>
+            </div>
+          </DetailCard>
 
-      <ComparisonConclusion conclusion={comparison} />
-      {parts && (
-        <ComparisonResult ranking={parts.ranking} criteria={parts.criteria} scale={{ min: comparison.scale_min, max: comparison.scale_max }} />
-      )}
-      <ComparisonVersionsCard projectId={projectId} comparisonId={comparison.id} reloadKey={comparison.row_version} />
+          <ComparisonConclusion conclusion={comparison} />
+          <ComparisonVersionsCard projectId={projectId} comparisonId={comparison.id} reloadKey={comparison.row_version} />
 
-      <DetailCard heading="Attachments" rank="supporting">
-        <FileAttachmentList
-          files={files} disabled={!canEdit}
-          emptyHint={comparison.is_locked ? "This comparison is locked; new attachments can no longer be added." : !canEdit && files.length === 0 ? "No files are attached." : undefined}
-          onUpload={async (file) => { await uploadAttachment(file); }}
-          onRemove={async (fileId) => {
-            await comparisonsApi.removeComparisonFile(projectId, comparison.id, fileId);
-            setFiles((prev) => prev.filter((f) => f.id !== fileId));
-          }}
-        />
-      </DetailCard>
-      <RecordCommentsCards projectId={projectId} artefactType="options_comparison" recordId={comparison.id} currentUserId={user?.id} />
+          <DetailCard heading="Attachments" rank="supporting">
+            <FileAttachmentList
+              files={files} disabled={!canEdit}
+              emptyHint={comparison.is_locked ? "This comparison is locked; new attachments can no longer be added." : !canEdit && files.length === 0 ? "No files are attached." : undefined}
+              onUpload={async (file) => { await uploadAttachment(file); }}
+              onRemove={async (fileId) => {
+                await comparisonsApi.removeComparisonFile(projectId, comparison.id, fileId);
+                setFiles((prev) => prev.filter((f) => f.id !== fileId));
+              }}
+            />
+          </DetailCard>
+          <RecordCommentsCards projectId={projectId} artefactType="options_comparison" recordId={comparison.id} currentUserId={user?.id} />
+          </>
+        )}
+      </div>
 
       {skipSteps.dialog}
       {dialog === "edit" && (
