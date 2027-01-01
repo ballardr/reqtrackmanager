@@ -58,6 +58,7 @@ from app.modules.seams import (
     RecordColumnContributor,
     RecordExpectationProvider,
     RecordListFilter,
+    RecordRightsProvider,
     RecordSubtypeResolver,
     ReviewAdapter,
     ReviewDateSchedule,
@@ -3284,6 +3285,8 @@ class LifecycleDefinition:
             not move this record into `state`, the same check the type's own move endpoint makes. A skip of steps
             runs it for every step passed over, so a person never skips into a step they could not enter in turn.
             A type without one cannot have steps skipped.
+        unskippable: States on `path` a skip may reach but never pass over, because entering one stores something a later
+            state is built on. A gated state needs no mention.
         record_model: The SQLAlchemy model of the type (an `id`, a `creator_id` and a `project_id`), so the approval
             separation rule can read who created a record (`services.approval_separation`). Required for a type with
             a gated state.
@@ -3317,6 +3320,7 @@ class LifecycleDefinition:
     optional: tuple[str, ...] = ()
     gated: tuple[str, ...] = ()
     entry_guard: Callable[[Session, User, Project, uuid.UUID, str], None] | None = None
+    unskippable: tuple[str, ...] = ()
     record_model: Any = None
     self_approval_org_admins_only: bool = False
     organization_entry_guard: Callable[[Session, User, uuid.UUID, uuid.UUID, str], None] | None = None
@@ -4176,6 +4180,8 @@ class ModuleDefinition:
             records, told to whoever creates one (`get_record_expectation_providers`, `services.record_expectations`).
         approval_advisories: `ApprovalAdvisoryProvider`s: what the module tells the approver of a record, its own type's or
             another's, without stopping the approval (`get_approval_advisory_providers`, `services.approval_advisories`).
+        record_rights: `{artefact type: RecordRightsProvider}`: what a person may do to one record of the type, asked by its
+            page (`get_record_rights_provider`, `services.record_rights`).
         rule_condition_fields: `RuleConditionField`s: record properties a traceability rule's "applies when" condition may
             test (`get_rule_condition_fields`); a module adds its own (a status, a classification) with no edit to the
             rule code.
@@ -4334,6 +4340,7 @@ class ModuleDefinition:
     health_providers: tuple[HealthProvider, ...] = field(default=())
     record_expectation_providers: tuple[RecordExpectationProvider, ...] = field(default=())
     approval_advisories: tuple[ApprovalAdvisoryProvider, ...] = field(default=())
+    record_rights: Mapping[str, RecordRightsProvider] = field(default_factory=dict, compare=False)
     rule_condition_fields: tuple[RuleConditionField, ...] = field(default=())
     rule_target_conditions: tuple[RuleTargetCondition, ...] = field(default=())
     shell_reads: tuple[PageRead, ...] = field(default=())
@@ -7305,6 +7312,13 @@ def get_record_expectation_providers() -> list[tuple[str, RecordExpectationProvi
 def get_approval_advisory_providers() -> list[tuple[str, ApprovalAdvisoryProvider]]:
     """Every module's `approval_advisories` as `(module_key, provider)`, in registry order."""
     return [(key, p) for key, definition in get_module_registry().items() for p in definition.approval_advisories]
+
+
+def get_record_rights_provider(artefact_type: str) -> RecordRightsProvider | None:
+    """The type's `record_rights` provider, or `None` for a type whose module registers none."""
+    return next(
+        (d.record_rights[artefact_type] for d in get_module_registry().values() if artefact_type in d.record_rights), None,
+    )
 
 
 def get_rule_condition_fields() -> dict[str, tuple[str, RuleConditionField]]:

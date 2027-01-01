@@ -5717,6 +5717,9 @@ const en = {
         ? `No activity for ${days} ${days === 1 ? "day" : "days"}; a reminder was sent. The record is abandoned automatically from ${abandonAt} unless there is activity.`
         : `No activity for ${days} ${days === 1 ? "day" : "days"}; a reminder was sent.`,
   },
+  recordRights: {
+    loadFailed: "Could not load what you may do to this record. Reload the page to try again.",
+  },
   recordCopy: {
     label: "Copy",
     copied: "copied",

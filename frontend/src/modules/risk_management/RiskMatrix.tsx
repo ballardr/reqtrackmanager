@@ -9,6 +9,7 @@
  */
 import type { ScoringScheme } from "../../api/scoring";
 import { ScoringMatrixChart } from "../../components/ScoringMatrixChart";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { CONSEQUENCE_AXIS, findAxis, gridModel, LIKELIHOOD_AXIS } from "./useRiskScheme";
 import { cellOf, type RiskMatrixBasis, type RiskMatrixPlot } from "./riskFields";
 import type { Risk } from "./types";
@@ -27,6 +28,7 @@ export function RiskMatrix({
   basis: RiskMatrixPlot;
   onCellClick?: (likelihoodLevelId: string, consequenceLevelId: string) => void;
 }) {
+  const recordCode = useRecordCode();
   const likelihood = findAxis(scheme, LIKELIHOOD_AXIS);
   const consequence = findAxis(scheme, CONSEQUENCE_AXIS);
   const model = gridModel(scheme);
@@ -37,7 +39,7 @@ export function RiskMatrix({
     bases.flatMap((b) => {
       const cell = cellOf(r, b);
       if (!cell) return [];
-      const label = basis === "both" ? `${r.unique_code} ${r.title} (${b})` : `${r.unique_code} ${r.title}`;
+      const label = basis === "both" ? `${recordCode.code(r.unique_code, r.from_project_code)} ${r.title} (${b})` : `${recordCode.code(r.unique_code, r.from_project_code)} ${r.title}`;
       return [{ id: `${r.id}:${b}`, label, xLevelId: cell.consequence, yLevelId: cell.likelihood }];
     }),
   );

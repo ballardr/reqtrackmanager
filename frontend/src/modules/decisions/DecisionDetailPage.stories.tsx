@@ -43,11 +43,13 @@ const LINKED_REQUIREMENT = buildGraphNode({
   type: "requirement", id: "req-1", type_label: "Requirement", label: "REQ-001 Remote diagnostics", status: null,
 });
 
-function mockDetailApis(current: Decision, lifecycle?: ProjectLifecycle) {
+function mockDetailApis(current: Decision, lifecycle?: ProjectLifecycle, rights: string[] = ["edit", "submit", "approve"]) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (lifecycle && path === `/api/v1/projects/${PROJECT_ID}/lifecycles`) return buildProjectLifecycles([lifecycle]);
     if (path.endsWith(`/decisions/${DECISION_ID}`)) return current;
+    if (path.endsWith(`/artefacts/decision/${DECISION_ID}/rights`)) return { rights };
     if (path.includes("/decision-types")) return DECISION_TYPES;
+    if (path.endsWith(`/decisions/${DECISION_ID}/comparisons`)) return [];
     if (path.includes("/comments")) return [];
     if (path.includes("/files")) return [];
     if (path.includes(`/artefacts/decision/${DECISION_ID}/link-graph`)) return buildGraph([[LINKED_REQUIREMENT]]);
@@ -85,6 +87,39 @@ export const UnderReviewShowsPromoteToApprovedAndReject: Story = {
     await expect(canvas.getByText("Platform Architecture")).toBeInTheDocument();
     await expect(canvas.getByText("Organisation group, 3 members")).toBeInTheDocument();
     await expect(canvas.getByText("Alex Morgan")).toBeInTheDocument();
+  },
+};
+
+/** A reader with no right to the Decision sees it with a padlock on the next step, and no control they may not use. */
+export const ReaderSeesAPadlock: Story = {
+  beforeEach: () => mockDetailApis(decision(), undefined, []),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("img", { name: /You do not have permission to promote this record to Approved/ })).toBeInTheDocument();
+    for (const name of [/^Next step/, /^Edit/, "Decision actions", "Supersede another Decision", "Attach a file"]) {
+      await expect(canvas.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+  },
+};
+
+/** An approver who may not edit approves or rejects, and edits nothing. */
+export const ApproverApprovesAndRejects: Story = {
+  beforeEach: () => mockDetailApis(decision(), undefined, ["approve"]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Next step: Approved" })).toBeInTheDocument();
+    await expect(await recordActionNames(canvas, "Decision")).toEqual(["Promote to Approved", "Reject"]);
+    await expect(canvas.queryByRole("button", { name: /^Edit/ })).not.toBeInTheDocument();
+  },
+};
+
+/** Skipping to Approved passes Under review, so it needs the right to both; an approver who may not submit is not offered it. */
+export const SkipNeedsTheRightToEveryStep: Story = {
+  beforeEach: () => mockDetailApis(decision({ status: "draft" }), buildDecisionLifecycle({ skip_transitions: DECISION_SKIPS }), ["approve"]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("img", { name: /You do not have permission to promote this record to Under review/ })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Skip to Approved" })).not.toBeInTheDocument();
   },
 };
 

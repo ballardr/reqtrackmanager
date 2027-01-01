@@ -138,6 +138,18 @@ class ComparisonOut(ProjectScopedRow):
     updated_at: datetime
 
 
+class SupportingComparison(ProjectScopedRow):
+    """An options comparison linked to a Decision, with what it recommends."""
+
+    id: UUID
+    project_id: UUID
+    unique_code: str
+    title: str
+    status: ComparisonStatus
+    recommendation: str | None = Field(description="What is recommended, in Markdown.")
+    recommended_options: list[RecommendedOption]
+
+
 class ComparisonTypeOrgCreate(OrgTypeCreate):
     """A new organisation comparison type with its optional template."""
 
@@ -160,6 +172,7 @@ class ComparisonTypeEffectiveOut(EffectiveTypeOut):
     """One comparison type of a project's list; `template` is the one in effect there."""
 
     template: TypeTemplate | None = None
+    own_extras: list[str] = Field(default=[], description="Holds `template` when the template is the project's own.")
 
 
 class ComparisonTypeProjectCreate(ProjectTypeCreate):
@@ -193,14 +206,19 @@ _Source = Literal["project", "parent_project", "organization", "default"]
 
 
 class ComparisonSettingsOut(BaseModel):
-    """The comparison settings in effect in a project, where each comes from, and the project's own choices."""
+    """The comparison settings in effect in a project, where each comes from, the project's own choices, and what it follows
+    without them."""
 
     concluded_counts_as_approved: bool
     concluded_counts_as_approved_source: _Source
     own_concluded_counts_as_approved: bool | None
+    inherited_concluded_counts_as_approved: bool
+    inherited_concluded_counts_as_approved_source: _Source
     moderation_by: ModerationBy
     moderation_by_source: _Source
     own_moderation_by: ModerationBy | None
+    inherited_moderation_by: ModerationBy
+    inherited_moderation_by_source: _Source
 
 
 class OrgComparisonSettingsOut(BaseModel):

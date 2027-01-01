@@ -65,7 +65,7 @@ export function recordPageRead(record: { projectId: string; artefactType: string
     path: `${own}/page-panels`,
     expected: [
       `${own}/tags`, `${own}/placements`, `${own}/external-references`, `${own}/end-state`, `${own}/subscription`, `${own}/watchers`,
-      `${own}/review`, `${own}/link-graph?depth=1&direction=both`, `${own}/link-types`, `${project}/review-types`,
+      `${own}/review`, `${own}/link-graph?depth=1&direction=both`, `${own}/link-types`, `${own}/rights`, `${project}/review-types`,
       `${project}/records/${artefactType}/columns`, `${project}/records/${artefactType}/extensions?record_id=${artefactId}`,
       `${project}/components`, `${project}/categories`, ...added,
     ],

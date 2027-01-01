@@ -194,9 +194,9 @@ def validate_definition(definition: LifecycleDefinition) -> list[str]:
 
     Returns:
         A message per violation: an optional state that is the first or last of the path, off the path, gated or
-        unknown (but see `optional_closing_approval`), a gated or path state missing from the table, a move to an unknown
-        state, a gated type without a record model that has a creator, a rule for counting an unapproved state on a type
-        that has none.
+        unknown (but see `optional_closing_approval`), a gated or path state missing from the table, an
+        unskippable state off the path, a move to an unknown state, a gated type without a record model that has a
+        creator, a rule for counting an unapproved state on a type that has none.
     """
     problems: list[str] = []
     known = set(definition.transitions) | {n for nexts in definition.transitions.values() for n in nexts}
@@ -213,6 +213,9 @@ def validate_definition(definition: LifecycleDefinition) -> list[str]:
     for state in definition.gated:
         if state not in known:
             problems.append(f"gated state {state!r} is not in the transitions")
+    for state in definition.unskippable:
+        if state not in definition.path:
+            problems.append(f"unskippable state {state!r} is not on the path")
     for state in known:
         if state not in definition.labels:
             problems.append(f"state {state!r} has no label")
@@ -353,8 +356,8 @@ def skip_moves(
 ) -> dict[str, tuple[str, ...]]:
     """The later steps of the path a record in `current` may be moved to by skipping steps.
 
-    A skip never passes a gated step or a step the organisation requires: such a step may be the target, nothing
-    beyond it is offered. A move the type already allows (`effective_moves`) is not a skip.
+    A skip never passes a gated step, a step the organisation requires or one the type marks `unskippable`: such a step
+    may be the target, nothing beyond it is offered. A move the type already allows (`effective_moves`) is not a skip.
 
     Args:
         definition: The type's definition.
@@ -368,7 +371,7 @@ def skip_moves(
     if current not in definition.path:
         return {}
     off = frozenset(disabled)
-    stop = frozenset(definition.gated) | frozenset(enforced)
+    stop = frozenset(definition.gated) | frozenset(definition.unskippable) | frozenset(enforced)
     direct = effective_moves(definition, off, current)
     moves: dict[str, tuple[str, ...]] = {}
     passed: list[str] = []
@@ -459,6 +462,16 @@ def request_skip(db: Session, user: User, reason: str) -> None:
             f"A reason of up to {SKIP_REASON_MAX_LENGTH} characters is required to skip steps.",
         )
     db.info[SKIP_REQUEST_KEY] = SkipRequest(user=user, reason=text)
+
+
+def skip_requested(db: Session) -> bool:
+    """Whether this request moves a record past steps, for a type whose move names the state it starts from. `check_move`
+    decides whether the skip is allowed.
+
+    Args:
+        db: The request's session.
+    """
+    return db.info.get(SKIP_REQUEST_KEY) is not None
 
 
 def resolve_project_lifecycles(db: Session, project: Project) -> dict[str, ResolvedLifecycle]:

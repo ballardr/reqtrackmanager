@@ -1,7 +1,7 @@
 """
 Module: modules.decisions.project_router.relationships
 
-Relationship endpoints: list a Decision's relationships and create a supersession (which logs a
+Relationship endpoints: list a Decision's relationships and the options comparisons that support it, and create a supersession (which logs a
 `decision_link`/`created` audit event). Other links are made through the shared artefact link route.
 """
 
@@ -17,6 +17,8 @@ from app.models.enums import ArtefactType
 from app.models.requirement import Requirement
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
+from app.modules.decisions.comparisons.schemas import SupportingComparison
+from app.modules.decisions.comparisons.support import supporting_comparisons
 from app.modules.decisions.models import Decision
 from app.modules.decisions.project_router._shared import _get_decision_in_project, _require_edit_role, _require_view
 from app.modules.decisions.project_router.workflow import _apply_value_error_as_conflict
@@ -25,9 +27,12 @@ from app.modules.decisions.schemas import (
     DecisionSupersessionCreate,
 )
 from app.modules.decisions.service import (
+    COMPARISON_SUBCOMPONENT_KEY,
     DECISION_ARTEFACT_TYPE,
+    DECISIONS_MODULE_KEY,
     create_supersession,
 )
+from app.modules.registry import is_module_subcomponent_enabled
 from app.services.audit import log_event
 from app.services.lookups import project_or_404
 from app.services.relationships import get_all_links
@@ -82,6 +87,19 @@ def list_decision_relationships(
     decision = _get_decision_in_project(db, project_id, decision_id)
     links = get_all_links(db, DECISION_ARTEFACT_TYPE, decision.id)
     return [_link_to_out(db, link, decision.id) for link in links]
+
+
+@router.get("/{decision_id}/comparisons", response_model=list[SupportingComparison])
+def list_supporting_comparisons(
+    project_id: UUID, decision_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The options comparisons linked to the Decision that the caller may view, by code, each with its status and what it
+    recommends. Empty, not refused, while the Options comparisons part is off, so the Decision's page needs no second request
+    to learn whether to ask."""
+    decision = _get_decision_in_project(db, project_id, decision_id)
+    if not is_module_subcomponent_enabled(db, project_id, DECISIONS_MODULE_KEY, COMPARISON_SUBCOMPONENT_KEY):
+        return []
+    return supporting_comparisons(db, project_or_404(db, project_id), current_user, decision.id)
 
 
 @router.post("/{decision_id}/supersessions", response_model=DecisionLinkOut, status_code=status.HTTP_201_CREATED)

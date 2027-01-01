@@ -64,7 +64,7 @@ from app.modules.registry import lookup_memo
 from app.services import approval_policy, approval_separation
 from app.services.assessment import scores_sealed
 from app.services.audit import change_detail, log_event
-from app.services.lifecycles import check_move
+from app.services.lifecycles import check_move, skip_requested
 from app.services.permissions import encode_permission
 from app.services.principals import is_principal_member, principal_ref
 from app.services.project_hierarchy import get_project_chain_ids
@@ -307,6 +307,14 @@ def require_moderate(db: Session, user: User, project: Project, comparison: Opti
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a moderator of this comparison may do this.")
 
 
+def may_approve(db: Session, user: User, project: Project, comparison: OptionsComparison) -> bool:
+    """Whether `user` may approve or return this comparison, through the project's approval policy."""
+    return approval_policy.may_approve(
+        db, user, artefact_type=COMPARISON_ARTEFACT_TYPE, organization_id=project.organization_id, project_id=project.id,
+        subtype=type_name_of(db, comparison),
+    )
+
+
 def require_approver(db: Session, user: User, project: Project, comparison: OptionsComparison) -> None:
     """Refuses a person who may not approve or return this comparison, through the project's approval policy.
 
@@ -421,13 +429,15 @@ def start(db: Session, comparison: OptionsComparison, actor: User, *, via_mcp: b
     _log(db, comparison, "started", actor.id, via_mcp=via_mcp)
 
 
-def require_concludable(comparison: OptionsComparison) -> None:
-    """Refuses to conclude a comparison that is not in progress, or whose independent scores are sealed.
+def require_concludable(db: Session, comparison: OptionsComparison) -> None:
+    """Refuses to conclude a comparison that is not in progress, or whose independent scores are sealed. A draft is concluded
+    only by a request to skip steps, which the lifecycle settings decide on.
 
     Raises:
         ValueError: When it is either.
     """
-    _require_from(comparison, ComparisonStatus.IN_PROGRESS, action="concluded")
+    if not (comparison.status is ComparisonStatus.DRAFT and skip_requested(db)):
+        _require_from(comparison, ComparisonStatus.IN_PROGRESS, action="concluded")
     _require_scores_open(comparison, "concluded")
 
 
@@ -448,7 +458,7 @@ def conclude(
     Raises:
         ValueError: As `require_concludable`.
     """
-    require_concludable(comparison)
+    require_concludable(db, comparison)
     _enter(db, comparison, ComparisonStatus.CONCLUDED)
     comparison.concluded_at, comparison.concluded_by_id = utcnow(), actor.id
     comparison.status_reason = None
@@ -519,11 +529,15 @@ class SettingInEffect(Generic[_Value]):
         value: The value in effect.
         source: Where it comes from.
         own: The project's own choice, or `None` when it has made none.
+        inherited: The value the project follows without a choice of its own.
+        inherited_source: Where that value comes from.
     """
 
     value: _Value
     source: SettingSource
     own: _Value | None
+    inherited: _Value
+    inherited_source: SettingSource
 
 
 @dataclass(frozen=True)
@@ -553,14 +567,22 @@ def resolve_settings(db: Session, project_id: uuid.UUID) -> ComparisonSettings:
         .join(Project, Project.organization_id == OrganizationComparisonSettings.organization_id).where(Project.id == project_id)
     )
 
-    def resolved(name: str) -> SettingInEffect[Any]:
-        own = getattr(chosen.get(project_id), name, None)
+    def followed(name: str) -> tuple[Any, SettingSource]:
+        """What applies without the project's own choice, and where it comes from."""
         for candidate in chain:
             value = getattr(chosen.get(candidate), name, None)
-            if value is not None:
-                return SettingInEffect(value, "project" if candidate == project_id else "parent_project", own)
+            if candidate != project_id and value is not None:
+                return value, "parent_project"
         value = getattr(organization, name, None)
-        return SettingInEffect(SETTING_DEFAULTS[name], "default", own) if value is None else SettingInEffect(value, "organization", own)
+        return (SETTING_DEFAULTS[name], "default") if value is None else (value, "organization")
+
+    def resolved(name: str) -> SettingInEffect[Any]:
+        """The setting with the project's own choice first."""
+        own = getattr(chosen.get(project_id), name, None)
+        inherited, source = followed(name)
+        if own is None:
+            return SettingInEffect(inherited, source, None, inherited, source)
+        return SettingInEffect(own, "project", own, inherited, source)
 
     return ComparisonSettings(resolved("concluded_counts_as_approved"), resolved("moderation_by"))
 

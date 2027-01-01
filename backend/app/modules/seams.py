@@ -1143,6 +1143,22 @@ class ApprovalAdvisoryProvider:
 
 
 @dataclass(frozen=True)
+class RecordRightsProvider:
+    """What a person may do to one record of a type (`services.record_rights`), so that its page draws only the controls they
+    may use.
+
+    Attributes:
+        rights: Every name `held` may return: a short verb such as `edit` or `approve`.
+        held: `held(db, user, project, record_id)`, the rights the person holds. It calls the checks the type's own routes
+            enforce, and answers for the person alone: what the record's state allows is the page's to decide. The caller has
+            checked that the person may read the record.
+    """
+
+    rights: frozenset[str]
+    held: Callable[[Session, User, Project, uuid.UUID], frozenset[str]]
+
+
+@dataclass(frozen=True)
 class ModuleHold:
     """Why a module is kept switched on for one project, whatever the project's own switches say.
 

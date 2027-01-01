@@ -168,7 +168,7 @@ def conclude(work: Work, payload: ComparisonConclude) -> tuple[int, list[Conclus
             not the highest ranked and no reason is given.
     """
     db, comparison = work.db, work.comparison
-    service.require_concludable(comparison)
+    service.require_concludable(db, comparison)
     given = payload.model_fields_set
     texts: dict[str, Any] = {name: text_or_none(getattr(payload, name)) for name in ("summary", "recommendation") if name in given}
     if texts:

@@ -29808,3 +29808,85 @@ flowchart LR
 | Agent server tests | 211 passed. `test_server.py` was not run: it needs the running stack, and no agent server source changed |
 | `mypy`, `ruff`, the `scripts/check_*.py` checks (except the licence and contributor agreement checks, which this change does not affect), Mermaid, interface coverage | No findings. The new route has no screen yet and is listed in the interface coverage report |
 | Full backend suite, Storybook and Playwright | Not run; they belong to the local CI review. No frontend file changed |
+
+## Options comparison: the screens of the record (2027-01-01)
+
+Options comparisons have a list beside Decisions, a record page, a page for each version, create and edit forms, the dialogs of every move, and administration of types and settings. Options, criteria and scores are shown and not yet edited on screen.
+
+```mermaid
+flowchart LR
+    N["Decisions group"] --> L["Options comparisons list"] --> R["Record page"]
+    R -- "conclude" --> C["Conclusion,<br/>version n"]
+    C -- "approve" --> A["Approved"]
+    C -- "return, with a reason" --> R
+    C -- "reopen, with a reason" --> R
+    A -- "reopen, with a reason" --> R
+    R --> V["Version page<br/>(read-only)"]
+    C -- "create" --> D["Draft Decision,<br/>lists its comparisons"]
+```
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| The record page shows the result and the criteria read-only, in one component shared with the version page | A conclusion is not readable without them | User |
+| The comparisons behind a Decision are a card on the Decision page only. Other records show them in Links | A Decision rests on the recommendation; elsewhere the link is enough | User |
+| Each version opens on its own page | It can be linked to and read beside the live record | User |
+| "Save as type template" replaces the project's template of that type after a confirmation and changes no comparison | A proven set of criteria is reused without typing it again | User |
+| Comparisons are the last page of the Decisions group. With Decisions off, they stand alone under their own name, and "Create Decision" is not offered | Each part works without the other | Agent |
+| The Decision's list of comparisons is empty when the part is off and leaves out those the reader may not open | The Decision must not disclose them | Agent |
+| The page offers only what the reader may do; see "What a reader may do to a record" below | The style guide's rule for every record page | User |
+| Return is offered only where the project uses approval | It is the approver's refusal | Agent |
+| A lifecycle may name states a skip reaches and never passes (`LifecycleDefinition.unskippable`). Comparisons name Concluded | Skipping to Approved would approve a comparison with no stored conclusion | Agent |
+| The settings response carries the inherited value and its source, and a type entry names the extra columns it holds itself (`own_extras`) | A screen must show what "use inherited value" will give before it is saved, and tell an inherited template from an equal one | Agent |
+| In a project, a template is the organisation's, the project's own, or none | The API already separates the three | Agent |
+| The template dialog reads the type again when it opens | The list may still be loading after a save, and a dialog filled from it would put the replaced template back | Agent |
+| The note on who can read a comparison is always visible on the Question field | Commercial terms are typed there, and a disclosure cannot be undone | Agent |
+| No "Save and activate" | Approval is a second person's act | Agent |
+| The role link card and the column slot of the type panels are core components with no module named in them | Other modules declare role links and types too | Agent |
+
+**Defects found and fixed**
+
+- "Skip steps" offered a draft comparison moves the server always refused, and could have reached Approved without a conclusion.
+- "Create Decision" was offered with Decisions switched off.
+- Reopening a type's template directly after saving showed the earlier one.
+- Record codes were drawn without the project code rule in dialog titles and lists of Risks, Decisions, Connections, Enhancement Requests, Needs, Findings, Requirements, Change Requests, the risk matrix and Files. They use `useRecordCode` now. Accessible names of selection controls keep the bare code.
+
+**Access review.** Identified: a Decision disclosing a comparison the reader may not open; a skip passing the approval's precondition; a control shown to a person without the right. Verified: tests cover the first two, and a browser test opens the record as a plain member and as an approver and finds only the controls each may use. No permission, role or audit event changed.
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| Browser tests on a temporary stack with its own database: creating, concluding, returning, approving by a second person, reopening with the earlier version readable, creating the Decision, templates, settings, role link, each part switched off | 10 of 10 comparison tests pass |
+| Browser tests of the other changed screens (Decisions, Risks, Needs, request merge, requirement creation, change requests, Files, settings screens) and the walk of every reported screen | Pass, after specifications that expected a code without its project code were corrected |
+| Decision Management and the affected registry tests (lifecycle skip, navigation, interface coverage, forms, comments, documentation) | 580 passed |
+| Stories of Decisions, Risks, Product Feedback and the other changed components | 436 passed |
+| `mypy`, `ruff`, `eslint`, type check, the `scripts/check_*.py` checks, interface coverage, Mermaid | No findings |
+| Full backend, Storybook and browser suites | Not run; they belong to the local CI review |
+
+## What a reader may do to a record: a padlock instead of a refusal (2027-01-01)
+
+The style guide asks for a padlock on a next step a person may not make and no other control they may not use. Requirements, Change Requests, Workflows, Enhancement Requests and Exceptions follow it. Decisions, options comparisons and twelve other record types drew every control and let the server refuse. Decisions and options comparisons follow the rule.
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| Decisions and options comparisons follow the padlock pattern; the other twelve record types follow in a phase of their own | One behaviour on every record page | User |
+| Consistency between screens is a standing rule, and a new pattern needs approval before it is built (`CLAUDE.md`, "Frontend UI and UX") | A page copied from its nearest neighbour repeated an exception | User |
+| The server states the rights of a record through one route and one registration field (`ModuleDefinition.record_rights`); each right calls the check its routes call | A rule restated in the browser drifts from the one enforced | Agent |
+| The style guide no longer permits a control the server alone refuses | That sentence is what the twelve types relied on | Agent, told to the User |
+| While the rights are unknown, or cannot be read, nothing that needs one is drawn, and a failed read is reported | A padlock would state a reason that is a guess | Agent |
+| A skip of steps is offered only to a person who may enter every step it passes | It is the server's own rule | Agent |
+| "New comparison" is offered only to a person who may create one | The same rule on the list | Agent |
+| The rights travel in the combined page read | Every record page will need them, and each page's request count is capped | Agent |
+
+**Defect found: garbage collection stopped a whole server process.** A browser test failed once in a mixed run because two small reads took 2.3 seconds. Sampling the database showed six requests of one process idle inside Python at the same moment for over a second, with no lock and no slow statement. A process holds 2.6 million objects that live until it exits, and every full collection examined all of them (1.1 seconds on an idle process) while its requests waited. `app/garbage_collection.py` excludes the start-up objects once the process is ready; cycles that requests create are still collected.
+
+| 6 clients reading a project's page shell for 60 s, 2 workers | Before (two runs) | After (three runs) |
+| --- | --- | --- |
+| Median | 0.42, 0.42 s | 0.30, 0.31, 0.31 s |
+| 99th percentile | 1.21, 0.76 s | 0.51, 0.56, 0.56 s |
+| Longest | 2.11, 2.46 s | 0.55, 0.62, 0.70 s |
+| Over 1 s | 12, 4 | 0, 0, 0 |
+
+The published performance figures were measured with the pauses, so they are pessimistic until the next baseline run. `tests/test_garbage_collection.py` fails if start-up leaves the objects in reach.
+
+**Access review.** Identified: the route could tell a person about a record they may not open, or state a right the server refuses. Verified: it answers 404 for a record of another project and for one the caller may not open; tests compare each right with the response of the operations, for a holder, an owner and a plain member. The route reads and authorises nothing. No permission, role or audit event changed.

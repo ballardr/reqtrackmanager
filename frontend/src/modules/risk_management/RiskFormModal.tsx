@@ -25,6 +25,7 @@ import { Modal } from "../../components/Modal";
 import { QuickLinkField } from "../../components/QuickLinkField";
 import { TagField } from "../../components/TagField";
 import { ScoringLevelPicker } from "../../components/ScoringLevelPicker";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { blankRiskValues, valuesFromRisk } from "./riskFields";
 import { CONSEQUENCE_AXIS, DETECTABILITY_AXIS, findAxis, LIKELIHOOD_AXIS } from "./useRiskScheme";
 import { TREATMENT_STRATEGY_LABEL } from "./types";
@@ -65,6 +66,7 @@ export function RiskFormModal({
   onCancel: () => void;
   onSave: (values: RiskFieldValues, changeNote: string, quickLinks: CollectedLink[], tags: string[]) => void;
 }) {
+  const recordCode = useRecordCode();
   const [values, setValues] = useState<RiskFieldValues>(() =>
     initial ? valuesFromRisk(initial) : blankRiskValues(userPrincipal(currentUserId)));
   const [changeNote, setChangeNote] = useState("");
@@ -111,7 +113,7 @@ export function RiskFormModal({
   }
 
   return (
-    <Modal title={initial ? `Edit ${initial.unique_code}` : "New risk"} onClose={onCancel} size="lg">
+    <Modal title={initial ? `Edit ${recordCode.code(initial.unique_code)}` : "New risk"} onClose={onCancel} size="lg">
       <div className="stack">
         <FormGrid minColumn="18rem">
           <FormGridFull>

@@ -359,6 +359,31 @@ export const OrgTierActiveColumn: Story = {
 };
 
 /** Long and unbroken names in several rows leave the columns, switches and buttons where they are. */
+/** A module adds a column of its own, whose control can read the list again. */
+export const AModulesOwnColumn: Story = {
+  render: () => {
+    const client = orgApi([{ id: "t1", name: "Alpha", is_active: true }]);
+    return (
+      <OrgTypeVocabularyPanel
+        orgId="org-1" noun="Widget" api={client}
+        columns={(reload) => [{
+          key: "marker", label: "Marker", help: "What the marker is for.",
+          render: (type) => (
+            <button type="button" className="btn btn-sm" onClick={() => void client.update("org-1", type.id, { name: "Beta" }).then(reload)}>
+              Mark {type.name}
+            </button>
+          ),
+        }]}
+      />
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Mark Alpha" }));
+    await expect(await canvas.findByRole("button", { name: "Mark Beta" })).toBeInTheDocument();
+  },
+};
+
 export const LongText: Story = {
   render: () => (
     <TextStress

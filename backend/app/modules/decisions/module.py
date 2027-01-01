@@ -55,6 +55,7 @@ from app.modules.decisions.record_tables import RECORD_TABLES
 from app.modules.decisions.report_fields import REPORT_FIELDS
 from app.modules.decisions.report_starters import REPORT_STARTER_SECTIONS
 from app.modules.decisions.reports import REPORT_DEFINITIONS
+from app.modules.decisions.rights import RECORD_RIGHTS
 from app.modules.decisions.scaling_probes import SCALING_PROBES
 from app.modules.decisions.search import SEARCH_PROVIDERS
 from app.modules.decisions.service import (
@@ -80,6 +81,7 @@ from app.modules.registry import (
     McpToolDefinition,
     ModuleDefinition,
     ModuleFrontendManifest,
+    ModuleNavEntry,
     ModuleOrgBundleHooks,
     ModuleProjectBundleHooks,
     ModuleRoleDefinition,
@@ -300,6 +302,15 @@ MODULE_DEFINITION = ModuleDefinition(
         nav_icon="scale",
         nav_sub_component=DECISION_SUBCOMPONENT_KEY,
         nav_group=NavGroup(key="decisions", label="Decisions", order=0),
+        additional_nav_entries=(
+            ModuleNavEntry(
+                nav_label="Options comparisons",
+                nav_path=f"/projects/{{project_id}}/modules/{DECISIONS_MODULE_KEY}/comparisons",
+                nav_icon="scale",
+                sub_component=COMPARISON_SUBCOMPONENT_KEY,
+                group=NavGroup(key="decisions", label="Decisions", order=2),
+            ),
+        ),
     ),
     sub_components=(
         ModuleSubComponentDefinition(key=DECISION_SUBCOMPONENT_KEY, name="Decisions"),
@@ -328,15 +339,13 @@ MODULE_DEFINITION = ModuleDefinition(
     record_copiers={COMPARISON_ARTEFACT_TYPE: RecordCopier(copy_parts=copy_comparison_parts)},
     baseline_snapshots={COMPARISON_ARTEFACT_TYPE: COMPARISON_SNAPSHOTS},
     approval_advisories=APPROVAL_ADVISORIES,
+    record_rights=RECORD_RIGHTS,
     activity_action_kinds=_ACTIVITY_ACTION_KINDS,
     artefact_dependents=artefact_dependents,
     on_artefact_changed=on_artefact_changed,
     on_record_deleted=forget_record,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
-    not_creatable_from_links={
-        COMPARISON_ARTEFACT_TYPE: "The application has no create form for an options comparison; the API and the agent tools create one.",
-    },
     approved_change={DECISION_ARTEFACT_TYPE: "lock_and_supersede", COMPARISON_ARTEFACT_TYPE: "new_version"},
     seed_hooks=(
         SeedHook("demo", "records", "app.modules.decisions.seed_demo:seed_records", 30),

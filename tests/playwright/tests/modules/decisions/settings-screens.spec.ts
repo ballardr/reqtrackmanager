@@ -21,9 +21,13 @@ test.describe("Decisions: settings and organisation screens", () => {
     const { org, project } = await setUpOrg(page, "DecScreens", false, "Decision Management");
     await test.step("Organisation administration", async () => {
       await expectScreenOpens(page, `/orgs/${org.id}/admin/decision-types`, "Decision types");
+      await expectScreenOpens(page, `/orgs/${org.id}/admin/comparison-types`, "Comparison types");
+      await expectScreenOpens(page, `/orgs/${org.id}/admin/comparison-settings`, "Options comparison settings");
     });
     await test.step("Project administration", async () => {
       await expectScreenOpens(page, `/projects/${project.id}/admin/decision-types`, "Decision types");
+      await expectScreenOpens(page, `/projects/${project.id}/admin/comparison-types`, "Comparison types");
+      await expectScreenOpens(page, `/projects/${project.id}/admin/comparison-settings`, "Options comparison settings");
     });
     await test.step("Organisation resources", async () => {
       await expectScreenOpens(page, `/orgs/${org.id}/resources/decision-templates`, "Decision templates");

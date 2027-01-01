@@ -51,19 +51,6 @@ export const DECISION_STATUS_TONE: Record<DecisionStatus, import("../../api/type
   abandoned: "muted",
 };
 
-// --- Options comparisons -------------------------------------------------------
-
-export type ComparisonStatus = "draft" | "in_progress" | "concluded" | "approved" | "withdrawn" | "abandoned";
-
-export const COMPARISON_STATUS_LABEL: Record<ComparisonStatus, string> = {
-  draft: "Draft",
-  in_progress: "In progress",
-  concluded: "Concluded",
-  approved: "Approved",
-  withdrawn: "Withdrawn",
-  abandoned: "Abandoned",
-};
-
 // --- Decision types (the project's effective list) -----------------------------
 
 /** One entry of a project's Decision type list: an organisation type (with the project's overrides) or the project's own. */

@@ -51,6 +51,7 @@ import { useStrings } from "../../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { useUiPreference } from "../../hooks/useUiPreference";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { resolveSectionOrder } from "../../utils/sectionOrder";
@@ -326,6 +327,7 @@ export function RequestDetailPage() {
   }
 
 
+  const recordCode = useRecordCode();
   const codeOwner = useRecordOwnerCode(request ?? {});
   const skipSteps = useSkipSteps<EnhancementRequest>({
     lifecycle, current: request?.status ?? "", labels: REQUEST_STATUS_LABEL, noun: "Request",
@@ -528,7 +530,7 @@ export function RequestDetailPage() {
         }
         subtitle={isDuplicate && request.merged_into ? (
           <>Duplicate of <Link to={`${projectId ? `/projects/${projectId}` : `/orgs/${organizationId}`}/modules/product_feedback/requests/${request.merged_into.id}`}>
-            {request.merged_into.unique_code} {request.merged_into.title}
+            {recordCode.code(request.merged_into.unique_code, codeOwner)} {request.merged_into.title}
           </Link></>
         ) : undefined}
         onEdit={canTriage ? () => setEditing(true) : undefined}
@@ -655,7 +657,7 @@ export function RequestDetailPage() {
 
       {mergeCandidateRows && (
         <MergeRequestDialog
-          request={request} candidates={mergeCandidateRows}
+          request={request} candidates={mergeCandidateRows} codeOwner={codeOwner}
           onCancel={() => setMergeCandidateRows(null)}
           onMerge={async (canonicalId, note) => {
             setMergeCandidateRows(null);
@@ -679,7 +681,7 @@ export function RequestDetailPage() {
 
       {moving && organizationId && (
         <MoveToProjectDialog
-          code={request.unique_code} projects={orgProjects} error={moveError}
+          code={recordCode.code(request.unique_code, codeOwner)} projects={orgProjects} error={moveError}
           onCancel={() => { setMoving(false); setMoveError(null); }}
           onMove={async (targetProjectId) => {
             setMoveError(null);

@@ -13,6 +13,7 @@ import { useState } from "react";
 import { FormActions } from "../../components/FormActions";
 import { TextAreaField } from "../../components/FormFields";
 import { Modal } from "../../components/Modal";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { toErrorMessage } from "../../context/ToastContext";
 import { RISK_STATUS_LABEL } from "./types";
 import type { Risk, RiskStatus } from "./types";
@@ -31,6 +32,7 @@ export function RiskTransitionDialog({
   onTransition: (status: RiskStatus, comment: string) => Promise<void>;
   onClose: () => void;
 }) {
+  const recordCode = useRecordCode();
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -45,7 +47,7 @@ export function RiskTransitionDialog({
   }
 
   return (
-    <Modal title={`Move ${risk.unique_code} to ${RISK_STATUS_LABEL[target]}`} onClose={onClose}>
+    <Modal title={`Move ${recordCode.code(risk.unique_code)} to ${RISK_STATUS_LABEL[target]}`} onClose={onClose}>
       <div className="stack">
         <p className="text-muted" style={{ margin: 0 }}>
           Currently {RISK_STATUS_LABEL[risk.status]}. {target === "accepted"

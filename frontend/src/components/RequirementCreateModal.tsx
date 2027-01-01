@@ -30,6 +30,7 @@ import { useCreatedToast } from "../hooks/useCreatedToast";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useMutation } from "../hooks/useMutation";
 import { useProjectPeople } from "../hooks/useProjectPeople";
+import { useRecordCode } from "../hooks/useRecordCode";
 import { CustomFieldsForm } from "./CustomFieldsForm";
 import { FileAttachmentList } from "./FileAttachmentList";
 import { FormActions } from "./FormActions";
@@ -69,6 +70,7 @@ export function RequirementCreateModal({
   const announceCreated = useCreatedToast(projectId, "requirement");
   const { project, orgUsers } = useProjectPeople(projectId);
 
+  const recordCode = useRecordCode();
   const [components, setComponents] = useState<Component[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [stages, setStages] = useState<ProjectStage[]>([]);
@@ -162,7 +164,7 @@ export function RequirementCreateModal({
 
   if (!metaLoaded || !project || orgUsers === null) return null;
   const valid = !!fields.name && !!componentId && !!categoryId && !!fields.targetStageId;
-  const title = created ? `${created.unique_code} — ${strings.requirements.attachFilesAndLinks}` : strings.requirements.newRequirement;
+  const title = created ? `${recordCode.code(created.unique_code)} — ${strings.requirements.attachFilesAndLinks}` : strings.requirements.newRequirement;
 
   if (created) {
     return (

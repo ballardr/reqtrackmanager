@@ -21,6 +21,9 @@
  * sent only when it changed, so renaming an organisation type in a project does not copy the organisation's definition
  * into that project as an override. A blank value clears.
  *
+ * A module whose types carry a structured value of their own (a comparison type's template) adds a column with `columns`
+ * and edits the value in its own dialog.
+ *
  * The list's Add control is drawn in the heading row of the card the panel is in (`CollapsibleSection headingActions`), or in
  * the heading of the panel's own card where it stands on the page; the explanation of the list is the `help` of
  * that heading (the card passes the same text to its own), never a paragraph above the table. The project tier's Source
@@ -35,7 +38,7 @@ import { blockedError } from "../utils/blockedError";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { Badge } from "./Badge";
 import { CollapsibleSection } from "./CollapsibleSection";
-import { DefinitionList, type DefinitionListField } from "./DefinitionList";
+import { DefinitionList, type DefinitionListExtraColumn, type DefinitionListField } from "./DefinitionList";
 import { useHasHeadingActions } from "./headingActionsContext";
 import { RestoreOrgDefaultsButton, type HiddenDefinition } from "./RestoreOrgDefaultsButton";
 import { Spinner } from "./Spinner";
@@ -90,8 +93,8 @@ export interface OrgTypeVocabularyApi<T extends OrgTypeRow> {
 }
 
 /** The project-tier calls a module supplies. */
-export interface ProjectTypeVocabularyApi {
-  list(projectId: string): Promise<EffectiveTypeRow[]>;
+export interface ProjectTypeVocabularyApi<T extends EffectiveTypeRow = EffectiveTypeRow> {
+  list(projectId: string): Promise<T[]>;
   createLocal(projectId: string, name: string, displayOrder?: number, text?: string, extras?: CodePrefixValues): Promise<unknown>;
   override(
     projectId: string,
@@ -213,6 +216,7 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
   withDefinition = false,
   textField,
   withCodePrefix = false,
+  columns,
   inUseMessage = "This type is still used by at least one project. Disable it instead of deleting it.",
 }: {
   orgId: string;
@@ -227,6 +231,9 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
   textField?: VocabularyTextField;
   /** Each type also has an optional code prefix that numbers its records. */
   withCodePrefix?: boolean;
+  /** Further columns of the module's own, before the switch, such as a button that opens a dialog for the type; `reload`
+   * reads the list again after a change. */
+  columns?: (reload: () => void) => DefinitionListExtraColumn<T>[];
   inUseMessage?: string;
 }) {
   const extra = textField ?? (withDefinition ? definitionTextField(noun, "") : undefined);
@@ -302,7 +309,7 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
         }}
         deleteLabel={`Delete ${noun} type`}
         addLabel={`Add ${noun} type`}
-        extraColumns={[{
+        extraColumns={[...(columns?.(reload) ?? []), {
           key: "active", label: "Active",
           render: (item) => (
             <ToggleSwitch
@@ -324,7 +331,7 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
   );
 }
 
-export function ProjectTypeVocabularyPanel({
+export function ProjectTypeVocabularyPanel<T extends EffectiveTypeRow = EffectiveTypeRow>({
   projectId,
   noun,
   help,
@@ -332,23 +339,26 @@ export function ProjectTypeVocabularyPanel({
   withDefinition = false,
   textField,
   withCodePrefix = false,
+  columns,
 }: {
   projectId: string;
   /** Singular artefact name used in labels and toasts, e.g. "Pain Point". */
   noun: string;
   /** What the list is made of and what a change affects: the `(?)` of the list's heading. */
   help?: string;
-  api: ProjectTypeVocabularyApi;
+  api: ProjectTypeVocabularyApi<T>;
   /** Each type also has an optional definition. */
   withDefinition?: boolean;
   /** Each type also has this other optional text field (an external system's link pattern); wins over `withDefinition`. */
   textField?: VocabularyTextField;
   /** Each type also has an optional code prefix that numbers its records. */
   withCodePrefix?: boolean;
+  /** As `OrgTypeVocabularyPanel`'s `columns`. */
+  columns?: (reload: () => void) => DefinitionListExtraColumn<T>[];
 }) {
   const extra = textField ?? (withDefinition ? definitionTextField(noun, "Project ") : undefined);
   const { showToast } = useToast();
-  const [items, setItems] = useState<EffectiveTypeRow[] | null>(null);
+  const [items, setItems] = useState<T[] | null>(null);
   const [hidden, setHidden] = useState<HiddenDefinition[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -377,14 +387,14 @@ export function ProjectTypeVocabularyPanel({
 
   return (
     <VocabularyFrame noun={noun} help={help}>
-      <DefinitionList<EffectiveTypeRow>
+      <DefinitionList<T>
         layout="grid"
         addInHeading
         items={items}
         fields={[
           { key: "name", getValue: (item) => item.name, label: "Name", placeholder: `Project ${noun} type name`, ariaLabel: `Project ${noun} type name`, track: "minmax(10rem, 1fr)" },
-          ...(extra ? [textFieldColumn<EffectiveTypeRow>(extra)] : []),
-          ...(withCodePrefix ? [codePrefixColumn<EffectiveTypeRow>(noun, "Project ")] : []),
+          ...(extra ? [textFieldColumn<T>(extra)] : []),
+          ...(withCodePrefix ? [codePrefixColumn<T>(noun, "Project ")] : []),
         ]}
         getReassignLabel={(item) => item.name}
         onMove={async (id, position) => {
@@ -434,6 +444,7 @@ export function ProjectTypeVocabularyPanel({
         minItems={0}
         addLabel={`Add project-only ${noun} type`}
         extraColumns={[
+          ...(columns?.(reload) ?? []),
           { key: "source", label: "Source", render: (item) => <Badge>{SOURCE_LABEL[item.source]}</Badge> },
           {
             key: "enabled", label: "Enabled",

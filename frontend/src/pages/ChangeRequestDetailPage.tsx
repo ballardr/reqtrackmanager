@@ -49,6 +49,7 @@ import { useMyProjectRoles } from "../hooks/useMyProjectRoles";
 import { Badge } from "../components/Badge";
 import { TextField } from "../components/FormFields";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+import { useRecordCode } from "../hooks/useRecordCode";
 import { DetailCard } from "../components/DetailCard";
 import { MarkdownView } from "../components/MarkdownView";
 import { markdownPlainText } from "../utils/markdownPlain";
@@ -71,6 +72,7 @@ export function ChangeRequestDetailPage() {
   const canDecide = myRoles.includes("project_manager");
   const canManageTasks = canDecide || myRoles.includes("project_administrator");
   const canVote = myRoles.includes("stakeholder") || canDecide;
+  const recordCode = useRecordCode();
   const [cr, setCr] = useState<ChangeRequest | null>(null);
   const approval = useApprovalStatus(projectId ? { projectId } : null, "change_request", cr?.id, cr?.status);
   // Who may decide: the project manager and the approval policy's approvers, or only the latter where it says so.
@@ -405,7 +407,7 @@ export function ChangeRequestDetailPage() {
             {cr.proposed_action_link_id ? (
               <p>
                 {linkedActionPreview
-                  ? `${linkedActionPreview.unique_code} — ${linkedActionPreview.title}`
+                  ? `${recordCode.code(linkedActionPreview.unique_code)} — ${linkedActionPreview.title}`
                   : cr.proposed_action_link_id}
               </p>
             ) : (
@@ -438,7 +440,7 @@ export function ChangeRequestDetailPage() {
             <strong>{strings.changeRequests.proposedRemoveAction}</strong>
             <p>
               {linkedActionPreview
-                ? `${linkedActionPreview.unique_code} — ${linkedActionPreview.title}`
+                ? `${recordCode.code(linkedActionPreview.unique_code)} — ${linkedActionPreview.title}`
                 : cr.proposed_action_link_id}
             </p>
           </div>

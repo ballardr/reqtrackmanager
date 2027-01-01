@@ -18,6 +18,7 @@ from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.modules.decisions.models import Decision
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE as TYPE
+from app.modules.decisions.tests.comparison_helpers import statements
 from app.modules.decisions.tests.test_comparison_evaluators import Panel
 from app.modules.decisions.tests.test_comparison_references import _rename_requirement
 from tests.conftest import auth_headers
@@ -68,6 +69,12 @@ class Conclusions(Panel):
         return self.ok(self.client.get(
             f"/api/v1/projects/{self.project['id']}/artefacts/decision/{decision_id}/approval-advisories",
             headers=auth_headers(token or self.token),
+        ))
+
+    def supporting(self, decision_id: str, *, token: str | None = None) -> list[dict[str, Any]]:
+        """The comparisons the Decision's page lists."""
+        return self.ok(self.client.get(
+            f"/api/v1/projects/{self.project['id']}/modules/decisions/{decision_id}/comparisons", headers=auth_headers(token or self.token),
         ))
 
     def link_to(self, comparison: str, decision_id: str, name: str = "Supports"):
@@ -424,3 +431,43 @@ def test_advisories_are_for_people_who_may_open_the_record(world, client, admin_
     assert client.get(url.format("nothing", record), headers=world.headers).status_code == 404
     stranger = Conclusions(client, admin_token, f"Conclusions Other {uuid.uuid4().hex[:8]}")
     assert client.get(url.format(TYPE, record), headers=stranger.headers).status_code in (403, 404)
+
+
+# --- the comparisons a Decision's page lists --------------------------------------------------------------------------
+
+
+def test_a_decision_lists_the_comparisons_that_support_it_with_what_they_recommend(world, client, admin_token):
+    record, options = world.ranked(5, 4)
+    world.ok(world.conclude(record, recommended_option_ids=options[:1], recommendation="Choose **A**."))
+    decision = world.ok(world.decide(record))["decision_id"]
+    [row] = world.supporting(decision)
+    assert (row["id"], row["unique_code"], row["status"], row["recommendation"]) == (record, "MCA-001", "concluded", "Choose **A**.")
+    assert [o["label"] for o in row["recommended_options"]] == ["A"]
+    assert row["project_id"] == world.project["id"] and row["from_project_id"] is None
+    about = world.create()["id"]
+    world.option(about, None, record={"type": "decision", "id": decision})
+    assert [r["id"] for r in world.supporting(decision)] == [record]
+
+    url = f"/api/v1/projects/{world.project['id']}/modules/decisions/{{}}/comparisons"
+    assert client.get(url.format(uuid.uuid4()), headers=world.headers).status_code == 404
+    stranger = Conclusions(client, admin_token, f"Conclusions Other {uuid.uuid4().hex[:8]}")
+    assert client.get(url.format(decision), headers=stranger.headers).status_code == 404
+
+    world.ok(client.put(
+        f"/api/v1/projects/{world.project['id']}/modules/decisions/subcomponents/options_comparison", json={"enabled": False},
+        headers=world.headers,
+    ))
+    assert world.supporting(decision) == []
+
+
+def test_listing_the_comparisons_of_a_decision_costs_the_same_however_many_there_are(world):
+    record, _ = world.ranked(5)
+    world.ok(world.conclude(record))
+    decision = world.ok(world.decide(record))["decision_id"]
+    with statements() as one:
+        world.supporting(decision)
+    for number in range(4):
+        world.ok(world.link_to(world.create(title=f"Comparison {number}")["id"], decision))
+    with statements() as five:
+        assert len(world.supporting(decision)) == 5
+    assert len(five) <= len(one)

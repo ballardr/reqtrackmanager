@@ -44,7 +44,7 @@ test.describe("Enhancement requests: unscored filter and merge", () => {
       await page.getByRole("button", { name: "Request actions" }).click();
       await page.getByRole("menuitem", { name: /Merge into another request/ }).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByLabel("Merge into").selectOption({ label: `${scored.unique_code} ${scored.title}` });
+      await dialog.getByLabel("Merge into").selectOption(scored.id);
       await dialog.getByLabel("Note").fill("Same ask, different words");
       await dialog.getByRole("button", { name: "Merge" }).click();
       await expect(page.getByText("Request merged.")).toBeVisible();

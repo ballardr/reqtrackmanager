@@ -965,6 +965,14 @@ export async function expectNoPromote(page: Page, stepLabel: string): Promise<vo
   await expect(page.getByRole("button", { name: `Next step: ${stepLabel}` })).toHaveCount(0);
 }
 
+/** Asserts the next step is a padlock whose reason is that the reader may not promote the record to `stepLabel`. */
+export async function expectMayNotPromote(page: Page, stepLabel: string): Promise<void> {
+  await expect(
+    lifecycleTrack(page).getByRole("img", { name: `You do not have permission to promote this record to ${stepLabel}.` }),
+  ).toBeVisible();
+  await expectNoPromote(page, stepLabel);
+}
+
 /** Asserts the record's current lifecycle step is `stepLabel`. */
 export async function expectCurrentStep(page: Page, stepLabel: string): Promise<void> {
   await expect(lifecycleTrack(page).locator("[aria-current='step']")).toContainText(stepLabel);

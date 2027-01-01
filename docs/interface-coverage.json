@@ -72,7 +72,7 @@
   {
     "address": "/orgs/:orgId/admin/:group?/:section?",
     "role": "Organisation administrator",
-    "operations": 417
+    "operations": 422
   },
   {
     "address": "/orgs/:orgId/admin/architecture/architecture-connection-types",
@@ -90,6 +90,16 @@
     "operations": 188
   },
   {
+    "address": "/orgs/:orgId/admin/comparison-settings",
+    "role": "Organisation administrator",
+    "operations": 42
+  },
+  {
+    "address": "/orgs/:orgId/admin/comparison-types",
+    "role": "Organisation administrator",
+    "operations": 38
+  },
+  {
     "address": "/orgs/:orgId/admin/context-strategy-strategy-types",
     "role": "Organisation administrator",
     "operations": 155
@@ -97,7 +107,7 @@
   {
     "address": "/orgs/:orgId/admin/decision-types",
     "role": "Organisation administrator",
-    "operations": 37
+    "operations": 33
   },
   {
     "address": "/orgs/:orgId/admin/governance/governance-health",
@@ -202,7 +212,7 @@
   {
     "address": "/orgs/:orgId/resources/decision-templates",
     "role": "Organisation member",
-    "operations": 37
+    "operations": 31
   },
   {
     "address": "/orgs/:orgId/resources/product-feedback-inbox",
@@ -232,7 +242,7 @@
   {
     "address": "/orgs/:organizationId/modules/product_feedback/requests/:requestId",
     "role": "Organisation member",
-    "operations": 130
+    "operations": 128
   },
   {
     "address": "/orgs/:organizationId/modules/stakeholders/personas/:personaId",
@@ -290,9 +300,14 @@
     "operations": 335
   },
   {
+    "address": "/projects/:projectId/admin/comparison-settings",
+    "role": "Project administrator",
+    "operations": 40
+  },
+  {
     "address": "/projects/:projectId/admin/decision-types",
     "role": "Project administrator",
-    "operations": 37
+    "operations": 31
   },
   {
     "address": "/projects/:projectId/admin/governance/governance-approval",
@@ -398,6 +413,16 @@
     "address": "/projects/:projectId/modules/context_strategy/pain-points/:painPointId",
     "role": "Project member",
     "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/decisions/:decisionId",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/decisions/comparisons/:comparisonId",
+    "role": "Project member",
+    "operations": 3
   },
   {
     "address": "/projects/:projectId/modules/product_feedback/requests/:requestId",

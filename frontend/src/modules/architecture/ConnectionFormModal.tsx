@@ -25,6 +25,7 @@ import { FormGrid, FormGridFull } from "../../components/FormGrid";
 import { Modal } from "../../components/Modal";
 import { QuickLinkField } from "../../components/QuickLinkField";
 import { TagField } from "../../components/TagField";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { blankConnectionValues, protocolAfterTypeChange, valuesFromConnection } from "./architectureFields";
 import { ConnectionFieldGroup } from "./ConnectionFieldGroup";
 import { defaultConnectionType } from "./connectionGuidance";
@@ -70,6 +71,7 @@ export function ConnectionFormModal({
   onCancel: () => void;
   onSave: (values: ConnectionFieldValues, extras: ConnectionCreateExtras) => void;
 }) {
+  const recordCode = useRecordCode();
   const [values, setValues] = useState<ConnectionFieldValues>(() =>
     initial ? valuesFromConnection(initial) : blankConnectionValues("", defaultSourceId, defaultTargetId));
   // A new connection's type follows the guidance until a type is chosen (`defaultConnectionType`).
@@ -107,7 +109,7 @@ export function ConnectionFormModal({
   }
 
   return (
-    <Modal title={initial ? `Edit ${initial.name || initial.unique_code}` : "New connection"} onClose={onCancel} size="lg">
+    <Modal title={initial ? `Edit ${initial.name || recordCode.code(initial.unique_code)}` : "New connection"} onClose={onCancel} size="lg">
       <div className="stack">
         {connectionTypes.length === 0 && (
           <p role="status">

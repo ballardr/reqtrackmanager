@@ -30,6 +30,7 @@ import { DateField, TextAreaField } from "../../components/FormFields";
 import { FormGrid, FormGridFull } from "../../components/FormGrid";
 import { DetailCard } from "../../components/DetailCard";
 import { MarkdownView } from "../../components/MarkdownView";
+import { useRecordCode } from "../../hooks/useRecordCode";
 
 /**
  * @param risk The risk being reviewed.
@@ -46,6 +47,7 @@ export function RiskReviewsPanel({
   onRecorded: () => void;
 }) {
   const { showToast } = useToast();
+  const recordCode = useRecordCode();
   const [reviews, setReviews] = useState<RiskReview[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
@@ -127,7 +129,7 @@ export function RiskReviewsPanel({
       )}
 
       {recording && (
-        <Modal title={`Record review of ${risk.unique_code}`} onClose={close} size="lg">
+        <Modal title={`Record review of ${recordCode.code(risk.unique_code)}`} onClose={close} size="lg">
           <div className="stack">
             <FormGrid minColumn="18rem">
               <LabeledSelect helpNotNeeded

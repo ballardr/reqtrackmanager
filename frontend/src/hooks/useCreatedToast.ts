@@ -27,20 +27,22 @@ const strings = t();
 /**
  * @param projectId The project the record is created in (an empty string until known; no link is offered then).
  * @param artefactType The registered artefact type of the record (`decision`).
- * @returns `(noun, record, verb?)`: shows `Decision DEC-004 created.` with an **Open DEC-004** action (named by the
- *   code, so it never reads as the status "Open"). `verb` replaces `created` where the record is logged or raised.
+ * @returns `(noun, record, verb?, details?)`: shows `Decision DEC-004 created.` with an **Open DEC-004** action (named by the
+ *   code, so it never reads as the status "Open"). `verb` replaces `created` where the record is logged or raised, and
+ *   `details` are further lines the person should read, such as what was left out.
  */
 export function useCreatedToast(projectId: string, artefactType: string) {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const { code } = useRecordCode();
   return useCallback(
-    (noun: string, record: { id: string; unique_code: string }, verb: string = strings.createdToast.created) => {
+    (noun: string, record: { id: string; unique_code: string }, verb: string = strings.createdToast.created, details?: string[]) => {
       const path = projectId ? getArtefactPath(artefactType, projectId, record.id) : null;
       const shown = record.unique_code ? code(record.unique_code) : "";
-      showToast(strings.createdToast.text(noun, shown, verb), "success", path
-        ? { action: { label: strings.createdToast.open(shown), onClick: () => navigate(path) } }
-        : undefined);
+      showToast(strings.createdToast.text(noun, shown, verb), "success", {
+        ...(path ? { action: { label: strings.createdToast.open(shown), onClick: () => navigate(path) } } : {}),
+        ...(details && details.length > 0 ? { details } : {}),
+      });
     },
     [showToast, navigate, code, projectId, artefactType],
   );

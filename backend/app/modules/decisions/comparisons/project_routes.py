@@ -362,8 +362,10 @@ def _settings_out(db: Session, project_id: UUID) -> ComparisonSettingsOut:
     counts, moderation = found.concluded_counts_as_approved, found.moderation_by
     return ComparisonSettingsOut(
         concluded_counts_as_approved=counts.value, concluded_counts_as_approved_source=counts.source,
-        own_concluded_counts_as_approved=counts.own, moderation_by=moderation.value, moderation_by_source=moderation.source,
-        own_moderation_by=moderation.own,
+        own_concluded_counts_as_approved=counts.own, inherited_concluded_counts_as_approved=counts.inherited,
+        inherited_concluded_counts_as_approved_source=counts.inherited_source,
+        moderation_by=moderation.value, moderation_by_source=moderation.source, own_moderation_by=moderation.own,
+        inherited_moderation_by=moderation.inherited, inherited_moderation_by_source=moderation.inherited_source,
     )
 
 

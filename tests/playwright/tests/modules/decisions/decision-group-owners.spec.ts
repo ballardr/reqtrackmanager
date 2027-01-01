@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, expectCurrentStep, installCleanupHook, loginAs, PASSWORD, promoteTo, selectOrgAdminGroup, openOrgGroupPage, recordCodeText, chooseDeleteOrgGroup } from "../../e2e-workflows/helpers";
+import { deleteOrgOnCleanup, expectCurrentStep, expectMayNotPromote, installCleanupHook, loginAs, PASSWORD, promoteTo, selectOrgAdminGroup, openOrgGroupPage, recordCodeText, chooseDeleteOrgGroup } from "../../e2e-workflows/helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -104,6 +104,15 @@ test.describe("Decision Management: groups as owners and decision makers", () =>
       await memberPage.getByLabel("Owned by me or my groups").check();
       await memberPage.getByRole("link", { name: /^(\w+-)?DEC-001$/ }).click();
       await expect(memberPage.locator(".record-header").getByText(recordCodeText("DEC-001"))).toBeVisible();
+      await expect(memberPage.getByRole("button", { name: /^Edit/ })).toHaveCount(0);
+      await promoteTo(memberPage, "Under review");
+      await expectCurrentStep(memberPage, "Under review");
+      // Approving is not theirs: the next step is a padlock with the reason, and Reject is not offered.
+      await expectMayNotPromote(memberPage, "Approved");
+      await memberPage.getByRole("button", { name: "Decision actions" }).click();
+      const rows = memberPage.getByRole("menu", { name: "Decision actions" }).getByRole("menuitem");
+      await expect(rows.first()).toBeVisible();
+      await expect(rows.filter({ hasText: /Reject|Promote/ })).toHaveCount(0);
     } finally {
       await memberContext.close();
     }

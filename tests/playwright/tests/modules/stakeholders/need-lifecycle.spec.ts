@@ -94,7 +94,7 @@ test.describe("Stakeholders & Personas: Stakeholder Need", () => {
     await page.getByRole("dialog", { name: "Add to Personas with this need" }).getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByRole("link", { name: personaName, exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Add to Requirements it gave rise to" }).click();
-    await page.getByRole("dialog", { name: "Add to Requirements it gave rise to" }).getByLabel("Requirement it gave rise to").selectOption({ label: `${requirement.unique_code} ${requirementName}` });
+    await page.getByRole("dialog", { name: "Add to Requirements it gave rise to" }).getByLabel("Requirement it gave rise to").selectOption(requirement.id);
     await page.getByRole("dialog", { name: "Add to Requirements it gave rise to" }).getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByRole("link", { name: requirementName, exact: true })).toBeVisible();
 

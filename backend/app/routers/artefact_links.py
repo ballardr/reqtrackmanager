@@ -8,6 +8,7 @@ Links on any artefact of a project (all under `.../{type}/{id}/`):
   type narrowed by browse levels); `link-browse`: the next browse level of a type given the choices so far.
 - `GET {type}/expectations`: the links and fields the project asks of a record type, or what one record still lacks.
 - `approval-advisories`: what an approver should know before approving the record.
+- `rights`: what the caller may do to the record.
 - `POST {type}`: creates a record and its links together (`services.record_create`).
 - `activity`: the record's timeline (audit events, versions, link events).
 - `POST links/bulk`: several links in one all-or-nothing call (create forms' quick-link field);
@@ -51,6 +52,7 @@ from app.schemas.changes import RecordActivityOut
 from app.schemas.link_graph import LinkGraphDirection, LinkGraphOut
 from app.schemas.record_create import RecordWithLinksCreate, RecordWithLinksOut
 from app.schemas.record_expectations import RecordExpectationsOut, expectation_out
+from app.schemas.record_rights import RecordRightsOut
 from app.services.approval_advisories import advisories_of
 from app.services.link_authoring import (
     CreatedLink,
@@ -71,6 +73,7 @@ from app.services.rbac import memoize_user_lookups, require_project_view
 from app.services.record_activity import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, get_record_activity
 from app.services.record_create import RouteRefusal, create_with_links
 from app.services.record_expectations import expectations_of
+from app.services.record_rights import rights_of
 from app.services.record_tables import creatable_record_types
 from app.services.refusal_detail import prefixed
 
@@ -319,6 +322,27 @@ def get_approval_advisories(
     project = _project_or_404(db, project_id)
     require_page_artefact(db, ArtefactResolver(db, project, current_user.id), project, artefact_type, artefact_id)
     return [ApprovalAdvisoryOut.model_validate(a) for a in advisories_of(db, project, artefact_type, artefact_id, current_user)]
+
+
+@router.get("/{artefact_type}/{artefact_id}/rights", response_model=RecordRightsOut)
+def get_record_rights(
+    project_id: UUID,
+    artefact_type: str,
+    artefact_id: UUID,
+    current_user: User = Depends(require_project_view),
+    db: Session = Depends(get_db),
+) -> RecordRightsOut:
+    """What the caller may do to the record, so that a screen offers only that. Each action is checked again when it is made.
+
+    Raises:
+        HTTPException: 404 the record is not one the caller can open, or its type does not state its rights.
+    """
+    project = _project_or_404(db, project_id)
+    require_page_artefact(db, ArtefactResolver(db, project, current_user.id), project, artefact_type, artefact_id)
+    rights = rights_of(db, current_user, project, artefact_type, artefact_id)
+    if rights is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This record type does not state its rights.")
+    return RecordRightsOut(rights=rights)
 
 
 @router.get("/{record_type}/expectations", response_model=RecordExpectationsOut)

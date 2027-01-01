@@ -33,6 +33,7 @@ from app.config import get_settings
 from app.database import NullCharacterError, SessionLocal, engine
 from app.deleted_scope import DeletedScopeMiddleware
 from app.deps import INVALID_TOKEN_CODE, InvalidTokenError, capture_lifecycle_skip
+from app.garbage_collection import exclude_startup_objects
 from app.lookup_cache import LookupReuseMiddleware
 from app.metrics import http_request_duration_seconds, http_requests_total, run_worker_gauge_loop
 from app.migrations import run_migrations
@@ -215,6 +216,7 @@ async def lifespan(_: FastAPI):
         profile_task = asyncio.create_task(profiling.run_profile_loop(
             Path(settings.profile_output_dir), tracemalloc_enabled=settings.profile_tracemalloc, baseline_seconds=settings.profile_baseline_seconds,
         ))
+    exclude_startup_objects()
     yield
     if profile_task is not None:
         profile_task.cancel()

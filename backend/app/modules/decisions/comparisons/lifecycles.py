@@ -12,6 +12,7 @@ Design decisions:
   concluded comparisons as they are, and an organisation may require it.
 - Withdrawing an approved comparison is an approval act, as for other types; withdrawing one that was only concluded is
   its editor's.
+- A skip of steps may conclude a draft and never passes over Concluded, because approval is given to a stored version.
 
 Dependencies: `service`, `labels`, `services.lifecycles`.
 """
@@ -72,7 +73,7 @@ COMPARISON_LIFECYCLES: dict[str, LifecycleDefinition] = {
     COMPARISON_ARTEFACT_TYPE: LifecycleDefinition(
         label="Options comparison", path=("draft", "in_progress", "concluded", "approved"),
         transitions=table_from_enum(service.ALLOWED_TRANSITIONS), labels=COMPARISON_STATUS_LABEL,
-        optional=("approved",), gated=("approved",), entry_guard=_entry_guard, record_model=OptionsComparison,
+        optional=("approved",), gated=("approved",), entry_guard=_entry_guard, unskippable=("concluded",), record_model=OptionsComparison,
         access=StateAccess(current=_current, move=_move), unapproved_counts=service.concluded_counts,
         state_kinds={
             "draft": STATE_KIND_DRAFT, "concluded": STATE_KIND_APPROVED, "approved": STATE_KIND_APPROVED,

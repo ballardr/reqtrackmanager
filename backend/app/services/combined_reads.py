@@ -93,6 +93,7 @@ RECORD_PAGE_READS: tuple[PageRead, ...] = (
     PageRead(f"{_PROJECT}/categories"),
     PageRead(f"{_ARTEFACT}/link-graph", query="depth=1&direction=both"),
     PageRead(f"{_ARTEFACT}/link-types"),
+    PageRead(f"{_ARTEFACT}/rights"),
 )
 
 

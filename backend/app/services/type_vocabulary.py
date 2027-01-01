@@ -61,6 +61,7 @@ class EffectiveType:
         source: `"org"` (shown as the organisation set it, wherever the project placed it), `"project_override"` (the
             project changed its name or settings) or `"project_local"`.
         extras: The vocabulary's `extra_columns` as effective here (an override's value, else the organisation's).
+        own_extras: The `extra_columns` whose value is the project's own (or that of the project it inherits the list from).
     """
 
     id: uuid.UUID
@@ -69,6 +70,7 @@ class EffectiveType:
     is_enabled: bool
     source: str
     extras: dict[str, Any] = field(default_factory=dict)
+    own_extras: frozenset[str] = frozenset()
 
 
 class TypeVocabulary:
@@ -410,22 +412,24 @@ class TypeVocabulary:
                         c: getattr(o, c) if getattr(o, c) is not None else getattr(org_type, c)
                         for c in self.extra_columns
                     },
+                    self._own_extras(o),
                 ))
         for r in rows:
             if r.org_type_id is None:
                 effective.append(EffectiveType(
                     r.id, r.name_override or "", r.display_order_override or 0, r.is_enabled, "project_local",
-                    {c: getattr(r, c) for c in self.extra_columns},
+                    {c: getattr(r, c) for c in self.extra_columns}, self._own_extras(r),
                 ))
         effective.sort(key=lambda e: e.display_order)
         return effective
 
     def _is_changed(self, row) -> bool:
         """Whether a project's row for an organisation type changes its name or settings; a place alone does not."""
-        return (
-            row.name_override is not None or not row.is_enabled
-            or any(getattr(row, column) is not None for column in self.extra_columns)
-        )
+        return row.name_override is not None or not row.is_enabled or bool(self._own_extras(row))
+
+    def _own_extras(self, row) -> frozenset[str]:
+        """The `extra_columns` a project's row gives a value of its own."""
+        return frozenset(column for column in self.extra_columns if getattr(row, column) is not None)
 
     def move_type(
         self, db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, type_ref_id: uuid.UUID, move: OrderMove,

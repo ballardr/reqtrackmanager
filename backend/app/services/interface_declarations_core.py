@@ -142,11 +142,5 @@ NO_SCREEN: dict[str, str] = {
 }
 """Core operations people never reach through a screen, each with its reason."""
 
-INTERFACE_GAPS: dict[str, str] = {
-    f"{method} /api/v1/{scope}/module-role-links{path}": (
-        "The switches that let one module's roles also carry another's; their settings screen comes with the options comparison screens."
-    )
-    for scope in ("orgs/{organization_id}", "projects/{project_id}")
-    for method, path in (("GET", ""), ("PUT", "/{module_key}/{link_key}"))
-}
+INTERFACE_GAPS: dict[str, str] = {}
 """Core operations whose screen is still to be built, each with a note."""

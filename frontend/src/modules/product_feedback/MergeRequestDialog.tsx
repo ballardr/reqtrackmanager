@@ -11,28 +11,32 @@ import { useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { TextAreaField } from "../../components/FormFields";
 import { LabeledSelect } from "../../components/LabeledSelect";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { PRODUCT_FEEDBACK_HELP } from "./help";
 import type { EnhancementRequest } from "./types";
 
 /**
  * @param request The duplicate.
  * @param candidates The requests it may be merged into (`mergeCandidates`).
+ * @param codeOwner The owning organisation's code, for requests the organisation owns.
  * @param onMerge Called with the canonical request's id and the note; the caller closes the dialog.
  * @param onCancel Dismisses the dialog.
  */
 export function MergeRequestDialog({
-  request, candidates, onMerge, onCancel,
+  request, candidates, codeOwner, onMerge, onCancel,
 }: {
   request: EnhancementRequest;
   candidates: EnhancementRequest[];
+  codeOwner?: string;
   onMerge: (canonicalId: string, note: string) => void | Promise<void>;
   onCancel: () => void;
 }) {
+  const recordCode = useRecordCode();
   const [canonicalId, setCanonicalId] = useState("");
   const [note, setNote] = useState("");
   return (
     <ConfirmDialog
-      title={`Merge ${request.unique_code} into another request?`}
+      title={`Merge ${recordCode.code(request.unique_code, codeOwner)} into another request?`}
       message={
         <span className="stack" style={{ gap: "var(--space-3)" }}>
           <span>
@@ -41,7 +45,7 @@ export function MergeRequestDialog({
           </span>
           <LabeledSelect
             helpNotNeeded required label="Merge into" value={canonicalId} onChange={setCanonicalId}
-            options={candidates.map((c) => ({ value: c.id, label: `${c.unique_code} ${c.title}` }))}
+            options={candidates.map((c) => ({ value: c.id, label: `${recordCode.code(c.unique_code, codeOwner)} ${c.title}` }))}
             placeholder={candidates.length === 0 ? "No other open requests" : "Choose a request…"}
             disabled={candidates.length === 0}
           />

@@ -29,7 +29,7 @@ from app.schemas.principal import PrincipalRef
 from app.services.audit import log_event
 from app.services.ended_filter import live_flat, shows_ended
 from app.services.markdown_text import MarkdownLimitError, validate_markdown
-from app.services.principals import principal_filter_clause, validate_principal
+from app.services.principals import is_principal_member, principal_filter_clause, principal_ref, validate_principal
 from app.services.rbac import user_satisfies_module_role
 from app.services.sequences import generate_unique_code
 
@@ -76,6 +76,14 @@ def user_is_decision_owner(db: Session, user: User, project: Project) -> bool:
     edit endpoints' gate."""
     return user_satisfies_module_role(
         db, user, "decisions", "decision_owner", organization_id=project.organization_id, project_id=project.id,
+    )
+
+
+def may_submit(db: Session, user: User, project: Project, decision: Decision) -> bool:
+    """Whether `user` may propose the Decision or submit it for review: its owner (the person, or an effective member of the
+    group), or a Decision Owner."""
+    return is_principal_member(db, principal_ref(decision.owner_type, decision.owner_id), user.id) or user_is_decision_owner(
+        db, user, project,
     )
 
 

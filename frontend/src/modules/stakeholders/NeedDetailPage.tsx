@@ -34,6 +34,7 @@ import type { Need, NeedFieldValues, NeedHolderKind, NeedVersion } from "./types
 import { NEED_STATUS_DESCRIPTION, NEED_STATUS_LABEL, NEED_STATUS_TONE } from "./types";
 import { Badge } from "../../components/Badge";
 import { DetailCard } from "../../components/DetailCard";
+import { useRecordCode } from "../../hooks/useRecordCode";
 
 const TRANSITION_DONE: Record<LifecycleAction, string> = {
   activate: "Stakeholder Need activated.",
@@ -45,6 +46,7 @@ export function NeedDetailPage() {
   const { projectId, needId } = useParams<{ projectId: string; needId: string }>();
   const { user } = useAuth();
   const { showToast } = useToast();
+  const recordCode = useRecordCode();
   const [need, setNeed] = useState<Need | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [versions, setVersions] = useState<NeedVersion[] | null>(null);
@@ -203,7 +205,7 @@ export function NeedDetailPage() {
             }
             linkFor={(requirement) => `/projects/${projectId}/requirements/${requirement.id}`}
             edit={{
-              options: requirementOptions,
+              options: requirementOptions.map((o) => ({ ...o, label: recordCode.label(o.label) })),
               pickerLabel: "Requirement it gave rise to",
               onAdd: async (requirementId) => {
                 await projectNeedApi.addRequirement(projectId, need.id, requirementId);

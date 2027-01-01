@@ -1,6 +1,6 @@
 # Options comparison (MCA) in Decision Management — Plan
 
-**Status:** in progress since 2026-12-31. The API of the comparison is built up to its conclusion, versions, the Decision created from it and the templates of its types (Phases 1 to 8); there is no screen yet, except the advisory in the Decision approval dialog. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** in progress since 2026-12-31. The API of the comparison is built up to its conclusion, versions, the Decision created from it and the templates of its types (Phases 1 to 8), and so are the screens of the record, its types and its settings (Phase 9). Options, criteria and scores are shown there read-only; the matrix in which they are entered is Phase 10. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-12-29 (**Decided by: User**): multi-criteria analysis (MCA) for comparing architectures, designs, off-the-shelf products, tenders or any other solutions against weighted criteria drawn from requirements, decisions and other records; with pairwise comparison (AHP), independent scoring by several evaluators, and an AI that drafts the analysis and asks people for the judgements.
 
@@ -8,7 +8,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 
 ## Status / Resume Here
 
-9 / 17 phases complete. Phase 9 is next.
+10 / 18 phases complete. Phase 10 is next.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -21,14 +21,15 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 | 6 | AI-assisted judging: basis of each value, proposals and confirmation, judging questions | [x] Complete (2027-01-01) |
 | 7 | Conclusion and approval: recommended options, optional approval, creating and linking the Decision, starting from other records | [x] Complete (2027-01-01) |
 | 8 | Type templates | [x] Complete (2027-01-01) |
-| 9 | Frontend: list, record page, forms, types and settings | [ ] |
-| 10 | Frontend: matrix, weighting, judging, ranking, sensitivity, moderation | [ ] |
-| 11 | Bundle round trip, reports, notifications | [ ] |
-| 12 | MCP tools and agent skill | [ ] |
-| 13 | Seeds, performance and docs website | [ ] |
-| 14 | MCP verification with a fresh AI session | [ ] |
-| 15 | Security review | [ ] |
-| 16 | Local CI test review, run before the pull request | [ ] |
+| 9 | Frontend: list, record page, forms, types and settings | [x] Complete (2027-01-01) |
+| 10 | Frontend: matrix, weighting, judging, ranking, sensitivity, moderation; demo seed | [ ] |
+| 11 | Controls follow the reader's rights on the other 12 record types | [ ] |
+| 12 | Bundle round trip, reports, notifications | [ ] |
+| 13 | MCP tools and agent skill | [ ] |
+| 14 | Seeds, performance and docs website | [ ] |
+| 15 | MCP verification with a fresh AI session | [ ] |
+| 16 | Security review | [ ] |
+| 17 | Local CI test review, run before the pull request | [ ] |
 
 Phase 1 depends on nothing else here and can be released first.
 
@@ -334,8 +335,8 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
   - **Phase 4** also calls `edits.require_unlocked` in every write to a part, because approval locks the whole comparison.
   - **Phase 7** adds `recommendation_reason` to the API, the check that no score is sealed before approval, and the versions kept on conclusion (`approved_change` is already `new_version`).
   - **Phase 9** adds the pages at the addresses already declared in `frontend/src/modules/decisions/module.ts` (a link or search result for a comparison leads nowhere until then), a create dialog (replacing the no-form reason in `scripts/create_form_registry.json`) with the removal of the type from `not_creatable_from_links`, and the settings and type panels, and removes the 18 entries it answers from `INTERFACE_GAPS`.
-  - **Phase 11** adds reminders of a due date; until then an overdue comparison is shown by `is_overdue` and the `overdue` filter only.
-  - **Phase 12** extends the basic MCP tools (read, create, edit, move, types, files) to the parts.
+  - **Phase 12** adds reminders of a due date; until then an overdue comparison is shown by `is_overdue` and the `overdue` filter only.
+  - **Phase 13** extends the basic MCP tools (read, create, edit, move, types, files) to the parts.
 
 ### Phase 4 — Options, criteria, scores and ranking
 - **Why:** choosing between architectures, designs or products is a common reason for a Decision, and without structure the reasoning ends up in a spreadsheet the Decision cannot cite. **Risk:** a failed must-have hidden by a total; weights changed unseen; per-cell queries; a reference exposing a record the viewer may not read. **Outcome:** endpoints for the comparison, options, criteria, scores and references (a bulk score write for the matrix); all three weighting methods; criteria scored on the scale or pairwise; ranking, option states and sensitivity through one pure module over `compute_score`; the links kept in step; the reassessment mark through `on_artefact_changed`; the bundle entries of all of these.
@@ -346,9 +347,9 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
   - **Phase 6** adds the next question and confirmation of proposals. `POST .../scores/confirm` clears the reassessment mark only.
   - **Phases 9 and 10** remove the comparison entries from `INTERFACE_GAPS` and show the `notices` each write returns (a link left out, weights changed after scoring).
   - **Phase 10** holds the browser calculation to `frontend/src/utils/assessmentCases.json`, which holds 13 worked rankings with their sensitivity.
-  - **Phase 11** checks the bundle as a whole and sends the "needs reassessment" notification; only the mark and its audit event exist.
-  - **Phase 12** adds MCP tools for the parts, whose routes are complete.
-  - **Phase 13** adds comparisons to the seeds and large matrices to the performance dataset.
+  - **Phase 12** checks the bundle as a whole and sends the "needs reassessment" notification; only the mark and its audit event exist.
+  - **Phase 13** adds MCP tools for the parts, whose routes are complete.
+  - **Phase 10** adds comparisons to the demo seed, and **Phase 14** large matrices to the performance dataset.
 
 ### Phase 5 — Independent scoring
 - **Why:** when evaluators see each other's scores first, the later ones follow the earlier ones, and formal tender evaluation expects separate scores and a recorded moderation. **Risk:** a sealed score leaking through a total, a count, an audit event or an export; a comparison stuck on an absent evaluator. **Outcome:** evaluators with assigned criteria, submission, opening, moderation, agreed scores, spread and the state rules of section 3.3, all reading scores through one function; their bundle entries, sealed scores left out.
@@ -358,8 +359,8 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
   - **Phase 7:** concluding and approving are already refused while the scores are sealed. It adds the warning for unagreed cells (`unagreed_cells` of the ranking).
   - **Phase 9:** the settings screens cover two settings at two levels (`comparison-settings` of the project and the organisation).
   - **Phase 10:** the moderation page is paged and filtered (`show=unagreed` or `marked`), and says through `shows_individual` whether names and single scores are included. `is_editable`, `may_moderate` and `missing` tell a screen what to offer.
-  - **Phase 11:** the evaluators and their scores are in the bundle. Reports read through `matrix.load`, which returns nothing while sealed; a report never lists individual scores to a reader who may not see them. Notifications for evaluators do not exist yet.
-  - **Phase 12:** the evaluator routes have no MCP tool; its leak tests extend `test_comparison_evaluators.py` to each tool.
+  - **Phase 12:** the evaluators and their scores are in the bundle. Reports read through `matrix.load`, which returns nothing while sealed; a report never lists individual scores to a reader who may not see them. Notifications for evaluators do not exist yet.
+  - **Phase 13:** the evaluator routes have no MCP tool; its leak tests extend `test_comparison_evaluators.py` to each tool.
 
 ### Phase 6 — AI-assisted judging
 - **Why:** the User's team worked this way: an AI drafted, then asked. **Risk:** an AI's view read as a person's judgement; answers steered by the question. **Outcome:** basis (`proposed` / `answered` / entered in the browser) on every score, weight and judgement; confirmation; the next question and the recording of its answer.
@@ -367,55 +368,65 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 - **Close-out (2027-01-01).** Built; decisions, the access review, accepted limits and checks are in `docs/decisions.md`, "Options comparison: AI-assisted judging". For the next phases:
   - **Phase 7:** the warning for unconfirmed values reads `proposed_values` of the ranking. Proposals cannot be confirmed once a comparison is concluded.
   - **Phases 9 and 10:** `GET .../proposals` is the review list; confirm and discard send back its `recorded_until`, with `ids` for single values. Send only the weights a person changed, because giving a proposed value again confirms it. The moderation view shows `proposed_score` beside the mean. The question routes serve judging in the browser.
-  - **Phase 11:** the basis, rationale and confirmation are in the bundle. The report lists unconfirmed proposals from `proposals.page`.
-  - **Phase 12:** tools for the next question, for recording an answer (the judgement `PUT` with `basis: answered`), and for listing and discarding proposals. Confirming gets no tool. `replaced_proposals` in the answer's response is where the AI shows how its view differed. Say in the guidance that the basis is the AI's own statement.
+  - **Phase 12:** the basis, rationale and confirmation are in the bundle. The report lists unconfirmed proposals from `proposals.page`.
+  - **Phase 13:** tools for the next question, for recording an answer (the judgement `PUT` with `basis: answered`), and for listing and discarding proposals. Confirming gets no tool. `replaced_proposals` in the answer's response is where the AI shows how its view differed. Say in the guidance that the basis is the AI's own statement.
 
 ### Phase 7 — Conclusion, approval and Decision
 - **Why:** the comparison exists to support a choice. **Risk:** a ranking read as a decision; an approval bypassed; an approved result changed afterwards. **Outcome:** conclude endpoint with recommended options and reason; approve and return; numbered versions; warnings for incomplete, stale, unconfirmed and unagreed values; create or link a Decision; the advisory.
 - **Tests:** the first *n* of a ranking need no reason, a set that skips one does, and either of two tied at the boundary is accepted; no recommended option accepted; the new Decision is a draft and not updated afterwards; concluding or approving a comparison changes no Decision; approval refused for a person without the right, for the creator where separation applies, over MCP without the AI approval settings, and while scores are sealed; a returned comparison needs its reason; an approved version unchanged after reopening; imports and copies carry no approval; sealed scores must be opened first; advisory shown, never blocking.
 - **Close-out (2027-01-01).** Built; decisions, the access review, accepted limits and checks are in `docs/decisions.md`, "Options comparison: conclusion, versions and the Decision". The advisory shows in the Decision approval dialog. For the next phases:
   - **Phase 9:** the conclude dialog reads `GET .../conclusion-check` (`reason_required`, `warnings`), sets options with `PUT .../recommended-options` or in `POST .../conclude`, and offers `POST .../decision` afterwards, whose `notices` must be shown. Versions: `GET .../versions`, `/versions/{n}`, `/options` and `/judgements`, in the shapes of the live comparison. Starting a comparison from another record works through the generic create with links; it needs the create form registered in `linkedRecordCreators`. The Decision's view of its comparisons, with their recommendation, is still to be built.
-  - **Phase 11:** versions are in the bundle. The report of a version reads `version_reading`, never the working tables. Notifications for concluded, approved and returned use the existing approval notices only.
-  - **Phase 12:** `conclude_comparison` takes the recommended options, but no tool lists options yet, so an AI client cannot find their ids. Tools are needed for the conclusion check, creating the Decision and reading versions; an AI client that approves a Decision should be told the advisories.
-  - **Phase 13:** the performance generator writes no versions, options or criteria.
+  - **Phase 12:** versions are in the bundle. The report of a version reads `version_reading`, never the working tables. Notifications for concluded, approved and returned use the existing approval notices only.
+  - **Phase 13:** `conclude_comparison` takes the recommended options, but no tool lists options yet, so an AI client cannot find their ids. Tools are needed for the conclusion check, creating the Decision and reading versions; an AI client that approves a Decision should be told the advisories.
+  - **Phase 14:** the performance generator writes no versions, options or criteria.
 
 ### Phase 8 — Type templates
 - **Why:** a standard tender or product selection should not be typed again. **Risk:** a template change altering past comparisons. **Outcome:** template tables, editing and apply on create.
 - **Tests:** copied values are independent afterwards; hidden and inherited types; MCP create with and without the template.
 - **Close-out (2027-01-01).** Built; decisions, the access review and checks are in `docs/decisions.md`, "Options comparison: type templates". A template is one column of the type (`comparisons/type_templates.py`) and not tables of its own. For the next phases:
   - **Phase 9:** the type list routes read and write `template` whole, so the editor sends the complete template. In a project, `null` follows the organisation's template and a template with empty `criteria` gives none; the editor needs both choices. The create dialog states what the chosen type brings and offers to leave it out (`apply_template`). A comparison without criteria offers `POST .../apply-template`. Storing a comparison's criteria as its type's template needs no new route: read the criteria, then write the type. Remove the `apply-template` entry from `INTERFACE_GAPS`.
-  - **Phase 11:** the bundle carries templates at both levels.
-  - **Phase 12:** AI clients read templates and cannot write them. Keep it so, or mark weights an AI client wrote as proposed: a template's weights count as a person's judgement.
-  - **Phase 13:** the demo tender can start from the template of Tender evaluation.
+  - **Phase 12:** the bundle carries templates at both levels.
+  - **Phase 13:** AI clients read templates and cannot write them. Keep it so, or mark weights an AI client wrote as proposed: a template's weights count as a person's judgement.
+  - **Phase 10:** the demo tender can start from the template of Tender evaluation.
 
 ### Phase 9 — Frontend: record
 - **Why:** reachable and readable. **Risk:** two lists in Decisions that behave differently. **Outcome:** Options comparisons beside Decisions in the navigation, list, record page, create and edit forms with `QuickLinkField` and `TagField`, type administration with templates, settings with the linking switch, the conclude, approve and return dialogs, versions, and the Decision's view of its comparisons. Follows the `frontend-ui` skill.
 - **Tests:** Storybook for each component; Playwright for create, start, conclude, approve by a second person, return, create the Decision, reopen with the earlier version still readable, and each sub-component switched off.
+- **Close-out (2027-01-01).** Built; decisions, the defects found and the checks are in `docs/decisions.md`, "Options comparison: the screens of the record". For the next phases:
+  - **Phase 10:** `ComparisonResult` is the read-only result of the record page and the version page. The matrix replaces it on the record page; the version page keeps it or shows the matrix read-only. The entries left in `interface_declarations.py` of the module are the operations the matrix, evaluator and judging screens answer. The conclude dialog already sets the recommended options.
+  - **Phase 10** also adds comparisons to the demo seed, which has none.
+  - **Phase 14:** the docs website has no page for options comparisons yet.
+  - **Rights (added the same day, Decided by: User).** The comparison and Decision pages offer only what the reader may do: a padlock with its reason on a next step they may not make, and no other control they may not use. The mechanism is `ModuleDefinition.record_rights` and `useRecordRights` (`docs/modules.md` section 4l54). **Phase 10** draws the matrix, weights and scores editable only with the `edit` right, and adds rights for evaluators and moderators to `modules/decisions/rights.py`. **Phase 11** does the same for the other record types.
 
 ### Phase 10 — Frontend: matrix and judging
-- **Why:** the matrix is where the comparison is done and read; an editor that is slower than a spreadsheet will not be used. **Risk:** a wide table that breaks on long labels or a phone; colour as the only signal. **Outcome:** the matrix with options as columns and criteria as rows, or turned so that options are rows (the default above eight options, and remembered per person), a fixed first column, drawing only the visible part of a large matrix, keyboard entry, and rationale and evidence opened from a cell; adding an option by typing its name as the first action, with supplier, reference, address, files and record as optional details; adding an option or criterion from a record through the shared record picker, including several requirements at once into one criterion and many requirements or Pain Points at once as options, with an existing rating shown beside each; weight entry, ordering with `RowReorder` and pairwise judgement of criteria or options; the "Compare selected" list action through its generic extension point; ranking, ruled-out and incomplete options with their reasons; sensitivity; the notices for changed weights and reassessment; the recommended options in the conclude dialog; for independent scoring, the evaluator list with progress, an evaluator's own scoring view, and the moderation view with spread and agreed scores. Follows the `frontend-ui` skill; any new pattern goes into the style guide.
-- **Tests:** Storybook stories for each component and state, with the long-text stress story; Playwright covering a comparison of an off-the-shelf product, a tender and a linked element against three criteria, one failed mandatory criterion, ranked weights, a trial weight change discarded, concluding with an option not ranked first, and creating the Decision; selecting Pain Points, Findings and Enhancement Requests in their lists and starting or extending a comparison from them; criteria weighted by pairwise comparison with an inconsistent set shown; prioritising several Pain Points added at once and recommending the first three; and two evaluators scoring separately, neither seeing the other's scores, followed by moderation to a ranking; the browser calculation against the shared fixture.
+- **Why:** the matrix is where the comparison is done and read; an editor that is slower than a spreadsheet will not be used. **Risk:** a wide table that breaks on long labels or a phone; colour as the only signal. **Outcome:** the matrix with options as columns and criteria as rows, or turned so that options are rows (the default above eight options, and remembered per person), a fixed first column, drawing only the visible part of a large matrix, keyboard entry, and rationale and evidence opened from a cell; adding an option by typing its name as the first action, with supplier, reference, address, files and record as optional details; adding an option or criterion from a record through the shared record picker, including several requirements at once into one criterion and many requirements or Pain Points at once as options, with an existing rating shown beside each; weight entry, ordering with `RowReorder` and pairwise judgement of criteria or options; the "Compare selected" list action through its generic extension point; ranking, ruled-out and incomplete options with their reasons; sensitivity; the notices for changed weights and reassessment; the recommended options in the conclude dialog; for independent scoring, the evaluator list with progress, an evaluator's own scoring view, and the moderation view with spread and agreed scores. Follows the `frontend-ui` skill; any new pattern goes into the style guide. **The demo seed is part of this phase**, so the finished screens can be reviewed with realistic data: `seed_demo_data.py` gains comparisons (architecture elements with a ruled-out option and a Decision; off-the-shelf products with no linked records; a prioritisation weighted in pairs; a tender in moderation with three evaluators; one approved) (**Decided by: User**, who reviews after this phase; moved from Phase 14).
+- **Tests:** the demo seed script runs on an empty database and again on the same one; Storybook stories for each component and state, with the long-text stress story; Playwright covering a comparison of an off-the-shelf product, a tender and a linked element against three criteria, one failed mandatory criterion, ranked weights, a trial weight change discarded, concluding with an option not ranked first, and creating the Decision; selecting Pain Points, Findings and Enhancement Requests in their lists and starting or extending a comparison from them; criteria weighted by pairwise comparison with an inconsistent set shown; prioritising several Pain Points added at once and recommending the first three; and two evaluators scoring separately, neither seeing the other's scores, followed by moderation to a ranking; the browser calculation against the shared fixture.
 
-### Phase 11 — Bundle round trip, reports, notifications
+### Phase 11 — Controls follow the reader's rights on the other record types
+- **Why:** the style guide asks for a padlock on a step the reader may not make and no control they may not use. Twelve record types still draw every control and let the server refuse, so the same button means different things on different pages (**Decided by: User**: a phase of its own after Decisions and Options comparisons). **Risk:** a right described differently from the check the route makes, which hides a control from a person who may use it; an organisation-owned record with no project to read the rights from. **Outcome:** Strategies, Guiding Principles, Risks, Pain Points, Open Questions, Personas, Stakeholders, Engagements, Needs, Compliance evidence, Architecture Elements and Connections each declare `record_rights`, every right calling the check its routes call, and their pages use `useRecordRights` for Promote, Edit, attachments, supersession, skipped steps and the rows of the actions menu. Their lists offer "New ..." only to a person who may create (`useMayCreateRecord`).
+- **Also:** the rights route gains its organisation counterpart for records the organisation owns; Actions, diagrams, state machines, baselines and the confidential mark of a picture (shown to every reader, allowed to the uploader and project managers) are checked and brought into line where they differ; a registered type with a record page and no provider fails a test unless it gives a reason.
+- **Tests:** per type, what the route states against what each operation allows, for a holder, an owner and a plain member; a story of each page for a reader without rights; Playwright per module for a reader (padlock, no control) and for a person holding one right.
+
+### Phase 12 — Bundle round trip, reports, notifications
 - **Scope:** each phase that first writes a table adds its export and import (**Decided by: User**); this phase checks the whole and adds what crosses the parts.
 - **Why:** a comparison must survive a move and be readable outside the product. **Risk:** sealed scores exported; references lost. **Outcome:** options, criteria, weights, judgements with their basis, scores, conclusion, versions, types with templates and hidden defaults; record references by portable key in `import_late`; files through the bundle mechanism; sealed scores left out, which the export states. Reports: **Options comparison** (matrix, weights with method and consistency, ranking, ruled-out options, sensitivity, spread once opened, unconfirmed proposals, recommendation, and the version with its status, approver and date, so that it can be issued on its own) and **Comparison register**. Notifications: added as an evaluator, all evaluators submitted, due soon, overdue, concluded (to those who may approve, where approval is on), approved, returned, needs reassessment.
 - **Tests:** round trip at both levels; an unresolved reference keeps its label; one test per report; recipients with access only.
 
-### Phase 12 — MCP tools and skill
+### Phase 13 — MCP tools and skill
 - **Why:** AI-assisted judging happens through these tools. **Risk:** an assistant that reveals its proposal while asking. **Outcome:** list, get, create, edit, add options and criteria, set weights by each method, score in bulk, next question, record an answer, evaluators and moderation, conclude, approve and return, create the Decision; guidance describing section 3.5 step by step; both reference generators run.
 - **Tests:** `test_mcp_skill_reference.py` passes unchanged.
 
-### Phase 13 — Seeds, performance and docs
-- **Why:** the feature must be demonstrable and measured. **Risk:** a slow large matrix found by a user. **Outcome:** demo and e2e seeds (architecture elements with a ruled-out option and a Decision; off-the-shelf products with no linked records; a prioritisation weighted in pairs; a tender in moderation with three evaluators; one approved); perf generator with one comparison of 1,500 options and its budget; docs website pages with Mermaid diagrams, README, `docs/modules.md`, `docs/solution-architecture.md`, glossary, SOC 2 policy check.
+### Phase 14 — Seeds, performance and docs
+- **Why:** the feature must be demonstrable and measured. **Risk:** a slow large matrix found by a user. **Outcome:** the fixed e2e dataset holds the comparisons the browser tests need; perf generator with one comparison of 1,500 options and its budget; a new performance baseline (`perf/run_baseline.sh`), because the published figures include garbage collection pauses that no longer occur; docs website pages with Mermaid diagrams, README, `docs/modules.md`, `docs/solution-architecture.md`, glossary, SOC 2 policy check.
 - **Tests:** seed scripts run; `test_perf_dataset.py`; docs build and link check.
 
-### Phase 14 — MCP verification with a fresh AI session
+### Phase 15 — MCP verification with a fresh AI session
 - **Why:** tool tests can pass while a client cannot work out how to call a tool. **Risk:** unusable tools released. **Outcome:** a fresh AI session with no repository context, local seeded data and a temporary token (revoked afterwards) completes plain-language tasks over every tool, including "compare these two products against these requirements, ask me what you need, and tell me how certain the result is". Failures fixed and run again; result per tool in `docs/decisions.md`.
 
-### Phase 15 — Security review
+### Phase 16 — Security review
 - **Why:** a new approval, linked roles, sealed scores, commercial files and cross-record references. **Risk:** a right gained through linking that nobody intended; a sealed score or an unreadable record disclosed. **Outcome:** the access control policy describes the roles and the linking; identify, verify and remediate review; Dependabot, CodeQL, `pip-audit`, `npm audit`, Bandit, Semgrep, Gitleaks and image scan findings fixed; outcome in `docs/decisions.md`.
 
-### Phase 16 — Local CI test review
+### Phase 17 — Local CI test review
 - **Why:** the pipeline is expected to pass on its first run. **Risk:** a red pipeline left for the next session. **Outcome:** every runnable job in `.github/workflows/` passes locally before the pull request, each failure fixed at its cause, each skipped job listed with its reason.
 
 ## 5. Standing checklist per phase
@@ -459,8 +470,8 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 | Scoring waits on an absent evaluator | Early opening or withdrawal with a reason |
 | An AI's view read as people's judgement | Basis on every value, provisional label, confirmation |
 | Partial judgements give a false order | Count shown, "Close" neighbours marked, conflicts named |
-| A comparison discloses a record the reader may not open | Same resolution as the Links panel; Phase 15 |
+| A comparison discloses a record the reader may not open | Same resolution as the Links panel; Phase 16 |
 | Sensitive tenders visible to the whole project | Stated on the create form; restricted project until participants-only access exists |
 | Shared parts do not fit gap analysis | Checked against that plan in Phase 2 |
 
-When the table reads 17/17: move this file to `docs/plans/completed/` and run `scripts/check_doc_links.py` (see `CLAUDE.md` "Plan Lifecycle").
+When the table reads 18/18: move this file to `docs/plans/completed/` and run `scripts/check_doc_links.py` (see `CLAUDE.md` "Plan Lifecycle").

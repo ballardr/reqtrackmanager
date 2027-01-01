@@ -109,6 +109,10 @@ def calculate_total(items: list[Item]) -> Decimal:
 ## Frontend UI and UX
 
 - [docs/ux-style-guide.md](docs/ux-style-guide.md) is binding and is always used for UI and UX work. Before adding or changing frontend UI, use the `frontend-ui` skill (`.claude/skills/frontend-ui/SKILL.md`): read the style guide's "Checklist for new and changed UI" and each "Pattern: ..." section it names for what is being changed.
+- **Consistency across the UI is mandatory. Do not create a new UX pattern; use the existing one.** Before building a screen, control, dialog, state or wording, find how the style guide and the other screens of the same kind do it, and do the same. Compare several record types, never only the nearest page: one page may itself be the exception.
+- Where the style guide and the existing screens disagree, or the screens disagree with each other, do not choose silently or copy the nearest one. Follow the style guide, name each screen that differs, and raise it with the user.
+- **A new pattern needs the user's approval before it is built.** Ask with a specific proposal: what the person sees and does, every state, the existing patterns considered and why none fits, and which other screens would change to match. Show it for review (a mock-up or story) and wait for the answer. An approved pattern goes into the style guide in the same change, with **Decided by: User**.
+- Reason: a control that behaves differently from one screen to the next makes people relearn the product and doubt what they are permitted to do, and each copied exception makes the next one look like the rule (**Decided by: User**).
 - A new UI or UX rule goes into the style guide (its pattern, and a line in that checklist), not into this file.
 - The style guide governs UI pattern and structure, not product scope: [docs/requirements.md](docs/requirements.md) remains authoritative.
 

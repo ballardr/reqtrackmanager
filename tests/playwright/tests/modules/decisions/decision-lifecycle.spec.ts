@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, expectCurrentStep, installCleanupHook, loginAs, PASSWORD, promoteTo, selectOrgAdminGroup, setOrgModuleAvailability, showLinkRelationships, recordCodeText } from "../../e2e-workflows/helpers";
-import { selectLabeledOption } from "./helpers";
+import { deleteOrgOnCleanup, expectCurrentStep, installCleanupHook, loginAs, PASSWORD, promoteTo, selectOptionContaining, selectOrgAdminGroup, setOrgModuleAvailability, showLinkRelationships, recordCodeText } from "../../e2e-workflows/helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -16,7 +15,6 @@ const API_BASE_URL = "http://localhost:8000";
  * A row on the list is a link to the routed `DecisionDetailPage` (lifecycle actions, Links, comments,
  * attachments); there, locators are scoped to `page`. Uses a disposable org + admin + project created via the
  * API, as `org-admin-modules.spec.ts` does (Decision Management is `default_enabled=False`).
- * `selectLabeledOption` (`./helpers.ts`) works around the `LabeledSelect` wrapping-`<label>` markup.
  */
 test.describe("Decision Management: create -> propose -> approve -> supersede", () => {
   test("moves a Decision through its lifecycle and supersedes it with a second, approved Decision", async ({ page }) => {
@@ -140,7 +138,7 @@ test.describe("Decision Management: create -> propose -> approve -> supersede", 
     // Decision is approved).
     await page.getByRole("button", { name: "Supersede another Decision" }).click();
     const supersedeDialog = page.getByRole("dialog", { name: "Supersede another Decision" });
-    await selectLabeledOption(supersedeDialog, "Decision", "DEC-001 — Adopt PostgreSQL for the billing service");
+    await selectOptionContaining(supersedeDialog.getByRole("combobox", { name: "Decision" }), "DEC-001 — Adopt PostgreSQL for the billing service");
     await supersedeDialog.getByRole("button", { name: "Supersede", exact: true }).click();
     // Scoped to the Links panel's own row — the supersession is a dedicated link,
     // so it is listed with its phrase but offers no remove control.

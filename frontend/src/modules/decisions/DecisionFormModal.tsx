@@ -23,6 +23,7 @@ import { Modal } from "../../components/Modal";
 import { QuickLinkField } from "../../components/QuickLinkField";
 import { TagField } from "../../components/TagField";
 import { PrincipalFormField } from "../../components/PrincipalFormField";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { useStrings } from "../../context/TerminologyContext";
 import type { Decision, DecisionFieldValues, DecisionTemplate, DecisionTypeEntry } from "./types";
 import { DECISIONS_HELP } from "./help";
@@ -69,6 +70,7 @@ export function DecisionFormModal({
   onSave: (values: DecisionFieldValues, quickLinks: CollectedLink[], tags: string[]) => void;
 }) {
   const strings = useStrings();
+  const recordCode = useRecordCode();
   const [templateId, setTemplateId] = useState("");
   const [quickLinks, setQuickLinks] = useState<CollectedLink[]>([]);
   const [tags, setTags] = useState<string[]>([]);
@@ -115,7 +117,7 @@ export function DecisionFormModal({
   const valid = title.trim() !== "" && statement.trim() !== "" && decisionTypeId !== "" && owner !== null;
 
   return (
-    <Modal title={initial ? `Edit ${initial.unique_code}` : "New decision"} onClose={onCancel} size="lg">
+    <Modal title={initial ? `Edit ${recordCode.code(initial.unique_code)}` : "New decision"} onClose={onCancel} size="lg">
       <div className="stack">
         <FormGrid minColumn="18rem">
           {!initial && templates && templates.length > 0 && (

@@ -93,11 +93,13 @@ def _plain(value: Any) -> Any:
 
 
 def _effective_out(schemas: VocabularySchemas, entry: EffectiveType) -> BaseModel:
-    """One effective-list row in the list's response schema."""
+    """One effective-list row in the list's response schema. A schema with an `own_extras` field is told which of the extra
+    columns hold the project's own value."""
     fields = schemas.effective_out.model_fields
+    values = {**entry.extras, "own_extras": sorted(entry.own_extras)}
     return schemas.effective_out(
         id=entry.id, name=entry.name, display_order=entry.display_order, is_enabled=entry.is_enabled, source=entry.source,
-        **{k: v for k, v in entry.extras.items() if k in fields},
+        **{k: v for k, v in values.items() if k in fields},
     )
 
 

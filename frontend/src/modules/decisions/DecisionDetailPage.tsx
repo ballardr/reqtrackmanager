@@ -9,9 +9,8 @@
  * Fetches its own data on mount (`project`, `orgUsers`, `decisionTypes` and the `Decision` through
  * `decisionsApi.getDecision`), as `RequirementDetailPage.tsx` does, so the route is deep-linkable.
  *
- * Mutating controls always render whatever the caller's role (see `ProjectCompliancePage.tsx`); the backend enforces
- * `decision_owner` / `decision_approver` and a 403 surfaces as a toast. Content edit, archive and file-attach controls
- * are hidden once `decision.is_locked`.
+ * The page offers what the reader may do (`useRecordRights`): a control they may not use is absent, and a next step they
+ * may not make is a padlock with the reason. Content edit and file controls are also absent once `decision.is_locked`.
  */
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -42,11 +41,14 @@ import { SupersedeAction } from "../../components/SupersedeAction";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as decisionsApi from "./api";
+import { DecisionComparisonsCard } from "./comparisons/DecisionComparisonsCard";
 import { DecisionFormModal } from "./DecisionFormModal";
 import { DECISION_STATUS_DESCRIPTION, DECISION_STATUS_LABEL } from "./types";
 import type { Decision, DecisionComment, DecisionFieldValues, DecisionTypeEntry } from "./types";
 import type { FileAsset } from "../../api/types";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useRecordRights } from "../../hooks/useRecordRights";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { DetailCard } from "../../components/DetailCard";
 import { MarkdownView } from "../../components/MarkdownView";
 import { DECISIONS_HELP } from "./help";
@@ -62,12 +64,14 @@ export function DecisionDetailPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
 
+  const recordCode = useRecordCode();
   const [project, setProject] = useState<Project | null>(null);
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
   const [decisionTypes, setDecisionTypes] = useState<DecisionTypeEntry[]>([]);
   const [decision, setDecision] = useState<Decision | null>(null);
   const lifecycle = useProjectLifecycle(projectId, "decision");
   const approval = useApprovalStatus(projectId ? { projectId } : null, "decision", decision?.id, decision?.status);
+  const rights = useRecordRights(projectId, "decision", decision?.id, decision?.updated_at);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [editing, setEditing] = useState(false);
@@ -128,6 +132,7 @@ export function DecisionDetailPage() {
     },
     onMoved: setDecision,
     notice: (target) => (target === "approved" ? advisories : null),
+    mayEnter: (state) => rights.may(state === "approved" ? "approve" : "submit"),
   });
 
   async function saveEdit(values: DecisionFieldValues) {
@@ -152,8 +157,10 @@ export function DecisionDetailPage() {
   // through the approval dialog and the approver's permission.
   const next = lifecycle.nextOnPath(PATH, decision.status);
   const promote: LifecyclePromote | undefined =
-    next === "under_review" ? { to: "under_review", onPromote: () => void runTransition(() => decisionsApi.submitDecisionForReview(projectId, decision.id), "Decision submitted for review.") }
-    : next === "approved" ? approval.approve("approved", () => setApproving(true))
+    next === "under_review" ? rights.promote("submit", DECISION_STATUS_LABEL.under_review, {
+      to: "under_review", onPromote: () => void runTransition(() => decisionsApi.submitDecisionForReview(projectId, decision.id), "Decision submitted for review."),
+    })
+    : next === "approved" ? rights.promote("approve", DECISION_STATUS_LABEL.approved, approval.approve("approved", () => setApproving(true)))
     : undefined;
   const offPathStep = decision.status === "rejected" || decision.status === "withdrawn" || decision.status === "abandoned" ? {
     key: decision.status,
@@ -162,7 +169,7 @@ export function DecisionDetailPage() {
     after: lifecycle.lastOnPath(PATH, decision.status === "rejected" || decision.status === "abandoned" ? "under_review" : "approved"),
     ...(decision.status === "withdrawn" ? { locked: true, lockedReason: LOCKED_REASON } : {}),
   } : undefined;
-
+  const canEdit = rights.may("edit") && !decision.is_locked;
 
   /** Attaches a file to this record: the Attachments card and the Markdown fields' Picture button share it. */
   const uploadAttachment = async (file: File): Promise<FileAsset> => {
@@ -174,27 +181,27 @@ export function DecisionDetailPage() {
   return (
     <DetailLayout
       record={projectId ? { projectId, artefactType: "decision", artefactId: decision.id } : undefined}
-      pictures={{ files, upload: decision.is_locked ? undefined : uploadAttachment }}
+      pictures={{ files, upload: canEdit ? uploadAttachment : undefined }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="decision" artefactId={decision.id} refreshToken={recordActivityKey(decision)} /> : undefined}
       aside={
         <ArtefactLinksPanel
           projectId={projectId}
           artefactType="decision"
           artefactId={decision.id}
-          actions={({ reload }) => (
+          actions={rights.may("edit") ? ({ reload }) => (
             <SupersedeAction
               artefactLabel="Decision"
               onDone={reload}
               loadCandidates={async () =>
                 (await decisionsApi.listDecisions(projectId))
                   .filter((d) => d.id !== decision.id)
-                  .map((d) => ({ id: d.id, label: `${d.unique_code} — ${d.title}` }))
+                  .map((d) => ({ id: d.id, label: `${recordCode.code(d.unique_code)} — ${d.title}` }))
               }
               onSupersede={async (oldId) => {
                 await decisionsApi.createSupersession(projectId, decision.id, oldId);
               }}
             />
-          )}
+          ) : undefined}
         />
       }
     >
@@ -207,7 +214,7 @@ export function DecisionDetailPage() {
         tags={projectId ? <RecordTags projectId={projectId} artefactType="decision" artefactId={decision.id} /> : undefined}
         back={{ to: `/projects/${projectId}/modules/decisions`, label: "Decisions" }}
         subtitle={decision.decision_type_name ?? "—"}
-        onEdit={decision.is_locked ? undefined : () => setEditing(true)}
+        onEdit={canEdit ? () => setEditing(true) : undefined}
         endState={{
           artefactType: "decision", recordId: decision.id, projectId,
           onChanged: () => void decisionsApi.getDecision(projectId, decision.id).then(setDecision),
@@ -215,7 +222,7 @@ export function DecisionDetailPage() {
         }}
         actions={[
           skipSteps.menuRow,
-          lifecycle.canMove(decision.status, "rejected", decision.status === "under_review") && { label: "Reject", danger: true, onSelect: () => setRejecting(true) },
+          rights.may("approve") && lifecycle.canMove(decision.status, "rejected", decision.status === "under_review") && { label: "Reject", danger: true, onSelect: () => setRejecting(true) },
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
@@ -247,6 +254,8 @@ export function DecisionDetailPage() {
           {decision.constraints && <RecordField markdown math label="Constraints" value={decision.constraints} />}
         </DetailCard>
 
+        <DecisionComparisonsCard projectId={projectId} decisionId={decision.id} />
+
         {decision.document && (
           <DetailCard heading="Document">
             <MarkdownView math text={decision.document} />
@@ -256,8 +265,8 @@ export function DecisionDetailPage() {
         <DetailCard heading="Attachments" rank="supporting">
           <FileAttachmentList
             files={files}
-            disabled={decision.is_locked}
-            emptyHint={decision.is_locked ? "This Decision is approved or withdrawn; new attachments can no longer be added." : undefined}
+            disabled={!canEdit}
+            emptyHint={decision.is_locked ? "This Decision is approved or withdrawn; new attachments can no longer be added." : !canEdit && files.length === 0 ? "No files are attached." : undefined}
             onUpload={async (file) => { await uploadAttachment(file); }}
             onRemove={async (fileId) => {
               await decisionsApi.unlinkDecisionFile(projectId, decision.id, fileId);

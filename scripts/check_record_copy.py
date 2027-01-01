@@ -27,6 +27,7 @@ EXEMPT = {
     "modules/compliance/StandardWorkspacePage.tsx": "a standard is imported from a file, not a registered record type",
     "modules/compliance/ProjectComplianceDetail.tsx": "a project requirement is derived from a standard (`not_copyable`)",
     "modules/architecture/BaselineDetailPage.tsx": "a baseline is a frozen snapshot of the architecture, not a registered record type",
+    "modules/decisions/comparisons/ComparisonVersionPage.tsx": "a version is a frozen conclusion; the comparison itself is copied from its own page",
     "pages/OrgAdminPage.tsx": "an administration shell, not a record",
     "pages/ProjectAdminPage.tsx": "an administration shell, not a record",
     "pages/ManagedGroupsPage.tsx": "a group is not a registered record type",

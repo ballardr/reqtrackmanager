@@ -21,6 +21,7 @@ from app.database import get_db
 from app.deps import get_request_channel
 from app.models.project import Project
 from app.models.user import User
+from app.modules.decisions.edits import may_submit
 from app.modules.decisions.models import Decision
 from app.modules.decisions.project_router._shared import _get_decision_in_project, _require_edit_role, _require_view
 from app.modules.decisions.project_router.core import _decision_to_out
@@ -36,7 +37,6 @@ from app.modules.decisions.service import (
 from app.services import approval_policy, approval_separation
 from app.services.approval_advisories import advisories_of
 from app.services.lookups import project_or_404
-from app.services.principals import is_principal_member, principal_ref
 from app.services.rbac import require_ai_approvals_enabled
 
 router = APIRouter(tags=["decisions-workflow"])
@@ -65,9 +65,8 @@ def _require_owner_of_decision_or_role(db: Session, current_user: User, project:
     they are the owner user or an effective member of the owner group; a group
     confers no right beyond this (they still need project access, checked
     before this runs, and the approve permission is unchanged)."""
-    if is_principal_member(db, principal_ref(decision.owner_type, decision.owner_id), current_user.id):
-        return
-    _require_edit_role(db, current_user, project)
+    if not may_submit(db, current_user, project, decision):
+        _require_edit_role(db, current_user, project)
 
 
 def _get_decision_in_project_for_update(db: Session, project_id: UUID, decision_id: UUID) -> Decision:

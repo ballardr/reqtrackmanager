@@ -55,7 +55,7 @@ test.describe("Risk Management", () => {
     await expect(menu.getByRole("menuitem", { name: "Mark as Rejected" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Promote to Completed" })).toHaveCount(0);
     await menu.getByRole("menuitem", { name: "Promote to Assessed" }).click();
-    const move = page.getByRole("dialog", { name: "Move RSK-001 to Assessed" });
+    const move = page.getByRole("dialog", { name: /^Move .*RSK-001 to Assessed$/ });
     await move.getByLabel("Status change comment").fill("Rated with the supplier");
     await move.getByRole("button", { name: "Move to Assessed" }).click();
     await expect(page.getByText("Risk moved to Assessed.")).toBeVisible();
@@ -63,7 +63,7 @@ test.describe("Risk Management", () => {
 
     // --- Edit as a layer; the change becomes a new version.
     await page.getByRole("button", { name: "Edit", exact: true }).click();
-    const edit = page.getByRole("dialog", { name: "Edit RSK-001" });
+    const edit = page.getByRole("dialog", { name: /^Edit .*RSK-001$/ });
     await edit.getByLabel("Cause").fill("Single-source supplier with no contractual date.");
     await edit.getByLabel("Change note").fill("Added cause");
     await edit.getByRole("button", { name: "Save" }).click();
@@ -133,7 +133,7 @@ test.describe("Risk Management", () => {
     await expect(page.getByText("Review overdue", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Record review" }).click();
-    const dialog = page.getByRole("dialog", { name: `Record review of ${risk.unique_code}` });
+    const dialog = page.getByRole("dialog", { name: /^Record review of .*RSK-001$/ });
     await expect(dialog.getByRole("button", { name: "Save review" })).toBeDisabled();
     await dialog.getByLabel("Review notes").fill("Reviewed with the supplier; no change.");
     await dialog.getByLabel("Next review date").fill("2099-01-01");

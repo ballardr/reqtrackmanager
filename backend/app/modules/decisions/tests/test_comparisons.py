@@ -395,6 +395,21 @@ def test_a_comparison_role_gives_nothing_on_decisions(world):
     assert world.client.post(f"{base}/decision-types", json={"name": "Mine"}, headers=headers).status_code == 403
 
 
+def test_a_draft_is_concluded_by_skipping_a_step_where_the_project_allows_it(world):
+    draft, skip = world.create()["id"], {"X-Lifecycle-Skip-Reason": "Decided%20in%20a%20workshop"}
+    assert world.move(draft, "conclude").status_code == 409
+    refused = world.move(draft, "conclude", headers=skip)
+    assert refused.status_code == 409 and "not allowed in this project" in refused.json()["detail"]
+    lifecycles = f"/api/v1/projects/{world.project['id']}/lifecycles"
+    world.ok(world.client.put(f"{lifecycles}/skip", json={"allowed": True}, headers=world.headers))
+    offered = next(x for x in world.ok(world.client.get(lifecycles, headers=world.headers))["lifecycles"] if x["artefact_type"] == TYPE)
+    assert offered["skip_transitions"] == {"draft": {"concluded": ["in_progress"]}}
+    assert world.move(draft, "approve", headers=skip).status_code == 409
+    done = world.ok(world.move(draft, "conclude", headers=skip))
+    assert (done["status"], done["version_number"]) == ("concluded", 1)
+    assert [e.action for e in world.events(draft)][-2:] == ["steps_skipped", "concluded"]
+
+
 @pytest.mark.parametrize("kind", ["user", "org_group", "project_group"])
 def test_an_owner_may_edit_and_conclude_and_never_approve(world, kind):
     user_id, token = world.person("owner")
@@ -588,12 +603,16 @@ def test_only_an_approved_comparison_counts_as_approved_until_the_project_says_o
     changed = world.ok(client.put(_settings_url(project_id), json={"concluded_counts_as_approved": True}, headers=world.headers))
     assert changed == {
         "concluded_counts_as_approved": True, "concluded_counts_as_approved_source": "project", "own_concluded_counts_as_approved": True,
+        "inherited_concluded_counts_as_approved": False, "inherited_concluded_counts_as_approved_source": "default",
         "moderation_by": "editors", "moderation_by_source": "default", "own_moderation_by": None,
+        "inherited_moderation_by": "editors", "inherited_moderation_by_source": "default",
     }
     assert _counted(project_id) == {"concluded", "approved"} == _counted(child)
     inherited = world.ok(client.get(_settings_url(child), headers=world.headers))
     assert inherited["concluded_counts_as_approved_source"] == "parent_project" and inherited["own_concluded_counts_as_approved"] is None
-    world.ok(client.put(_settings_url(child), json={"concluded_counts_as_approved": False}, headers=world.headers))
+    own = world.ok(client.put(_settings_url(child), json={"concluded_counts_as_approved": False}, headers=world.headers))
+    assert own["inherited_concluded_counts_as_approved"] is True
+    assert own["inherited_concluded_counts_as_approved_source"] == "parent_project"
     assert _counted(child) == {"approved"}
     world.ok(client.put(_settings_url(project_id), json={"concluded_counts_as_approved": None}, headers=world.headers))
     assert _counted(project_id) == {"approved"}

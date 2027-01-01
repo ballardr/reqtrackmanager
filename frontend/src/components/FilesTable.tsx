@@ -15,6 +15,7 @@ import { rowProjectId } from "../api/projectScope";
 import type { ProjectFile } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
+import { useRecordCode } from "../hooks/useRecordCode";
 import { formatFileSize } from "../utils/formatFileSize";
 import type { DirectoryColumn } from "./DirectoryTable";
 import { FileDetailsToggle } from "./FileDetailsPanel";
@@ -42,6 +43,7 @@ export function FilesTable({ files, sort, onSortChange, projectId = "", showProj
   showProject?: boolean;
 }) {
   const strings = useStrings();
+  const recordCode = useRecordCode();
   const view = useViewMode("files", "list");
 
   function originLink(f: ProjectFile): { to: string; label: string } | null {
@@ -52,14 +54,14 @@ export function FilesTable({ files, sort, onSortChange, projectId = "", showProj
     if (f.source === "action_attachment" && f.action_id) {
       return {
         to: `/projects/${project}/actions/${f.action_id}`,
-        label: f.action_unique_code ? `${f.action_unique_code} — ${f.action_title}` : (f.action_title ?? f.action_id),
+        label: f.action_unique_code ? `${recordCode.code(f.action_unique_code, f.from_project_code)} — ${f.action_title}` : (f.action_title ?? f.action_id),
       };
     }
     if (f.requirement_id) {
       return {
         to: `/projects/${project}/requirements/${f.requirement_id}`,
         label: f.requirement_unique_code
-          ? `${f.requirement_unique_code} — ${f.requirement_name}`
+          ? `${recordCode.code(f.requirement_unique_code, f.from_project_code)} — ${f.requirement_name}`
           : (f.requirement_name ?? f.requirement_id),
       };
     }

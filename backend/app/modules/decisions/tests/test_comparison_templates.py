@@ -252,14 +252,17 @@ def test_a_template_of_another_organisation_is_out_of_reach(world, client, admin
 
 def test_a_project_follows_replaces_empties_and_follows_again(world):
     type_id = world.org_type(template=_only("Organisation"))
-    assert world.labels(world.start()) == ["Organisation"]
+    assert world.labels(world.start()) == ["Organisation"] and world.entry()["own_extras"] == []
     world.ok(world.set_project(world.entry()["id"], _only("Project")))
+    assert world.entry()["own_extras"] == ["template"]
     assert world.entry()["source"] == "project_override" and world.labels(world.start()) == ["Project"]
     world.ok(world.set_project(world.entry()["id"], {}))
     assert world.labels(world.start()) == [], "a template without criteria gives none"
+    assert world.entry()["own_extras"] == ["template"]
     world.ok(world.set_project(world.entry()["id"], None))
     world.ok(world.set_org(type_id, _only("Changed")))
     assert world.entry()["source"] == "org" and world.labels(world.start()) == ["Changed"]
+    assert world.entry()["own_extras"] == []
 
 
 def test_renaming_or_disabling_a_type_keeps_its_template(world):

@@ -9,6 +9,7 @@
     "enhancement_request",
     "guiding_principle",
     "open_question",
+    "options_comparison",
     "pain_point",
     "persona",
     "requirement",
@@ -27,7 +28,6 @@
     "architecture_state_machine_diagram",
     "compliance_required_action_assessment",
     "compliance_requirement",
-    "options_comparison",
     "project_compliance_requirement",
     "traceability_exception",
     "workflow_step"

@@ -10,6 +10,7 @@
 import { useEffect, useState } from "react";
 
 import { useLinkedRecordSave } from "../../hooks/useLinkedRecordSave";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import type { LinkedRecordCreatorProps } from "../types";
 import {
   projectEngagementApi, projectNeedApi, projectPersonaApi, projectResearchApi, projectStakeholderApi, projectStakeholderGroupApi,
@@ -118,12 +119,13 @@ export function CreateEngagementDialog({ projectId, onCreated, onCancel }: Linke
 /** A new research Finding; the engagement is chosen, and is the page record when that is an engagement. */
 export function CreateFindingDialog({ projectId, pageRecord, onCreated, onCancel }: LinkedRecordCreatorProps) {
   const { error, save } = useLinkedRecordSave(projectId, "research_finding", "Finding", onCreated);
+  const recordCode = useRecordCode();
   const engagements = useLoaded(() => projectEngagementApi.list(projectId), projectId);
   if (engagements === null) return null;
   return (
     <FindingFormModal
       projectId={projectId} error={error} onCancel={onCancel}
-      engagementOptions={engagements.map((e) => ({ value: e.id, label: `${e.unique_code} ${e.title}` }))}
+      engagementOptions={engagements.map((e) => ({ value: e.id, label: `${recordCode.code(e.unique_code)} ${e.title}` }))}
       defaultEngagementId={pageRecord.type === "engagement" ? pageRecord.id : ""}
       onSave={(values, extras) => save(() => projectResearchApi.addFinding(projectId, extras.engagementId, values), extras.quickLinks, extras.tags)}
     />

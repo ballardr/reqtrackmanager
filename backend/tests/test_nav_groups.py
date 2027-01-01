@@ -34,14 +34,14 @@ def test_registered_groups_are_consistent() -> None:
 
 
 def test_the_declared_groups_and_their_members() -> None:
-    """Decisions and Open questions share a group across two modules; Strategies and Guiding
+    """Decisions, Open questions and Options comparisons share a group across two modules; Strategies and Guiding
     principles share one inside Context & Strategy; Pain points stands alone."""
     for key, (label, modules) in GROUPS.items():
         members = _members(key)
         assert {entry.group.label for _, entry in members if entry.group} == {label}
         assert {module for module, _ in members} == modules
     assert [e.nav_label for _, e in sorted(_members("decisions"), key=lambda m: m[1].group.order if m[1].group else 0)] == [
-        "Decisions", "Open questions",
+        "Decisions", "Open questions", "Options comparisons",
     ]
     assert [e.nav_label for _, e in sorted(_members("strategy"), key=lambda m: m[1].group.order if m[1].group else 0)] == [
         "Strategies", "Guiding principles",

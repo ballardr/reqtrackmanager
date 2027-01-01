@@ -122,7 +122,7 @@ flowchart LR
 ```
 
 - You can skip a step only if you could carry out that move yourself, and you still need the permission and comment of the step you move to. For example, you can move a Decision to **Approved** only if you hold the approval permission.
-- A skip never passes an **approval** step or a step the **organisation requires**. An approval step can be the destination, never a step passed over.
+- A skip never passes an **approval** step or a step the **organisation requires**. An approval step can be the destination, never a step passed over. The **Concluded** step of an options comparison is never passed over either, because approval needs a stored conclusion.
 - The history names the steps skipped and shows the reason. The MCP server does not skip steps; a refused move lists the steps that are allowed.
 - An organisation administrator can select **Do not allow skipping steps** under **Organisation administration, Lifecycles**, then **Save**, which locks every project's switch ("Not allowed by the organisation"). In the row's actions menu, **Exempt a project** lets a project, and optionally its nested projects, skip steps again.
 

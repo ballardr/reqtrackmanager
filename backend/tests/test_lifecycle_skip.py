@@ -51,6 +51,13 @@ def test_a_skip_never_passes_a_required_step():
     assert skip_moves(open_question, (), (), "investigating") == {}, "Completed is a move the path already allows"
 
 
+def test_a_skip_reaches_an_unskippable_step_and_never_passes_it():
+    """Nobody approves a comparison whose result was never recorded."""
+    _, comparison = get_lifecycles()["options_comparison"]
+    assert skip_moves(comparison, (), (), "draft") == {"concluded": ("in_progress",)}
+    assert skip_moves(comparison, (), (), "in_progress") == {}
+
+
 def test_a_move_the_path_already_allows_is_not_a_skip():
     _, open_question = get_lifecycles()["open_question"]
     assert "investigating" not in skip_moves(open_question, (), (), "open")
