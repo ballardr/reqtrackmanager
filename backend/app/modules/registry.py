@@ -36,6 +36,7 @@ from app.models.enums import LinkFlow, LinkNestingScope
 from app.models.stale_policy import ALL_TYPES
 from app.modules.mcp_param_schema import MCP_PARAM_TYPES, apply_hints, derive_param_hints
 from app.modules.seams import (
+    ApprovalAdvisoryProvider,
     ApprovalGateDefinition,
     BackgroundJobKind,
     BaselineCheckProvider,
@@ -4170,6 +4171,8 @@ class ModuleDefinition:
             governance health view (`get_health_providers`; core registers the Requirement's and the Change Request's).
         record_expectation_providers: `RecordExpectationProvider`s: the links and fields the module asks of a project's
             records, told to whoever creates one (`get_record_expectation_providers`, `services.record_expectations`).
+        approval_advisories: `ApprovalAdvisoryProvider`s: what the module tells the approver of a record, its own type's or
+            another's, without stopping the approval (`get_approval_advisory_providers`, `services.approval_advisories`).
         rule_condition_fields: `RuleConditionField`s: record properties a traceability rule's "applies when" condition may
             test (`get_rule_condition_fields`); a module adds its own (a status, a classification) with no edit to the
             rule code.
@@ -4327,6 +4330,7 @@ class ModuleDefinition:
     profile_tables_not_in_file: Mapping[str, str] = field(default_factory=dict, compare=False)
     health_providers: tuple[HealthProvider, ...] = field(default=())
     record_expectation_providers: tuple[RecordExpectationProvider, ...] = field(default=())
+    approval_advisories: tuple[ApprovalAdvisoryProvider, ...] = field(default=())
     rule_condition_fields: tuple[RuleConditionField, ...] = field(default=())
     rule_target_conditions: tuple[RuleTargetCondition, ...] = field(default=())
     shell_reads: tuple[PageRead, ...] = field(default=())
@@ -4371,6 +4375,7 @@ class ModuleDefinition:
         named += [(c.sub_component, f"profile contributor {c.key!r}") for c in self.profile_contributors]
         named += [(h.sub_component, f"health provider {h.key!r}") for h in self.health_providers]
         named += [(e.sub_component, f"record expectation provider {e.key!r}") for e in self.record_expectation_providers]
+        named += [(a.sub_component, f"approval advisory provider {a.key!r}") for a in self.approval_advisories]
         named += [(f.sub_component, f"rule condition field {f.key!r}") for f in self.rule_condition_fields]
         named += [(c.sub_component, f"configuration check {c.key!r}") for c in self.configuration_checks]
         named += [(r.sub_component, f"role {r.role_key!r}") for r in self.roles]
@@ -4400,6 +4405,9 @@ class ModuleDefinition:
         expectation_keys = [e.key for e in self.record_expectation_providers]
         if len(set(expectation_keys)) != len(expectation_keys):
             raise ValueError(f"Module {self.key!r}: duplicate record expectation provider key.")
+        advisory_keys = [a.key for a in self.approval_advisories]
+        if len(set(advisory_keys)) != len(advisory_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate approval advisory provider key.")
         field_keys = [f.key for f in self.rule_condition_fields]
         if len(set(field_keys)) != len(field_keys):
             raise ValueError(f"Module {self.key!r}: duplicate rule condition field key.")
@@ -7289,6 +7297,11 @@ def get_health_providers() -> list[tuple[str, HealthProvider]]:
 def get_record_expectation_providers() -> list[tuple[str, RecordExpectationProvider]]:
     """Every module's `record_expectation_providers` as `(module_key, provider)`, in registry order."""
     return [(key, p) for key, definition in get_module_registry().items() for p in definition.record_expectation_providers]
+
+
+def get_approval_advisory_providers() -> list[tuple[str, ApprovalAdvisoryProvider]]:
+    """Every module's `approval_advisories` as `(module_key, provider)`, in registry order."""
+    return [(key, p) for key, definition in get_module_registry().items() for p in definition.approval_advisories]
 
 
 def get_rule_condition_fields() -> dict[str, tuple[str, RuleConditionField]]:

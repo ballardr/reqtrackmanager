@@ -772,4 +772,4 @@ class RankingOut(BaseModel):
     needs_reassessment: int = Field(description="Values given before a record they rest on changed.")
     weights_changed_at: datetime | None = Field(description="When a weight, kind or method last changed after scoring started.")
     weights_changed_by_id: UUID | None
-    weights_changed_by_name: str | None
+    weights_changed_by_name: str | None = None

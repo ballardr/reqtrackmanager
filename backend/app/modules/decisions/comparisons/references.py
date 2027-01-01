@@ -31,6 +31,7 @@ import enum
 import uuid
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from fastapi import HTTPException, status
 from sqlalchemy import Select, or_, select
@@ -109,18 +110,25 @@ def record_label(summary: ArtefactSummary, own_project_id: uuid.UUID, project_co
 
 
 class Names:
-    """The records one reader may view from a comparison's project."""
+    """The records one reader may view from a comparison's project. Which projects those are is read when the first record is
+    asked for, because many comparisons name none."""
 
     def __init__(self, db: Session, project: Project, user_id: uuid.UUID) -> None:
         self._db = db
         self._project = project
-        self._resolver = ArtefactResolver(db, project, user_id, include_related=True)
+        self._user_id = user_id
+
+    @cached_property
+    def _resolver(self) -> ArtefactResolver:
+        return ArtefactResolver(self._db, self._project, self._user_id, include_related=True)
 
     def visible(self, refs: Iterable[RecordRef]) -> dict[RecordRef, ArtefactSummary]:
         """The summaries of the `refs` the reader may view, in a number of statements set by the types and projects."""
         wanted: dict[str, set[uuid.UUID]] = {}
         for artefact_type, record_id in refs:
             wanted.setdefault(artefact_type, set()).add(record_id)
+        if not wanted:
+            return {}
         self._resolver.resolve(wanted)
         return {
             (artefact_type, record_id): seen for artefact_type, ids in wanted.items() for record_id in ids
@@ -138,11 +146,17 @@ class Names:
             raise HTTPException(status.HTTP_404_NOT_FOUND, _NOT_FOUND)
         return found
 
+    def may_view_type(self, artefact_type: str) -> bool:
+        """Whether the reader may view records of the type in the comparison's project."""
+        return self._resolver.holds(artefact_type, "view")
+
+    def owner_codes(self, summary: ArtefactSummary) -> tuple[str | None, str | None]:
+        """The codes of the project and the organisation that own a record found here, to qualify its own code."""
+        return self._resolver.project_code(summary.project_id), self._resolver.organization_code(summary)
+
     def label(self, summary: ArtefactSummary) -> str:
         """`record_label` for a record found here."""
-        return record_label(
-            summary, self._project.id, self._resolver.project_code(summary.project_id), self._resolver.organization_code(summary),
-        )
+        return record_label(summary, self._project.id, *self.owner_codes(summary))
 
     def out(self, row: ComparisonReference, seen: ArtefactSummary | None, *, linked: bool | None, in_both_roles: bool) -> ReferenceOut:
         """How the reader sees a reference; `seen` is the record's summary when they may view it."""
@@ -155,7 +169,7 @@ class Names:
                 project_code=self._resolver.project_code(seen.project_id), organization_id=seen.organization_id,
                 organization_code=self._resolver.organization_code(seen), is_linked=linked, in_both_roles=in_both_roles,
             )
-        if row.record_id is None and self._resolver.holds(row.record_type, "view"):
+        if row.record_id is None and self.may_view_type(row.record_type):
             return ReferenceOut(
                 is_readable=True, is_deleted=True, record_type=row.record_type,
                 record_type_label=get_artefact_type_label(row.record_type), unique_code=row.label or None,
@@ -409,14 +423,25 @@ def set_references(
 
 def forget_record(db: Session, artefact_type: str, record_id: uuid.UUID, actor_id: uuid.UUID) -> None:
     """`ModuleDefinition.on_record_deleted`: a reference to a record that is deleted for good loses its id and title and keeps
-    its code. A comparison is evidence, so it still says that a criterion had a source."""
+    its code. A comparison is evidence, so it still says that a criterion had a source. The comparison's versions follow."""
     rows = list(db.scalars(
         select(ComparisonReference)
         .where(ComparisonReference.record_type == artefact_type, ComparisonReference.record_id == record_id)
         .order_by(ComparisonReference.id)
     ))
-    if not rows:
-        return
+    logged: set[uuid.UUID] = set()
+    if rows:
+        logged = _forget_references(db, rows, artefact_type, record_id, actor_id)
+    # `versions` builds on this module.
+    from app.modules.decisions.comparisons import versions
+
+    versions.forget_record(db, artefact_type, record_id, actor_id, logged=logged)
+
+
+def _forget_references(
+    db: Session, rows: Sequence[ComparisonReference], artefact_type: str, record_id: uuid.UUID, actor_id: uuid.UUID,
+) -> set[uuid.UUID]:
+    """Clears the references `rows` to the record; returns the comparisons whose audit trail says so."""
     summary = read_artefact_summary(db, artefact_type, record_id)
     homes = comparisons_of(db, rows)
     option_ids = [row.option_id for row in rows if row.option_id is not None]
@@ -449,6 +474,7 @@ def forget_record(db: Session, artefact_type: str, record_id: uuid.UUID, actor_i
                 actor_id=actor_id, project_id=comparison.project_id, detail={"record_type": artefact_type, "record_id": str(record_id)},
             )
     db.flush()
+    return logged
 
 
 def comparisons_of(db: Session, rows: Sequence[ComparisonReference]) -> dict[uuid.UUID, OptionsComparison]:

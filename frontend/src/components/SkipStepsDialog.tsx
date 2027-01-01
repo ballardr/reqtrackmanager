@@ -5,7 +5,7 @@
  * passes over, and the required reason (at most 500 characters, as the server accepts), with `FormActions` in the
  * dialog header. It moves nothing itself; the caller runs the move.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useStrings } from "../context/TerminologyContext";
 import { FormActions } from "./FormActions";
@@ -25,12 +25,14 @@ const SKIP_REASON_MAX_LENGTH = 500;
  * @param onSubmit Called with the chosen target and the trimmed reason.
  */
 export function SkipStepsDialog({
-  noun, options, initialTarget, onClose, onSubmit,
+  noun, options, initialTarget, notice, onClose, onSubmit,
 }: {
   noun: string;
   options: Array<{ value: string; label: string }>;
   /** The option chosen when the dialog opens (the first when omitted or not offered). */
   initialTarget?: string;
+  /** What the person should know before moving the record to the chosen step. */
+  notice?: (target: string) => ReactNode;
   onClose: () => void;
   onSubmit: (target: string, reason: string) => Promise<void>;
 }) {
@@ -56,6 +58,7 @@ export function SkipStepsDialog({
           required label={strings.lifecycle.skipTarget} help={strings.help.lifecycleSkipTarget} value={target}
           options={options} onChange={setTarget} placeholder={null}
         />
+        {notice?.(target)}
         <TextAreaField
           required label={strings.lifecycle.skipReason} help={strings.help.lifecycleSkipReason} value={reason} onChange={setReason}
           plainText="The reason is one audit note of at most 500 characters, shown as a line in the record's history"

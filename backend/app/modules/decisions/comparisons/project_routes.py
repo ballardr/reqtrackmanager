@@ -4,7 +4,8 @@ Module: modules.decisions.comparisons.project_routes
 The project API of options comparisons: the records, their moves, their files, the project's type list and its settings.
 
 Responsibilities:
-- `/comparisons`: list, create, read and edit; start, conclude, approve, return and reopen; attached files.
+- `/comparisons`: list, create, read and edit; start, approve, return and reopen; attached files. Concluding is in
+  `conclusion_routes`.
 - `/comparison-types`: the project's view of the type list, through the shared registrar.
 - `/comparison-settings`: whether a Concluded comparison counts as approved, and who moderates independent scores.
 
@@ -25,6 +26,7 @@ from collections.abc import Callable, Sequence
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -35,7 +37,7 @@ from app.models.user import User
 from app.modules.decisions.comparisons import attachments, edits, service
 from app.modules.decisions.comparisons.configuration_settings import SETTING_KEYS
 from app.modules.decisions.comparisons.enums import ComparisonStatus
-from app.modules.decisions.comparisons.models import OptionsComparison
+from app.modules.decisions.comparisons.models import ComparisonOption, OptionsComparison
 from app.modules.decisions.comparisons.schemas import (
     REASON_LIMIT,
     ComparisonApprove,
@@ -46,6 +48,7 @@ from app.modules.decisions.comparisons.schemas import (
     ComparisonSettingsOut,
     ComparisonSettingsUpdate,
     ComparisonUpdate,
+    RecommendedOption,
 )
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE, COMPARISON_SUBCOMPONENT_KEY, DECISIONS_MODULE_KEY
 from app.schemas.file import FileAssetOut
@@ -92,6 +95,13 @@ def comparisons_out(db: Session, project_id: UUID, comparisons: Sequence[Options
     lifecycle = lifecycle_for(db, project_id, COMPARISON_ARTEFACT_TYPE)
     moves = {s: [ComparisonStatus(n) for n in next_states(lifecycle, s.value)] for s in {c.status for c in comparisons}}
     today = effective_today()
+    recommended: dict[UUID, list[RecommendedOption]] = {}
+    for comparison_id, option_id, label in db.execute(
+        select(ComparisonOption.comparison_id, ComparisonOption.id, ComparisonOption.label)
+        .where(ComparisonOption.comparison_id.in_([c.id for c in comparisons]), ComparisonOption.is_recommended.is_(True))
+        .order_by(ComparisonOption.position, ComparisonOption.id)
+    ).tuples():
+        recommended.setdefault(comparison_id, []).append(RecommendedOption(id=option_id, label=label))
 
     def person(user_id: UUID | None) -> str | None:
         found = label_of(labels, "user", user_id) if user_id else None
@@ -107,6 +117,7 @@ def comparisons_out(db: Session, project_id: UUID, comparisons: Sequence[Options
             weighting_method=c.weighting_method, scoring_mode=c.scoring_mode, spread_threshold=c.spread_threshold,
             scoring_opened_at=c.scoring_opened_at, scoring_opened_reason=c.scoring_opened_reason,
             rescored_after_opening=c.rescored_after_opening, summary=c.summary, recommendation=c.recommendation,
+            recommendation_reason=c.recommendation_reason, recommended_options=recommended.get(c.id, []),
             concluded_at=c.concluded_at, concluded_by_id=c.concluded_by_id, concluded_by_name=person(c.concluded_by_id),
             approved_at=c.approved_at, approved_by_id=c.approved_by_id, approved_by_name=person(c.approved_by_id),
             approval_comment=c.approval_comment, status_reason=c.status_reason, creator_id=c.creator_id,
@@ -227,18 +238,6 @@ def start_comparison(
     return _move(db, comparison, lambda: service.start(db, comparison, current_user, via_mcp=channel == "mcp"))
 
 
-@router.post(f"{_COMPARISON}/conclude", response_model=ComparisonOut)
-def conclude_comparison(
-    project_id: UUID, comparison_id: UUID, payload: ComparisonMove,
-    current_user: User = Depends(require_view), db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
-):
-    """Moves a comparison in progress to Concluded and locks its content. Its owner or a Comparison Lead may."""
-    comparison = edits.comparison_or_404(db, project_id, comparison_id, lock=True)
-    service.require_edit(db, current_user, project_or_404(db, project_id), comparison)
-    edits.check_version(comparison, payload.row_version)
-    return _move(db, comparison, lambda: service.conclude(db, comparison, current_user, via_mcp=channel == "mcp"))
-
-
 @router.post(f"{_COMPARISON}/approve", response_model=ComparisonOut)
 def approve_comparison(
     project_id: UUID, comparison_id: UUID, payload: ComparisonApprove,
@@ -254,12 +253,16 @@ def approve_comparison(
     edits.check_version(comparison, payload.row_version)
     comment = (payload.comment or "").strip() or None
     edits.check_markdown({"approval_comment": comment}, {"approval_comment": REASON_LIMIT})
+    self_approved = False
     if comparison.status is ComparisonStatus.CONCLUDED:
-        approval_separation.enforce_record_approval(
+        self_approved = approval_separation.enforce_record_approval(
             db, user=current_user, artefact_type=COMPARISON_ARTEFACT_TYPE, record=comparison, comment=comment,
         )
     return _move(
-        db, comparison, lambda: service.approve(db, comparison, current_user, comment=comment, via_mcp=channel == "mcp"),
+        db, comparison,
+        lambda: service.approve(
+            db, comparison, current_user, comment=comment, self_approved=self_approved, via_mcp=channel == "mcp",
+        ),
     )
 
 

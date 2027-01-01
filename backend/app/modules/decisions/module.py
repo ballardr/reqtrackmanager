@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules.decisions import activity_links as _activity_links
 from app.modules.decisions import export as bundle_export
+from app.modules.decisions.comparisons.advisories import APPROVAL_ADVISORIES
 from app.modules.decisions.comparisons.baseline_snapshot import COMPARISON_SNAPSHOTS
 from app.modules.decisions.comparisons.configuration_settings import CONFIGURATION_SETTINGS
 from app.modules.decisions.comparisons.copying import copy_comparison_parts
@@ -250,7 +251,7 @@ _ACTIVITY_ACTION_KINDS = dict.fromkeys(
         "scores_changed", "option_judgements_changed", "scores_confirmed", "needs_reassessment", "named_record_deleted",
         "evaluators_added", "evaluator_changed", "evaluator_removed", "evaluator_withdrawn", "evaluator_reinstated",
         "evaluator_scores_entered", "scores_submitted", "submission_withdrawn", "scoring_opened", "scoring_reopened",
-        "proposals_confirmed", "proposals_discarded",
+        "proposals_confirmed", "proposals_discarded", "recommendation_changed", "decision_created",
     ),
     "edited",
 )
@@ -325,6 +326,7 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     record_copiers={COMPARISON_ARTEFACT_TYPE: RecordCopier(copy_parts=copy_comparison_parts)},
     baseline_snapshots={COMPARISON_ARTEFACT_TYPE: COMPARISON_SNAPSHOTS},
+    approval_advisories=APPROVAL_ADVISORIES,
     activity_action_kinds=_ACTIVITY_ACTION_KINDS,
     artefact_dependents=artefact_dependents,
     on_artefact_changed=on_artefact_changed,

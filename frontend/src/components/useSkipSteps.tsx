@@ -30,13 +30,14 @@ import { SkipStepsDialog } from "./SkipStepsDialog";
  * @param move Moves the record to `target` with `reason`: the page's own move request for that target, run through
  *   `withLifecycleSkip`. It resolves with the updated record and rejects with the server's refusal.
  * @param onMoved Receives the updated record (the page stores it).
+ * @param notice What the person should know before moving to the chosen step, such as an approval's advisories.
  * @param hidden True when the record cannot be changed from this page (an organisation record opened in a project).
  * @returns `menuRow` for the record header's `actions` (`false` when there is no skip to offer), `track` for the
  *   lifecycle track's `skip` prop (the steps drawn in bold, each opening the dialog for it; `undefined` when none)
  *   and `dialog`, which the page renders anywhere inside its tree.
  */
 export function useSkipSteps<T>({
-  lifecycle, current, labels, noun, move, onMoved, hidden = false,
+  lifecycle, current, labels, noun, move, onMoved, notice, hidden = false,
 }: {
   lifecycle: EffectiveLifecycle;
   current: string;
@@ -44,6 +45,7 @@ export function useSkipSteps<T>({
   noun: string;
   move: (target: string, reason: string) => Promise<T>;
   onMoved: (updated: T) => void;
+  notice?: (target: string) => ReactNode;
   hidden?: boolean;
 }): { menuRow: ActionMenuItem | false; track: LifecycleSkip | undefined; dialog: ReactNode } {
   const strings = useStrings();
@@ -59,7 +61,7 @@ export function useSkipSteps<T>({
     : undefined;
   const dialog = open && targets.length > 0 ? (
     <SkipStepsDialog
-      noun={noun} initialTarget={initial}
+      noun={noun} initialTarget={initial} notice={notice}
       options={targets.map(({ target, passed }) => ({ value: target, label: strings.lifecycle.skipOption(label(target), passed.map(label)) }))}
       onClose={() => setOpen(false)}
       onSubmit={async (target, reason) => {

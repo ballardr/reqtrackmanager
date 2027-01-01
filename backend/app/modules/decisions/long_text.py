@@ -18,6 +18,7 @@ from app.modules.decisions.comparisons.models import (
     ComparisonOptionJudgement,
     ComparisonScore,
     ComparisonTemplateCriterion,
+    ComparisonVersion,
     ComparisonWeightJudgement,
     OptionsComparison,
 )
@@ -47,6 +48,7 @@ MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
         for name, limit in COMPARISON_MARKDOWN_LIMITS.items()
     ),
     *markdown_columns(OptionsComparison, "recommendation_reason", "approval_comment", "status_reason"),
+    *markdown_columns(ComparisonVersion, "approval_comment", "ended_reason"),
     *markdown_columns(ComparisonOption, "description"),
     *markdown_columns(ComparisonCriterion, "description", "importance_rationale"),
     *markdown_columns(ComparisonTemplateCriterion, "description"),

@@ -17,6 +17,7 @@ import { TextAreaField } from "./FormFields";
 /**
  * @param title Dialog title, e.g. "Approve this Decision?".
  * @param intro What the step does (shown above the comment box).
+ * @param notice A standing notice about this record, above the comment box.
  * @param confirmLabel Label of the confirm button.
  * @param commentLabel Caption of the comment box; also its accessible name unless `ariaLabel` is given.
  * @param ariaLabel Accessible name when it must differ from the caption.
@@ -28,6 +29,7 @@ import { TextAreaField } from "./FormFields";
 export function CommentConfirmDialog({
   title,
   intro,
+  notice,
   confirmLabel,
   commentLabel = "Comment",
   ariaLabel,
@@ -37,6 +39,7 @@ export function CommentConfirmDialog({
 }: {
   title: string;
   intro: ReactNode;
+  notice?: ReactNode;
   confirmLabel: string;
   commentLabel?: string;
   ariaLabel?: string;
@@ -49,8 +52,9 @@ export function CommentConfirmDialog({
     <ConfirmDialog
       title={title}
       message={
-        <span className="stack" style={{ gap: "var(--space-3)" }}>
+        <div className="stack" style={{ gap: "var(--space-3)" }}>
           <span>{intro}</span>
+          {notice}
           <TextAreaField plainText="A workflow step's comment is stored in the audit event and shown as one line in the activity list"
             helpNotNeeded
             required={commentRequired}
@@ -60,7 +64,7 @@ export function CommentConfirmDialog({
             onChange={setComment}
             rows={2}
           />
-        </span>
+        </div>
       }
       confirmLabel={confirmLabel}
       confirmDisabled={commentRequired && !comment.trim()}

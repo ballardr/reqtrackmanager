@@ -130,7 +130,22 @@ def options_page(
     if not shown:
         return page
 
-    names = Names(db, project, reader.id)
+    page.items = option_rows(db, project, comparison, Names(db, project, reader.id), grid, shown)
+    return page
+
+
+def option_rows(
+    db: Session, project: Project, comparison: OptionsComparison, names: Names, grid: matrix.Matrix, shown: Sequence[uuid.UUID],
+) -> list[OptionOut]:
+    """Options with their scores and what they name, in a number of statements that does not depend on how many there are.
+
+    Args:
+        db: Active session (read only).
+        project / comparison: The comparison and its project.
+        names: The reader's view of the named records.
+        grid: The comparison's matrix.
+        shown: The options, in the order to return them.
+    """
     # query-order-ok: a map
     options = {o.id: o for o in db.scalars(select(ComparisonOption).where(ComparisonOption.id.in_(shown)))}
     records = read(db, project, comparison, names, Role.OPTION, shown, ratings=True)
@@ -165,11 +180,12 @@ def options_page(
             hidden_evidence=evidence.hidden.get(score.id, 0),
         )
 
+    items: list[OptionOut] = []
     for option_id in shown:
         option = options[option_id]
         record = next(iter(records.by_owner.get(option_id, [])), None)
         result = grid.results.get(str(option_id))
-        page.items.append(OptionOut(
+        items.append(OptionOut(
             id=option_id, label=option.label, description=option.description, position=option.position, supplier=option.supplier,
             external_reference=option.external_reference, url=option.url, is_recommended=option.is_recommended,
             record=record or (HIDDEN if option_id in records.hidden else None),
@@ -178,7 +194,7 @@ def options_page(
             file_count=files.get(option_id, 0), result=_result(result) if result else None,
             cells=[] if grid.withheld else [cell(option_id, criterion) for criterion in grid.criteria],
         ))
-    return page
+    return items
 
 
 def _marked_answers(
@@ -200,11 +216,14 @@ def _marked_answers(
     return found
 
 
-def criteria_out(db: Session, project: Project, comparison: OptionsComparison, reader: User) -> CriteriaOut:
-    """The criteria in order, with their weights as shares and the records they come from."""
-    criteria = matrix.criteria_of(db, comparison.id)
-    weights = matrix.weights_of(db, comparison, criteria)
-    sources = read(db, project, comparison, Names(db, project, reader.id), Role.SOURCE, [c.id for c in criteria])
+def criteria_out(
+    db: Session, project: Project, comparison: OptionsComparison, names: Names, grid: matrix.Matrix | None = None,
+) -> CriteriaOut:
+    """The criteria in order, with their weights as shares and the records they come from, as the reader of `names` may see
+    them. `grid` is the comparison's matrix when the caller has read it."""
+    criteria = grid.criteria if grid else matrix.criteria_of(db, comparison.id)
+    weights = grid.weights if grid else matrix.weights_of(db, comparison, criteria)
+    sources = read(db, project, comparison, names, Role.SOURCE, [c.id for c in criteria])
     stated = {c.id for c in criteria if matrix.importance_counts(comparison, c) and (c.recorded_at or c.kind is CriterionKind.MANDATORY)}
     named = people(db, recorders(c for c in criteria if c.id in stated))
     return CriteriaOut(
@@ -280,24 +299,43 @@ def judgements_out(
             select(table).where(table.criterion_id == criterion.id, *whose)
             .order_by(table.created_at, table.id)
         ))
+    return judgement_set(
+        comparison, items, rows, people(db, recorders(rows)), about_weights=criterion is None, withheld=withheld,
+    )
+
+
+def judgement_set(
+    comparison: OptionsComparison, items: Sequence[uuid.UUID],
+    rows: Sequence[ComparisonWeightJudgement] | Sequence[ComparisonOptionJudgement], named: Mapping[uuid.UUID, str], *,
+    about_weights: bool, withheld: bool = False,
+) -> JudgementsOut:
+    """Stored answers and what they say.
+
+    Args:
+        comparison: The comparison.
+        items: What is compared, in order: the weighted criteria, or the options.
+        rows: The answers of one set.
+        named: Display names by user, for `standing`.
+        about_weights: The items are criteria.
+        withheld: The evaluators' scores are sealed, so nothing is calculated from the answers.
+    """
     keys = [str(item) for item in items]
     # An evaluator's proposal is no answer of theirs until they confirm it, and neither is a proposal to a panel.
-    provisional = criterion is None or comparison.scoring_mode is not ScoringMode.INDEPENDENT
+    provisional = about_weights or comparison.scoring_mode is not ScoringMode.INDEPENDENT
     used = [r for r in rows if provisional or not is_provisional(r.basis, r.confirmed_at)]
-    named = people(db, recorders(rows))
     answers = [matrix.Judgement(str(r.preferred_id), str(r.other_id), r.strength) for r in used]
     result = matrix.judged(keys, answers)
     shares: dict[uuid.UUID, float] = {}
     apart: list[str] = [] if len(keys) < 2 or withheld else keys
     if not withheld and result is not None:
-        if criterion is None:
+        if about_weights:
             shares = {uuid.UUID(key): weight * 100 for key, weight in (result.weights or {}).items()}
             apart = result.missing
         else:
             scores, apart = matrix.judged_scores(keys, answers, comparison.scale_max)
             shares = {uuid.UUID(key): float(score) for key, score in scores.items()}
     return JudgementsOut(
-        row_version=comparison.row_version, scores_withheld=withheld, items=items,
+        row_version=comparison.row_version, scores_withheld=withheld, items=list(items),
         judgements=[
             JudgementOut(
                 id=r.id, preferred_id=r.preferred_id, other_id=r.other_id, strength=r.strength, rationale=r.rationale,
@@ -333,9 +371,12 @@ def _sensitivity(found: Sequence[CriterionSensitivity] | None) -> list[Sensitivi
     ]
 
 
-def ranking_out(db: Session, comparison: OptionsComparison) -> RankingOut:
-    """The result over every option, and how far each weight can move before it changes."""
-    grid = matrix.load(db, comparison)
+def ranking_out(
+    db: Session, comparison: OptionsComparison, grid: matrix.Matrix | None = None, to_reassess: int | None = None,
+) -> RankingOut:
+    """The result over every option, and how far each weight can move before it changes. `grid` is the comparison's matrix, and
+    `to_reassess` its `scoring.reassessment_count`, when the caller has read them."""
+    grid = grid or matrix.load(db, comparison)
     found = matrix.sensitivities(grid)
     changed_by = comparison.weights_changed_by_id
     return RankingOut(
@@ -352,6 +393,7 @@ def ranking_out(db: Session, comparison: OptionsComparison) -> RankingOut:
             for o in (grid.ranked_order() if not grid.withheld else [])
         ],
         first_ranked=_sensitivity(found.first_ranked), recommended=_sensitivity(found.recommended),
-        needs_reassessment=scoring.reassessment_count(db, comparison), weights_changed_at=comparison.weights_changed_at,
+        needs_reassessment=scoring.reassessment_count(db, comparison) if to_reassess is None else to_reassess,
+        weights_changed_at=comparison.weights_changed_at,
         weights_changed_by_id=changed_by, weights_changed_by_name=people(db, [changed_by]).get(changed_by) if changed_by else None,
     )

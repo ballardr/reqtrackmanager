@@ -114,7 +114,7 @@ class _References:
                 ComparisonReference.score_id.in_(select(ComparisonScore.id).where(ComparisonScore.criterion_id.in_(criteria))),
             )).order_by(ComparisonReference.created_at, ComparisonReference.id)
         ))
-        seen = _summaries(db, project, {(row.record_type, row.record_id) for row in rows if row.record_id is not None})
+        seen = summaries_for_bundle(db, project, {(row.record_type, row.record_id) for row in rows if row.record_id is not None})
         self._by_owner: dict[uuid.UUID, list[dict[str, Any]]] = {}
         for row in rows:
             owner_id = row.option_id or row.criterion_id or row.score_id
@@ -136,7 +136,7 @@ class _References:
         return self._by_owner.get(owner_id, [])
 
 
-def _summaries(db: Session, project: Project, refs: Collection[RecordRef]) -> dict[RecordRef, ArtefactSummary]:
+def summaries_for_bundle(db: Session, project: Project, refs: Collection[RecordRef]) -> dict[RecordRef, ArtefactSummary]:
     """The summaries of those of `refs` that the project or its organisation holds."""
     by_type: dict[str, list[uuid.UUID]] = {}
     for artefact_type, record_id in refs:
@@ -622,7 +622,7 @@ class PartImport:
             if (named.owner_id, ref) not in taken:
                 taken.add((named.owner_id, ref))
                 resolved.append((named, ref))
-        seen = _summaries(self.db, self.project, {ref for _, ref in resolved})
+        seen = summaries_for_bundle(self.db, self.project, {ref for _, ref in resolved})
         organization = self.db.get(Organization, self.project.organization_id)
         links = self._links({named.comparison_id for named, _ in resolved})
         for named, ref in resolved:

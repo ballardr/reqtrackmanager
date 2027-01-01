@@ -24,6 +24,7 @@ import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { RecordActivity } from "../../components/RecordActivity";
 import { recordActivityKey } from "../../components/recordActivityKey";
 import { RecordTags } from "../../components/RecordTags";
+import { ApprovalAdvisories } from "../../components/ApprovalAdvisories";
 import { CommentConfirmDialog } from "../../components/CommentConfirmDialog";
 import { lifecycleSteps } from "../../components/lifecycleSteps";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
@@ -114,6 +115,9 @@ export function DecisionDetailPage() {
     }
   }
 
+  /** What the approver should know, read when an approval dialog opens. */
+  const advisories = projectId && decision ? <ApprovalAdvisories projectId={projectId} artefactType="decision" recordId={decision.id} /> : null;
+
   const skipSteps = useSkipSteps<Decision>({
     lifecycle, current: decision?.status ?? "", labels: DECISION_STATUS_LABEL, noun: "Decision",
     move: (target, reason) => {
@@ -123,6 +127,7 @@ export function DecisionDetailPage() {
       return Promise.reject(new Error("This move is not available."));
     },
     onMoved: setDecision,
+    notice: (target) => (target === "approved" ? advisories : null),
   });
 
   async function saveEdit(values: DecisionFieldValues) {
@@ -311,6 +316,7 @@ export function DecisionDetailPage() {
         <CommentConfirmDialog
           title="Approve this Decision?"
           intro="This records a formal approval in the audit trail. A comment is optional."
+          notice={advisories}
           commentLabel="Approval comment"
           confirmLabel="Approve"
           onConfirm={async (comment) => {

@@ -1,6 +1,6 @@
 # Options comparison (MCA) in Decision Management — Plan
 
-**Status:** in progress since 2026-12-31. The API of the comparison is built up to independent scoring (Phases 1 to 5); there is no screen yet. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** in progress since 2026-12-31. The API of the comparison is built up to its conclusion, versions and the Decision created from it (Phases 1 to 7); there is no screen yet, except the advisory in the Decision approval dialog. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-12-29 (**Decided by: User**): multi-criteria analysis (MCA) for comparing architectures, designs, off-the-shelf products, tenders or any other solutions against weighted criteria drawn from requirements, decisions and other records; with pairwise comparison (AHP), independent scoring by several evaluators, and an AI that drafts the analysis and asks people for the judgements.
 
@@ -8,7 +8,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 
 ## Status / Resume Here
 
-7 / 17 phases complete. Phase 7 is next.
+8 / 17 phases complete. Phase 8 is next.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -19,7 +19,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 | 4 | Options, evaluation criteria, weights, scores, ranking and sensitivity API | [x] Complete (2026-12-31) |
 | 5 | Independent scoring: evaluators, sealed scores, moderation, agreed scores | [x] Complete (2027-01-01) |
 | 6 | AI-assisted judging: basis of each value, proposals and confirmation, judging questions | [x] Complete (2027-01-01) |
-| 7 | Conclusion and approval: recommended options, optional approval, creating and linking the Decision, starting from other records | [ ] |
+| 7 | Conclusion and approval: recommended options, optional approval, creating and linking the Decision, starting from other records | [x] Complete (2027-01-01) |
 | 8 | Type templates | [ ] |
 | 9 | Frontend: list, record page, forms, types and settings | [ ] |
 | 10 | Frontend: matrix, weighting, judging, ranking, sensitivity, moderation | [ ] |
@@ -373,6 +373,11 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 ### Phase 7 — Conclusion, approval and Decision
 - **Why:** the comparison exists to support a choice. **Risk:** a ranking read as a decision; an approval bypassed; an approved result changed afterwards. **Outcome:** conclude endpoint with recommended options and reason; approve and return; numbered versions; warnings for incomplete, stale, unconfirmed and unagreed values; create or link a Decision; the advisory.
 - **Tests:** the first *n* of a ranking need no reason, a set that skips one does, and either of two tied at the boundary is accepted; no recommended option accepted; the new Decision is a draft and not updated afterwards; concluding or approving a comparison changes no Decision; approval refused for a person without the right, for the creator where separation applies, over MCP without the AI approval settings, and while scores are sealed; a returned comparison needs its reason; an approved version unchanged after reopening; imports and copies carry no approval; sealed scores must be opened first; advisory shown, never blocking.
+- **Close-out (2027-01-01).** Built; decisions, the access review, accepted limits and checks are in `docs/decisions.md`, "Options comparison: conclusion, versions and the Decision". The advisory shows in the Decision approval dialog. For the next phases:
+  - **Phase 9:** the conclude dialog reads `GET .../conclusion-check` (`reason_required`, `warnings`), sets options with `PUT .../recommended-options` or in `POST .../conclude`, and offers `POST .../decision` afterwards, whose `notices` must be shown. Versions: `GET .../versions`, `/versions/{n}`, `/options` and `/judgements`, in the shapes of the live comparison. Starting a comparison from another record works through the generic create with links; it needs the create form registered in `linkedRecordCreators`. The Decision's view of its comparisons, with their recommendation, is still to be built.
+  - **Phase 11:** versions are in the bundle. The report of a version reads `version_reading`, never the working tables. Notifications for concluded, approved and returned use the existing approval notices only.
+  - **Phase 12:** `conclude_comparison` takes the recommended options, but no tool lists options yet, so an AI client cannot find their ids. Tools are needed for the conclusion check, creating the Decision and reading versions; an AI client that approves a Decision should be told the advisories.
+  - **Phase 13:** the performance generator writes no versions, options or criteria.
 
 ### Phase 8 — Type templates
 - **Why:** a standard tender or product selection should not be typed again. **Risk:** a template change altering past comparisons. **Outcome:** template tables, editing and apply on create.

@@ -117,6 +117,7 @@ def _reads(world: Panel, record: str, options: list[str], criteria: list[str], e
     ids = {
         "project_id": project, "comparison_id": record, "option_id": options[0], "criterion_id": criteria[-1],
         "evaluator_id": evaluators[0], "artefact_type": TYPE, "artefact_id": record, "record_type": TYPE, "record_id": record,
+        "version_number": "1",
     }
     found = []
     for route in app.routes:

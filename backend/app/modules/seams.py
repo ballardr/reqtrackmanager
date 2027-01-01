@@ -1108,6 +1108,41 @@ class RecordExpectationProvider:
 
 
 @dataclass(frozen=True)
+class ApprovalAdvisory:
+    """Something a person should know before they approve a record. It never stops the approval.
+
+    Attributes:
+        code: What kind of advisory it is, for the audit event of the approval: fixed text that names no record.
+        text: The advisory as a sentence.
+        record_type / record_id / project_id: The record it is about, when it is about one.
+    """
+
+    code: str
+    text: str
+    record_type: str | None = None
+    record_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True)
+class ApprovalAdvisoryProvider:
+    """What a module tells the approver of a record (`services.approval_advisories`).
+
+    Attributes:
+        key: Stable identifier, unique within its module.
+        artefact_types: The record types it has something to say about.
+        advisories: `advisories(db, project, artefact_type, record_id, viewer)`. The caller has checked that the viewer may
+            read the record. It only reads, and never names a record the viewer may not view, nor says that there is one.
+        sub_component: As `PolicyResolver.sub_component`.
+    """
+
+    key: str
+    artefact_types: frozenset[str]
+    advisories: Callable[[Session, Project, str, uuid.UUID, User], Sequence[ApprovalAdvisory]]
+    sub_component: str | None = None
+
+
+@dataclass(frozen=True)
 class ModuleHold:
     """Why a module is kept switched on for one project, whatever the project's own switches say.
 

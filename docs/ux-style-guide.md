@@ -1109,7 +1109,7 @@ Tier 2 — irreversible, wide blast radius. The left panel is hypothetical, not 
 
 The other half of principle 7 — fired from one shared place, so a future mutation can't ship without it the way most of today's do.
 
-**A workflow step that carries a comment** (approve, reject, send back, activate, retire, withdraw) is a Tier-1 confirm built with `CommentConfirmDialog` (`components/CommentConfirmDialog.tsx`), never a hand-built `ConfirmDialog` with its own text area and state. It takes the title, a one-line explanation and the comment caption; `commentRequired` marks the box with the shared required mark and keeps confirm disabled until it holds text. The comment reaches the record's activity as `detail.comment` (and the version's change note where the type is versioned). `RecordLifecycleControls` is built on it.
+**A workflow step that carries a comment** (approve, reject, send back, activate, retire, withdraw) is a Tier-1 confirm built with `CommentConfirmDialog` (`components/CommentConfirmDialog.tsx`), never a hand-built `ConfirmDialog` with its own text area and state. It takes the title, a one-line explanation and the comment caption; `commentRequired` marks the box with the shared required mark and keeps confirm disabled until it holds text. `notice` holds what the person should know about this record first: `<ApprovalAdvisories>` (`components/ApprovalAdvisories.tsx`) lists what the server reports before an approval, never prevents it, and is also the `notice` of `useSkipSteps` when the step skipped to is an approval. The comment reaches the record's activity as `detail.comment` (and the version's change note where the type is versioned). `RecordLifecycleControls` is built on it.
 
 ## Pattern: group managers
 

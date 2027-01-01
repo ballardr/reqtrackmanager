@@ -202,6 +202,8 @@ An investigation type can carry a template (**Decided by: User**, including sub-
 
 ### 3.4 Approval advisories (generic hook)
 
+**The hook exists** (built with the [options comparison](options-comparison-mca-plan.md), `docs/modules.md` section 4l53): the registration field, the read route, the notice in the Decision approval dialog and the codes in the audit event. This plan adds only its provider. The names below are the original sketch; section 4l53 is authoritative.
+
 - `ModuleDefinition.approval_advisories`: a module registers a provider per target artefact type, `provider(db, record) -> list[Advisory]` (`Advisory` carries a record code, a label key and a status). A shared registry function `collect_approval_advisories(db, artefact_type, record)` is what an approval path calls; it names no module.
 - The Decisions approve path calls it before approval and the approve dialog shows the advisories with a confirm; approval is never blocked by an advisory. The approve audit event carries the advisory codes (codes only). First provider: Investigations, for `decision`, listing linked investigations (`Investigates` or `Supports`, either direction) that are `proposed` or `in_progress`. Other approval paths can adopt the hook later.
 - An advisory does not weaken the approval control (it adds information, removes nothing), and `docs/decisions.md` records that with the SOC 2 change-management review. **Decided by: Agent.**

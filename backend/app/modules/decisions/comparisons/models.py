@@ -13,6 +13,7 @@ Responsibilities:
 - `ComparisonWeightJudgement`, `ComparisonOptionJudgement`: pairwise answers about criteria, and about options.
 - `ComparisonEvaluator`, `ComparisonEvaluatorCriterion`: who scores separately, and which criteria.
 - `ComparisonReference`, `ComparisonFile`: records and files named by a part.
+- `ComparisonVersion`, `ComparisonVersionOption`: what each conclusion said, kept as it was.
 
 Design decisions:
 - The columns shared with other assessments come from `models.assessment`; the keys and the constraints between the tables
@@ -21,7 +22,10 @@ Design decisions:
   group's deletion or reassignment changes one row.
 - The two kinds of pairwise judgement have a table each, so both items are real foreign keys and a deleted option or
   criterion takes its judgements with it.
-- Totals, ranks and sensitivity are never stored; they are calculated from these rows.
+- Totals, ranks and sensitivity are never stored for the comparison; they are calculated from these rows. A version stores
+  them, because it has to keep saying what it said.
+- A version is a copy, not rows that point at the parts, so later work on the comparison cannot reach it. Its options are rows
+  of their own, so a page of a large one is read without the rest.
 
 Dependencies: `models.assessment`, `models.principal`.
 """
@@ -30,9 +34,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -53,7 +58,7 @@ from app.models.assessment import (
 )
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
-from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy
+from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy, VersionEnd
 
 
 class ComparisonTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
@@ -461,3 +466,68 @@ class ComparisonFile(UUIDPKMixin, Base):
     file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
     linked_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ComparisonVersion(UUIDPKMixin, TimestampMixin, Base):
+    """What one conclusion of a comparison said, with its approval. The content never changes, except that a record deleted for
+    good loses its name in it.
+
+    Attributes:
+        comparison_id: The comparison.
+        version_number: 1 for its first conclusion.
+        content: `versions.StoredContent`: the question, settings, criteria, answers, evaluators, result and conclusion.
+        concluded_at / concluded_by_id: When (UTC) and by whom it was concluded.
+        approved_at / approved_by_id / approval_comment: When (UTC), by whom and with what comment it was approved.
+        is_self_approved: Whether the approver had created the comparison.
+        ended_as: `VersionEnd`, or `None` while this is the comparison's present conclusion.
+        ended_at / ended_by_id / ended_reason: When (UTC), by whom and why it was returned or reopened.
+        named_record_ids: The records the version names, so the erasure of one finds it.
+    """
+
+    __tablename__ = "comparison_versions"
+    __table_args__ = (
+        UniqueConstraint("comparison_id", "version_number", name="uq_comparison_versions_number"),
+        CheckConstraint("(ended_as IS NULL) = (ended_at IS NULL)", name="ck_comparison_versions_end"),
+        Index("ix_comparison_versions_named_record_ids", "named_record_ids", postgresql_using="gin"),
+    )
+
+    comparison_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("options_comparisons.id", ondelete="CASCADE"))
+    version_number: Mapped[int] = mapped_column(Integer)
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB, deferred=True)
+    concluded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    concluded_by_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    approved_by_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    approval_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_self_approved: Mapped[bool] = mapped_column(Boolean, default=False)
+    ended_as: Mapped[VersionEnd | None] = mapped_column(str_enum(VersionEnd, 20), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_by_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    ended_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    named_record_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+
+
+class ComparisonVersionOption(UUIDPKMixin, Base):
+    """One option as a version holds it.
+
+    Attributes:
+        version_id: The version.
+        option_id: The option's id when the comparison was concluded. The option itself may be deleted later.
+        label: Its name. The rest of the version refers to the option by id.
+        position / place: Its place in the options' own order, and in the result.
+        is_recommended: Whether the conclusion recommended it.
+        content: `versions.StoredOption`: its fields, scores and result.
+        named_record_ids: The records it names.
+    """
+
+    __tablename__ = "comparison_version_options"
+    __table_args__ = (Index("ix_comparison_version_options_version_id", "version_id", "position"),)
+
+    version_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("comparison_versions.id", ondelete="CASCADE"))
+    option_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    label: Mapped[str] = mapped_column(String(500))
+    position: Mapped[int] = mapped_column(Integer)
+    place: Mapped[int] = mapped_column(Integer)
+    is_recommended: Mapped[bool] = mapped_column(Boolean, default=False)
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB, deferred=True)
+    named_record_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)

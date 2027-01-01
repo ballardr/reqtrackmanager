@@ -290,3 +290,18 @@ export const artefactLinksApi: ArtefactLinksApi = {
     notifyRecordRelationsChanged();
   },
 };
+
+/** Something an approver should know before approving a record. It never stops the approval. */
+export interface ApprovalAdvisory {
+  code: string;
+  text: string;
+  /** The record it is about, when it is about one. */
+  record_type: string | null;
+  record_id: string | null;
+  project_id: string | null;
+}
+
+/** What an approver should know before approving the record; empty for most. */
+export function getApprovalAdvisories(projectId: string, artefactType: string, recordId: string): Promise<ApprovalAdvisory[]> {
+  return api.get<ApprovalAdvisory[]>(`/api/v1/projects/${projectId}/artefacts/${artefactType}/${recordId}/approval-advisories`);
+}

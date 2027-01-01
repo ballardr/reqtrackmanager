@@ -29704,3 +29704,64 @@ Accepted limits:
 | Decision Management and 36 registry-wide test files | 953 passed, 1 failed: the table count in the solution architecture was one short since the previous change. Regenerated and passing |
 | `mypy`, `ruff`, comment style, document links, Mermaid, query order, formal wording, governed records, interface coverage | No findings. Settings fields and routes that have no screen yet are listed in the interface coverage report |
 | Full backend, Storybook and Playwright suites | Not run; they belong to the local CI review |
+
+## Options comparison: conclusion, versions and the Decision (2027-01-01)
+
+A comparison is concluded with its recommended options and, where they are not the highest ranked, a reason. Each conclusion is stored as a numbered version that later work never changes. A draft Decision can be created from it, and the approver of a Decision is told when a comparison behind it is not approved. The approval dialog of a Decision shows this; the comparison itself has an API and no screen yet.
+
+```mermaid
+flowchart LR
+    P["In progress"] -- "conclude: options, reason" --> C["Concluded<br/>version n stored"]
+    C -- "approve" --> A["Approved<br/>version n approved"]
+    C -- "return, with a reason" --> P
+    A -- "reopen, with a reason" --> P
+    C -- "create" --> D["Draft Decision<br/>linked Supports"]
+    A -- "create" --> D
+    D -- "approval dialog" --> N["Notice when a comparison<br/>is not approved"]
+```
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| A comparison is linked to its Decision with the existing type Supports, which may now run from a comparison and to a Decision | One meaning, one type. Supports therefore also allows comparison to Strategy and Decision to Decision | User |
+| A version keeps each evaluator's own scores and rationale, shown to the people who read them in the comparison: moderators, evaluators and editors | The evidence of a moderated result stays complete, and nobody gains a right from a version | User |
+| A comparison that is only concluded satisfies the advisory where the project's setting counts Concluded as approved; otherwise only Approved does. The advisory never blocks | One setting decides what counts as approved everywhere | User |
+| Where a project has turned approval off, Concluded satisfies the advisory | There is no approval to wait for | Agent |
+| A reason is needed when the recommended options are not the first of the ranking, or one is incomplete or ruled out. Either of two options tied at the boundary is accepted. Recommending none needs no reason | The reason explains a departure from the result | Agent |
+| The reason stays with the options it was given for and is removed when they change | It was written for others | Agent |
+| Warnings (incomplete, out of date, unconfirmed, not agreed) are returned with the conclusion and stored with the version, and stop nothing | Whoever reads the version sees what was known | Agent |
+| While scores are sealed the conclusion check says only that they are | Any count would disclose what was scored | Agent |
+| Evaluators' own scores in every version are withheld while the comparison is sealed again | An evaluator who scores a second time must not be led by the first round | Agent |
+| Those scores travel in a project bundle even while the comparison is sealed again | They were opened evidence when the version was made. Exporting needs the export right | Agent |
+| A reinstated comparison that returns to Concluded loses the approval on its present version | The approval is no longer in force | Agent |
+| Erasing a record removes its identifier, title and every name taken from it from every version. Its code stays where the project owned it. Removing a file removes it from versions; its filename stays | Erasure must reach stored copies. The record of what was attached stays | Agent |
+| A version in a bundle that names a record the import cannot find shows a deleted record with its code. A malformed version is left out with a warning | An import does not fail for history | Agent |
+| Copies, templates, baselines and CSV imports carry no version, recommended option or approval | They are new work, or hold the present state only | Agent |
+| Anyone who may read the comparison and create Decisions may create a Decision from it. Without the right to link, it is created and a notice says that it is not linked | The comparison is not changed by it | Agent |
+| Text that does not fit a Decision field is left out whole, with a pointer to the comparison | A sentence cut in half misstates a reason | Agent |
+| Comparisons that evaluate the Decision, or use it as a criterion, give no advisory, and neither does one the approver may not open | The first two are about the Decision and not behind it. The third would disclose a record | Agent |
+| Advisories are a generic registration, `ModuleDefinition.approval_advisories`; the approval path names no module | Investigations will register its own (`docs/modules.md` section 4l53) | Agent |
+| A failed read of the advisories is stated in the dialog | Silence would read as nothing to report | Agent |
+| No filter of the comparison list by linked type | The Links panel answers the question for every type | Agent |
+
+**Access review.** Identified: concluding without the right, or while sealed; an approval by a person without the right, by the creator, or by an AI client without the settings; an approved result altered later; a version that discloses evaluators' scores, a sealed score, or the title of a record the reader may not open; personal data kept in a version after erasure; an advisory that names a hidden comparison; an approval carried in by a copy, template or CSV import; a version of another project's comparison read by number. Verified: each has a test in `test_comparison_conclusion.py` or `test_comparison_versions.py`, and the comparison of every response while sealed in `test_comparison_evaluators.py` includes the version routes. Remediated during the work: none was found open. The audit event of an approved Decision holds the codes of the advisories that applied.
+
+Accepted limits:
+
+- A project bundle restores versions with their approval, as it restores the comparison's status for every record type. Importing needs the right to create a project.
+- A version stores the response models of the time. A later change of those models must still read earlier versions.
+- The performance dataset generates concluded comparisons without versions, options or criteria. The performance phase adds them.
+
+**Performance.** Concluding an empty comparison ran 72 statements when first measured. Reading the criteria and counts once, skipping empty reads and working out which projects a person may open only when a record is named reduced it to 49. Every read of a comparison that names no record benefits. Its ceiling is set to that figure; the other moves and the approval of a Decision rise by 1 to 3 for the recommended options, the version and the advisory. Concluding, reading versions and creating a Decision run no more statements for 7 options, 6 criteria and 4 versions than for 2, 2 and 2; a test holds this.
+
+**Database.** Migration 0261 has not been released and is edited in place: it gains `comparison_versions` and `comparison_version_options`, and widens Supports in every organisation that has not changed its restrictions. A local database already at 0261 must be reset or downgraded first.
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| Migration 0261 up, down and up on a temporary database, with an organisation that kept the restrictions of Supports and one that changed them, then compared with the models | Pass, no drift; the changed restrictions were left as they were |
+| Decision Management and 38 registry-wide test files | 1048 passed, 2 failed: the statement ceilings of the comparison and the Decision. Corrected as described above; 432 affected tests then passed |
+| Storybook: the advisory notice, the comment and skip dialogs, the Decision page | Pass |
+| Playwright on a temporary stack, each test twice: the advisory, the Decision lifecycle, comparison roles | 8 passed |
+| `mypy`, `ruff`, `tsc`, `eslint`, every `scripts/check_*.py`, Mermaid, interface coverage | No findings. Routes with no screen yet are listed in the interface coverage report |
+| Full backend, Storybook and Playwright suites | Not run; they belong to the local CI review |

@@ -19,14 +19,14 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2188 | 2022 | 90 | 76 | 0 |
+| Operations | 2196 | 2023 | 90 | 83 | 0 |
 | Settings fields | 338 | 336 | 0 | 0 | 2 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
 | Module roles | 46 | 46 | 0 | 0 | 0 |
 | Lifecycle types | 24 | 24 | 0 | 0 | 0 |
 | Record-type capabilities | 145 | 145 | 0 | 0 | 0 |
 
-Match tiers of the 2022 reachable operations: exact 1714, literal 27, catalogue 71, dynamic 175, suffix 35. 1517 of 1546 frontend files are loadable from `main.tsx`; 1965 of 1971 API calls are live.
+Match tiers of the 2023 reachable operations: exact 1715, literal 27, catalogue 71, dynamic 175, suffix 35. 1518 of 1547 frontend files are loadable from `main.tsx`; 1966 of 1972 API calls are live.
 
 How to read the tiers: `exact` resolves the whole request path of a call; `literal` is a full path named in a file
 that makes calls of that verb, without the call itself being read (an address held in an object); `dynamic` has a
@@ -42,8 +42,8 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 | architecture | 188 | 186 | 2 | 0 | 0 |
 | compliance | 124 | 113 | 11 | 0 | 0 |
 | context_strategy | 146 | 146 | 0 | 0 | 0 |
-| core | 1091 | 1024 | 52 | 15 | 0 |
-| decisions | 87 | 24 | 2 | 61 | 0 |
+| core | 1092 | 1025 | 52 | 15 | 0 |
+| decisions | 94 | 24 | 2 | 68 | 0 |
 | product_feedback | 58 | 56 | 2 | 0 | 0 |
 | risk_management | 33 | 31 | 2 | 0 | 0 |
 | stakeholders | 213 | 200 | 13 | 0 | 0 |
@@ -75,11 +75,13 @@ None.
 | `decisions: /projects/*/modules/decisions/comparisons/{}` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/approve` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/conclude` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/conclusion-check` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/criteria` (GET, POST) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/order` (PUT) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}` (DELETE, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}/judgements` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}/judgements/question` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/decision` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators` (GET, POST) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}` (DELETE, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/criteria/{}/judgements` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
@@ -105,6 +107,7 @@ None.
 | `decisions: /projects/*/modules/decisions/comparisons/{}/proposals/confirm` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/proposals/discard` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/ranking` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/recommended-options` (PUT) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/reopen` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/return` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/scores` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
@@ -113,6 +116,10 @@ None.
 | `decisions: /projects/*/modules/decisions/comparisons/{}/scoring/open` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/scoring/reopen` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/start` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/versions` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/versions/{}` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/versions/{}/judgements` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/versions/{}/options` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/weight-judgements` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/weight-judgements/question` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/weights` (PUT) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |

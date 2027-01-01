@@ -5,6 +5,7 @@ The pictures inside a record's Markdown text: `![alt](attachment:<file id>)`, an
 
 Responsibilities:
 - `replace_picture`: point one picture at another file, or reduce it to its alternative text.
+- `carried_file`: the attachment a stored file id stands for, here or after an import.
 - `carried_pictures`: make text kept outside a Markdown column (a version's copy) safe to write back or import.
 - `attached_file_ids` / `require_attached`: decide which referenced files are attachments of the record whose
   field holds the reference (the one integrity rule of a picture), through the type's `RecordAttachmentProvider`.
@@ -105,6 +106,22 @@ def require_attached(
         )
 
 
+def carried_file(db: Session, images: MarkdownImages, record_id: uuid.UUID, file_id: uuid.UUID) -> uuid.UUID | None:
+    """The attachment of the record that a stored file id stands for: the file itself, the new file a bundle import made of
+    it, or `None` when the record has neither.
+
+    Args:
+        db: Active session; flushed by the caller, so the record's attachment links can be read.
+        images: A declaration of the record's type.
+        record_id: The record.
+        file_id: The stored id, of this database or of the one a bundle came from.
+    """
+    state = active_import()
+    options = [file_id] if state is None else [*state.created.get(state.sources.get(file_id, ("", "")), []), file_id]
+    attached = attached_file_ids(db, images, record_id, options)
+    return next((candidate for candidate in options if candidate in attached), None)
+
+
 def carried_pictures(db: Session, images: MarkdownImages, record_id: uuid.UUID, text: str) -> str:
     """`text` held outside a Markdown column (a copy of an earlier version) made safe to store on the record: each
     picture of an attachment of the record is kept, one that a bundle import brought as a new file points at that file,
@@ -119,12 +136,8 @@ def carried_pictures(db: Session, images: MarkdownImages, record_id: uuid.UUID, 
     Returns:
         The text with no picture the record does not have.
     """
-    state = active_import()
-    refs = {ref.file_id for ref in image_references(text)}
-    for old in refs:
-        options = [old] if state is None else [*state.created.get(state.sources.get(old, ("", "")), []), old]
-        attached = attached_file_ids(db, images, record_id, options)
-        new = next((candidate for candidate in options if candidate in attached), None)
+    for old in {ref.file_id for ref in image_references(text)}:
+        new = carried_file(db, images, record_id, old)
         if new != old:
             text = replace_picture(text, old, new)
     return text

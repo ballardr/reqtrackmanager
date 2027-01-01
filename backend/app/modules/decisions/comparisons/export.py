@@ -9,7 +9,8 @@ Design decisions:
   concluded travel by e-mail address; one the target cannot match is left empty with a warning.
 - Types travel by name and people as principals; a code is information only and an import numbers afresh.
 - An instant travels in UTC and a due date as a plain date.
-- Options, criteria, scores, pairwise answers and evaluators are written by `part_export`.
+- Options, criteria, scores, pairwise answers and evaluators are written by `part_export`, and concluded versions by
+  `version_export`. A project template carries no version.
 - A comparison whose independent scores are sealed says so, and an import warns that the evaluators have to score again.
 
 Dependencies: `part_export`, `services.bundle_common`, `services.vocabulary_bundle`, `service`.
@@ -30,7 +31,7 @@ from app.models.file import FileAsset
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.decisions.comparisons import part_export, service
+from app.modules.decisions.comparisons import part_export, service, version_export
 from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy
 from app.modules.decisions.comparisons.models import ComparisonFile, OptionsComparison
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE
@@ -49,6 +50,7 @@ from app.services.vocabulary_bundle import NameResolver, export_project_list
 TYPES_KEY = "comparison_types"
 SETTINGS_KEY = "comparison_settings"
 RECORDS_KEY = "comparisons"
+VERSIONS_KEY = "versions"
 LINKS_KEY = "comparison_links"
 
 _TEXT_FIELDS = (
@@ -102,6 +104,7 @@ def export_project(db: Session, project: Project, assets: dict[uuid.UUID, FileAs
     of_the_whole = ComparisonFile.option_id.is_(None)
     prime_file_links(db, ComparisonFile, "comparison_id", ids, only=of_the_whole)
     parts = part_export.export_parts(db, project, records, assets)
+    versions = version_export.export_versions(db, project, ids)
     return {
         TYPES_KEY: export_project_list(db, project, service.COMPARISON_TYPES),
         SETTINGS_KEY: export_settings(db, project),
@@ -125,6 +128,7 @@ def export_project(db: Session, project: Project, assets: dict[uuid.UUID, FileAs
                 "external_references": record_references(db, COMPARISON_ARTEFACT_TYPE, c.id),
                 "attachments": export_file_links(db, ComparisonFile, "comparison_id", c.id, assets, only=of_the_whole),
                 **parts[c.id],
+                VERSIONS_KEY: versions.get(c.id, []),
             }
             for c in records
         ],
@@ -144,6 +148,7 @@ def reset_for_template(data: dict[str, Any]) -> None:
     )
     for entry in data.get(RECORDS_KEY) or []:
         entry["rescored_after_opening"] = False
+        entry.pop(VERSIONS_KEY, None)
         part_export.reset_parts(entry)
 
 
@@ -178,6 +183,7 @@ def import_project(
     db.flush()
 
     by_ref: dict[str, uuid.UUID] = {}
+    versions = version_export.VersionImport(db, project, current_user, users, warnings)
     parts = part_export.PartImport(db, project, file_bytes_by_ref, current_user, users, warnings)
     for entry in entries:
         context = f"Options comparison {entry['ref']}"
@@ -231,7 +237,9 @@ def import_project(
             users=users, context=context,
         )
         parts.restore(comparison, entry, context)
+        versions.restore(comparison, entry.get(VERSIONS_KEY), context)
     parts.finish()
+    versions.finish()
     import_artefact_links(
         db, project, data.get(LINKS_KEY) or [], {COMPARISON_ARTEFACT_TYPE: by_ref}, current_user, users, warnings,
         context="Options comparisons",

@@ -17,6 +17,7 @@ Design decisions:
 - Approval covers the whole comparison: its options, criteria and scores have no approval of their own and are locked with it.
 - The moderator of a comparison is the person or group named, or the owner when nobody is. Moderating gives the right to open
   independent scores and record the agreed ones, and nothing else.
+- Each conclusion is kept as a numbered version. Going back to work ends the present version and leaves its approval on it.
 - A comparison whose independent scores are still sealed cannot be concluded or approved, because nobody has seen its result.
 - Nothing here commits. A move refused by the path raises `ValueError`, which the routes return as 409.
 
@@ -40,7 +41,7 @@ from app.models.enums import PermissionLevel
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy
+from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy, VersionEnd
 from app.modules.decisions.comparisons.models import (
     ComparisonFile,
     ComparisonTypeDefinition,
@@ -49,6 +50,7 @@ from app.modules.decisions.comparisons.models import (
     ProjectComparisonSettings,
     ProjectComparisonType,
 )
+from app.modules.decisions.comparisons.version_marks import note_approval, note_end, withdraw_approval
 from app.modules.decisions.labels import COMPARISON_STATUS_LABEL
 from app.modules.decisions.service import (
     COMPARISON_ARTEFACT_TYPE,
@@ -305,9 +307,10 @@ def _enter(db: Session, comparison: OptionsComparison, target: ComparisonStatus)
 
 def _log(
     db: Session, comparison: OptionsComparison, action: str, actor_id: uuid.UUID, *, comment: str | None = None, via_mcp: bool = False,
+    about: Mapping[str, Any] | None = None,
 ) -> None:
-    """Records a move with its comment and whether it came through an MCP client."""
-    detail: dict[str, str] = {}
+    """Records a move with its comment, what else is said `about` it, and whether it came through an MCP client."""
+    detail: dict[str, Any] = dict(about or {})
     if comment:
         detail["comment"] = comment
     if via_mcp:
@@ -334,7 +337,7 @@ def _clear_conclusion_marks(db: Session, comparison: OptionsComparison) -> None:
 
 def apply_status(db: Session, comparison: OptionsComparison, target: ComparisonStatus) -> None:
     """Moves the comparison without an audit event of its own: the move `services.withdrawal` makes and records. A
-    comparison that returns to Concluded has no approval in force, so none is kept on it.
+    comparison that returns to Concluded has no approval in force, so none is kept on it or on its present version.
 
     Raises:
         ValueError: As `_enter`.
@@ -344,6 +347,7 @@ def apply_status(db: Session, comparison: OptionsComparison, target: ComparisonS
     _enter(db, comparison, target)
     if target is ComparisonStatus.CONCLUDED:
         _clear_approval(db, comparison)
+        withdraw_approval(db, comparison)
     db.flush()
 
 
@@ -368,23 +372,46 @@ def start(db: Session, comparison: OptionsComparison, actor: User, *, via_mcp: b
     _log(db, comparison, "started", actor.id, via_mcp=via_mcp)
 
 
-def conclude(db: Session, comparison: OptionsComparison, actor: User, *, via_mcp: bool = False) -> None:
-    """In progress to Concluded: the content is locked and may be relied on.
+def require_concludable(comparison: OptionsComparison) -> None:
+    """Refuses to conclude a comparison that is not in progress, or whose independent scores are sealed.
 
     Raises:
-        ValueError: When the comparison is not in progress, or its independent scores are sealed.
+        ValueError: When it is either.
     """
     _require_from(comparison, ComparisonStatus.IN_PROGRESS, action="concluded")
     _require_scores_open(comparison, "concluded")
+
+
+def conclude(
+    db: Session, comparison: OptionsComparison, actor: User, *, comment: str | None = None, about: Mapping[str, Any] | None = None,
+    via_mcp: bool = False,
+) -> None:
+    """In progress to Concluded: the content is locked and may be relied on. `conclusion.conclude` calls it and stores the version.
+
+    Args:
+        db: Active session.
+        comparison: The comparison.
+        actor: Who concludes it.
+        comment: The reason for recommending options that are not the highest ranked, for the audit event.
+        about: What else the audit event says: what is recommended, the version and the warnings.
+        via_mcp: The request came from an MCP client.
+
+    Raises:
+        ValueError: As `require_concludable`.
+    """
+    require_concludable(comparison)
     _enter(db, comparison, ComparisonStatus.CONCLUDED)
     comparison.concluded_at, comparison.concluded_by_id = utcnow(), actor.id
     comparison.status_reason = None
-    _log(db, comparison, "concluded", actor.id, via_mcp=via_mcp)
+    _log(db, comparison, "concluded", actor.id, comment=comment, about=about, via_mcp=via_mcp)
 
 
-def approve(db: Session, comparison: OptionsComparison, actor: User, *, comment: str | None, via_mcp: bool = False) -> None:
+def approve(
+    db: Session, comparison: OptionsComparison, actor: User, *, comment: str | None, self_approved: bool = False, via_mcp: bool = False,
+) -> None:
     """Concluded to Approved, for the comparison and everything in it. The caller has checked the approver's right and
-    the separation from the creator. No Decision changes.
+    the separation from the creator, which says whether this is a self-approval. The approval is written on the present version
+    too. No Decision changes.
 
     Raises:
         ValueError: When the comparison is not concluded, its independent scores are sealed, or the project turned approval off.
@@ -393,6 +420,7 @@ def approve(db: Session, comparison: OptionsComparison, actor: User, *, comment:
     _require_scores_open(comparison, "approved")
     _enter(db, comparison, ComparisonStatus.APPROVED)
     comparison.approved_at, comparison.approved_by_id, comparison.approval_comment = utcnow(), actor.id, comment
+    note_approval(db, comparison, self_approved=self_approved)
     _log(db, comparison, "approved", actor.id, comment=comment, via_mcp=via_mcp)
 
 
@@ -406,6 +434,7 @@ def return_to_work(db: Session, comparison: OptionsComparison, actor: User, *, r
     _enter(db, comparison, ComparisonStatus.IN_PROGRESS)
     _clear_conclusion_marks(db, comparison)
     comparison.status_reason = reason
+    note_end(db, comparison, actor.id, VersionEnd.RETURNED, reason, utcnow())
     _log(db, comparison, "returned", actor.id, comment=reason, via_mcp=via_mcp)
 
 
@@ -419,6 +448,7 @@ def reopen(db: Session, comparison: OptionsComparison, actor: User, *, reason: s
     _enter(db, comparison, ComparisonStatus.IN_PROGRESS)
     _clear_conclusion_marks(db, comparison)
     comparison.status_reason = reason
+    note_end(db, comparison, actor.id, VersionEnd.REOPENED, reason, utcnow())
     _log(db, comparison, "reopened", actor.id, comment=reason, via_mcp=via_mcp)
 
 

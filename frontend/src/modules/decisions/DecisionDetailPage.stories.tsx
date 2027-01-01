@@ -52,6 +52,7 @@ function mockDetailApis(current: Decision, lifecycle?: ProjectLifecycle) {
     if (path.includes("/files")) return [];
     if (path.includes(`/artefacts/decision/${DECISION_ID}/link-graph`)) return buildGraph([[LINKED_REQUIREMENT]]);
     if (path.split("?")[0].endsWith("/modules/decisions")) return [current, decision({ id: "decision-0", unique_code: "DEC-000", title: "Use MySQL" })];
+    if (path.endsWith("/approval-advisories")) return [];
     if (path.endsWith(`/projects/${PROJECT_ID}`)) return { id: PROJECT_ID, organization_id: "org-1" };
     if (path.includes("/users")) return ORG_USERS;
     throw new Error(`Unmocked GET: ${path}`);
@@ -218,6 +219,45 @@ export const ApproveDecision: Story = {
       { comment: null }
     ));
     await waitFor(() => expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Approved"));
+  },
+};
+
+const ADVISORY = "MCA-001 Which database? is concluded and has not been approved.";
+
+/** Serves one approval advisory for the Decision. */
+function mockAdvisory() {
+  const base = spyOn(api, "get").getMockImplementation();
+  spyOn(api, "get").mockImplementation(async (path: string) => (
+    path.endsWith(`/artefacts/decision/${DECISION_ID}/approval-advisories`)
+      ? [{ code: "comparison_not_approved", text: ADVISORY, record_type: "options_comparison", record_id: "mca-1", project_id: PROJECT_ID }]
+      : base?.(path)
+  ));
+}
+
+/** An approver is told that a linked comparison has not been approved, and may approve all the same. */
+export const ApprovalShowsAdvisoriesAndStaysAvailable: Story = {
+  beforeEach: () => { mockDetailApis(decision()); mockAdvisory(); },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Next step: Approved" }));
+    await expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining("approval-advisories"));
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Promote to Approved" }));
+    const dialog = within(within(document.body).getByRole("dialog", { name: "Approve this Decision?" }));
+    await expect(await dialog.findByRole("status", { name: "Before you approve" })).toHaveTextContent(ADVISORY);
+    await expect(dialog.getByRole("button", { name: "Approve" })).toBeEnabled();
+  },
+};
+
+/** Skipping steps to Approved is an approval too, so its dialog says the same. */
+export const SkipToApprovedShowsAdvisories: Story = {
+  beforeEach: () => {
+    mockDetailApis(decision({ status: "draft" }), buildDecisionLifecycle({ skip_transitions: DECISION_SKIPS }));
+    mockAdvisory();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => canvas.getByRole("button", { name: "Decision actions" }));
+    await chooseRecordAction(canvas, "Decision", "Skip steps…");
+    await expect(await within(document.body).findByRole("status", { name: "Before you approve" })).toHaveTextContent(ADVISORY);
   },
 };
 

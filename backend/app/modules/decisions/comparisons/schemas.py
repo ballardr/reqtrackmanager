@@ -74,6 +74,13 @@ class ComparisonReasonMove(ComparisonMove):
     reason: _Reason
 
 
+class RecommendedOption(BaseModel):
+    """An option the comparison recommends."""
+
+    id: UUID
+    label: str
+
+
 class ComparisonOut(ProjectScopedRow):
     """One comparison."""
 
@@ -100,6 +107,8 @@ class ComparisonOut(ProjectScopedRow):
     rescored_after_opening: bool
     summary: str | None
     recommendation: str | None
+    recommendation_reason: str | None
+    recommended_options: list[RecommendedOption]
     concluded_at: datetime | None
     concluded_by_id: UUID | None
     concluded_by_name: str | None = None

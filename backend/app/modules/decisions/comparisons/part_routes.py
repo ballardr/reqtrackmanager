@@ -59,6 +59,7 @@ from app.modules.decisions.comparisons.part_schemas import (
     WeightsUpdate,
 )
 from app.modules.decisions.comparisons.project_routes import require_view
+from app.modules.decisions.comparisons.references import Names
 from app.schemas.file import FileAssetOut
 from app.services.lookups import project_or_404
 
@@ -137,7 +138,8 @@ def list_criteria(
 ):
     """The evaluation criteria in order, with each weight as a percentage of the total and the records it comes from."""
     comparison = edits.comparison_or_404(db, project_id, comparison_id)
-    return reading.criteria_out(db, project_or_404(db, project_id), comparison, current_user)
+    project = project_or_404(db, project_id)
+    return reading.criteria_out(db, project, comparison, Names(db, project, current_user.id))
 
 
 @router.post("/criteria", response_model=CriterionSaved, status_code=status.HTTP_201_CREATED)

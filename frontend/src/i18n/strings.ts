@@ -1890,6 +1890,11 @@ const en = {
   // The shared draft of a report layout (autosaved working copy; a version exists only once published).
   notice: { warning: "Warning", error: "Error" },
 
+  approvalAdvisories: {
+    label: "Before you approve",
+    loadFailed: "The linked records could not be checked. You can still approve.",
+  },
+
   layoutDraft: {
     statusLabel: "Draft status",
     none: "No draft",

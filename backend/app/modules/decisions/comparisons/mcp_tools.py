@@ -43,6 +43,11 @@ _CONTENT = [
     _body("due_date", "date", "When the comparison is due (YYYY-MM-DD).", nullable=True),
 ]
 
+_CONCLUSION = [
+    _body("summary", "string", "The result in words, in Markdown.", nullable=True),
+    _body("recommendation", "string", "What is recommended, in Markdown.", nullable=True),
+]
+
 
 def _query(name: str, type_: str, description: str) -> dict:
     return {"name": name, "type": type_, "required": False, "in": "query", "description": description}
@@ -94,18 +99,30 @@ COMPARISON_TOOLS: tuple[McpToolDefinition, ...] = (
         method="PUT", merge=True, path_template=_ONE,
         params=[
             _PROJECT, _COMPARISON, _VERSION, *_CONTENT,
-            _body("summary", "string", "The result in words, in Markdown.", nullable=True),
-            _body("recommendation", "string", "What is recommended, in Markdown.", nullable=True),
+            *_CONCLUSION,
         ],
     ),
     _move("start_comparison", "start", "Moves a Draft options comparison to In progress."),
     _move(
         "conclude_comparison", "conclude",
-        "Moves an options comparison from In progress to Concluded and locks its content. It approves nothing.",
+        "Concludes an In progress options comparison: locks its content and stores it as a numbered version. It approves nothing and "
+        "changes no Decision. The answer holds `warnings` (incomplete, out of date, unconfirmed or not agreed values): report each one "
+        "to the user. Refused (409) while independent scores are sealed.",
+        _body(
+            "recommended_option_ids", "array",
+            "Ids of the recommended options; `[]` recommends none. Left out, those already recommended are kept.", nullable=True,
+        ),
+        _body(
+            "recommendation_reason", "string",
+            "Why the recommended options are not the highest ranked, in Markdown. Required (422) when they are not. Give the user's own "
+            "reason and never one of your own.",
+            nullable=True,
+        ),
+        *_CONCLUSION,
     ),
     _move(
         "approve_comparison", "approve",
-        "Approves a Concluded options comparison and everything in it; no Decision changes. Reached through MCP only when the "
+        "Approves the present version of a Concluded options comparison; no Decision changes. Reached through MCP only when the "
         "project and its organisation both allow AI approvals.",
         _body("comment", "string", "A comment on the approval."),
     ),

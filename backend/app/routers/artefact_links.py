@@ -7,6 +7,7 @@ Links on any artefact of a project (all under `.../{type}/{id}/`):
 - `link-candidates`: records a link could point at (bounded search over every linkable type, or within one
   type narrowed by browse levels); `link-browse`: the next browse level of a type given the choices so far.
 - `GET {type}/expectations`: the links and fields the project asks of a record type, or what one record still lacks.
+- `approval-advisories`: what an approver should know before approving the record.
 - `POST {type}`: creates a record and its links together (`services.record_create`).
 - `activity`: the record's timeline (audit events, versions, link events).
 - `POST links/bulk`: several links in one all-or-nothing call (create forms' quick-link field);
@@ -29,6 +30,7 @@ from app.database import get_db
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import get_artefact_type_label, memoize_module_state, summary_is_dropped
+from app.schemas.approval_advisories import ApprovalAdvisoryOut
 from app.schemas.artefact_links import (
     ArtefactLinkBrowseOption,
     ArtefactLinkBrowseStepOut,
@@ -49,6 +51,7 @@ from app.schemas.changes import RecordActivityOut
 from app.schemas.link_graph import LinkGraphDirection, LinkGraphOut
 from app.schemas.record_create import RecordWithLinksCreate, RecordWithLinksOut
 from app.schemas.record_expectations import RecordExpectationsOut, expectation_out
+from app.services.approval_advisories import advisories_of
 from app.services.link_authoring import (
     CreatedLink,
     confirm_link_for_artefact,
@@ -57,6 +60,7 @@ from app.services.link_authoring import (
     related_project_or_404,
     replace_link_for_artefact,
     require_finder_artefact,
+    require_page_artefact,
     usable_options,
 )
 from app.services.link_browse import CANDIDATE_LIMIT, next_browse_step, parse_selected, search_link_candidates
@@ -296,6 +300,25 @@ def get_artefact_link_browse_step(
         key=step.key, label=step.label, truncated=step.truncated,
         options=[ArtefactLinkBrowseOption(id=option_id, label=label) for option_id, label in step.options],
     )
+
+
+@router.get("/{artefact_type}/{artefact_id}/approval-advisories", response_model=list[ApprovalAdvisoryOut])
+def get_approval_advisories(
+    project_id: UUID,
+    artefact_type: str,
+    artefact_id: UUID,
+    current_user: User = Depends(require_project_view),
+    db: Session = Depends(get_db),
+) -> list[ApprovalAdvisoryOut]:
+    """What an approver should know before approving the record, such as a linked record that has not been concluded. It never
+    stops the approval, and is empty for a record nobody has anything to say about.
+
+    Raises:
+        HTTPException: 404 the record is not one the caller can open.
+    """
+    project = _project_or_404(db, project_id)
+    require_page_artefact(db, ArtefactResolver(db, project, current_user.id), project, artefact_type, artefact_id)
+    return [ApprovalAdvisoryOut.model_validate(a) for a in advisories_of(db, project, artefact_type, artefact_id, current_user)]
 
 
 @router.get("/{record_type}/expectations", response_model=RecordExpectationsOut)

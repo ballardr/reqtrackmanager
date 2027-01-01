@@ -93,8 +93,8 @@ def _scene(world: World):
 
 def test_seed_registry_merges_shared_names_and_flags_supersedes():
     seeds = get_all_link_type_seeds()
-    assert set(seeds["Supports"].allowed_source_types) == {DEC, "guiding_principle"}
-    assert seeds["Supports"].allowed_target_types == ("strategy",)
+    assert set(seeds["Supports"].allowed_source_types) == {DEC, "guiding_principle", "options_comparison"}
+    assert set(seeds["Supports"].allowed_target_types) == {"strategy", DEC}
     assert seeds["Supersedes"].dedicated_endpoint is True
     assert {DEC, "strategy"} <= set(seeds["Supersedes"].allowed_source_types)
     # A core default stays unrestricted and keeps its flow.

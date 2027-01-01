@@ -5289,6 +5289,37 @@ A module that scores items against criteria builds its own tables from core part
 - Files of a part share the record's file table: pass `only=` to `export_file_links` and `prime_file_links`, and `columns=` to `import_file_links`.
 - An item with a missing value is incomplete and has no rank; a failed mandatory criterion rules it out whatever its total.
 
+### 4l53. Telling an approver something before they approve
+
+A module can tell the approver of a record, of its own or of another module, something they should know, such as that the evidence behind it is unfinished. It registers an `ApprovalAdvisoryProvider` (`modules/seams.py`) in `ModuleDefinition.approval_advisories`; the approval path names no module.
+
+```mermaid
+sequenceDiagram
+    participant A as Approver
+    participant D as Approval dialog
+    participant S as services/approval_advisories
+    participant P as Each provider for the type
+    A->>D: Promote to Approved
+    D->>S: GET .../approval-advisories
+    S->>P: advisories(record, viewer)
+    P-->>S: code, text, record it is about
+    S-->>D: list (empty for most records)
+    A->>D: Approve (always available)
+    D->>S: approve: the codes go into the audit event
+```
+
+| Field of the provider | Meaning |
+| --- | --- |
+| `key` | Identifies the provider within the module |
+| `artefact_types` | The record types it has something to say about |
+| `advisories` | `(db, project, artefact_type, record_id, viewer)` to a list of `ApprovalAdvisory(code, text, record_type, record_id, project_id)` |
+| `subcomponent` | The sub-component that must be on for the provider to be asked |
+
+- **An advisory never stops an approval** and removes no check. Something that must stop one is an approval check or a policy.
+- **A provider leaves out a record the viewer may not open**, without saying so.
+- On screen, `<ApprovalAdvisories>` (`components/ApprovalAdvisories.tsx`) is passed as `notice` to `CommentConfirmDialog` or `useSkipSteps`. An approve route that adopts the hook calls `advisories_of` and stores the codes in its audit event.
+- Adopted by the Decision. First provider: options comparisons, for a Decision they support.
+
 ## Where to go next
 
 - [solution-architecture.md](solution-architecture.md)'s "Modular Feature

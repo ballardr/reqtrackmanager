@@ -34,6 +34,7 @@ from app.modules.decisions.service import (
     submit_decision_for_review,
 )
 from app.services import approval_policy, approval_separation
+from app.services.approval_advisories import advisories_of
 from app.services.lookups import project_or_404
 from app.services.principals import is_principal_member, principal_ref
 from app.services.rbac import require_ai_approvals_enabled
@@ -131,7 +132,9 @@ def approve_decision_endpoint(
     `_require_view` (404) is declared first so it resolves before the 403.
     MCP-reachable; through the MCP server (`channel == "mcp"`) it also
     requires the project and its organisation to enable AI approval
-    (`require_ai_approvals_enabled`). A plain UI/API call is unaffected."""
+    (`require_ai_approvals_enabled`). A plain UI/API call is unaffected. What the
+    approver should know (`services.approval_advisories`) never stops the
+    approval; its audit event keeps the kinds of advisory."""
     project = project_or_404(db, project_id)
     if channel == "mcp":
         require_ai_approvals_enabled(db, project)
@@ -140,8 +143,9 @@ def approve_decision_endpoint(
     approval_separation.enforce_record_approval(
         db, user=current_user, artefact_type=DECISION_ARTEFACT_TYPE, record=decision, comment=payload.comment,
     )
+    advisories = [a.code for a in advisories_of(db, project, DECISION_ARTEFACT_TYPE, decision.id, current_user)]
     _apply_value_error_as_conflict(
-        approve_decision, db, decision, current_user.id, comment=payload.comment, via_mcp=channel == "mcp",
+        approve_decision, db, decision, current_user.id, comment=payload.comment, via_mcp=channel == "mcp", advisories=advisories,
     )
     db.commit()
     db.refresh(decision)

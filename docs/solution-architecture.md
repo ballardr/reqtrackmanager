@@ -371,7 +371,7 @@ A requirement's Decision links, and every other artefact's, are shown by the sha
 
 See `docs/decisions.md`'s "Module 4 (Decision Management) Phase 9" entry for the full account, and `docs/plans/module-04-decision-management-plan.md`'s Phase 9 section for the phase spec.
 
-**Decision Management module — options comparison.** The module has two sub-components, `decision` and `options_comparison`, each usable alone. An options comparison (multi-criteria analysis) scores options against evaluation criteria to inform a Decision; `app/modules/decisions/comparisons/models.py` holds its tables, built from the core column mixins of `models/assessment.py`, and `services/assessment.py` its calculations. `options_comparison` (`MCA-nnn`) is a registered artefact type with its own API (`comparisons/project_routes.py`), lifecycle, search, record table, bundle and MCP tools. Options, evaluation criteria, weights, scores and pairwise answers are written through `comparisons/part_routes.py`; totals, ranks and sensitivity are calculated on each read (`comparisons/matrix.py`) and never stored. A record named as an option or as the source of a criterion is also linked (`services/reference_links.py`), and a later edit of it marks the scores that rest on it. Evaluators score separately through `comparisons/evaluation_routes.py` (below). There is no screen. The roles `comparison_lead` and `comparison_approver` exist and the Decision roles also carry them (`services/role_links.py`, `docs/modules.md` section 4l51).
+**Decision Management module — options comparison.** The module has two sub-components, `decision` and `options_comparison`, each usable alone. An options comparison (multi-criteria analysis) scores options against evaluation criteria to inform a Decision; `app/modules/decisions/comparisons/models.py` holds its tables, built from the core column mixins of `models/assessment.py`, and `services/assessment.py` its calculations. `options_comparison` (`MCA-nnn`) is a registered artefact type with its own API (`comparisons/project_routes.py`), lifecycle, search, record table, bundle and MCP tools. Options, evaluation criteria, weights, scores and pairwise answers are written through `comparisons/part_routes.py`; totals, ranks and sensitivity are calculated on each read (`comparisons/matrix.py`) and never stored. A record named as an option or as the source of a criterion is also linked (`services/reference_links.py`), and a later edit of it marks the scores that rest on it. Evaluators score separately through `comparisons/evaluation_routes.py` (below). It is concluded through `comparisons/conclusion_routes.py`, which stores a numbered version (below). There is no screen. The roles `comparison_lead` and `comparison_approver` exist and the Decision roles also carry them (`services/role_links.py`, `docs/modules.md` section 4l51).
 
 ```mermaid
 stateDiagram-v2
@@ -391,6 +391,20 @@ stateDiagram-v2
 ```
 
 A concluded comparison is in force and locked; approval covers everything in it. `project_comparison_settings` and `organization_comparison_settings` hold whether a concluded one counts as approved where a Traceability rule asks for approval (`docs/modules.md` section 4l15), and who moderates. Each setting is taken from the project, else its nearest ancestor, else the organisation, else the default, and a governance profile can lock it.
+
+Each conclusion stores a version (`comparison_versions`, with one `comparison_version_options` row per option), in the same transaction as the move:
+
+```mermaid
+flowchart LR
+    W["Working comparison"] -- "concluded" --> V1["Version 1<br/>content fixed"]
+    V1 -- "approved" --> A["Version 1 with its approval"]
+    A -- "reopened, with a reason" --> W
+    V1 -- "returned, with a reason" --> W
+    W -- "concluded again" --> V2["Version 2"]
+    V1 -. "text copied into a draft,<br/>linked Supports" .-> D["Decision<br/>(its own approval)"]
+```
+
+A version holds the response models of the live comparison, so both are shown the same way (`comparisons/versions.py`, `comparisons/version_reading.py`). Later work never changes its content. Two things remove something from it: the erasure of a record it names, and the removal of an attached file. Names of people and records a reader may not open are resolved when the version is read. Each evaluator's own scores are included only for readers who see them in the comparison, and for nobody while the comparison is sealed again. Creating a Decision copies text once (`comparisons/decision_drafts.py`); no move of a comparison changes a Decision. Approving a Decision shows an advisory when a comparison it rests on is not approved (`docs/modules.md` section 4l53).
 
 With `scoring_mode = independent`, evaluators (users or groups) score separately. The stage is calculated from the comparison and its agreed scores, not stored:
 
@@ -1194,7 +1208,7 @@ Every table, grouped by the model file or module that owns it. The list is gener
 
 <!-- BEGIN GENERATED TABLES: python scripts/generate_table_inventory.py (from backend/) -->
 
-314 tables.
+316 tables.
 
 | Owner | Tables |
 | --- | --- |
@@ -1256,7 +1270,7 @@ Every table, grouped by the model file or module that owns it. The list is gener
 | Core: `user` | `users` |
 | Module: Compliance | `compliance_action_type_definitions`, `compliance_evidence`, `compliance_evidence_files`, `compliance_evidence_revalidations`, `compliance_mapping_relationship_types`, `compliance_org_settings`, `compliance_required_action_assessments`, `compliance_required_actions`, `compliance_requirement_mappings`, `compliance_requirements`, `compliance_review_evidence_links`, `compliance_reviews`, `compliance_standard_default_exclusions`, `compliance_standard_versions`, `compliance_standards`, `project_compliance_requirements`, `project_compliances` |
 | Module: Context & Strategy | `guiding_principle_files`, `guiding_principle_versions`, `guiding_principles`, `open_question_files`, `open_questions`, `pain_point_files`, `pain_point_score_axes`, `pain_point_scores`, `pain_point_submission_settings`, `pain_point_type_definitions`, `pain_points`, `project_pain_point_types`, `project_strategy_types`, `strategies`, `strategy_files`, `strategy_type_definitions`, `strategy_versions` |
-| Module: Decision Management | `comparison_criteria`, `comparison_evaluator_criteria`, `comparison_evaluators`, `comparison_files`, `comparison_option_judgements`, `comparison_options`, `comparison_references`, `comparison_scores`, `comparison_template_criteria`, `comparison_type_definitions`, `comparison_type_templates`, `comparison_weight_judgements`, `decision_files`, `decision_template_definitions`, `decision_type_definitions`, `decisions`, `options_comparisons`, `organization_comparison_settings`, `project_comparison_settings`, `project_comparison_types`, `project_decision_types` |
+| Module: Decision Management | `comparison_criteria`, `comparison_evaluator_criteria`, `comparison_evaluators`, `comparison_files`, `comparison_option_judgements`, `comparison_options`, `comparison_references`, `comparison_scores`, `comparison_template_criteria`, `comparison_type_definitions`, `comparison_type_templates`, `comparison_version_options`, `comparison_versions`, `comparison_weight_judgements`, `decision_files`, `decision_template_definitions`, `decision_type_definitions`, `decisions`, `options_comparisons`, `organization_comparison_settings`, `project_comparison_settings`, `project_comparison_types`, `project_decision_types` |
 | Module: Product Feedback | `enhancement_request_files`, `enhancement_request_informed`, `enhancement_request_merges`, `enhancement_request_requester_channel`, `enhancement_request_version_scores`, `enhancement_request_versions`, `enhancement_requests`, `project_feedback_settings`, `project_request_channels`, `request_channel_definitions` |
 | Module: Risk Management | `project_risk_types`, `risk_files`, `risk_reviews`, `risk_treatment_assessments`, `risk_type_definitions`, `risk_versions`, `risks` |
 | Module: Stakeholders & Personas | `engagement_anonymous_participants`, `engagement_facilitators`, `engagement_files`, `engagement_prompts`, `engagements`, `persona_files`, `persona_type_definitions`, `persona_versions`, `personas`, `project_persona_types`, `project_persona_visibility`, `project_persona_weights`, `project_stakeholder_types`, `project_stakeholder_visibility`, `research_findings`, `stakeholder_files`, `stakeholder_group_members`, `stakeholder_groups`, `stakeholder_need_files`, `stakeholder_need_versions`, `stakeholder_needs`, `stakeholder_type_definitions`, `stakeholder_versions`, `stakeholders` |

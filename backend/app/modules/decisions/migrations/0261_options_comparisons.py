@@ -5,12 +5,14 @@ Revises: 0260
 Create Date: 2026-12-31
 
 Adds the tables of an options comparison (`modules.decisions.comparisons.models`): the record, its types and their
-templates, the organisation's and the project's settings, options, criteria, scores, pairwise judgements, evaluators, and
-the records and files its parts name. Existing Decisions are untouched. Every existing organisation receives the default comparison types, because a
-comparison needs a type and the part is switched on with Decisions. Guarded so a database built from the current models
-passes.
+templates, the organisation's and the project's settings, options, criteria, scores, pairwise judgements, evaluators, the
+records and files its parts name, and its concluded versions. Existing Decisions are untouched. Every existing organisation
+receives the default comparison types, because a comparison needs a type and the part is switched on with Decisions. The link
+type "Supports" may also run from a comparison and to a Decision, in every organisation whose restrictions are still those it
+was created with. Guarded so a database built from the current models passes.
 """
 
+import json
 from collections.abc import Sequence
 
 from sqlalchemy import text
@@ -394,6 +396,51 @@ _STATEMENTS = (
     """,
     "CREATE INDEX IF NOT EXISTS ix_comparison_references_link_id ON comparison_references (link_id)",
     "CREATE INDEX IF NOT EXISTS ix_comparison_references_record ON comparison_references (record_type, record_id)",
+    """
+    CREATE TABLE IF NOT EXISTS comparison_versions (
+        comparison_id UUID NOT NULL,
+        version_number INTEGER NOT NULL,
+        content JSONB NOT NULL,
+        concluded_at TIMESTAMPTZ NOT NULL,
+        concluded_by_id UUID,
+        approved_at TIMESTAMPTZ,
+        approved_by_id UUID,
+        approval_comment TEXT,
+        is_self_approved BOOLEAN NOT NULL,
+        ended_as VARCHAR(20),
+        ended_at TIMESTAMPTZ,
+        ended_by_id UUID,
+        ended_reason TEXT,
+        named_record_ids UUID[] NOT NULL,
+        id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (id),
+        CONSTRAINT uq_comparison_versions_number UNIQUE (comparison_id, version_number),
+        CONSTRAINT ck_comparison_versions_end CHECK ((ended_as IS NULL) = (ended_at IS NULL)),
+        FOREIGN KEY (comparison_id) REFERENCES options_comparisons (id) ON DELETE CASCADE,
+        FOREIGN KEY (concluded_by_id) REFERENCES users (id),
+        FOREIGN KEY (approved_by_id) REFERENCES users (id),
+        FOREIGN KEY (ended_by_id) REFERENCES users (id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_comparison_versions_named_record_ids ON comparison_versions USING gin (named_record_ids)",
+    """
+    CREATE TABLE IF NOT EXISTS comparison_version_options (
+        version_id UUID NOT NULL,
+        option_id UUID NOT NULL,
+        label VARCHAR(500) NOT NULL,
+        position INTEGER NOT NULL,
+        place INTEGER NOT NULL,
+        is_recommended BOOLEAN NOT NULL,
+        content JSONB NOT NULL,
+        named_record_ids UUID[] NOT NULL,
+        id UUID NOT NULL,
+        PRIMARY KEY (id),
+        FOREIGN KEY (version_id) REFERENCES comparison_versions (id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS ix_comparison_version_options_version_id ON comparison_version_options (version_id, position)",
 )
 
 #: The new tables, each after those it refers to.
@@ -414,12 +461,36 @@ _TABLES = (
     "comparison_scores",
     "comparison_weight_judgements",
     "comparison_references",
+    "comparison_versions",
+    "comparison_version_options",
 )
 
 
 #: The comparison types every organisation starts with, in order.
 _DEFAULT_TYPES = ("Solution selection", "Architecture", "Product selection", "Tender evaluation", "Prioritisation")
 _TYPE_KIND = "comparison_type"
+
+#: The restrictions "Supports" is created with, without and with options comparisons: `(source types, target types)`.
+_SUPPORTS_BEFORE = (["decision", "guiding_principle"], ["strategy"])
+_SUPPORTS_AFTER = ([*_SUPPORTS_BEFORE[0], "options_comparison"], [*_SUPPORTS_BEFORE[1], "decision"])
+
+
+def _restrict_supports(held: tuple[list[str], list[str]], wanted: tuple[list[str], list[str]]) -> None:
+    """Changes the restrictions of every organisation's "Supports" from `held` to `wanted`. One an administrator has changed is
+    left as it is; the order of the names does not matter."""
+    op.get_bind().execute(
+        text(
+            "UPDATE requirement_link_type_definitions "
+            "SET allowed_source_types = CAST(:new_sources AS jsonb), allowed_target_types = CAST(:new_targets AS jsonb) "
+            "WHERE project_id IS NULL AND forward_name = 'Supports' "
+            "AND allowed_source_types @> CAST(:sources AS jsonb) AND allowed_source_types <@ CAST(:sources AS jsonb) "
+            "AND allowed_target_types @> CAST(:targets AS jsonb) AND allowed_target_types <@ CAST(:targets AS jsonb)"
+        ),
+        {
+            "sources": json.dumps(held[0]), "targets": json.dumps(held[1]),
+            "new_sources": json.dumps(wanted[0]), "new_targets": json.dumps(wanted[1]),
+        },
+    )
 
 
 def upgrade() -> None:
@@ -434,10 +505,12 @@ def upgrade() -> None:
             ),
             {"name": name, "order": order},
         )
+    _restrict_supports(_SUPPORTS_BEFORE, _SUPPORTS_AFTER)
 
 
 def downgrade() -> None:
-    """Removes the tables, everything stored in them and the types projects hid."""
+    """Removes the tables, everything stored in them and the types projects hid, and restores the restrictions of "Supports"."""
+    _restrict_supports(_SUPPORTS_AFTER, _SUPPORTS_BEFORE)
     op.get_bind().execute(
         text("DELETE FROM project_definition_suppressions WHERE definition_kind = :kind"), {"kind": _TYPE_KIND},
     )

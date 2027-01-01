@@ -16,6 +16,7 @@ import enum
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -70,6 +71,8 @@ COMPARISON_ARTEFACT_TYPE = "options_comparison"
 COMPARISON_LEAD_ROLE = "comparison_lead"
 EVALUATES_LINK_TYPE_FORWARD_NAME = "Evaluates"
 USES_AS_CRITERION_LINK_TYPE_FORWARD_NAME = "Uses as a criterion"
+#: From an options comparison to the Decision it is the evidence for, and from a Decision to a strategy.
+SUPPORTS_LINK_TYPE_FORWARD_NAME = "Supports"
 COMPARISON_MANAGE_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.MANAGE.value)
 COMPARISON_LINK_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.LINK.value)
 COMPARISON_APPROVE_PERMISSION = encode_permission(COMPARISON_ARTEFACT_TYPE, PermissionLevel.APPROVE_BASELINE.value)
@@ -354,13 +357,14 @@ SUPERSEDES_LINK_TYPE_REVERSE_NAME = "Is superseded by"
 
 def _transition_status(
     db: Session, decision: Decision, new_status: DecisionStatus, actor_id: uuid.UUID, *,
-    action: str, comment: str | None = None, via_mcp: bool = False,
+    action: str, comment: str | None = None, via_mcp: bool = False, advisories: Sequence[str] = (),
 ) -> Decision:
     """Validates and applies a `Decision.status` transition, then records it
     via `services.audit.log_event` (not committed).
 
     `via_mcp` adds `"via": "mcp"` to the logged `detail`; only
-    `approve_decision`/`reject_decision` pass it.
+    `approve_decision`/`reject_decision` pass it. `advisories` are the
+    codes of what the approver was told (`services.approval_advisories`).
 
     Raises:
         ValueError: if `new_status` isn't reachable from `decision.status`
@@ -370,11 +374,13 @@ def _transition_status(
         db, decision.project_id, DECISION_ARTEFACT_TYPE, decision.status.value, new_status.value, record_id=decision.id,
     )
     decision.status = new_status
-    detail = {}
+    detail: dict[str, Any] = {}
     if comment:
         detail["comment"] = comment
     if via_mcp:
         detail["via"] = "mcp"
+    if advisories:
+        detail["advisories"] = sorted(set(advisories))
     log_event(
         db, entity_type=DECISION_ARTEFACT_TYPE, entity_id=decision.id, action=action,
         actor_id=actor_id, project_id=decision.project_id,
@@ -428,14 +434,16 @@ def reject_decision(
 
 def approve_decision(
     db: Session, decision: Decision, actor_id: uuid.UUID, *, comment: str | None = None, via_mcp: bool = False,
+    advisories: Sequence[str] = (),
 ) -> Decision:
     """`UNDER_REVIEW` -> `APPROVED`. Also flips any predecessor Decision
     this one already supersedes (a `create_supersession` link created
     before this approval) to `WITHDRAWN` (Superseded) —
-    see `_supersede_predecessors`. `via_mcp` — see `_transition_status`'s
+    see `_supersede_predecessors`. `via_mcp`, `advisories` — see `_transition_status`'s
     own docstring."""
     _transition_status(
         db, decision, DecisionStatus.APPROVED, actor_id, action="approved", comment=comment, via_mcp=via_mcp,
+        advisories=advisories,
     )
     _supersede_predecessors(db, decision, actor_id)
     return decision
@@ -767,9 +775,10 @@ LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
         allowed_source_types=(DECISION_ARTEFACT_TYPE,), allowed_target_types=("open_question",),
     ),
     LinkTypeSeed(
-        "Supports", "Is supported by", LinkFlow.FORWARD_IS_UPSTREAM,
+        SUPPORTS_LINK_TYPE_FORWARD_NAME, "Is supported by", LinkFlow.FORWARD_IS_UPSTREAM,
         nesting_scope=LinkNestingScope.UPSTREAM_IN_ANCESTOR,
-        allowed_source_types=(DECISION_ARTEFACT_TYPE,), allowed_target_types=("strategy",),
+        allowed_source_types=(DECISION_ARTEFACT_TYPE, COMPARISON_ARTEFACT_TYPE),
+        allowed_target_types=("strategy", DECISION_ARTEFACT_TYPE),
     ),
     LinkTypeSeed(
         "Guided by", "Guides", LinkFlow.FORWARD_IS_UPSTREAM,

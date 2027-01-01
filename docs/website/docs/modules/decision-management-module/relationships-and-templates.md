@@ -41,7 +41,7 @@ These link types are available when the module that owns the other record is on 
 | --- | --- |
 | **Addresses** | A Pain Point or a Risk |
 | **Resolves** | An Open Question |
-| **Supports** | A Strategy |
+| **Supports** | A Strategy or another Decision |
 | **Guided by** | A Guiding Principle |
 | **Constrained by** | A compliance assessment of a requirement of a standard |
 

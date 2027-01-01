@@ -197,7 +197,28 @@ def moderation_page(
         if show == "all" or ((str(option.id), str(criterion.id)) in marked if show == "marked"
                              else (str(option.id), str(criterion.id)) not in grid.agreed)
     ]
-    shown = cells[offset:offset + limit]
+    return ModerationPage(
+        row_version=comparison.row_version, scoring_stage=grid.stage, shows_individual=reader.reads_individual,
+        spread_threshold=comparison.spread_threshold, cell_count=len(grid.options) * len(grid.criteria), unagreed_cells=grid.unagreed,
+        marked_cells=len(marked), total_count=len(cells),
+        items=moderation_cells(db, project, comparison, reader, Names(db, project, user.id), grid, cells[offset:offset + limit]),
+    )
+
+
+def moderation_cells(
+    db: Session, project: Project, comparison: OptionsComparison, reader: Reader, names: Names, grid: matrix.Matrix,
+    shown: list[tuple[matrix.OptionRow, ComparisonCriterion]],
+) -> list[ModerationCell]:
+    """Cells with what the evaluators gave and what was agreed.
+
+    Args:
+        db: Active session (read only).
+        project / comparison: The comparison, whose scores are open, and its project.
+        reader: The reader's place in the scoring.
+        names: The reader's view of the evidence.
+        grid: The comparison's matrix.
+        shown: The cells, in the order to return them.
+    """
     pairs = [(option.id, criterion.id) for option, criterion in shown]
     recorded = {
         (s.option_id, s.criterion_id): s for s in db.scalars(  # query-order-ok: a map
@@ -206,7 +227,7 @@ def moderation_page(
             )
         )
     } if pairs else {}
-    values = _values(db, project, comparison, reader, user, grid, shown) if reader.reads_individual and shown else {}
+    values = _values(db, project, comparison, reader, names, grid, shown) if reader.reads_individual and shown else {}
 
     items: list[ModerationCell] = []
     for option, criterion in shown:
@@ -227,15 +248,11 @@ def moderation_page(
             proposed_score=proposal.score if proposal else None, proposed_result=proposal.result if proposal else None,
             proposed_rationale=proposal.rationale if proposal else None, values=values.get((option.id, criterion.id), []),
         ))
-    return ModerationPage(
-        row_version=comparison.row_version, scoring_stage=grid.stage, shows_individual=reader.reads_individual,
-        spread_threshold=comparison.spread_threshold, cell_count=len(grid.options) * len(grid.criteria), unagreed_cells=grid.unagreed,
-        marked_cells=len(marked), total_count=len(cells), items=items,
-    )
+    return items
 
 
 def _values(
-    db: Session, project: Project, comparison: OptionsComparison, reader: Reader, user: User, grid: matrix.Matrix,
+    db: Session, project: Project, comparison: OptionsComparison, reader: Reader, names: Names, grid: matrix.Matrix,
     shown: list[tuple[matrix.OptionRow, ComparisonCriterion]],
 ) -> dict[tuple[uuid.UUID, uuid.UUID], list[EvaluatorValueOut]]:
     """What each evaluator gave the cells of a page, in the evaluators' order."""
@@ -247,7 +264,7 @@ def _values(
             reader.readable(ComparisonScore),
         ))
     } if pairs else {}
-    evidence = read(db, project, comparison, Names(db, project, user.id), Role.EVIDENCE, [s.id for s in scores.values()])
+    evidence = read(db, project, comparison, names, Role.EVIDENCE, [s.id for s in scores.values()])
     in_pairs = {c.id for _, c in shown if matrix.scored_in_pairs(c)}
     keys = [str(option.id) for option in grid.options]
     derived = _derived(db, comparison, reader, [e.id for e in rows], in_pairs, keys)

@@ -1,7 +1,7 @@
 """
 Module: modules.decisions.comparisons.enums
 
-The lifecycle states of an options comparison and who may moderate one. The value sets of its scoring are core
+The lifecycle states of an options comparison, who may moderate one, and how a concluded version ends. The value sets of its scoring are core
 (`models.assessment`).
 """
 
@@ -35,3 +35,13 @@ class ModerationBy(str, enum.Enum):
 
     EDITORS = "editors"
     MODERATOR = "moderator"
+
+
+class VersionEnd(str, enum.Enum):
+    """Why a concluded version is no longer the comparison's present conclusion.
+
+    `RETURNED`: an approver did not accept it. `REOPENED`: an editor reopened the comparison because something changed.
+    """
+
+    RETURNED = "returned"
+    REOPENED = "reopened"

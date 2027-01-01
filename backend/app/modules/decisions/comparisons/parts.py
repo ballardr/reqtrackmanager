@@ -268,6 +268,14 @@ def options_by_id(db: Session, comparison_id: uuid.UUID, ids: Collection[uuid.UU
 # --- ceilings and scoring state ---------------------------------------------------------------------------------------
 
 
+def recommended_options(db: Session, comparison_id: uuid.UUID) -> list[ComparisonOption]:
+    """The options the comparison recommends, in their own order."""
+    return list(db.scalars(
+        select(ComparisonOption).where(ComparisonOption.comparison_id == comparison_id, ComparisonOption.is_recommended.is_(True))
+        .order_by(ComparisonOption.position, ComparisonOption.id)
+    ))
+
+
 def _check_pairs(count: int, what: str) -> None:
     ceiling = get_settings().pairwise_max_items
     if count > ceiling:
