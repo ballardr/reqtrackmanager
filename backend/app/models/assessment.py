@@ -192,6 +192,17 @@ class ValueBasisMixin:
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class CriterionImportanceMixin(ValueBasisMixin):
+    """The basis of a criterion's importance: its weight, or that it is mandatory. A weighted criterion whose weight nobody has
+    given has the basis `ENTERED` and no `recorded_at`.
+
+    Attributes:
+        importance_rationale: Why, in Markdown.
+    """
+
+    importance_rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
 class ReassessmentMixin:
     """A value that rests on a record.
 

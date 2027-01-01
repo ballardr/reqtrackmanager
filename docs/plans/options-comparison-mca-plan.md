@@ -8,7 +8,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 
 ## Status / Resume Here
 
-6 / 17 phases complete. Phase 6 is next.
+7 / 17 phases complete. Phase 7 is next.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -18,7 +18,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 | 3 | Comparison record API: lifecycle, codes, types, links, search, record table, copy, audit | [x] Complete (2026-12-31) |
 | 4 | Options, evaluation criteria, weights, scores, ranking and sensitivity API | [x] Complete (2026-12-31) |
 | 5 | Independent scoring: evaluators, sealed scores, moderation, agreed scores | [x] Complete (2027-01-01) |
-| 6 | AI-assisted judging: basis of each value, proposals and confirmation, judging questions | [ ] |
+| 6 | AI-assisted judging: basis of each value, proposals and confirmation, judging questions | [x] Complete (2027-01-01) |
 | 7 | Conclusion and approval: recommended options, optional approval, creating and linking the Decision, starting from other records | [ ] |
 | 8 | Type templates | [ ] |
 | 9 | Frontend: list, record page, forms, types and settings | [ ] |
@@ -223,7 +223,7 @@ flowchart LR
 - **Judgements** use the standard nine-point scale with words ("Equal", "Moderately more", "Strongly more", "Very strongly more", "Extremely more", and the steps between). Weights are the logarithmic least-squares solution, which equals the normalised geometric means of the rows when every pair is judged and also works on a partial set.
 - **Consistency.** The judgements that conflict most with the result are named, with a suggestion to review them. A complete set of up to 15 items also shows the consistency ratio, with 0.10 as the usual limit; the published reference values stop there, so larger and partial sets show the conflicts only. It never blocks saving, since a person may have a reason.
 - **Not every pair needs judging.** A result is given once the judgements connect every item (at least *n* − 1 of them), labelled "Estimated from 24 of 105 pairs". Fewer judgements mean a less certain order, so neighbours whose order could change with one more answer are marked "Close". Until the items are connected there are no weights and the screen says which items are missing.
-- **Judging questions.** The engine chooses the next most useful pair: first those that connect the items, neighbours in the provisional order before distant ones, then the pairs marked "Close" or in conflict. A person answers in the browser, or an AI client asks them (section 3.5), and may stop at any time after the items are connected.
+- **Judging questions.** The engine chooses the next most useful pair: first those that connect the items, neighbours in the provisional order before distant ones, then the pairs marked "Close" or in conflict. It uses people's answers only, never an AI's proposals. A person answers in the browser, or an AI client asks them (section 3.5), and may stop at any time after the items are connected.
 - **Size:** a server safety ceiling as in section 3.2, by default 200 items in one pairwise set, because the calculation grows with the cube of the number of items.
 - **Options scored pairwise.** Each option's derived value is divided by the best one's, so the best option under that criterion gets the full score and the result combines with criteria scored on the scale in the same weighted sum. The two kinds may be mixed in one comparison. An added option needs only enough judgements to connect it.
 - **Independent scoring:** for a criterion scored pairwise each evaluator judges the pairs, the judgements are sealed like scores, and moderation compares the derived scores. The criteria weights are one agreed set.
@@ -260,6 +260,8 @@ sequenceDiagram
 - **Proposed or answered.** Every score, weight and judgement recorded through MCP states its basis: `proposed` (the AI's own view) or `answered` (a person's answer that the AI relayed). They are shown as "Proposed by AI" and "Answered through AI", with the token's owner and time. The server knows that a call came through MCP and sets `proposed` when the basis is missing; it cannot verify that a person gave the answer, and the help text says so.
 - **Proposals are provisional.** They count in a result labelled "Provisional: 14 values proposed by AI", and a person confirms, changes or removes them in the browser, singly or together. Concluding with unconfirmed proposals is a warning.
 - **A proposal needs a rationale**, and names the records it rests on where there are any.
+- **A proposal never replaces a person's judgement** (**Decided by: User**). It fills an empty value or replaces an earlier unconfirmed proposal. To change a person's value the AI asks, and records the answer as `answered`.
+- **The importance of a criterion an AI adds is a proposal too** (**Decided by: User**): its weight, or that it is mandatory, needs a rationale and is counted until a person confirms it.
 - **Questions do not reveal the AI's proposal** or the present order, since either would steer the answer. The difference is shown afterwards.
 - **Several people:** an AI interviewing a group records the agreed answer. For independent scores each evaluator uses their own token, and a proposal never counts as an evaluator's score until that evaluator confirms it.
 - **Conclusion:** an AI may draft it; the existing audit "via MCP" mark applies.
@@ -362,6 +364,11 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 ### Phase 6 — AI-assisted judging
 - **Why:** the User's team worked this way: an AI drafted, then asked. **Risk:** an AI's view read as a person's judgement; answers steered by the question. **Outcome:** basis (`proposed` / `answered` / entered in the browser) on every score, weight and judgement; confirmation; the next question and the recording of its answer.
 - **Tests:** missing basis over MCP stored as proposed; a proposal without a rationale refused; provisional label and count; confirm singly and together; a proposal never counted as an evaluator's score; a question response contains neither the proposal nor the present order.
+- **Close-out (2027-01-01).** Built; decisions, the access review, accepted limits and checks are in `docs/decisions.md`, "Options comparison: AI-assisted judging". For the next phases:
+  - **Phase 7:** the warning for unconfirmed values reads `proposed_values` of the ranking. Proposals cannot be confirmed once a comparison is concluded.
+  - **Phases 9 and 10:** `GET .../proposals` is the review list; confirm and discard send back its `recorded_until`, with `ids` for single values. Send only the weights a person changed, because giving a proposed value again confirms it. The moderation view shows `proposed_score` beside the mean. The question routes serve judging in the browser.
+  - **Phase 11:** the basis, rationale and confirmation are in the bundle. The report lists unconfirmed proposals from `proposals.page`.
+  - **Phase 12:** tools for the next question, for recording an answer (the judgement `PUT` with `basis: answered`), and for listing and discarding proposals. Confirming gets no tool. `replaced_proposals` in the answer's response is where the AI shows how its view differed. Say in the guidance that the basis is the AI's own statement.
 
 ### Phase 7 — Conclusion, approval and Decision
 - **Why:** the comparison exists to support a choice. **Risk:** a ranking read as a decision; an approval bypassed; an approved result changed afterwards. **Outcome:** conclude endpoint with recommended options and reason; approve and return; numbered versions; warnings for incomplete, stale, unconfirmed and unagreed values; create or link a Decision; the advisory.

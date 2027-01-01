@@ -29651,3 +29651,56 @@ Accepted limits:
 | Traceability, scaling shapes, the performance dataset, record tables, search, project bundle and the independent scoring tests again | 1,241 passed |
 | `mypy`, `ruff`, comment style, document links, Mermaid, query order, formal wording, governed records, interface coverage | No findings. The settings fields that have no screen yet are listed in the interface coverage report |
 | Full backend, Storybook and Playwright suites | Not run; they belong to the local CI review |
+
+## Options comparison: AI-assisted judging (2027-01-01)
+
+An AI client can draft scores, weights and criteria, and ask people questions. Every value says whose judgement it is, and what the AI proposed is provisional until a person settles it. The product calls no AI model. It has an API and no screen or MCP tool yet.
+
+```mermaid
+flowchart LR
+    AI["AI client<br/>(MCP channel)"] -- "proposes, with a rationale" --> P["Proposed value<br/>provisional"]
+    AI -- "asks the next question" --> H["Person"]
+    H -- "answer, relayed as answered" --> J["Person's judgement"]
+    H -- "enters in the application" --> J
+    P -- "confirmed by a person" --> J
+    P -- discarded --> N["No value"]
+```
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| A proposal fills an empty value or replaces an earlier unconfirmed proposal. Over a value that a person entered, answered or confirmed it is refused; the AI asks and records the answer as `answered` | A person's judgement must not be lost to an AI's view unnoticed | User |
+| The importance of a criterion that an AI adds (its weight, or that it is mandatory) is a proposal with a rationale, and is counted until confirmed | A mandatory criterion rules options out, so it affects the result more than a score does | User |
+| A weight that nobody gave has no basis, and an AI may propose one. A person who leaves the starting weight has stated nothing; an AI that does so has chosen it | The starting weight is a default, not a judgement | Agent |
+| A proposal that repeats a person's value unchanged is accepted and changes nothing | A client may send back what it read | Agent |
+| A person who gives the value that was proposed has settled it | It is now their judgement | Agent |
+| A reworded proposal is a new one, and a confirmation quotes the time of the latest proposal the person read | Nobody confirms something they have not seen. An evaluator's work must not change the comparison's version, so the version cannot serve | Agent |
+| Only a person in the application confirms, and only such a person clears the reassessment mark. An AI client may discard proposals | An AI that confirms its own view defeats the label. Discarding removes only what an AI proposed | Agent |
+| Confirming clears the reassessment mark. Clearing the mark leaves a proposal a proposal | Who confirms a proposal has just reviewed it; who clears a mark has only checked that the evidence still supports it | Agent |
+| The importance of a criterion is confirmed or changed, and not discarded | Every criterion has one | Agent |
+| With independent scoring, a proposed score counts for nothing until its evaluator confirms it, and a proposed agreed score leaves the mean in use. Submitting needs every value given or confirmed | The mean is of people's scores | Agent |
+| Proposed pairwise answers never delete scores that a person agreed | The same rule as for a single value | Agent |
+| Weights that rest on a proposed pairwise answer stay proposed when the weighting method changes or the comparison is copied | Changing the method is not a confirmation | Agent |
+| A question is chosen from people's answers only, names the two items in their listed order, and discloses neither a proposal, the present order nor the reason for the choice. The response to an answer shows the proposal it replaced | Each would influence the answer. The difference is useful afterwards | Agent |
+| Nothing is confirmed after the comparison is concluded; it is reopened first | A conclusion is locked | Agent |
+| A project bundle and a template keep the basis, the rationale and the confirmation | A proposal must not become a person's judgement by being moved | Agent |
+
+**Access review.** Identified: an AI confirming its own proposal; a proposal stored as a person's value or written over one; a person confirming a value that changed after they read it; someone without the right confirming; a proposal of an evaluator visible while the scores are sealed; a question or a refusal that discloses that someone scored; a rationale in the audit trail. Each has a test in `test_comparison_judging.py` or `test_comparison_evaluators.py`, whose comparison of every response while sealed now includes an evaluator's AI proposal. Audit events state counts, values and `via: mcp`, and no rationale.
+
+Accepted limits:
+
+- The channel is stated by the client. A program that uses a token without the MCP server is recorded as its owner, as everywhere in the product.
+- The server cannot verify that a person gave an answer recorded as `answered`.
+- An AI client may still change or delete options and criteria, with the scores under them, under the rights of the token's owner. The request must say that scores are discarded, and the event is marked `via: mcp`.
+
+**Performance.** Proposing, listing, confirming, the next question and the ranking run no more statements for 6 options and 5 criteria than for 2 and 2. A test holds this.
+
+**Database.** Migration 0261 has not been released and is edited in place: `comparison_criteria` gains `importance_rationale`. A local database already at 0261 must be reset or downgraded first.
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| Migration 0261 up, down and up on a temporary database, then `alembic check` | Pass, no drift |
+| Decision Management and 36 registry-wide test files | 953 passed, 1 failed: the table count in the solution architecture was one short since the previous change. Regenerated and passing |
+| `mypy`, `ruff`, comment style, document links, Mermaid, query order, formal wording, governed records, interface coverage | No findings. Settings fields and routes that have no screen yet are listed in the interface coverage report |
+| Full backend, Storybook and Playwright suites | Not run; they belong to the local CI review |

@@ -238,7 +238,8 @@ def export_parts(
             "label": criterion.label, "description": criterion.description, "kind": criterion.kind.value,
             "score_method": criterion.score_method.value, "weight": _text(criterion.weight),
             "importance_rank": criterion.importance_rank, "lowest_meaning": criterion.lowest_meaning,
-            "highest_meaning": criterion.highest_meaning, "sources": references.of(criterion.id), **basis(criterion),
+            "highest_meaning": criterion.highest_meaning, "sources": references.of(criterion.id),
+            "importance_rationale": criterion.importance_rationale, **basis(criterion),
         }, criterion.id)
     given: dict[uuid.UUID, dict[str, list[dict[str, Any]]]] = {}
     for evaluator in evaluators:
@@ -283,8 +284,9 @@ def export_parts(
 
 def reset_parts(entry: dict[str, Any]) -> None:
     """Takes out of a comparison's entry what belongs to the template's own history: which options were recommended, the marks
-    for reassessment, who recorded and confirmed each value, and every score of an independent scoring. Its evaluators stay, with
-    nothing submitted; those of a comparison that is scored directly are history and go."""
+    for reassessment, who recorded and confirmed each value (that a proposal was confirmed stays), and every score of an
+    independent scoring. Its evaluators stay, with nothing submitted; those of a comparison that is scored directly are history
+    and go."""
     entry.pop(WITHHELD, None)
     independent = entry.get("scoring_mode") == ScoringMode.INDEPENDENT.value
     if independent:
@@ -297,7 +299,7 @@ def reset_parts(entry: dict[str, Any]) -> None:
         option.pop("is_recommended", None)
     for key in (CRITERIA, SCORES, WEIGHT_JUDGEMENTS, OPTION_JUDGEMENTS):
         for value in entry.get(key) or []:
-            for name in ("needs_reassessment_since", "recorded_by_email", "recorded_at", "confirmed_by_email", "confirmed_at"):
+            for name in ("needs_reassessment_since", "recorded_by_email", "recorded_at", "confirmed_by_email"):
                 value.pop(name, None)
 
 
@@ -449,6 +451,7 @@ class PartImport:
             weight=weight if weight is not None and 0 <= weight < _LARGEST_WEIGHT else Decimal(1),
             importance_rank=rank if isinstance(rank, int) and 1 <= rank <= 10_000 else None, position=place,
             lowest_meaning=_short(entry.get("lowest_meaning"), 500), highest_meaning=_short(entry.get("highest_meaning"), 500),
+            importance_rationale=entry.get("importance_rationale") or None,
             **self._basis(entry, context),
         )
 

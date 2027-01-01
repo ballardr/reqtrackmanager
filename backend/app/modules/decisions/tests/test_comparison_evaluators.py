@@ -157,6 +157,9 @@ def test_while_sealed_nobody_else_learns_that_or_what_an_evaluator_scored(world)
     world.ok(world.call("PUT", record, f"/evaluators/{evaluators[0]}/criteria/{pairs}/judgements", {
         "judgements": [{"preferred_id": options[0], "other_id": options[1], "strength": 7, "rationale": SECRET_REASON}],
     }, token=first[1]))
+    world.ok(world.ai("PUT", record, f"/evaluators/{evaluators[0]}/scores", {"scores": [
+        {"option_id": options[1], "criterion_id": criteria[0], "score": SECRET_SCORE, "rationale": SECRET_REASON},
+    ]}, token=first[1]))
     after = everything()
     for path in (f"orgs/{world.org['id']}/audit-log", f"orgs/{world.org['id']}/audit-log/export", f"projects/{world.project['id']}/changes",
                  f"projects/{world.project['id']}/changes/export", f"orgs/{world.org['id']}/export"):
@@ -164,11 +167,13 @@ def test_while_sealed_nobody_else_learns_that_or_what_an_evaluator_scored(world)
         assert resp.status_code == 200 and SECRET_REASON not in resp.text and str(SECRET_SCORE) not in resp.text, path
     assert [key for key in before if before[key] != after[key]] == []
 
-    for path in (f"/evaluators/{evaluators[0]}/scores", f"/evaluators/{evaluators[0]}/criteria/{pairs}/judgements"):
+    mine = f"/evaluators/{evaluators[0]}"
+    for path in (f"{mine}/scores", f"{mine}/criteria/{pairs}/judgements", f"{mine}/criteria/{pairs}/judgements/question", f"{mine}/proposals"):
         assert {world.call("GET", record, path, token=token).status_code for token in others.values()} == {403}
     assert {world.call("GET", record, "/moderation", token=token).status_code for token in others.values()} == {409}
     entered = [e for e in world.events(record) if e.action == "evaluator_scores_entered"]
-    assert [e.detail for e in entered] == [{"evaluator": {"type": "user", "id": first[0]}}] * 2
+    by = {"evaluator": {"type": "user", "id": first[0]}}
+    assert [e.detail for e in entered] == [by, by, {**by, "via": "mcp"}]
     own = world.read(record, f"/evaluators/{evaluators[0]}/scores", token=first[1])
     assert float(own["items"][0]["cells"][0]["score"]) == SECRET_SCORE and own["is_editable"]
     assert own["items"][0]["cells"][0]["evidence"][0]["record_id"] == evidence["id"]
@@ -717,7 +722,9 @@ def test_a_larger_panel_and_matrix_cost_no_more_statements(world):
             world.ok(world.call("PUT", record, f"/evaluators/{evaluator}/criteria/{look}/judgements", answers, token=token))
         world.ok(world.open(record, "Measured"))
         found = {}
-        for path in ("/evaluators", "/moderation", "/ranking", "/options", "/scores", f"/evaluators/{evaluators[0]}/scores"):
+        for path in (
+            "/evaluators", "/moderation", "/ranking", "/options", "/scores", f"/evaluators/{evaluators[0]}/scores", "/proposals",
+        ):
             with statements() as seen:
                 world.read(record, path)
             found[path.split("/")[-1] + str(path.count("/"))] = len(seen)

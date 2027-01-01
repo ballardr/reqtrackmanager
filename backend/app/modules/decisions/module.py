@@ -250,6 +250,7 @@ _ACTIVITY_ACTION_KINDS = dict.fromkeys(
         "scores_changed", "option_judgements_changed", "scores_confirmed", "needs_reassessment", "named_record_deleted",
         "evaluators_added", "evaluator_changed", "evaluator_removed", "evaluator_withdrawn", "evaluator_reinstated",
         "evaluator_scores_entered", "scores_submitted", "submission_withdrawn", "scoring_opened", "scoring_reopened",
+        "proposals_confirmed", "proposals_discarded",
     ),
     "edited",
 )

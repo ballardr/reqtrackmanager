@@ -20,12 +20,14 @@ from app.services.assessment import (
     basis_of,
     is_provisional,
     pairwise_scores,
+    proposal_refusal,
     rank_items,
     rank_order_weights,
     readable_scores,
     scores_sealed,
     summarise,
     unanimous_result,
+    unconfirmed,
     weight_shares,
 )
 
@@ -167,6 +169,19 @@ def test_a_proposal_is_provisional_until_confirmed():
     assert is_provisional(ValueBasis.PROPOSED, None)
     assert not is_provisional(ValueBasis.PROPOSED, datetime.now(UTC))
     assert not is_provisional(ValueBasis.ANSWERED, None)
+
+
+def test_a_proposal_gives_a_reason_and_never_replaces_a_persons_judgement():
+    assert proposal_refusal(rationale="Two benchmarks", holds_judgement=False) is None
+    for blank in (None, "", "  \n"):
+        assert "needs a rationale" in (proposal_refusal(rationale=blank, holds_judgement=False) or "")
+    for rationale in (None, "Two benchmarks"):
+        assert "a person's judgement" in (proposal_refusal(rationale=rationale, holds_judgement=True) or "")
+
+
+def test_the_condition_for_unconfirmed_values_is_the_same_rule():
+    said = str(unconfirmed(ComparisonScore).compile(dialect=postgresql.dialect()))
+    assert "comparison_scores.basis = " in said and "comparison_scores.confirmed_at IS NULL" in said
 
 
 def test_the_largest_assessment_is_calculated_in_reasonable_time():

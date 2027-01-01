@@ -409,6 +409,24 @@ stateDiagram-v2
 
 While sealed, an evaluator reads only their own scores, and nobody reads a total, a mean or a missing count. Once open, moderators, evaluators and editors read every evaluator's scores and rationale; other readers get the agreed scores, the mean and the spread. The ranking uses the mean of a cell with no agreed value and is provisional until every cell has one.
 
+Every score, weight and pairwise answer, and the fact that a criterion is mandatory, records whose judgement it is. The product calls no AI model: an AI client works through the MCP channel with a person's rights (`comparisons/judging.py`, `comparisons/proposals.py`).
+
+```mermaid
+stateDiagram-v2
+    state "No value" as none
+    state "Proposed by AI (provisional)" as proposed
+    state "A person's judgement" as judged
+    [*] --> none
+    none --> proposed: an AI client proposes, with a rationale
+    none --> judged: entered, or answered through an AI client
+    proposed --> proposed: proposed again
+    proposed --> judged: confirmed, entered or answered
+    proposed --> none: discarded
+    judged --> judged: entered or answered again
+```
+
+An AI client cannot replace a person's judgement with its own view and cannot confirm. Proposals count in a provisional result where scores are entered directly; with independent scoring a proposed score, of an evaluator or agreed, counts for nothing until it is confirmed.
+
 ```mermaid
 erDiagram
     ORGANIZATION ||--o{ COMPARISON_TYPE_DEFINITION : defines
@@ -1176,7 +1194,7 @@ Every table, grouped by the model file or module that owns it. The list is gener
 
 <!-- BEGIN GENERATED TABLES: python scripts/generate_table_inventory.py (from backend/) -->
 
-313 tables.
+314 tables.
 
 | Owner | Tables |
 | --- | --- |

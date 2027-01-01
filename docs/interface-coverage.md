@@ -19,7 +19,7 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2179 | 2022 | 90 | 67 | 0 |
+| Operations | 2188 | 2022 | 90 | 76 | 0 |
 | Settings fields | 338 | 336 | 0 | 0 | 2 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
 | Module roles | 46 | 46 | 0 | 0 | 0 |
@@ -43,7 +43,7 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 | compliance | 124 | 113 | 11 | 0 | 0 |
 | context_strategy | 146 | 146 | 0 | 0 | 0 |
 | core | 1091 | 1024 | 52 | 15 | 0 |
-| decisions | 78 | 24 | 2 | 52 | 0 |
+| decisions | 87 | 24 | 2 | 61 | 0 |
 | product_feedback | 58 | 56 | 2 | 0 | 0 |
 | risk_management | 33 | 31 | 2 | 0 | 0 |
 | stakeholders | 213 | 200 | 13 | 0 | 0 |
@@ -79,9 +79,14 @@ None.
 | `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/order` (PUT) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}` (DELETE, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}/judgements` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/criteria/{}/judgements/question` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators` (GET, POST) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}` (DELETE, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/criteria/{}/judgements` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/criteria/{}/judgements/question` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/proposals` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/proposals/confirm` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/proposals/discard` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/reinstate` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/scores` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/evaluators/{}/submit` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
@@ -96,6 +101,9 @@ None.
 | `decisions: /projects/*/modules/decisions/comparisons/{}/options/{}` (DELETE, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/options/{}/files` (GET, POST) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/options/{}/files/{}` (DELETE) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/proposals` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/proposals/confirm` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/proposals/discard` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/ranking` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/reopen` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/return` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
@@ -106,6 +114,7 @@ None.
 | `decisions: /projects/*/modules/decisions/comparisons/{}/scoring/reopen` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/start` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/weight-judgements` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/weight-judgements/question` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/weights` (PUT) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 
 ## Not for people

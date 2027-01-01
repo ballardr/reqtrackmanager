@@ -454,7 +454,9 @@ def test_a_template_gives_fresh_parts_without_its_history(world):
     [copy] = world.ok(world.client.get(world.url(), headers=world.headers))
     assert copy["status"] == "draft" and world.read(copy["id"], "/scores")["values"] == values
     assert not any(_marks(world, copy["id"]))
-    assert world.read(copy["id"], "/criteria")["items"][0]["weight_basis"] == "entered"
+    look, cost, rule = (c["id"] for c in world.read(copy["id"], "/criteria")["items"])
+    cells = {c["criterion_id"]: c["basis"] for c in _options(world, copy["id"])[0]["cells"]}
+    assert cells[cost] == cells[rule] == "entered"
 
 
 def test_a_baseline_holds_the_parts_and_no_person_or_foreign_record(world):

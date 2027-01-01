@@ -411,7 +411,8 @@ def withdraw_submission(work: Work, evaluator: ComparisonEvaluator) -> None:
 
 
 def open_scores(work: Work, reason: str | None) -> None:
-    """Opens the evaluators' scores for moderation. What an evaluator entered without submitting is read and counted too.
+    """Opens the evaluators' scores for moderation. What an evaluator entered without submitting is read and counted too,
+    except proposals of an AI client that they have not confirmed.
 
     Raises:
         HTTPException: 409 when they are open or the comparison is scored directly; 422 when no reason is given and an evaluator
@@ -427,7 +428,10 @@ def open_scores(work: Work, reason: str | None) -> None:
         waiting = listed(names_of(db, outstanding).values())
         if reason is None:
             raise unprocessable(f"Not every evaluator has submitted. Give a reason to open the scores without: {waiting}.")
-        work.notices.append(f"Opened before these evaluators submitted; anything they entered is counted: {waiting}.")
+        work.notices.append(
+            "Opened before these evaluators submitted; anything they entered is counted, and proposals they have not confirmed are "
+            f"not: {waiting}."
+        )
     comparison.scoring_opened_at, comparison.scoring_opened_by_id = datetime.now(UTC), work.actor.id
     comparison.scoring_opened_reason = reason
     work.record("scoring_opened", {

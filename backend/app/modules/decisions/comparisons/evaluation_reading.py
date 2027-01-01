@@ -12,6 +12,8 @@ Design decisions:
 - Every single score is read through `Reader.readable`, so a sealed one never leaves the database for anyone but its evaluator.
 - Who gave which score, and the lowest and highest of a cell, are for those who take part (moderators, editors and evaluators).
   Another reader sees the mean, the spread and the agreed value.
+- A proposal of an AI client is shown as one. A score calculated from pairwise answers rests on those the evaluator gave or
+  confirmed.
 - How many scores an evaluator has still to give is told to that evaluator only.
 - A page reads the text of its own cells only; the counts cover the whole comparison.
 
@@ -25,7 +27,7 @@ from collections.abc import Collection
 from decimal import Decimal
 from typing import Any, Literal
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import not_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.models.assessment import CriterionKind
@@ -52,9 +54,9 @@ from app.modules.decisions.comparisons.part_schemas import (
     ModerationPage,
 )
 from app.modules.decisions.comparisons.parts import conflict
-from app.modules.decisions.comparisons.reading import people
+from app.modules.decisions.comparisons.reading import people, recorders, standing
 from app.modules.decisions.comparisons.references import Names, Role, read
-from app.services.assessment import CellInput, stored_score
+from app.services.assessment import CellInput, is_provisional, stored_score, unconfirmed
 from app.services.principals import principal_labels, principal_ref
 
 ModerationShow = Literal["all", "unagreed", "marked"]
@@ -113,7 +115,7 @@ def evaluator_scores(
         ComparisonScore.option_id.in_(ids), ComparisonScore.evaluator_id == evaluator.id, reader.readable(ComparisonScore),
     ))}
     evidence = read(db, project, comparison, Names(db, project, user.id), Role.EVIDENCE, [s.id for s in scores.values()])
-    names = people(db, [s.recorded_by_id for s in scores.values()])
+    names = people(db, recorders(scores.values()))
     keys = [str(option_id) for option_id, _ in options]
     derived = _derived(db, comparison, reader, [evaluator.id], [c.id for c in criteria if matrix.scored_in_pairs(c)], keys)
 
@@ -126,9 +128,8 @@ def evaluator_scores(
         if score is None:
             return CellOut(criterion_id=criterion.id)
         return CellOut(
-            criterion_id=criterion.id, score=score.score, result=score.result, rationale=score.rationale, basis=score.basis,
-            recorded_by_id=score.recorded_by_id, recorded_by_name=names.get(score.recorded_by_id) if score.recorded_by_id else None,
-            recorded_at=score.recorded_at, needs_reassessment_since=score.needs_reassessment_since,
+            criterion_id=criterion.id, score=score.score, result=score.result, rationale=score.rationale,
+            **standing(score, names), needs_reassessment_since=score.needs_reassessment_since,
             evidence=evidence.by_owner.get(score.id, []), hidden_evidence=evidence.hidden.get(score.id, 0),
         )
 
@@ -149,14 +150,15 @@ def _derived(
     db: Session, comparison: OptionsComparison, reader: Reader, evaluator_ids: Collection[uuid.UUID],
     criterion_ids: Collection[uuid.UUID], options: list[str],
 ) -> dict[tuple[uuid.UUID, uuid.UUID, str], Decimal]:
-    """The scores the evaluators' pairwise answers give, by evaluator, criterion and option."""
+    """The scores that the pairwise answers the evaluators gave or confirmed come to, by evaluator, criterion and option."""
     if not criterion_ids or not evaluator_ids:
         return {}
     table = ComparisonOptionJudgement
     answers: dict[tuple[uuid.UUID, uuid.UUID], list[matrix.Judgement]] = {}
     for evaluator_id, criterion_id, preferred, other, strength in db.execute(
         select(table.evaluator_id, table.criterion_id, table.preferred_id, table.other_id, table.strength).where(
-            table.criterion_id.in_(criterion_ids), table.evaluator_id.in_(evaluator_ids), reader.readable(table),
+            table.criterion_id.in_(criterion_ids), table.evaluator_id.in_(evaluator_ids), not_(unconfirmed(table)),
+            reader.readable(table),
         ).order_by(table.id)
     ).tuples():
         if evaluator_id is not None:
@@ -197,12 +199,12 @@ def moderation_page(
     ]
     shown = cells[offset:offset + limit]
     pairs = [(option.id, criterion.id) for option, criterion in shown]
-    rationales = {
-        (option_id, criterion_id): rationale for option_id, criterion_id, rationale in db.execute(  # query-order-ok: a map
-            select(ComparisonScore.option_id, ComparisonScore.criterion_id, ComparisonScore.rationale).where(
+    recorded = {
+        (s.option_id, s.criterion_id): s for s in db.scalars(  # query-order-ok: a map
+            select(ComparisonScore).where(
                 tuple_(ComparisonScore.option_id, ComparisonScore.criterion_id).in_(pairs), *matrix.agreed(ComparisonScore, comparison),
             )
-        ).tuples()
+        )
     } if pairs else {}
     values = _values(db, project, comparison, reader, user, grid, shown) if reader.reads_individual and shown else {}
 
@@ -213,13 +215,17 @@ def moderation_page(
         settled = grid.cells[key] if key in grid.agreed else CellInput()
         offer = summary.offer
         numbers = summary.scores
+        held = recorded.get((option.id, criterion.id))
+        proposal = held if held is not None and is_provisional(held.basis, held.confirmed_at) else None
         items.append(ModerationCell(
             option_id=option.id, option_label=option.label, criterion_id=criterion.id, criterion_label=criterion.label,
             kind=criterion.kind, lowest=numbers.lowest if numbers and reader.reads_individual else None,
             highest=numbers.highest if numbers and reader.reads_individual else None, mean=numbers.mean if numbers else None,
             spread=numbers.spread if numbers else None, unanimous_result=offer.result if offer else None, is_marked=summary.marked,
             is_agreed=key in grid.agreed, agreed_score=settled.score, agreed_result=settled.result,
-            agreed_rationale=rationales.get((option.id, criterion.id)), values=values.get((option.id, criterion.id), []),
+            agreed_rationale=held.rationale if held is not None and proposal is None else None,
+            proposed_score=proposal.score if proposal else None, proposed_result=proposal.result if proposal else None,
+            proposed_rationale=proposal.rationale if proposal else None, values=values.get((option.id, criterion.id), []),
         ))
     return ModerationPage(
         row_version=comparison.row_version, scoring_stage=grid.stage, shows_individual=reader.reads_individual,
@@ -257,8 +263,10 @@ def _values(
                 continue
             score = scores.get((option.id, criterion.id, e.id))
             if score is not None:
+                proposed = is_provisional(score.basis, score.confirmed_at)
                 listed.append(EvaluatorValueOut(
-                    **about, score=score.score if criterion.kind is CriterionKind.WEIGHTED else None, result=score.result,
+                    **{**about, "is_counted": about["is_counted"] and not proposed}, is_proposed=proposed,
+                    score=score.score if criterion.kind is CriterionKind.WEIGHTED else None, result=score.result,
                     rationale=score.rationale, needs_reassessment_since=score.needs_reassessment_since,
                     evidence=evidence.by_owner.get(score.id, []), hidden_evidence=evidence.hidden.get(score.id, 0),
                 ))

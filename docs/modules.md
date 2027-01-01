@@ -5271,7 +5271,7 @@ A module that scores items against criteria builds its own tables from core part
 | Part | Where |
 |---|---|
 | Settings, criterion, score, pairwise judgement, evaluator, record reference: column mixins, value sets and check constraints | `models/assessment.py` |
-| Weight shares, rank-order weights, totals, states and ranks, spread, the basis of a value | `services/assessment.py` |
+| Weight shares, rank-order weights, totals, states and ranks, spread, the basis of a value and when a proposal is refused | `services/assessment.py` |
 | Weights from pairwise judgements | `services/pairwise.py` |
 | How far a weight can move before the leading items change | `services/sensitivity.py` |
 | Links that follow a field naming other records | `services/reference_links.py` |
@@ -5281,6 +5281,8 @@ A module that scores items against criteria builds its own tables from core part
 - A cell is unique for each evaluator, with nulls treated as equal; no evaluator means the agreed score.
 - **Every read of scores or option judgements applies `readable_scores`.** While scores are sealed it matches only the reader's own evaluators, so a sealed score never leaves the database. Once they are open, `reads_others` says whether the reader gets individual evaluators' scores or only the agreed ones and what is calculated from them.
 - **A sealed assessment says the same thing whether or not anyone has scored.** A refusal, notice, version number, audit event or link that differs once a score exists discloses it. A write by an evaluator leaves the record's version alone, its event names the evaluator only, and evidence they name makes no link.
+- **A value an AI client proposes is provisional.** `ValueBasisMixin` stores whether a value was entered, answered through an AI client or proposed by it; `basis_of` decides it from the channel, `proposal_refusal` refuses a proposal with no rationale or over a person's judgement, and `unconfirmed` is the query condition for what still needs a person. A confirmed proposal keeps its basis beside who confirmed it. Confirming is refused to an AI client, and a proposal never counts as an evaluator's score.
+- **A question put to a person is chosen from people's answers only**, and says neither that a proposal exists nor how the items stand.
 - `ReassessmentMixin` holds the mark set by `on_artefact_changed` when a record a value rests on changes.
 - `add_links` leaves out a link that a rule refuses and reports it; the record stays named. `remove_links` removes only links the caller made.
 - `ASSESSMENT_MAX_ITEMS`, `ASSESSMENT_MAX_CRITERIA` and `ASSESSMENT_MAX_EVALUATORS` are read at each change and each import; the message names the setting.

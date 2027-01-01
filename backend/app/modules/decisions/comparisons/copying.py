@@ -7,6 +7,7 @@ Design decisions:
 - A copy is a new assessment of the same choice, so it takes how the source is scored, its options, criteria, weights and the
   records they name, and never its scores, pairwise answers, evaluators, files or conclusion.
 - Weights judged in pairs rest on answers that are not copied, so the copy starts with their values as direct weights.
+- A weight keeps whose judgement it is, so a weight that an AI client proposed still needs to be confirmed in the copy.
 - A record the person may not view is left out, as they could not have named it.
 
 Dependencies: `matrix`, `references`, `parts` (ceilings).
@@ -15,7 +16,6 @@ Dependencies: `matrix`, `references`, `parts` (ceilings).
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 
 from sqlalchemy import select
 
@@ -28,13 +28,14 @@ from app.modules.decisions.comparisons.models import (
     OptionsComparison,
 )
 from app.modules.decisions.comparisons.part_schemas import RecordRefIn
-from app.modules.decisions.comparisons.parts import check_criterion_count, check_option_count
+from app.modules.decisions.comparisons.parts import check_criterion_count, check_option_count, judged_standing, standing_of
 from app.modules.decisions.comparisons.references import Names, Role, set_references
 from app.modules.registry import RecordImportContext
 
 _SETTINGS = ("scale_min", "scale_max", "scoring_mode", "spread_threshold")
 _CRITERION = (
     "label", "description", "kind", "score_method", "weight", "importance_rank", "position", "lowest_meaning", "highest_meaning",
+    "importance_rationale",
 )
 _OPTION = ("label", "description", "position", "supplier", "external_reference", "url")
 
@@ -62,14 +63,16 @@ def copy_comparison_parts(ctx: RecordImportContext, source: OptionsComparison, c
     criteria = matrix.criteria_of(db, source.id)
     check_criterion_count(len(criteria), sum(c.kind is CriterionKind.WEIGHTED for c in criteria), copy.weighting_method)
     check_option_count(len(options), in_pairs=any(matrix.scored_in_pairs(c) for c in criteria))
-    recorded = {"recorded_by_id": ctx.user.id, "recorded_at": datetime.now(UTC)}
+    weighted = [c for c in criteria if c.kind is CriterionKind.WEIGHTED]
+    judged = judged_standing(db, weighted) if pairwise else None
     new_ids = {part_id: uuid.uuid4() for part_id in (*(o.id for o in options), *(c.id for c in criteria))}
     db.add_all([
         ComparisonOption(id=new_ids[o.id], comparison_id=copy.id, **{name: getattr(o, name) for name in _OPTION}) for o in options
     ])
     db.add_all([
         ComparisonCriterion(
-            id=new_ids[c.id], comparison_id=copy.id, basis=c.basis, **{name: getattr(c, name) for name in _CRITERION}, **recorded,
+            id=new_ids[c.id], comparison_id=copy.id, **{name: getattr(c, name) for name in _CRITERION},
+            **(judged if judged is not None and c.kind is CriterionKind.WEIGHTED else standing_of(c)),
         )
         for c in criteria
     ])

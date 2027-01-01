@@ -14,6 +14,7 @@ Design decisions:
 - Only an evaluator is told what they have not scored yet. Everyone else is told who has submitted.
 - A reopened submission keeps its scores, so the evaluator adds only what is new. The person who made the change is told which
   evaluators are affected.
+- What an AI client proposed for an evaluator is still to be scored until the evaluator confirms it.
 - "Not assessed" is an answer to a mandatory criterion, so it does not stop a submission.
 
 Dependencies: `matrix`, `services.principals`.
@@ -26,7 +27,7 @@ from collections.abc import Collection, Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -41,6 +42,7 @@ from app.modules.decisions.comparisons.models import (
     ComparisonScore,
     OptionsComparison,
 )
+from app.services.assessment import unconfirmed
 from app.services.pairwise import Judgement
 from app.services.principals import label_of, principal_labels, principal_ref
 
@@ -117,6 +119,14 @@ def assigned(
     }
 
 
+def option_ids(db: Session, comparison_id: uuid.UUID) -> list[uuid.UUID]:
+    """The comparison's options, in order."""
+    return list(db.scalars(
+        select(ComparisonOption.id).where(ComparisonOption.comparison_id == comparison_id)
+        .order_by(ComparisonOption.position, ComparisonOption.id)
+    ))
+
+
 def missing(db: Session, evaluator: ComparisonEvaluator, criteria: Sequence[ComparisonCriterion]) -> dict[uuid.UUID, int]:
     """How many options the evaluator has still to score under each of `criteria`; a finished criterion is absent.
 
@@ -125,16 +135,13 @@ def missing(db: Session, evaluator: ComparisonEvaluator, criteria: Sequence[Comp
         evaluator: The evaluator.
         criteria: The criteria they score.
     """
-    options = list(db.scalars(
-        select(ComparisonOption.id).where(ComparisonOption.comparison_id == evaluator.comparison_id)
-        .order_by(ComparisonOption.position, ComparisonOption.id)
-    ))
+    options = option_ids(db, evaluator.comparison_id)
     ids = [c.id for c in criteria]
     counts = {
         criterion_id: count for criterion_id, count in db.execute(  # query-order-ok: a map
             select(ComparisonScore.criterion_id, func.count()).where(
                 ComparisonScore.evaluator_id == evaluator.id, ComparisonScore.criterion_id.in_(ids),
-                or_(ComparisonScore.score.is_not(None), ComparisonScore.result.is_not(None)),
+                or_(ComparisonScore.score.is_not(None), ComparisonScore.result.is_not(None)), not_(unconfirmed(ComparisonScore)),
             ).group_by(ComparisonScore.criterion_id)
         ).tuples()
     }
@@ -144,7 +151,8 @@ def missing(db: Session, evaluator: ComparisonEvaluator, criteria: Sequence[Comp
         table = ComparisonOptionJudgement
         for criterion_id, preferred, other, strength in db.execute(
             select(table.criterion_id, table.preferred_id, table.other_id, table.strength)
-            .where(table.evaluator_id == evaluator.id, table.criterion_id.in_(in_pairs)).order_by(table.id)
+            .where(table.evaluator_id == evaluator.id, table.criterion_id.in_(in_pairs), not_(unconfirmed(table)))
+            .order_by(table.id)
         ).tuples():
             answers.setdefault(criterion_id, []).append(Judgement(str(preferred), str(other), strength))
     keys = [str(option_id) for option_id in options]
@@ -204,5 +212,5 @@ def reopen_submissions(
 def value_kind(criterion: ComparisonCriterion) -> str:
     """What an evaluator gives under the criterion, as a refusal names it."""
     if matrix.scored_in_pairs(criterion):
-        return "not yet connected by the judgements"
-    return "without a result" if criterion.kind is CriterionKind.MANDATORY else "without a score"
+        return "not yet connected by the judgements given or confirmed"
+    return f"without a {'result' if criterion.kind is CriterionKind.MANDATORY else 'score'} given or confirmed"

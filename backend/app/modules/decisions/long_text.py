@@ -48,7 +48,7 @@ MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
     ),
     *markdown_columns(OptionsComparison, "recommendation_reason", "approval_comment", "status_reason"),
     *markdown_columns(ComparisonOption, "description"),
-    *markdown_columns(ComparisonCriterion, "description"),
+    *markdown_columns(ComparisonCriterion, "description", "importance_rationale"),
     *markdown_columns(ComparisonTemplateCriterion, "description"),
     *markdown_columns(ComparisonScore, "rationale"),
     *markdown_columns(ComparisonWeightJudgement, "rationale"),

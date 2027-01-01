@@ -12,6 +12,7 @@ Design decisions:
   by `evaluation_reading` and never appear here; a cell with no agreed score shows their mean, marked as provisional.
 - A page reads the text, evidence and named records of its own options only, in a number of statements that does not depend on
   how many it holds. Its totals and ranks count every option.
+- A value shows whose judgement it is, and whether an AI client proposed it and nobody has confirmed it.
 - What a part names is shown through `references`, so a record the reader may not view is only counted.
 
 Dependencies: `matrix`, `references`, `scoring.reassessment_count`, `services.principals`.
@@ -20,14 +21,14 @@ Dependencies: `matrix`, `references`, `scoring.reassessment_count`, `services.pr
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy import ColumnElement, false, func, select
 from sqlalchemy.orm import Session
 
-from app.models.assessment import CriterionKind
+from app.models.assessment import CriterionKind, ScoringMode, ValueBasisMixin
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.comparisons import matrix, scoring
@@ -59,7 +60,7 @@ from app.modules.decisions.comparisons.part_schemas import (
     SensitivityOut,
 )
 from app.modules.decisions.comparisons.references import Names, Role, read
-from app.services.assessment import CellInput, ItemResult
+from app.services.assessment import CellInput, ItemResult, is_provisional
 from app.services.principals import label_of, principal_labels, principal_ref
 from app.services.sensitivity import CriterionSensitivity
 
@@ -87,6 +88,21 @@ def people(db: Session, user_ids: Collection[uuid.UUID | None]) -> dict[uuid.UUI
     return {user_id: found.label for user_id in ids if (found := label_of(labels, "user", user_id)) is not None}
 
 
+def recorders(rows: Iterable[ValueBasisMixin]) -> set[uuid.UUID | None]:
+    """Everyone who recorded or confirmed one of the values, for `people`."""
+    return {user_id for row in rows for user_id in (row.recorded_by_id, row.confirmed_by_id)}
+
+
+def standing(row: ValueBasisMixin, names: Mapping[uuid.UUID, str]) -> dict[str, Any]:
+    """The `BasisOut` fields of a stored value."""
+    return {
+        "basis": row.basis, "is_proposed": is_provisional(row.basis, row.confirmed_at), "recorded_by_id": row.recorded_by_id,
+        "recorded_by_name": names.get(row.recorded_by_id) if row.recorded_by_id else None, "recorded_at": row.recorded_at,
+        "confirmed_by_id": row.confirmed_by_id, "confirmed_by_name": names.get(row.confirmed_by_id) if row.confirmed_by_id else None,
+        "confirmed_at": row.confirmed_at,
+    }
+
+
 def options_page(
     db: Session, project: Project, comparison: OptionsComparison, reader: User, *, limit: int, offset: int, order: OptionOrder,
     search: str | None,
@@ -109,7 +125,7 @@ def options_page(
     shown = [option.id for option in listed[offset:offset + limit]]
     page = OptionsPage(
         row_version=comparison.row_version, total_count=len(listed), scores_withheld=grid.withheld,
-        is_provisional=grid.is_provisional, items=[],
+        is_provisional=grid.is_provisional, proposed_values=grid.proposed_values, items=[],
     )
     if not shown:
         return page
@@ -125,10 +141,10 @@ def options_page(
     }
     # query-order-ok: a map
     scores = {(s.option_id, s.criterion_id): s for s in db.scalars(select(ComparisonScore).where(
-        ComparisonScore.option_id.in_(shown), *matrix.agreed(ComparisonScore, comparison),
+        ComparisonScore.option_id.in_(shown), *matrix.counted(ComparisonScore, comparison),
     ))}
     evidence = read(db, project, comparison, names, Role.EVIDENCE, [s.id for s in scores.values()])
-    recorders = people(db, [s.recorded_by_id for s in scores.values()])
+    named = people(db, recorders(scores.values()))
     marked = _marked_answers(db, comparison, grid.criteria, shown)
 
     def cell(option_id: uuid.UUID, criterion: ComparisonCriterion) -> CellOut:
@@ -141,13 +157,11 @@ def options_page(
         if score is None:
             return CellOut(
                 criterion_id=criterion.id, score=used.score, result=used.result, is_derived=in_pairs, is_provisional=provisional,
-                needs_reassessment_since=since,
+                is_proposed=key in grid.proposed_cells, needs_reassessment_since=since,
             )
         return CellOut(
             criterion_id=criterion.id, score=used.score, result=used.result, is_provisional=provisional, rationale=score.rationale,
-            basis=score.basis, recorded_by_id=score.recorded_by_id,
-            recorded_by_name=recorders.get(score.recorded_by_id) if score.recorded_by_id else None, recorded_at=score.recorded_at,
-            needs_reassessment_since=score.needs_reassessment_since or since, evidence=evidence.by_owner.get(score.id, []),
+            **standing(score, named), needs_reassessment_since=score.needs_reassessment_since or since, evidence=evidence.by_owner.get(score.id, []),
             hidden_evidence=evidence.hidden.get(score.id, 0),
         )
 
@@ -178,7 +192,7 @@ def _marked_answers(
         held = set(option_ids)
         for preferred, other, criterion_id, since in db.execute(
             select(table.preferred_id, table.other_id, table.criterion_id, table.needs_reassessment_since)
-            .where(table.criterion_id.in_(in_pairs), table.needs_reassessment_since.is_not(None), *matrix.agreed(table, comparison))
+            .where(table.criterion_id.in_(in_pairs), table.needs_reassessment_since.is_not(None), *matrix.counted(table, comparison))
             .order_by(table.needs_reassessment_since, table.id)
         ):
             for option_id in {preferred, other} & held:
@@ -191,6 +205,8 @@ def criteria_out(db: Session, project: Project, comparison: OptionsComparison, r
     criteria = matrix.criteria_of(db, comparison.id)
     weights = matrix.weights_of(db, comparison, criteria)
     sources = read(db, project, comparison, Names(db, project, reader.id), Role.SOURCE, [c.id for c in criteria])
+    stated = {c.id for c in criteria if matrix.importance_counts(comparison, c) and (c.recorded_at or c.kind is CriterionKind.MANDATORY)}
+    named = people(db, recorders(c for c in criteria if c.id in stated))
     return CriteriaOut(
         row_version=comparison.row_version, weighting_method=comparison.weighting_method, weight_problem=weights.problem,
         unconnected_criteria=_ids(weights.unconnected),
@@ -198,7 +214,8 @@ def criteria_out(db: Session, project: Project, comparison: OptionsComparison, r
             CriterionOut(
                 id=c.id, label=c.label, description=c.description, kind=c.kind, score_method=c.score_method, weight=c.weight,
                 share=weights.shares.get(str(c.id)), importance_rank=c.importance_rank, position=c.position,
-                lowest_meaning=c.lowest_meaning, highest_meaning=c.highest_meaning, weight_basis=c.basis,
+                lowest_meaning=c.lowest_meaning, highest_meaning=c.highest_meaning,
+                importance_rationale=c.importance_rationale, **(standing(c, named) if c.id in stated else {}),
                 sources=sources.by_owner.get(c.id, []), hidden_sources=sources.hidden.get(c.id, 0),
             )
             for c in criteria
@@ -219,7 +236,7 @@ def score_grid(db: Session, comparison: OptionsComparison) -> ScoreGrid:
 
     return ScoreGrid(
         row_version=comparison.row_version, scale_min=comparison.scale_min, scale_max=comparison.scale_max,
-        scores_withheld=grid.withheld, is_provisional=grid.is_provisional,
+        scores_withheld=grid.withheld, is_provisional=grid.is_provisional, proposed_values=grid.proposed_values,
         option_ids=[o.id for o in grid.options], option_labels=[o.label for o in grid.options],
         recommended_option_ids=[o.id for o in grid.options if o.is_recommended], criterion_ids=[c.id for c in grid.criteria],
         criterion_kinds=[c.kind for c in grid.criteria], weights=[float(c.weight) for c in grid.criteria],
@@ -264,7 +281,11 @@ def judgements_out(
             .order_by(table.created_at, table.id)
         ))
     keys = [str(item) for item in items]
-    answers = [matrix.Judgement(str(r.preferred_id), str(r.other_id), r.strength) for r in rows]
+    # An evaluator's proposal is no answer of theirs until they confirm it, and neither is a proposal to a panel.
+    provisional = criterion is None or comparison.scoring_mode is not ScoringMode.INDEPENDENT
+    used = [r for r in rows if provisional or not is_provisional(r.basis, r.confirmed_at)]
+    named = people(db, recorders(rows))
+    answers = [matrix.Judgement(str(r.preferred_id), str(r.other_id), r.strength) for r in used]
     result = matrix.judged(keys, answers)
     shares: dict[uuid.UUID, float] = {}
     apart: list[str] = [] if len(keys) < 2 or withheld else keys
@@ -279,13 +300,14 @@ def judgements_out(
         row_version=comparison.row_version, scores_withheld=withheld, items=items,
         judgements=[
             JudgementOut(
-                preferred_id=r.preferred_id, other_id=r.other_id, strength=r.strength, rationale=r.rationale, basis=r.basis,
-                recorded_by_id=r.recorded_by_id, recorded_at=r.recorded_at,
+                id=r.id, preferred_id=r.preferred_id, other_id=r.other_id, strength=r.strength, rationale=r.rationale,
+                **standing(r, named),
                 needs_reassessment_since=r.needs_reassessment_since if isinstance(r, ComparisonOptionJudgement) else None,
             )
             for r in rows
         ],
-        judged_pairs=len(rows), total_pairs=len(items) * (len(items) - 1) // 2, shares=shares, unconnected=_ids(apart),
+        judged_pairs=len(used), proposed_pairs=sum(is_provisional(r.basis, r.confirmed_at) for r in rows),
+        total_pairs=len(items) * (len(items) - 1) // 2, shares=shares, unconnected=_ids(apart),
         consistency_ratio=result.consistency_ratio if result else None,
         conflicts=[
             ConflictOut(
@@ -318,8 +340,8 @@ def ranking_out(db: Session, comparison: OptionsComparison) -> RankingOut:
     changed_by = comparison.weights_changed_by_id
     return RankingOut(
         row_version=comparison.row_version, scores_withheld=grid.withheld, scoring_stage=grid.stage,
-        is_provisional=grid.is_provisional, unagreed_cells=grid.unagreed, rescored_after_opening=comparison.rescored_after_opening,
-        weight_problem=grid.weights.problem,
+        is_provisional=grid.is_provisional, proposed_values=grid.proposed_values, unagreed_cells=grid.unagreed,
+        rescored_after_opening=comparison.rescored_after_opening, weight_problem=grid.weights.problem,
         unconnected_criteria=_ids(grid.weights.unconnected),
         unconnected_options={uuid.UUID(key): _ids(apart) for key, apart in grid.unconnected.items()},
         options=[

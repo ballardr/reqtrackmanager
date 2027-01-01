@@ -22,7 +22,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, StringConstraints, field_validator
 
 from app.models.assessment import CriterionKind, MandatoryResult, ScoreMethod, ScoringMode, ValueBasis, WeightingMethod
 from app.modules.decisions.comparisons.models import ComparisonCriterion, ComparisonOption
@@ -55,6 +55,27 @@ class RecordRefIn(BaseModel):
 
     type: str = Field(min_length=1, max_length=40)
     id: UUID
+
+
+_BASIS = (
+    "Whose judgement this is, when an AI client records it: `answered` for a person's answer, `proposed` for the client's own "
+    "view, which needs a rationale and stays provisional until a person confirms it. Left out it is `proposed`. A value "
+    "recorded in the application is always the person's own."
+)
+_Basis = Annotated[ValueBasis | None, Field(description=_BASIS)]
+
+
+class BasisOut(BaseModel):
+    """Whose judgement a value is. For an AI client the person who recorded it is the owner of its token."""
+
+    basis: ValueBasis | None = None
+    is_proposed: bool = Field(default=False, description="Proposed by an AI client and not confirmed by a person.")
+    recorded_by_id: UUID | None = None
+    recorded_by_name: str | None = None
+    recorded_at: datetime | None = None
+    confirmed_by_id: UUID | None = None
+    confirmed_by_name: str | None = None
+    confirmed_at: datetime | None = None
 
 
 class ReferenceOut(BaseModel):
@@ -118,17 +139,21 @@ class CriterionFields(BaseModel):
 
 class CriterionCreate(CriterionFields):
     """A new criterion, added last. The label may be left out when it has a source, whose code and title it then takes. Without
-    a kind it is mandatory when a source is an approved requirement or decision, and weighted otherwise."""
+    a kind it is mandatory when a source is an approved requirement or decision, and weighted otherwise. `basis` and
+    `importance_rationale` are about its weight, or that it is mandatory."""
 
     label: _CriterionLabel | None = None
     kind: CriterionKind | None = None
     weight: _Weight | None = None
     sources: list[RecordRefIn] = Field(default=[], max_length=MAX_RECORDS_PER_PART)
+    basis: _Basis = None
+    importance_rationale: str | None = None
 
 
 class CriterionUpdate(CriterionFields):
-    """Every field of a criterion except its weight and place, which are set with the others'. `sources` left out keeps the
-    sources; a source the person may not view is always kept."""
+    """Every field of a criterion except its weight and place, which are set with the others'. `sources` and
+    `importance_rationale` are kept when left out; a source the person may not view is always kept. `basis` is read when the
+    kind changes."""
 
     label: _CriterionLabel
     kind: CriterionKind
@@ -136,10 +161,13 @@ class CriterionUpdate(CriterionFields):
     discard_scores: bool = Field(
         default=False, description="Delete the scores or judgements that a new kind or scoring method cannot keep.",
     )
+    basis: _Basis = None
+    importance_rationale: str | None = None
 
 
-class CriterionOut(BaseModel):
-    """One criterion."""
+class CriterionOut(BasisOut):
+    """One criterion. The basis is that of its weight, or of its being mandatory; null while nobody has given a weight, and where
+    the weights come from pairwise judgements, which have their own."""
 
     id: UUID
     label: str
@@ -152,7 +180,7 @@ class CriterionOut(BaseModel):
     position: int
     lowest_meaning: str | None
     highest_meaning: str | None
-    weight_basis: ValueBasis
+    importance_rationale: str | None
     sources: list[ReferenceOut] = []
     hidden_sources: int = 0
 
@@ -186,6 +214,8 @@ class WeightEntry(BaseModel):
     criterion_id: UUID
     weight: _Weight | None = None
     importance_rank: int | None = Field(default=None, ge=1, le=10_000)
+    basis: _Basis = None
+    rationale: str | None = Field(default=None, description="Why, in Markdown. Kept when left out.")
 
 
 class WeightsUpdate(BaseModel):
@@ -246,18 +276,15 @@ class OptionsAdded(PartsChanged):
     already_present: int
 
 
-class CellOut(BaseModel):
-    """One option under one criterion. Under a criterion scored in pairs the score is calculated from the judgements."""
+class CellOut(BasisOut):
+    """One option under one criterion. Under a criterion scored in pairs the score is calculated from the judgements, and it is
+    proposed when one of them is."""
 
     criterion_id: UUID
     score: Decimal | None = None
     result: MandatoryResult | None = None
     is_derived: bool = False
     rationale: str | None = None
-    basis: ValueBasis | None = None
-    recorded_by_id: UUID | None = None
-    recorded_by_name: str | None = None
-    recorded_at: datetime | None = None
     needs_reassessment_since: datetime | None = None
     is_provisional: bool = Field(
         default=False, description="No score is agreed: the value is the mean, or the unanimous result, of the evaluators'.",
@@ -301,6 +328,7 @@ class OptionsPage(BaseModel):
     total_count: int
     scores_withheld: bool
     is_provisional: bool = False
+    proposed_values: int = 0
     items: list[OptionOut]
 
 
@@ -316,6 +344,7 @@ class ScoreEntry(BaseModel):
     score: _Score | None = None
     result: MandatoryResult | None = None
     rationale: str | None = None
+    basis: _Basis = None
     evidence: list[RecordRefIn] | None = Field(default=None, max_length=MAX_RECORDS_PER_PART)
 
 
@@ -353,6 +382,7 @@ class ScoreGrid(BaseModel):
     scale_max: int
     scores_withheld: bool
     is_provisional: bool
+    proposed_values: int
     option_ids: list[UUID]
     option_labels: list[str]
     recommended_option_ids: list[UUID]
@@ -362,13 +392,19 @@ class ScoreGrid(BaseModel):
     values: list[list[float | str | None]]
 
 
-class JudgementIn(BaseModel):
+class JudgementValue(BaseModel):
     """Which of two items matters more, or is better, and how many times as much: 1 (equal) to 9 (extremely more)."""
 
     preferred_id: UUID
     other_id: UUID
     strength: int = Field(ge=1, le=9)
     rationale: str | None = None
+
+
+class JudgementIn(JudgementValue):
+    """An answer to record."""
+
+    basis: _Basis = None
 
 
 class PairRef(BaseModel):
@@ -378,19 +414,30 @@ class PairRef(BaseModel):
     second_id: UUID
 
 
+class PairWithdrawal(PairRef):
+    """A pair whose answer is withdrawn."""
+
+    basis: _Basis = None
+
+
 class JudgementsUpdate(BaseModel):
     """Answers to add or change, one per pair, and pairs whose answer is withdrawn. Every other answer is kept."""
 
     judgements: list[JudgementIn] = Field(default=[], max_length=MAX_VALUES_PER_REQUEST)
-    remove: list[PairRef] = Field(default=[], max_length=MAX_VALUES_PER_REQUEST)
+    remove: list[PairWithdrawal] = Field(default=[], max_length=MAX_VALUES_PER_REQUEST)
 
 
-class JudgementOut(JudgementIn):
+class JudgementsSaved(PartsChanged):
+    """What recording answers changed. An AI client compares `replaced_proposals`, its own earlier view of the pairs just
+    answered, with what the person said, after they have said it."""
+
+    replaced_proposals: list[JudgementValue] = []
+
+
+class JudgementOut(JudgementValue, BasisOut):
     """One stored answer."""
 
-    basis: ValueBasis
-    recorded_by_id: UUID | None
-    recorded_at: datetime | None
+    id: UUID
     needs_reassessment_since: datetime | None = None
 
 
@@ -407,20 +454,110 @@ class JudgementsOut(BaseModel):
     """A set of pairwise answers and what they say.
 
     `shares` are percentages for criteria weights; for options they are the scores on the scale. Items the answers do not
-    connect yet are `unconnected` and have none.
+    connect yet are `unconnected` and have none. An evaluator's own proposals are listed and change nothing calculated here.
     """
 
     row_version: int
     scores_withheld: bool = False
     items: list[UUID]
     judgements: list[JudgementOut]
-    judged_pairs: int
+    judged_pairs: int = Field(description="Answers the figures here rest on.")
+    proposed_pairs: int = Field(description="Answers an AI client proposed and no person has confirmed.")
     total_pairs: int
     shares: dict[UUID, float]
     unconnected: list[UUID]
     consistency_ratio: float | None
     conflicts: list[ConflictOut]
     close_pairs: list[PairRef]
+
+
+# --- judging questions ------------------------------------------------------------------------------------------------
+
+
+class QuestionItem(BaseModel):
+    """One of the two items to compare."""
+
+    id: UUID
+    label: str
+    description: str | None
+
+
+class StrengthOut(BaseModel):
+    """A step of the scale an answer is given on."""
+
+    strength: int
+    label: str
+
+
+class JudgingQuestion(BaseModel):
+    """The next pair a person should judge. It is chosen from people's own answers, and says neither what an AI client proposed
+    nor how the items stand, because either would steer the answer. `first` and `second` are null when there is nothing to ask."""
+
+    row_version: int
+    text: str = Field(description="The question to put to the person, or why there is none.")
+    first: QuestionItem | None = None
+    second: QuestionItem | None = None
+    criterion: QuestionItem | None = Field(default=None, description="The criterion the options are compared under; null when criteria are compared.")
+    scale: list[StrengthOut]
+    answered_pairs: int = Field(description="Pairs a person has judged.")
+    total_pairs: int
+    unconnected_items: int = Field(description="Items the people's answers do not reach yet; there is no result until it is 0.")
+    is_settled: bool = Field(description="Every item is reached and one more answer is unlikely to change the order, so the person may stop.")
+
+
+# --- proposals --------------------------------------------------------------------------------------------------------
+
+
+ProposalKind = Literal["importance", "weight_judgement", "score", "option_judgement"]
+
+
+class ProposalOut(BasisOut):
+    """A value an AI client proposed and nobody has confirmed: the importance of a criterion, a score, or a pairwise answer."""
+
+    id: UUID
+    kind: ProposalKind
+    criterion_id: UUID | None = Field(default=None, description="Null for an answer about two criteria.")
+    criterion_label: str | None = None
+    criterion_kind: CriterionKind | None = None
+    option_id: UUID | None = None
+    option_label: str | None = None
+    score: Decimal | None = None
+    result: MandatoryResult | None = None
+    weight: Decimal | None = None
+    importance_rank: int | None = None
+    preferred_id: UUID | None = None
+    preferred_label: str | None = None
+    other_id: UUID | None = None
+    other_label: str | None = None
+    strength: int | None = None
+    rationale: str | None
+    needs_reassessment_since: datetime | None = None
+    evidence: list[ReferenceOut] = []
+    hidden_evidence: int = 0
+
+
+class ProposalsPage(BaseModel):
+    """A page of proposals. `recorded_until` is quoted when they are confirmed or discarded, so one recorded or changed after this
+    was read is left alone."""
+
+    row_version: int
+    total_count: int
+    recorded_until: datetime | None
+    items: list[ProposalOut]
+
+
+class ProposalsChosen(BaseModel):
+    """The proposals to confirm or discard: those named, or every one when none is, as they were at `recorded_until`."""
+
+    recorded_until: AwareDatetime
+    ids: list[UUID] | None = Field(default=None, min_length=1, max_length=MAX_VALUES_PER_REQUEST)
+
+
+class ProposalsResolved(PartsChanged):
+    """How many proposals were confirmed or discarded, and how many are left."""
+
+    resolved: int
+    remaining: int
 
 
 # --- evaluators -------------------------------------------------------------------------------------------------------
@@ -526,13 +663,16 @@ class EvaluatorScoresPage(BaseModel):
 
 
 class EvaluatorValueOut(BaseModel):
-    """What one evaluator gave a cell."""
+    """What one evaluator gave a cell. Under a criterion scored in pairs it rests on the answers they gave or confirmed."""
 
     evaluator_id: UUID
     score: Decimal | None = None
     result: MandatoryResult | None = None
     rationale: str | None = None
-    is_counted: bool = Field(description="False for a withdrawn evaluator, whose values are left out of the mean and the spread.")
+    is_counted: bool = Field(description=(
+        "False for a withdrawn evaluator and for a proposal the evaluator did not confirm; both are left out of the mean and the spread."
+    ))
+    is_proposed: bool = False
     is_submitted: bool
     needs_reassessment_since: datetime | None = None
     evidence: list[ReferenceOut] = []
@@ -557,6 +697,9 @@ class ModerationCell(BaseModel):
     agreed_score: Decimal | None = None
     agreed_result: MandatoryResult | None = None
     agreed_rationale: str | None = None
+    proposed_score: Decimal | None = Field(default=None, description="What an AI client proposes to agree; it counts once it is confirmed.")
+    proposed_result: MandatoryResult | None = None
+    proposed_rationale: str | None = None
     values: list[EvaluatorValueOut] = []
 
 
@@ -609,7 +752,15 @@ class RankingOut(BaseModel):
     row_version: int
     scores_withheld: bool
     scoring_stage: ScoringStage | None = Field(description="Where independent scoring stands; null while agreed scores are entered directly.")
-    is_provisional: bool = Field(description="A cell without an agreed score uses the evaluators' mean.")
+    is_provisional: bool = Field(
+        description="The result rests on a proposal nobody has confirmed, or uses the evaluators' mean for a cell without an agreed score.",
+    )
+    proposed_values: int = Field(
+        description=(
+            "Values of the result that an AI client proposed and nobody has confirmed: scores, pairwise answers, weights, and that a "
+            "criterion is mandatory."
+        ),
+    )
     unagreed_cells: int
     rescored_after_opening: bool
     weight_problem: str | None

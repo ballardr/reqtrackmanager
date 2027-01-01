@@ -46,6 +46,13 @@ class Matrix(Comparisons):
             method, self.url(f"/{comparison_id}{path}"), json=body, params=query, headers=auth_headers(token or self.token),
         )
 
+    def ai(self, method: str, comparison_id: str, path: str, body: Any = None, *, token: str | None = None):
+        """`call` as an AI client working through the MCP server."""
+        return self.client.request(
+            method, self.url(f"/{comparison_id}{path}"), json=body,
+            headers={**auth_headers(token or self.token), "X-Reqtrack-Client": "mcp-server"},
+        )
+
     def read(self, comparison_id: str, path: str, *, token: str | None = None, **query: Any) -> Any:
         return self.ok(self.call("GET", comparison_id, path, token=token, **query))
 

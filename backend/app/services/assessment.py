@@ -9,11 +9,13 @@ Responsibilities:
 - `summarise`, `score_summary`, `unanimous_result`: the evaluators' scores of one cell, for moderation.
 - `pairwise_scores`: scores on the scale from pairwise weights.
 - `scores_sealed`, `readable_scores`: the one rule for who may read an evaluator's scores.
-- `is_provisional`, `basis_of`: the standing of a value an AI client recorded.
+- `is_provisional`, `unconfirmed`, `basis_of`, `proposal_refusal`: the standing of a value an AI client recorded, and when it may not
+  be recorded.
 
 Design decisions:
-- Pure apart from `readable_scores`, which returns a SQL condition: a sealed score is never read from the database, so it
-  cannot reach a total, a count or an export by a later mistake.
+- Pure apart from `readable_scores` and `unconfirmed`, which return SQL conditions: a sealed score is never read from the
+  database, so it cannot reach a total, a count or an export by a later mistake.
+- An AI client's own view never replaces a person's judgement, and always says why, so a person can review it.
 - Items, criteria and evaluators are plain keys, so any module's rows can be calculated.
 - The weighted sum is `services.scoring.compute_score` with a model built in memory; there is no second formula.
 - A missing score never counts as zero: the item is incomplete and has no rank. A failed mandatory criterion rules an item
@@ -33,7 +35,7 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, or_, true
+from sqlalchemy import ColumnElement, and_, or_, true
 
 from app.models.assessment import CriterionKind, MandatoryResult, ScoringMode, ValueBasis
 from app.modules.registry import ScoringModelDefinition
@@ -306,6 +308,28 @@ def readable_scores(
 def is_provisional(basis: ValueBasis, confirmed_at: datetime | None) -> bool:
     """Whether a value is an AI client's own proposal that no person has confirmed."""
     return basis is ValueBasis.PROPOSED and confirmed_at is None
+
+
+def unconfirmed(table: Any) -> ColumnElement[bool]:
+    """`is_provisional` as the condition of a query over a table with `ValueBasisMixin`."""
+    return and_(table.basis == ValueBasis.PROPOSED, table.confirmed_at.is_(None))
+
+
+def proposal_refusal(*, rationale: str | None, holds_judgement: bool) -> str | None:
+    """Why an AI client's own view may not be recorded, or `None` when it may.
+
+    Args:
+        rationale: The rationale the value would have.
+        holds_judgement: Whether a person's judgement is there already: one they entered, answered or confirmed.
+
+    Returns:
+        A clause that completes a sentence naming the value.
+    """
+    if holds_judgement:
+        return "it holds a person's judgement. Ask the person, and record their answer with the basis `answered`"
+    if rationale is None or not rationale.strip():
+        return "a proposal needs a rationale. If a person gave this answer, record it with the basis `answered`"
+    return None
 
 
 def basis_of(stated: ValueBasis | None, *, via_ai_client: bool) -> ValueBasis:

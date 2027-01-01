@@ -39,6 +39,7 @@ from app.modules.decisions.comparisons.part_schemas import (
     EvaluatorsOut,
     EvaluatorWithdraw,
     JudgementsOut,
+    JudgementsSaved,
     JudgementsUpdate,
     ModerationPage,
     PartsChanged,
@@ -78,7 +79,7 @@ def _moderating(work: Work = Depends(locked)) -> Work:
     return work
 
 
-def _own(evaluator_id: UUID, work: Work = Depends(locked)) -> tuple[Work, ComparisonEvaluator]:
+def own_evaluator(evaluator_id: UUID, work: Work = Depends(locked)) -> tuple[Work, ComparisonEvaluator]:
     """An evaluator's change to their own scores.
 
     Raises:
@@ -141,7 +142,7 @@ def reinstate_evaluator(evaluator_id: UUID, work: Work = Depends(_moderating)):
 # --- an evaluator's own scores ----------------------------------------------------------------------------------------
 
 
-def _reading(
+def readable_evaluator(
     evaluator_id: UUID, project_id: UUID, comparison_id: UUID, current_user: User = Depends(require_view),
     db: Session = Depends(get_db),
 ) -> tuple[ComparisonEvaluator, evaluators.Reader]:
@@ -164,7 +165,7 @@ def _reading(
 @router.get(f"{_EVALUATOR}/scores", response_model=EvaluatorScoresPage)
 def get_evaluator_scores(
     project_id: UUID, comparison_id: UUID, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
-    found: tuple[ComparisonEvaluator, evaluators.Reader] = Depends(_reading), current_user: User = Depends(require_view),
+    found: tuple[ComparisonEvaluator, evaluators.Reader] = Depends(readable_evaluator), current_user: User = Depends(require_view),
     db: Session = Depends(get_db),
 ):
     """A page of options as one evaluator scored them, for the criteria assigned to them."""
@@ -176,7 +177,7 @@ def get_evaluator_scores(
 
 
 @router.put(f"{_EVALUATOR}/scores", response_model=PartsChanged)
-def update_evaluator_scores(payload: ScoresUpdate, own: tuple[Work, ComparisonEvaluator] = Depends(_own)):
+def update_evaluator_scores(payload: ScoresUpdate, own: tuple[Work, ComparisonEvaluator] = Depends(own_evaluator)):
     """Writes the evaluator's own scores of up to 1,000 cells. Every other cell, and every field left out, is kept."""
     work, evaluator = own
     scoring.write_scores(work, payload.scores, evaluator)
@@ -186,7 +187,7 @@ def update_evaluator_scores(payload: ScoresUpdate, own: tuple[Work, ComparisonEv
 @router.get(f"{_EVALUATOR}/criteria/{{criterion_id}}/judgements", response_model=JudgementsOut)
 def list_evaluator_judgements(
     project_id: UUID, comparison_id: UUID, criterion_id: UUID,
-    found: tuple[ComparisonEvaluator, evaluators.Reader] = Depends(_reading), db: Session = Depends(get_db),
+    found: tuple[ComparisonEvaluator, evaluators.Reader] = Depends(readable_evaluator), db: Session = Depends(get_db),
 ):
     """One evaluator's pairwise answers under a criterion, and the scores they give."""
     evaluator, reader = found
@@ -197,25 +198,27 @@ def list_evaluator_judgements(
     )
 
 
-@router.put(f"{_EVALUATOR}/criteria/{{criterion_id}}/judgements", response_model=PartsChanged)
+@router.put(f"{_EVALUATOR}/criteria/{{criterion_id}}/judgements", response_model=JudgementsSaved)
 def update_evaluator_judgements(
-    criterion_id: UUID, payload: JudgementsUpdate, own: tuple[Work, ComparisonEvaluator] = Depends(_own),
+    criterion_id: UUID, payload: JudgementsUpdate, own: tuple[Work, ComparisonEvaluator] = Depends(own_evaluator),
 ):
     """Adds, changes or withdraws the evaluator's own pairwise answers. Every answer not named is kept."""
     work, evaluator = own
-    scoring.write_option_judgements(work, criterion_in_pairs(work.db, work.comparison.id, criterion_id), payload, evaluator)
-    return changed(work)
+    replaced = scoring.write_option_judgements(
+        work, criterion_in_pairs(work.db, work.comparison.id, criterion_id), payload, evaluator,
+    )
+    return JudgementsSaved(replaced_proposals=replaced, **changed(work).model_dump())
 
 
 @router.post(f"{_EVALUATOR}/submit", response_model=PartsChanged)
-def submit_scores(own: tuple[Work, ComparisonEvaluator] = Depends(_own)):
+def submit_scores(own: tuple[Work, ComparisonEvaluator] = Depends(own_evaluator)):
     """Submits the evaluator's scores, which locks them. 422 while an assigned score is missing, with the criteria named."""
     evaluators.submit(*own)
     return changed(own[0])
 
 
 @router.post(f"{_EVALUATOR}/withdraw-submission", response_model=PartsChanged)
-def withdraw_submission(own: tuple[Work, ComparisonEvaluator] = Depends(_own)):
+def withdraw_submission(own: tuple[Work, ComparisonEvaluator] = Depends(own_evaluator)):
     """Takes the evaluator's submission back until the scores are opened."""
     evaluators.withdraw_submission(*own)
     return changed(own[0])

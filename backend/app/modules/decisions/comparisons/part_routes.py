@@ -2,7 +2,8 @@
 Module: modules.decisions.comparisons.part_routes
 
 The project API of the parts of an options comparison that everyone who edits it shares, all below
-`/comparisons/{comparison_id}`. Independent scoring is in `evaluation_routes`.
+`/comparisons/{comparison_id}`. Independent scoring is in `evaluation_routes`, and judging questions and proposals in
+`judging_routes`.
 
 Responsibilities:
 - `/scoring`: the scale, the weighting method, the scoring mode and the spread threshold.
@@ -39,6 +40,7 @@ from app.modules.decisions.comparisons.part_schemas import (
     CriterionSaved,
     CriterionUpdate,
     JudgementsOut,
+    JudgementsSaved,
     JudgementsUpdate,
     OptionCreate,
     OptionsAdded,
@@ -183,11 +185,11 @@ def list_weight_judgements(
     return reading.judgements_out(db, edits.comparison_or_404(db, project_id, comparison_id), None)
 
 
-@router.put("/weight-judgements", response_model=PartsChanged)
+@router.put("/weight-judgements", response_model=JudgementsSaved)
 def update_weight_judgements(payload: JudgementsUpdate, work: parts.Work = Depends(editing)):
     """Adds, changes or withdraws answers about the criteria. Every answer not named is kept."""
-    scoring.write_weight_judgements(work, payload)
-    return changed(work)
+    replaced = scoring.write_weight_judgements(work, payload)
+    return JudgementsSaved(replaced_proposals=replaced, **changed(work).model_dump())
 
 
 # --- options ----------------------------------------------------------------------------------------------------------
@@ -301,8 +303,8 @@ def update_scores(payload: ScoresUpdate, work: parts.Work = Depends(agreeing)):
 
 @router.post("/scores/confirm", response_model=ScoresConfirmed)
 def confirm_scores(payload: ScoresConfirm, work: parts.Work = Depends(confirming)):
-    """Confirms that scores marked for reassessment still stand. It is also allowed when the comparison is concluded or
-    approved, because it changes no content."""
+    """Confirms that scores marked for reassessment still stand; a person does it, not an AI client. It is also allowed
+    when the comparison is concluded or approved, because it changes no content."""
     confirmed = scoring.confirm(work, payload.cells)
     return ScoresConfirmed(confirmed=confirmed, **changed(work).model_dump())
 
@@ -323,12 +325,12 @@ def list_option_judgements(
     return reading.judgements_out(db, comparison, criterion_in_pairs(db, comparison.id, criterion_id))
 
 
-@router.put(f"{_CRITERION}/judgements", response_model=PartsChanged)
+@router.put(f"{_CRITERION}/judgements", response_model=JudgementsSaved)
 def update_option_judgements(criterion_id: UUID, payload: JudgementsUpdate, work: parts.Work = Depends(agreeing)):
     """Adds, changes or withdraws agreed answers about the options. Every answer not named is kept. Rights and rationale are as
     for agreed scores."""
-    scoring.write_option_judgements(work, criterion_in_pairs(work.db, work.comparison.id, criterion_id), payload)
-    return changed(work)
+    replaced = scoring.write_option_judgements(work, criterion_in_pairs(work.db, work.comparison.id, criterion_id), payload)
+    return JudgementsSaved(replaced_proposals=replaced, **changed(work).model_dump())
 
 
 @router.get("/ranking", response_model=RankingOut)

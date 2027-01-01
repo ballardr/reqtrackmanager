@@ -41,11 +41,11 @@ from app.models.assessment import (
     AssessmentEvaluatorMixin,
     AssessmentScoreMixin,
     AssessmentSettingsMixin,
+    CriterionImportanceMixin,
     EvaluationCriterionMixin,
     PairwiseJudgementMixin,
     ReassessmentMixin,
     RecordReferenceMixin,
-    ValueBasisMixin,
     assessment_settings_constraint,
     criterion_constraint,
     judgement_constraint,
@@ -280,8 +280,9 @@ class ComparisonOption(UUIDPKMixin, TimestampMixin, Base):
     is_recommended: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class ComparisonCriterion(UUIDPKMixin, TimestampMixin, EvaluationCriterionMixin, ValueBasisMixin, Base):
-    """An evaluation criterion of one comparison. The basis columns describe its weight.
+class ComparisonCriterion(UUIDPKMixin, TimestampMixin, EvaluationCriterionMixin, CriterionImportanceMixin, Base):
+    """An evaluation criterion of one comparison. Where the weights come from pairwise answers, the basis of a weighted criterion
+    is that of the last weight given directly and no result uses it.
 
     Attributes:
         comparison_id: The comparison.

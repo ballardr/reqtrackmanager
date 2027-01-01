@@ -180,6 +180,7 @@ _STATEMENTS = (
         recorded_at TIMESTAMPTZ,
         confirmed_by_id UUID,
         confirmed_at TIMESTAMPTZ,
+        importance_rationale TEXT,
         PRIMARY KEY (id),
         CONSTRAINT ck_comparison_criteria_weight CHECK (weight >= 0),
         FOREIGN KEY (comparison_id) REFERENCES options_comparisons (id) ON DELETE CASCADE,
