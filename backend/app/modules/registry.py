@@ -2775,6 +2775,8 @@ class RecordImportContext:
         user: The person importing; the actor for the type's own audit events.
         cache: Per-import scratch for lookups (a user by email), so a 5,000-row file does not repeat them.
         organization: The organisation being imported into (set for both tiers by the engine).
+        is_copy: The record is made as a copy of another, whose own rows follow (`RecordCopier.copy_parts`), so a `create`
+            leaves out what it would otherwise add to a new record.
     """
 
     db: Session
@@ -2782,6 +2784,7 @@ class RecordImportContext:
     user: Any
     cache: dict[str, Any] = field(default_factory=dict)
     organization: Any = None
+    is_copy: bool = False
 
     @property
     def organization_id(self) -> uuid.UUID:

@@ -7,8 +7,8 @@ Responsibilities:
 - `OptionsComparison`: the record, its settings, conclusion and approval.
 - `OrganizationComparisonSettings`, `ProjectComparisonSettings`: what an organisation and a project have chosen for their
   comparisons as a whole.
-- `ComparisonTypeDefinition`, `ProjectComparisonType`: the type vocabulary, an organisation list with a project view.
-- `ComparisonTypeTemplate`, `ComparisonTemplateCriterion`: what a type copies into a new comparison.
+- `ComparisonTypeDefinition`, `ProjectComparisonType`: the type vocabulary, an organisation list with a project view. Each row
+  holds what its type copies into a new comparison.
 - `ComparisonOption`, `ComparisonCriterion`, `ComparisonScore`: the matrix.
 - `ComparisonWeightJudgement`, `ComparisonOptionJudgement`: pairwise answers about criteria, and about options.
 - `ComparisonEvaluator`, `ComparisonEvaluatorCriterion`: who scores separately, and which criteria.
@@ -69,6 +69,7 @@ class ComparisonTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base)
         name: Display name, unique in the organisation.
         sort_order: Display order.
         is_active: An inactive type is no longer offered and is kept for the comparisons that use it.
+        template: What the type copies into a new comparison (`type_templates.TypeTemplate`); `None` for nothing.
     """
 
     __tablename__ = "comparison_type_definitions"
@@ -78,6 +79,7 @@ class ComparisonTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base)
     name: Mapped[str] = mapped_column(String(100))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    template: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
 
 class ProjectComparisonType(UUIDPKMixin, TimestampMixin, RequestCached, Base):
@@ -90,6 +92,7 @@ class ProjectComparisonType(UUIDPKMixin, TimestampMixin, RequestCached, Base):
         name_override: The name here; required for the project's own type.
         display_order_override: Replaces the organisation type's `sort_order` here.
         is_enabled: Whether the type is offered when a comparison is created here.
+        template: The project's own template, which replaces the organisation type's here; `None` follows that one.
     """
 
     __tablename__ = "project_comparison_types"
@@ -107,46 +110,7 @@ class ProjectComparisonType(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     name_override: Mapped[str | None] = mapped_column(String(100), nullable=True)
     display_order_override: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-
-
-class ComparisonTypeTemplate(UUIDPKMixin, TimestampMixin, AssessmentSettingsMixin, RequestCached, Base):
-    """What a comparison type copies into a new comparison: the settings here and the criteria of
-    `ComparisonTemplateCriterion`. A comparison is never linked to the template afterwards.
-
-    Attributes:
-        org_type_id: The organisation type it belongs to, or `None` for a project's own template.
-        project_type_id: The project's row of the type, or `None`. A project's own template replaces the organisation
-            type's there. Exactly one of the two is set.
-    """
-
-    __tablename__ = "comparison_type_templates"
-    __table_args__ = (
-        UniqueConstraint("org_type_id", name="uq_comparison_type_templates_org_type"),
-        UniqueConstraint("project_type_id", name="uq_comparison_type_templates_project_type"),
-        CheckConstraint("(org_type_id IS NULL) <> (project_type_id IS NULL)", name="ck_comparison_type_templates_one_owner"),
-        assessment_settings_constraint("ck_comparison_type_templates_settings"),
-    )
-
-    org_type_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("comparison_type_definitions.id", ondelete="CASCADE"), nullable=True
-    )
-    project_type_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("project_comparison_types.id", ondelete="CASCADE"), nullable=True
-    )
-
-
-class ComparisonTemplateCriterion(UUIDPKMixin, TimestampMixin, EvaluationCriterionMixin, RequestCached, Base):
-    """An evaluation criterion of a type's template."""
-
-    __tablename__ = "comparison_template_criteria"
-    __table_args__ = (
-        Index("ix_comparison_template_criteria_template_id", "template_id", "position"),
-        criterion_constraint("ck_comparison_template_criteria_weight"),
-    )
-
-    template_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("comparison_type_templates.id", ondelete="CASCADE")
-    )
+    template: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
 
 class OptionsComparison(UUIDPKMixin, TimestampMixin, AssessmentSettingsMixin, Base):

@@ -19,7 +19,7 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2196 | 2023 | 90 | 83 | 0 |
+| Operations | 2197 | 2023 | 90 | 84 | 0 |
 | Settings fields | 338 | 336 | 0 | 0 | 2 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
 | Module roles | 46 | 46 | 0 | 0 | 0 |
@@ -43,7 +43,7 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 | compliance | 124 | 113 | 11 | 0 | 0 |
 | context_strategy | 146 | 146 | 0 | 0 | 0 |
 | core | 1092 | 1025 | 52 | 15 | 0 |
-| decisions | 94 | 24 | 2 | 68 | 0 |
+| decisions | 95 | 24 | 2 | 69 | 0 |
 | product_feedback | 58 | 56 | 2 | 0 | 0 |
 | risk_management | 33 | 31 | 2 | 0 | 0 |
 | stakeholders | 213 | 200 | 13 | 0 | 0 |
@@ -73,6 +73,7 @@ None.
 | `decisions: /orgs/*/modules/decisions/comparison-settings` (GET, PUT) | 2 | The organisation's comparison settings have no panel yet; they are managed through the API. |
 | `decisions: /projects/*/modules/decisions/comparisons` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}` (GET, PUT) | 2 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
+| `decisions: /projects/*/modules/decisions/comparisons/{}/apply-template` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/approve` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/conclude` (POST) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |
 | `decisions: /projects/*/modules/decisions/comparisons/{}/conclusion-check` (GET) | 1 | Options comparisons have no page yet; they are reached through the API and the agent tools. |

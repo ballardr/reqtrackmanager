@@ -4,7 +4,7 @@ Module: modules.decisions.comparisons.mcp_tools
 The MCP tools of an options comparison and how the generic record tools reach it.
 
 Responsibilities:
-- `COMPARISON_TOOLS`: one declaration per route: read, create, edit, move, and the types and files.
+- `COMPARISON_TOOLS`: one declaration per route: read, create, edit, apply the type's template, move, and the types and files.
 - `COMPARISON_RECORD_TYPE`, `COMPARISON_PARTS`, `COMPARISON_VOCABULARY`: the generic tools' view of them.
 
 Design decisions:
@@ -66,7 +66,8 @@ COMPARISON_TOOLS: tuple[McpToolDefinition, ...] = (
         name="list_comparison_types",
         description=(
             "Lists the types an options comparison can take in a project (e.g. Solution selection, Tender evaluation). Each "
-            "entry has `is_enabled`; offer only enabled types."
+            "entry has `is_enabled`; offer only enabled types. `template` is what a new comparison of the type starts with (scale, "
+            "weighting, scoring mode and evaluation criteria), or null."
         ),
         method="GET", path_template=f"{_PREFIX}/comparison-types", params=[_PROJECT],
     ),
@@ -87,8 +88,18 @@ COMPARISON_TOOLS: tuple[McpToolDefinition, ...] = (
     ),
     McpToolDefinition(
         name="create_comparison",
-        description="Creates an options comparison in Draft. Needs the Comparison Lead role or the matching permission.",
-        method="POST", path_template=_LIST, params=[_PROJECT, *_CONTENT],
+        description=(
+            "Creates an options comparison in Draft, with the scoring settings and evaluation criteria of its type's `template` where "
+            "it has one. Needs the Comparison Lead role or the matching permission."
+        ),
+        method="POST", path_template=_LIST,
+        params=[
+            _PROJECT, *_CONTENT,
+            _body(
+                "apply_template", "boolean",
+                "Whether the comparison starts with its type's template (default true). Give false only when the user wants none of it.",
+            ),
+        ],
     ),
     McpToolDefinition(
         name="update_comparison",
@@ -101,6 +112,11 @@ COMPARISON_TOOLS: tuple[McpToolDefinition, ...] = (
             _PROJECT, _COMPARISON, _VERSION, *_CONTENT,
             *_CONCLUSION,
         ],
+    ),
+    _move(
+        "apply_comparison_template", "apply-template",
+        "Gives an options comparison the scoring settings and evaluation criteria of its type's template, for example after its type "
+        "changed. Refused (409) when it has criteria already or its type has no template.",
     ),
     _move("start_comparison", "start", "Moves a Draft options comparison to In progress."),
     _move(
@@ -150,7 +166,7 @@ COMPARISON_RECORD_TYPE = McpRecordType(
     list_tool="list_comparisons", get_tool="get_comparison", create_tool="create_comparison", update_tool="update_comparison",
     moves={
         "start": "start_comparison", "conclude": "conclude_comparison", "approve": "approve_comparison",
-        "return": "return_comparison", "reopen": "reopen_comparison",
+        "return": "return_comparison", "reopen": "reopen_comparison", "apply_template": "apply_comparison_template",
     },
     retire_typed_tools=True,
 )

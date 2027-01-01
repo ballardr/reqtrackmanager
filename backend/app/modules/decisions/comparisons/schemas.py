@@ -7,6 +7,7 @@ Design decisions:
 - An update and a move quote the `row_version` they were based on; a stale one is refused.
 - `ComparisonOut` is built by the router (names, lock, overdue mark and the legal next states are not columns).
 - Scoring settings are read here and changed with the matrix they belong to.
+- The type list's own models add the template to the generic ones of `schemas.type_vocabulary`.
 - A setting left out of a settings update is kept, and null removes the choice, so the next level applies.
 """
 
@@ -22,9 +23,20 @@ from pydantic import BaseModel, Field, StringConstraints
 from app.models.assessment import ScoringMode, WeightingMethod
 from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy
 from app.modules.decisions.comparisons.models import OptionsComparison
+from app.modules.decisions.comparisons.type_templates import TemplateIn, TypeTemplate
 from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
+from app.schemas.type_vocabulary import (
+    EffectiveTypeOut,
+    OrgTypeCreate,
+    OrgTypeOut,
+    OrgTypeUpdate,
+    ProjectTypeCreate,
+    ProjectTypeOut,
+    ProjectTypeOverrideUpdate,
+)
+from app.services.vocabulary_endpoints import VocabularySchemas
 
 #: The most characters of a reason or an approval comment.
 REASON_LIMIT = 10_000
@@ -32,7 +44,8 @@ _Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 
 class ComparisonCreate(BaseModel):
-    """A new comparison, always a draft. The owner is the creator when none is named."""
+    """A new comparison, always a draft. The owner is the creator when none is named. `apply_template`: the comparison starts with
+    the scoring settings and evaluation criteria of its type, where the type has a template."""
 
     title: Annotated[str, name_of(OptionsComparison.title)]
     comparison_type_id: UUID
@@ -40,6 +53,7 @@ class ComparisonCreate(BaseModel):
     owner: PrincipalRef | None = None
     moderator: PrincipalRef | None = None
     due_date: date | None = None
+    apply_template: bool = True
 
 
 class ComparisonUpdate(BaseModel):
@@ -122,6 +136,57 @@ class ComparisonOut(ProjectScopedRow):
     row_version: int
     created_at: datetime
     updated_at: datetime
+
+
+class ComparisonTypeOrgCreate(OrgTypeCreate):
+    """A new organisation comparison type with its optional template."""
+
+    template: TemplateIn = None
+
+
+class ComparisonTypeOrgUpdate(OrgTypeUpdate):
+    """Partial change of an organisation comparison type. The template is replaced as a whole, and null removes it."""
+
+    template: TemplateIn = None
+
+
+class ComparisonTypeOrgOut(OrgTypeOut):
+    """An organisation comparison type."""
+
+    template: TypeTemplate | None = None
+
+
+class ComparisonTypeEffectiveOut(EffectiveTypeOut):
+    """One comparison type of a project's list; `template` is the one in effect there."""
+
+    template: TypeTemplate | None = None
+
+
+class ComparisonTypeProjectCreate(ProjectTypeCreate):
+    """A comparison type of a project's own."""
+
+    template: TemplateIn = None
+
+
+class ComparisonTypeProjectOverride(ProjectTypeOverrideUpdate):
+    """Partial override of a comparison type in one project. The template is replaced as a whole, and null follows the
+    organisation's. A template without criteria gives none here."""
+
+    template: TemplateIn = None
+
+
+class ComparisonTypeProjectOut(ProjectTypeOut):
+    """A raw project comparison type row: `template` is null where the organisation's applies."""
+
+    template: TypeTemplate | None = None
+
+
+#: The request and response models of the comparison type list at both levels.
+TYPE_SCHEMAS = VocabularySchemas(
+    org_create=ComparisonTypeOrgCreate, org_update=ComparisonTypeOrgUpdate, org_out=ComparisonTypeOrgOut,
+    effective_out=ComparisonTypeEffectiveOut, project_create=ComparisonTypeProjectCreate,
+    project_override=ComparisonTypeProjectOverride, project_out=ComparisonTypeProjectOut,
+)
 
 
 _Source = Literal["project", "parent_project", "organization", "default"]

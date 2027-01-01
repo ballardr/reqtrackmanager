@@ -8,6 +8,7 @@ Design decisions:
 - An import writes drafts and their question, type, people and due date. The status, the conclusion and who concluded or
   approved are export-only, so a file cannot conclude or approve a comparison and a copy starts without a conclusion.
 - Create and update go through `edits`, which checks the person's right to a comparison of that type, row by row.
+- A new row receives the template of its type, as a comparison created elsewhere does; a copy takes the source's criteria instead.
 - A blank owner on a new row is the importer; the type is written by name.
 
 Dependencies: `edits`, `service`, `services.record_tables_core`.
@@ -24,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
-from app.modules.decisions.comparisons import edits, service
+from app.modules.decisions.comparisons import edits, service, template_use
 from app.modules.decisions.comparisons.enums import ComparisonStatus
 from app.modules.decisions.comparisons.models import OptionsComparison
 from app.modules.decisions.labels import COMPARISON_STATUS_LABEL, COMPARISON_STATUS_TONE
@@ -132,7 +133,10 @@ def _may_import(db: Session, user: User, project_id: uuid.UUID) -> bool:
 
 
 def _create(ctx: RecordImportContext, values: Mapping[str, Any]) -> OptionsComparison:
-    return edits.stage_comparison(ctx.db, ctx.project, ctx.user, **_fields(values))
+    comparison = edits.stage_comparison(ctx.db, ctx.project, ctx.user, **_fields(values))
+    if not ctx.is_copy:
+        template_use.fill_new(ctx.db, ctx.project, comparison, ctx.user)
+    return comparison
 
 
 def _update(ctx: RecordImportContext, comparison: OptionsComparison, values: Mapping[str, Any]) -> None:

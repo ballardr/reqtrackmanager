@@ -1,6 +1,6 @@
 # Options comparison (MCA) in Decision Management — Plan
 
-**Status:** in progress since 2026-12-31. The API of the comparison is built up to its conclusion, versions and the Decision created from it (Phases 1 to 7); there is no screen yet, except the advisory in the Decision approval dialog. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** in progress since 2026-12-31. The API of the comparison is built up to its conclusion, versions, the Decision created from it and the templates of its types (Phases 1 to 8); there is no screen yet, except the advisory in the Decision approval dialog. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-12-29 (**Decided by: User**): multi-criteria analysis (MCA) for comparing architectures, designs, off-the-shelf products, tenders or any other solutions against weighted criteria drawn from requirements, decisions and other records; with pairwise comparison (AHP), independent scoring by several evaluators, and an AI that drafts the analysis and asks people for the judgements.
 
@@ -8,7 +8,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 
 ## Status / Resume Here
 
-8 / 17 phases complete. Phase 8 is next.
+9 / 17 phases complete. Phase 9 is next.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -20,7 +20,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 | 5 | Independent scoring: evaluators, sealed scores, moderation, agreed scores | [x] Complete (2027-01-01) |
 | 6 | AI-assisted judging: basis of each value, proposals and confirmation, judging questions | [x] Complete (2027-01-01) |
 | 7 | Conclusion and approval: recommended options, optional approval, creating and linking the Decision, starting from other records | [x] Complete (2027-01-01) |
-| 8 | Type templates | [ ] |
+| 8 | Type templates | [x] Complete (2027-01-01) |
 | 9 | Frontend: list, record page, forms, types and settings | [ ] |
 | 10 | Frontend: matrix, weighting, judging, ranking, sensitivity, moderation | [ ] |
 | 11 | Bundle round trip, reports, notifications | [ ] |
@@ -382,6 +382,11 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 ### Phase 8 — Type templates
 - **Why:** a standard tender or product selection should not be typed again. **Risk:** a template change altering past comparisons. **Outcome:** template tables, editing and apply on create.
 - **Tests:** copied values are independent afterwards; hidden and inherited types; MCP create with and without the template.
+- **Close-out (2027-01-01).** Built; decisions, the access review and checks are in `docs/decisions.md`, "Options comparison: type templates". A template is one column of the type (`comparisons/type_templates.py`) and not tables of its own. For the next phases:
+  - **Phase 9:** the type list routes read and write `template` whole, so the editor sends the complete template. In a project, `null` follows the organisation's template and a template with empty `criteria` gives none; the editor needs both choices. The create dialog states what the chosen type brings and offers to leave it out (`apply_template`). A comparison without criteria offers `POST .../apply-template`. Storing a comparison's criteria as its type's template needs no new route: read the criteria, then write the type. Remove the `apply-template` entry from `INTERFACE_GAPS`.
+  - **Phase 11:** the bundle carries templates at both levels.
+  - **Phase 12:** AI clients read templates and cannot write them. Keep it so, or mark weights an AI client wrote as proposed: a template's weights count as a person's judgement.
+  - **Phase 13:** the demo tender can start from the template of Tender evaluation.
 
 ### Phase 9 — Frontend: record
 - **Why:** reachable and readable. **Risk:** two lists in Decisions that behave differently. **Outcome:** Options comparisons beside Decisions in the navigation, list, record page, create and edit forms with `QuickLinkField` and `TagField`, type administration with templates, settings with the linking switch, the conclude, approve and return dialogs, versions, and the Decision's view of its comparisons. Follows the `frontend-ui` skill.

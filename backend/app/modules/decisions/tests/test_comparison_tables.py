@@ -27,9 +27,6 @@ from app.modules.decisions.comparisons.models import (
     ComparisonOptionJudgement,
     ComparisonReference,
     ComparisonScore,
-    ComparisonTemplateCriterion,
-    ComparisonTypeDefinition,
-    ComparisonTypeTemplate,
     ComparisonWeightJudgement,
     OptionsComparison,
     ProjectComparisonType,
@@ -133,21 +130,9 @@ def test_a_judgement_outside_the_nine_point_scale_or_of_one_item_is_refused(matr
 def test_settings_and_weights_outside_their_range_are_refused(matrix):
     assert "ck_comparison_criteria_weight" in matrix.refused(
         ComparisonCriterion(comparison_id=matrix.comparison.id, label="Negative", weight=Decimal(-1)))
-    organisation_type = {"project_type_id": matrix.project_type.id}
-    assert "ck_comparison_type_templates_settings" in matrix.refused(ComparisonTypeTemplate(scale_min=5, scale_max=5, **organisation_type))
-
-
-def test_a_template_belongs_to_one_type_and_a_type_has_one(matrix, org_id):
-    organisation_type = matrix.add(ComparisonTypeDefinition(organization_id=uuid.UUID(org_id), name="Site selection"))
-    assert "ck_comparison_type_templates_one_owner" in matrix.refused(ComparisonTypeTemplate())
-    assert "ck_comparison_type_templates_one_owner" in matrix.refused(
-        ComparisonTypeTemplate(org_type_id=organisation_type.id, project_type_id=matrix.project_type.id))
-    template = matrix.add(ComparisonTypeTemplate(org_type_id=organisation_type.id))
-    assert "uq_comparison_type_templates_org_type" in matrix.refused(ComparisonTypeTemplate(org_type_id=organisation_type.id))
-    matrix.add(ComparisonTemplateCriterion(template_id=template.id, label="Cost"))
-    matrix.db.delete(organisation_type)
-    matrix.db.flush()
-    assert matrix.count(ComparisonTypeTemplate) == matrix.count(ComparisonTemplateCriterion) == 0
+    with pytest.raises(IntegrityError, match="ck_options_comparisons_settings"), matrix.db.begin_nested():
+        matrix.comparison.scale_min = matrix.comparison.scale_max
+        matrix.db.flush()
 
 
 def test_a_reference_belongs_to_one_part(matrix):

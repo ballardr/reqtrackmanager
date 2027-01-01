@@ -131,7 +131,7 @@ def judgement_constraint(name: str) -> CheckConstraint:
 
 
 class AssessmentSettingsMixin:
-    """How an assessment is scored; also what a template of one carries.
+    """How an assessment is scored.
 
     Attributes:
         scale_min / scale_max: The ends of the scale of a weighted criterion. A higher score is always better.

@@ -1,0 +1,185 @@
+"""
+Module: modules.decisions.comparisons.type_templates
+
+What a comparison type copies into a new comparison: how it is scored and its evaluation criteria.
+
+Responsibilities:
+- `TypeTemplate`, `TemplateCriterion`: the content, with the rules a comparison's own settings and criteria follow.
+- `clean_template`: the stored form of a template, for the API, a bundle and a setup file alike.
+- `DEFAULT_TEMPLATES`: what the types of a new organisation start with.
+
+Design decisions:
+- A template is one value of the type's row (an `extra_columns` entry of the type list), so a project's override, the
+  inheritance from a parent project, hiding, the bundles and the audit trail treat it as they treat the type's name.
+- An empty value means that the type has no template, or in a project that it follows the organisation's. A project that wants
+  none where the organisation has one stores a template without criteria.
+- It names no option, person, score or record, because those belong to one comparison.
+- A weight left out is one nobody has given: the comparison starts with equal weights, and an AI client may propose others.
+- The description is limited more tightly than a comparison's own, because every read of the type list carries it.
+
+Dependencies: `part_schemas` (value types), `services.assessment`, `services.markdown_text`.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Annotated, Any
+
+from pydantic import BaseModel, Field, PlainSerializer, field_validator, model_validator
+
+from app.models.assessment import (
+    DEFAULT_SCALE_MAX,
+    DEFAULT_SCALE_MIN,
+    DEFAULT_SPREAD_THRESHOLD,
+    CriterionKind,
+    ScoreMethod,
+    ScoringMode,
+    WeightingMethod,
+)
+from app.modules.decisions.comparisons.models import ComparisonCriterion
+from app.modules.decisions.comparisons.part_schemas import MAX_SCALE, _Meaning, _Score, _Weight
+from app.schemas.names import name_of
+from app.services.assessment import weight_shares
+from app.services.markdown_text import validate_markdown
+
+#: The most characters of a template criterion's description.
+DESCRIPTION_LIMIT = 10_000
+
+
+class TemplateCriterion(BaseModel):
+    """An evaluation criterion that a new comparison of the type starts with. `weight` belongs to direct weighting and
+    `importance_rank`, 1 first, to ranked weighting; each may be left out."""
+
+    label: Annotated[str, name_of(ComparisonCriterion.label)]
+    description: str | None = None
+    kind: CriterionKind = CriterionKind.WEIGHTED
+    score_method: ScoreMethod = ScoreMethod.SCALE
+    weight: _Weight | None = None
+    importance_rank: int | None = Field(default=None, ge=1, le=10_000)
+    lowest_meaning: _Meaning | None = None
+    highest_meaning: _Meaning | None = None
+
+    @field_validator("description", "lowest_meaning", "highest_meaning")
+    @classmethod
+    def blank_is_none(cls, value: str | None) -> str | None:
+        """Text sent empty is stored as not given."""
+        return value if value and value.strip() else None
+
+    @field_validator("description")
+    @classmethod
+    def description_is_usable(cls, value: str | None) -> str | None:
+        """Refuses Markdown over its limits."""
+        return value if value is None else validate_markdown(value, max_chars=DESCRIPTION_LIMIT, field="Description")
+
+    @model_validator(mode="after")
+    def mandatory_has_no_importance(self) -> TemplateCriterion:
+        """Refuses what a mandatory criterion cannot have."""
+        if self.kind is CriterionKind.MANDATORY:
+            if self.score_method is ScoreMethod.PAIRWISE:
+                raise ValueError("A mandatory criterion is passed or failed, so options cannot be compared in pairs under it.")
+            if self.weight is not None or self.importance_rank is not None:
+                raise ValueError("A mandatory criterion has no weight and no place in the order of importance.")
+        return self
+
+
+class TypeTemplate(BaseModel):
+    """How a new comparison of the type is scored, and its evaluation criteria in order."""
+
+    scale_min: int = Field(default=DEFAULT_SCALE_MIN, ge=0, le=MAX_SCALE)
+    scale_max: int = Field(default=DEFAULT_SCALE_MAX, ge=1, le=MAX_SCALE)
+    weighting_method: WeightingMethod = WeightingMethod.DIRECT
+    scoring_mode: ScoringMode = ScoringMode.AGREED
+    spread_threshold: _Score = DEFAULT_SPREAD_THRESHOLD
+    criteria: list[TemplateCriterion] = []
+
+    @property
+    def weighted(self) -> list[TemplateCriterion]:
+        """The weighted criteria."""
+        return [c for c in self.criteria if c.kind is CriterionKind.WEIGHTED]
+
+    @model_validator(mode="after")
+    def parts_agree(self) -> TypeTemplate:
+        """Refuses a scale of one point, an importance the weighting method does not use, and weights that are all zero."""
+        if self.scale_max <= self.scale_min:
+            raise ValueError("The highest score must be greater than the lowest.")
+        if self.weighting_method is not WeightingMethod.DIRECT and any(c.weight is not None for c in self.criteria):
+            raise ValueError("These weights are calculated, so a criterion cannot be given one.")
+        if self.weighting_method is not WeightingMethod.RANKED and any(c.importance_rank is not None for c in self.criteria):
+            raise ValueError("A place in the order of importance belongs to ranked weighting.")
+        weight_shares({str(n): Decimal(1) if c.weight is None else c.weight for n, c in enumerate(self.weighted)})
+        return self
+
+
+def stored(template: TypeTemplate | None) -> dict[str, Any] | None:
+    """The template as its column holds it."""
+    return None if template is None else template.model_dump(mode="json")
+
+
+#: A template in a request: the list's endpoints write the dumped value to the column.
+TemplateIn = Annotated[TypeTemplate | None, PlainSerializer(stored, return_type=dict[str, Any] | None)]
+
+
+def clean_template(column: str, value: Any) -> dict[str, Any]:
+    """`TypeVocabulary.clean_extra`: the stored form of a template that arrives from a bundle or a file.
+
+    Raises:
+        ValueError: When it is not a usable template.
+    """
+    return TypeTemplate.model_validate(value).model_dump(mode="json")
+
+
+#: What the types of a new organisation start with, by name: one or two criteria each, to be changed by an administrator.
+#: Evaluation of tenders starts with independent scoring, which the comparison may change.
+DEFAULT_TEMPLATES: dict[str, TypeTemplate] = {
+    "Solution selection": TypeTemplate(criteria=[
+        TemplateCriterion(
+            label="Fit with the need", description="How completely the option solves the problem stated in the question.",
+            lowest_meaning="Solves little of it", highest_meaning="Solves all of it",
+        ),
+        TemplateCriterion(
+            label="Total cost", description="The cost to introduce and to operate the option over its expected life.",
+            lowest_meaning="Highest cost", highest_meaning="Lowest cost",
+        ),
+    ]),
+    "Architecture": TypeTemplate(criteria=[
+        TemplateCriterion(
+            label="Quality attributes", description="How well the option meets the performance, availability and security that are required.",
+            lowest_meaning="Meets few of them", highest_meaning="Meets all of them",
+        ),
+        TemplateCriterion(
+            label="Ease of change", description="How easily the option can be maintained and extended.",
+            lowest_meaning="Costly to change", highest_meaning="Simple to change",
+        ),
+    ]),
+    "Product selection": TypeTemplate(criteria=[
+        TemplateCriterion(
+            label="Functional fit", description="How much of the required functionality the product provides without modification.",
+            lowest_meaning="Little of it", highest_meaning="All of it",
+        ),
+        TemplateCriterion(
+            label="Total cost of ownership", description="Licences, introduction, operation and support over the expected period of use.",
+            lowest_meaning="Highest cost", highest_meaning="Lowest cost",
+        ),
+    ]),
+    "Tender evaluation": TypeTemplate(scoring_mode=ScoringMode.INDEPENDENT, criteria=[
+        TemplateCriterion(
+            label="Compliance with the mandatory conditions",
+            description="Whether the tender meets every condition stated as mandatory in the request for tender.",
+            kind=CriterionKind.MANDATORY,
+        ),
+        TemplateCriterion(
+            label="Value for money", description="The quality of what is offered in relation to its price.",
+            lowest_meaning="Poor value", highest_meaning="Excellent value",
+        ),
+    ]),
+    "Prioritisation": TypeTemplate(criteria=[
+        TemplateCriterion(
+            label="Benefit", description="The improvement that is expected once the item is delivered.",
+            lowest_meaning="Little benefit", highest_meaning="Greatest benefit",
+        ),
+        TemplateCriterion(
+            label="Effort", description="The work needed to deliver the item.",
+            lowest_meaning="Most effort", highest_meaning="Least effort",
+        ),
+    ]),
+}

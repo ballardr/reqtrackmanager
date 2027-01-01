@@ -125,6 +125,12 @@ class ScoringUpdate(BaseModel):
     )
 
 
+class TemplateApplied(PartsChanged):
+    """A comparison that took its type's template."""
+
+    criteria_added: int
+
+
 # --- criteria ---------------------------------------------------------------------------------------------------------
 
 

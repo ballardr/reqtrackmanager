@@ -50,7 +50,11 @@ class Comparisons(World):
         return {t["name"]: t["id"] for t in self.ok(self.client.get(base, headers=self.headers))}
 
     def body(self, *, project_id: str | None = None, type_name: str = "Architecture", **values) -> dict:
-        return {"title": "Which database?", "comparison_type_id": self.types(project_id=project_id)[type_name], **values}
+        """A create body that leaves the type's template out, so a comparison starts empty unless a test asks for it."""
+        return {
+            "title": "Which database?", "comparison_type_id": self.types(project_id=project_id)[type_name], "apply_template": False,
+            **values,
+        }
 
     def post(self, *, token: str | None = None, project_id: str | None = None, **values):
         """The response to creating a comparison."""

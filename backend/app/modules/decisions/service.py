@@ -181,10 +181,10 @@ DECISION_TYPES = TypeVocabulary(
 def seed_org_defaults(db: Session, organization_id: uuid.UUID) -> None:
     """`ModuleDefinition.on_org_created`: gives a new organisation the default Decision types and comparison types
     (not committed; the caller owns the transaction)."""
-    from app.modules.decisions.comparisons.service import COMPARISON_TYPES
+    from app.modules.decisions.comparisons.service import seed_comparison_types
 
     DECISION_TYPES.seed_defaults(db, organization_id)
-    COMPARISON_TYPES.seed_defaults(db, organization_id)
+    seed_comparison_types(db, organization_id)
 
 
 def decision_type_names(db: Session, type_row_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:

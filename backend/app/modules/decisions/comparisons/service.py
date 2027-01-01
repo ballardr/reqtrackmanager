@@ -4,7 +4,8 @@ Module: modules.decisions.comparisons.service
 The rules of an options comparison: its type list, who may do what, its moves and its settings.
 
 Responsibilities:
-- `COMPARISON_TYPES`: the type vocabulary (an organisation list with a project view), its names and its sub-type hooks.
+- `COMPARISON_TYPES`: the type vocabulary (an organisation list with a project view), its names, its sub-type hooks and the
+  template in effect for a type (`template_in_effect`).
 - `may_manage`, `may_edit`, `require_*`: the rights, one function per question, used by every route and import.
 - `start`, `conclude`, `approve`, `return_to_work`, `reopen`, `apply_status`: the moves of `ALLOWED_TRANSITIONS`.
 - `resolve_settings`, `set_settings`: what a project and its organisation have chosen (whether a Concluded comparison counts as
@@ -41,6 +42,7 @@ from app.models.enums import PermissionLevel
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
+from app.modules.decisions.comparisons.ceilings import criteria_problem
 from app.modules.decisions.comparisons.enums import ComparisonStatus, ModerationBy, VersionEnd
 from app.modules.decisions.comparisons.models import (
     ComparisonFile,
@@ -50,6 +52,7 @@ from app.modules.decisions.comparisons.models import (
     ProjectComparisonSettings,
     ProjectComparisonType,
 )
+from app.modules.decisions.comparisons.type_templates import DEFAULT_TEMPLATES, TypeTemplate, clean_template, stored
 from app.modules.decisions.comparisons.version_marks import note_approval, note_end, withdraw_approval
 from app.modules.decisions.labels import COMPARISON_STATUS_LABEL
 from app.modules.decisions.service import (
@@ -71,9 +74,7 @@ from app.services.type_vocabulary import TypeVocabulary
 COMPARISON_CODE_PREFIX = "MCA"
 
 #: The types every new organisation starts with; a project may rename, reorder, disable, hide or add to them.
-DEFAULT_COMPARISON_TYPES: tuple[str, ...] = (
-    "Solution selection", "Architecture", "Product selection", "Tender evaluation", "Prioritisation",
-)
+DEFAULT_COMPARISON_TYPES: tuple[str, ...] = tuple(DEFAULT_TEMPLATES)
 
 #: The audit entity of a project's or an organisation's comparison settings.
 SETTINGS_ENTITY_TYPE = "comparison_settings"
@@ -99,13 +100,61 @@ def _project_type_in_use(db: Session, type_id: uuid.UUID) -> bool:
     return db.scalar(select(OptionsComparison.id).where(OptionsComparison.comparison_type_id == type_id).limit(1)) is not None
 
 
+def _check_template(db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, extras: dict[str, Any]) -> None:
+    """`TypeVocabulary.validate_extras`: refuses a template with more criteria than a comparison may hold on this server.
+
+    Raises:
+        ValueError: With the ceiling.
+    """
+    if extras.get("template") is None:
+        return
+    template = TypeTemplate.model_validate(extras["template"])
+    problem = criteria_problem(len(template.criteria), len(template.weighted), template.weighting_method)
+    if problem is not None:
+        raise ValueError(problem)
+
+
 # A comparison references a project row, never an organisation type directly. A project with no configuration of its own
 # shows its nearest ancestor's list, else the organisation's, and its first change copies it in.
 COMPARISON_TYPES = TypeVocabulary(
     kind="comparison_type", label="Comparison type", org_model=ComparisonTypeDefinition, project_model=ProjectComparisonType,
     default_names=DEFAULT_COMPARISON_TYPES, org_type_in_use=lambda db, type_id: False,
     project_type_in_use=_project_type_in_use, inherit_from_ancestors=True, subtype_of=COMPARISON_ARTEFACT_TYPE,
+    extra_columns=("template",), clean_extra=clean_template, validate_extras=_check_template,
 )
+
+
+def seed_comparison_types(db: Session, organization_id: uuid.UUID) -> None:
+    """Gives a new organisation the default types with their templates (not committed)."""
+    COMPARISON_TYPES.seed_defaults(
+        db, organization_id, extras={name: {"template": stored(template)} for name, template in DEFAULT_TEMPLATES.items()},
+    )
+
+
+def template_in_effect(db: Session, project: Project, type_row_id: uuid.UUID) -> TypeTemplate | None:
+    """The template that the project's list gives the type of a comparison: the project's own, else the organisation's.
+
+    Args:
+        db: Active session (read only).
+        project: The comparison's project.
+        type_row_id: The type row the comparison holds, which may be a parent project's.
+
+    Returns:
+        `None` when the type has none. A type the project has since hidden keeps the template of its row.
+    """
+    row = db.get_one(ProjectComparisonType, type_row_id)
+    entries = {entry.id: entry for entry in COMPARISON_TYPES.resolve_effective(db, project.id, project.organization_id)}
+    found = entries.get(type_row_id) or (entries.get(row.org_type_id) if row.org_type_id is not None else None)
+    if found is None:
+        # The list may be a parent project's, whose row for the same type has another id.
+        standing = COMPARISON_TYPES.rows_standing_for(db, project.id, type_row_id)
+        found = next((entry for entry in entries.values() if entry.id in standing), None)
+    if found is not None:
+        value = found.extras["template"]
+    else:
+        organisation_type = db.get(ComparisonTypeDefinition, row.org_type_id) if row.org_type_id is not None else None
+        value = row.template if row.template is not None or organisation_type is None else organisation_type.template
+    return None if value is None else TypeTemplate.model_validate(value)
 
 
 def comparison_type_names(db: Session, type_row_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:

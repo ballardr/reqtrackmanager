@@ -25,7 +25,7 @@ Design decisions:
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -211,11 +211,15 @@ class TypeVocabulary:
         org_type = db.get(self.org_model, row.org_type_id) if row.org_type_id is not None else None
         return org_type.name if org_type is not None else ""
 
-    def seed_defaults(self, db: Session, organization_id: uuid.UUID) -> None:
-        """Adds the default org types for a new organisation. The caller owns
-        the transaction."""
+    def seed_defaults(
+        self, db: Session, organization_id: uuid.UUID, *, extras: Mapping[str, Mapping[str, Any]] | None = None,
+    ) -> None:
+        """Adds the default org types for a new organisation (`extras`: values for `extra_columns` by type name). The
+        caller owns the transaction."""
         for i, name in enumerate(self.default_names):
-            db.add(self.org_model(organization_id=organization_id, name=name, sort_order=i, is_active=True))
+            db.add(self.org_model(
+                organization_id=organization_id, name=name, sort_order=i, is_active=True, **(extras or {}).get(name, {}),
+            ))
 
     def create_org_type(self, db: Session, organization_id: uuid.UUID, name: str, **extras: Any):
         """Creates an org type at the end of the organisation's order (`extras`: values for `extra_columns`).

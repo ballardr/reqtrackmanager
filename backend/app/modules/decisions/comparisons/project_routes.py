@@ -34,12 +34,13 @@ from app.deps import get_request_channel
 from app.models.enums import PrincipalType
 from app.models.project import Project
 from app.models.user import User
-from app.modules.decisions.comparisons import attachments, edits, service
+from app.modules.decisions.comparisons import attachments, edits, service, template_use
 from app.modules.decisions.comparisons.configuration_settings import SETTING_KEYS
 from app.modules.decisions.comparisons.enums import ComparisonStatus
 from app.modules.decisions.comparisons.models import ComparisonOption, OptionsComparison
 from app.modules.decisions.comparisons.schemas import (
     REASON_LIMIT,
+    TYPE_SCHEMAS,
     ComparisonApprove,
     ComparisonCreate,
     ComparisonMove,
@@ -70,7 +71,7 @@ _COMPARISON = "/comparisons/{comparison_id}"
 
 register_project_vocabulary(
     router, path="/comparison-types", vocabulary=service.COMPARISON_TYPES, entity_type="comparison_type",
-    view_dependency=require_view, require_manage=service.require_manage,
+    view_dependency=require_view, require_manage=service.require_manage, schemas=TYPE_SCHEMAS,
 )
 
 
@@ -156,12 +157,17 @@ def _move(db: Session, comparison: OptionsComparison, make: Callable[[], None]) 
 @router.post("/comparisons", response_model=ComparisonOut, status_code=status.HTTP_201_CREATED)
 def create_comparison(
     project_id: UUID, payload: ComparisonCreate, current_user: User = Depends(require_view), db: Session = Depends(get_db),
+    channel: str = Depends(get_request_channel),
 ):
-    """Creates a draft. Needs a Comparison Lead, or the manage permission for the type chosen."""
+    """Creates a draft with the scoring settings and criteria of its type's template, unless `apply_template` is false. Needs a
+    Comparison Lead, or the manage permission for the type chosen."""
+    project = project_or_404(db, project_id)
     comparison = edits.stage_comparison(
-        db, project_or_404(db, project_id), current_user, title=payload.title, comparison_type_id=payload.comparison_type_id,
+        db, project, current_user, title=payload.title, comparison_type_id=payload.comparison_type_id,
         question=payload.question, owner=payload.owner, moderator=payload.moderator, due_date=payload.due_date,
     )
+    if payload.apply_template:
+        template_use.fill_new(db, project, comparison, current_user, via_ai=channel == "mcp")
     return _saved(db, comparison)
 
 

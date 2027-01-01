@@ -4846,6 +4846,8 @@ The engine makes the new record, copies what it owns, then carries tags and plac
 | `RecordCopier.target` | The column a copy can be pointed at another record through (a change request's `requirement`, an exception's `record`); the request's `overrides` carry its value and the Copy row opens a dialog for it. |
 | `ModuleDefinition.not_copyable[type] = reason` (core: `CORE_NOT_COPYABLE`) | Refused with the reason (HTTP 422); the columns response sets `can_copy` false. A reason is for a structural or safety limit, never for convenience. |
 
+A type whose `create` adds starting content (a comparison's template) leaves it out when `RecordImportContext.is_copy` is true, because the copy takes that content from its source.
+
 A registered type with none of a table `create`, a copier `create` or a reason fails `backend/tests/test_record_copy.py`. A copy never carries comments, links, subscribers, external references, review dates, approval or status, versions or attachments; it is a draft with a new code. The project bundle needs no change.
 
 ### 4l36. Standard end states: withdraw, abandon, reinstate, restart

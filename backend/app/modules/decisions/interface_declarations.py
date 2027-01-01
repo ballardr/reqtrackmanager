@@ -58,6 +58,7 @@ INTERFACE_GAPS: dict[str, str] = {
     "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/return": _RECORD,
     "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/start": _RECORD,
     "PUT /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/scoring": _RECORD,
+    "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/apply-template": _RECORD,
     "GET /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/criteria": _RECORD,
     "POST /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/criteria": _RECORD,
     "PUT /api/v1/projects/{project_id}/modules/decisions/comparisons/{comparison_id}/criteria/order": _RECORD,

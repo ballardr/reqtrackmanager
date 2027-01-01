@@ -32,7 +32,7 @@ from app.database import get_db
 from app.deps import get_request_channel
 from app.models.assessment import ScoringMode
 from app.models.user import User
-from app.modules.decisions.comparisons import attachments, edits, matrix, parts, reading, scoring, service
+from app.modules.decisions.comparisons import attachments, edits, matrix, parts, reading, scoring, service, template_use
 from app.modules.decisions.comparisons.models import ComparisonCriterion, ComparisonOption
 from app.modules.decisions.comparisons.part_schemas import (
     CriteriaOut,
@@ -56,10 +56,12 @@ from app.modules.decisions.comparisons.part_schemas import (
     ScoresConfirmed,
     ScoresUpdate,
     ScoringUpdate,
+    TemplateApplied,
     WeightsUpdate,
 )
 from app.modules.decisions.comparisons.project_routes import require_view
 from app.modules.decisions.comparisons.references import Names
+from app.modules.decisions.comparisons.schemas import ComparisonMove
 from app.schemas.file import FileAssetOut
 from app.services.lookups import project_or_404
 
@@ -130,6 +132,15 @@ def update_scoring(payload: ScoringUpdate, work: parts.Work = Depends(editing)):
     edits.check_version(work.comparison, payload.row_version)
     parts.update_scoring(work, payload)
     return changed(work)
+
+
+@router.post("/apply-template", response_model=TemplateApplied)
+def apply_template(payload: ComparisonMove, work: parts.Work = Depends(editing)):
+    """Gives a comparison without criteria the scoring settings and criteria of its type's template. Its owner or a Comparison
+    Lead may. 409 when it has criteria, its type has no template, or `row_version` is out of date."""
+    edits.check_version(work.comparison, payload.row_version)
+    added = template_use.apply_to(work)
+    return TemplateApplied(criteria_added=added, **changed(work).model_dump())
 
 
 @router.get("/criteria", response_model=CriteriaOut)

@@ -24,7 +24,7 @@ from app.models.enums import OrgRole
 from app.models.organization import Organization
 from app.models.user import User
 from app.modules.decisions.comparisons import service as comparison_service
-from app.modules.decisions.comparisons.schemas import ComparisonSettingsUpdate, OrgComparisonSettingsOut
+from app.modules.decisions.comparisons.schemas import TYPE_SCHEMAS, ComparisonSettingsUpdate, OrgComparisonSettingsOut
 from app.modules.decisions.comparisons.service import COMPARISON_TYPES
 from app.modules.decisions.models import DecisionTemplateDefinition
 from app.modules.decisions.schemas import DecisionTemplateCreate, DecisionTemplateOut, DecisionTemplateUpdate
@@ -164,7 +164,7 @@ register_org_vocabulary(
 )
 register_org_vocabulary(
     router, path="/comparison-types", vocabulary=COMPARISON_TYPES, entity_type="comparison_type_definition",
-    view_dependency=_require_comparison_view, require_admin=_require_type_admin,
+    view_dependency=_require_comparison_view, require_admin=_require_type_admin, schemas=TYPE_SCHEMAS,
 )
 
 

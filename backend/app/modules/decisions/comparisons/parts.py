@@ -54,6 +54,7 @@ from app.models.file import FileAsset
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.comparisons import edits, matrix, submissions
+from app.modules.decisions.comparisons.ceilings import criteria_problem, pairs_problem
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
     ComparisonEvaluator,
@@ -276,10 +277,14 @@ def recommended_options(db: Session, comparison_id: uuid.UUID) -> list[Compariso
     ))
 
 
-def _check_pairs(count: int, what: str) -> None:
-    ceiling = get_settings().pairwise_max_items
-    if count > ceiling:
-        raise unprocessable(f"One pairwise comparison may hold at most {ceiling:,} {what} on this server.")
+def _within(problem: str | None) -> None:
+    """Refuses a change for the reason a ceiling gives.
+
+    Raises:
+        HTTPException: 422.
+    """
+    if problem is not None:
+        raise unprocessable(problem)
 
 
 def check_option_count(count: int, *, in_pairs: bool) -> None:
@@ -296,7 +301,7 @@ def check_option_count(count: int, *, in_pairs: bool) -> None:
     if count > ceiling:
         raise unprocessable(f"A comparison may hold at most {ceiling:,} options on this server.")
     if in_pairs:
-        _check_pairs(count, "options")
+        _within(pairs_problem(count, "options"))
 
 
 def check_criterion_count(criteria: int, weighted: int, method: WeightingMethod) -> None:
@@ -305,14 +310,11 @@ def check_criterion_count(criteria: int, weighted: int, method: WeightingMethod)
     Raises:
         HTTPException: 422 naming the ceiling.
     """
-    ceiling = get_settings().assessment_max_criteria
-    if criteria > ceiling:
-        raise unprocessable(f"A comparison may hold at most {ceiling:,} evaluation criteria on this server.")
-    if method is WeightingMethod.PAIRWISE:
-        _check_pairs(weighted, "criteria")
+    _within(criteria_problem(criteria, weighted, method))
 
 
-def _count(db: Session, comparison_id: uuid.UUID) -> int:
+def option_count(db: Session, comparison_id: uuid.UUID) -> int:
+    """How many options the comparison has."""
     return db.scalar(select(func.count()).select_from(ComparisonOption).where(ComparisonOption.comparison_id == comparison_id)) or 0
 
 
@@ -534,7 +536,7 @@ def _check_method(work: Work, kind: CriterionKind, method: ScoreMethod) -> None:
     if method is ScoreMethod.PAIRWISE:
         if kind is CriterionKind.MANDATORY:
             raise unprocessable("A mandatory criterion is passed or failed, so options cannot be compared in pairs under it.")
-        _check_pairs(_count(work.db, work.comparison.id), "options")
+        _within(pairs_problem(option_count(work.db, work.comparison.id), "options"))
 
 
 def add_criterion(work: Work, payload: CriterionCreate) -> ComparisonCriterion:

@@ -4,10 +4,10 @@ Revision ID: 0261
 Revises: 0260
 Create Date: 2026-12-31
 
-Adds the tables of an options comparison (`modules.decisions.comparisons.models`): the record, its types and their
+Adds the tables of an options comparison (`modules.decisions.comparisons.models`): the record, its types with their
 templates, the organisation's and the project's settings, options, criteria, scores, pairwise judgements, evaluators, the
 records and files its parts name, and its concluded versions. Existing Decisions are untouched. Every existing organisation
-receives the default comparison types, because a comparison needs a type and the part is switched on with Decisions. The link
+receives the default comparison types and their templates, because a comparison needs a type and the part is switched on with Decisions. The link
 type "Supports" may also run from a comparison and to a Decision, in every organisation whose restrictions are still those it
 was created with. Guarded so a database built from the current models passes.
 """
@@ -31,6 +31,7 @@ _STATEMENTS = (
         name VARCHAR(100) NOT NULL,
         sort_order INTEGER NOT NULL,
         is_active BOOLEAN NOT NULL,
+        template JSONB,
         id UUID NOT NULL,
         created_at TIMESTAMPTZ NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL,
@@ -46,6 +47,7 @@ _STATEMENTS = (
         name_override VARCHAR(100),
         display_order_override INTEGER,
         is_enabled BOOLEAN NOT NULL,
+        template JSONB,
         id UUID NOT NULL,
         created_at TIMESTAMPTZ NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL,
@@ -55,28 +57,6 @@ _STATEMENTS = (
             CHECK (org_type_id IS NOT NULL OR name_override IS NOT NULL),
         FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE CASCADE,
         FOREIGN KEY (org_type_id) REFERENCES comparison_type_definitions (id) ON DELETE SET NULL
-    )
-    """,
-    """
-    CREATE TABLE IF NOT EXISTS comparison_type_templates (
-        org_type_id UUID,
-        project_type_id UUID,
-        id UUID NOT NULL,
-        created_at TIMESTAMPTZ NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL,
-        scale_min INTEGER NOT NULL,
-        scale_max INTEGER NOT NULL,
-        weighting_method VARCHAR(20) NOT NULL,
-        scoring_mode VARCHAR(20) NOT NULL,
-        spread_threshold NUMERIC(8, 3) NOT NULL,
-        PRIMARY KEY (id),
-        CONSTRAINT uq_comparison_type_templates_org_type UNIQUE (org_type_id),
-        CONSTRAINT uq_comparison_type_templates_project_type UNIQUE (project_type_id),
-        CONSTRAINT ck_comparison_type_templates_one_owner CHECK ((org_type_id IS NULL) <> (project_type_id IS NULL)),
-        CONSTRAINT ck_comparison_type_templates_settings
-            CHECK (scale_min >= 0 AND scale_max > scale_min AND spread_threshold >= 0),
-        FOREIGN KEY (org_type_id) REFERENCES comparison_type_definitions (id) ON DELETE CASCADE,
-        FOREIGN KEY (project_type_id) REFERENCES project_comparison_types (id) ON DELETE CASCADE
     )
     """,
     """
@@ -229,28 +209,6 @@ _STATEMENTS = (
     )
     """,
     "CREATE INDEX IF NOT EXISTS ix_comparison_options_comparison_id ON comparison_options (comparison_id, position)",
-    """
-    CREATE TABLE IF NOT EXISTS comparison_template_criteria (
-        template_id UUID NOT NULL,
-        id UUID NOT NULL,
-        created_at TIMESTAMPTZ NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL,
-        label VARCHAR(300) NOT NULL,
-        description TEXT,
-        kind VARCHAR(20) NOT NULL,
-        score_method VARCHAR(20) NOT NULL,
-        weight NUMERIC(12, 6) NOT NULL,
-        importance_rank INTEGER,
-        position INTEGER NOT NULL,
-        lowest_meaning VARCHAR(500),
-        highest_meaning VARCHAR(500),
-        PRIMARY KEY (id),
-        CONSTRAINT ck_comparison_template_criteria_weight CHECK (weight >= 0),
-        FOREIGN KEY (template_id) REFERENCES comparison_type_templates (id) ON DELETE CASCADE
-    )
-    """,
-    "CREATE INDEX IF NOT EXISTS ix_comparison_template_criteria_template_id "
-    "ON comparison_template_criteria (template_id, position)",
     """
     CREATE TABLE IF NOT EXISTS comparison_evaluator_criteria (
         evaluator_id UUID NOT NULL,
@@ -447,14 +405,12 @@ _STATEMENTS = (
 _TABLES = (
     "comparison_type_definitions",
     "project_comparison_types",
-    "comparison_type_templates",
     "options_comparisons",
     "organization_comparison_settings",
     "project_comparison_settings",
     "comparison_criteria",
     "comparison_evaluators",
     "comparison_options",
-    "comparison_template_criteria",
     "comparison_evaluator_criteria",
     "comparison_files",
     "comparison_option_judgements",
@@ -466,8 +422,96 @@ _TABLES = (
 )
 
 
-#: The comparison types every organisation starts with, in order.
-_DEFAULT_TYPES = ("Solution selection", "Architecture", "Product selection", "Tender evaluation", "Prioritisation")
+def _criterion(label: str, description: str, lowest: str | None = None, highest: str | None = None, kind: str = "weighted") -> dict:
+    """A template's criterion as the column stores it, scored on the scale and without a weight of its own."""
+    return {
+        "label": label, "description": description, "kind": kind, "score_method": "scale", "weight": None, "importance_rank": None,
+        "lowest_meaning": lowest, "highest_meaning": highest,
+    }
+
+
+def _template(criteria: list[dict], scoring_mode: str = "agreed") -> dict:
+    """A template as the column stores it: the default scale and threshold, and direct weights."""
+    return {
+        "scale_min": 1, "scale_max": 5, "weighting_method": "direct", "scoring_mode": scoring_mode, "spread_threshold": "2",
+        "criteria": criteria,
+    }
+
+
+#: The comparison types every organisation starts with, in order, and what each copies into a new comparison.
+_DEFAULT_TYPES: dict[str, dict] = {
+    "Solution selection": {
+        "criteria": [
+            _criterion(
+                "Fit with the need",
+                "How completely the option solves the problem stated in the question.",
+                "Solves little of it", "Solves all of it",
+            ),
+            _criterion(
+                "Total cost",
+                "The cost to introduce and to operate the option over its expected life.",
+                "Highest cost", "Lowest cost",
+            ),
+        ],
+    },
+    "Architecture": {
+        "criteria": [
+            _criterion(
+                "Quality attributes",
+                "How well the option meets the performance, availability and security that are required.",
+                "Meets few of them", "Meets all of them",
+            ),
+            _criterion(
+                "Ease of change",
+                "How easily the option can be maintained and extended.",
+                "Costly to change", "Simple to change",
+            ),
+        ],
+    },
+    "Product selection": {
+        "criteria": [
+            _criterion(
+                "Functional fit",
+                "How much of the required functionality the product provides without modification.",
+                "Little of it", "All of it",
+            ),
+            _criterion(
+                "Total cost of ownership",
+                "Licences, introduction, operation and support over the expected period of use.",
+                "Highest cost", "Lowest cost",
+            ),
+        ],
+    },
+    "Tender evaluation": {
+        "scoring_mode": "independent",
+        "criteria": [
+            _criterion(
+                "Compliance with the mandatory conditions",
+                "Whether the tender meets every condition stated as mandatory in the request for tender.",
+                kind="mandatory",
+            ),
+            _criterion(
+                "Value for money",
+                "The quality of what is offered in relation to its price.",
+                "Poor value", "Excellent value",
+            ),
+        ],
+    },
+    "Prioritisation": {
+        "criteria": [
+            _criterion(
+                "Benefit",
+                "The improvement that is expected once the item is delivered.",
+                "Little benefit", "Greatest benefit",
+            ),
+            _criterion(
+                "Effort",
+                "The work needed to deliver the item.",
+                "Most effort", "Least effort",
+            ),
+        ],
+    },
+}
 _TYPE_KIND = "comparison_type"
 
 #: The restrictions "Supports" is created with, without and with options comparisons: `(source types, target types)`.
@@ -497,13 +541,15 @@ def upgrade() -> None:
     """Creates the tables and gives every organisation the default comparison types."""
     for statement in _STATEMENTS:
         op.execute(statement)
-    for order, name in enumerate(_DEFAULT_TYPES):
+    for order, (name, content) in enumerate(_DEFAULT_TYPES.items()):
         op.get_bind().execute(
             text(
-                "INSERT INTO comparison_type_definitions (id, organization_id, name, sort_order, is_active, created_at, updated_at) "
-                "SELECT gen_random_uuid(), id, :name, :order, true, now(), now() FROM organizations ON CONFLICT DO NOTHING"
+                "INSERT INTO comparison_type_definitions "
+                "(id, organization_id, name, sort_order, is_active, template, created_at, updated_at) "
+                "SELECT gen_random_uuid(), id, :name, :order, true, CAST(:template AS jsonb), now(), now() FROM organizations "
+                "ON CONFLICT DO NOTHING"
             ),
-            {"name": name, "order": order},
+            {"name": name, "order": order, "template": json.dumps(_template(**content))},
         )
     _restrict_supports(_SUPPORTS_BEFORE, _SUPPORTS_AFTER)
 

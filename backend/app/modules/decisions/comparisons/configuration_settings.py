@@ -23,15 +23,14 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
-from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.modules.decisions.comparisons import service
 from app.modules.decisions.comparisons.enums import ModerationBy
+from app.modules.decisions.comparisons.schemas import ComparisonTypeEffectiveOut
 from app.modules.decisions.service import COMPARISON_SUBCOMPONENT_KEY, DECISIONS_MODULE_KEY
 from app.modules.seams import ConfigurationScope, ConfigurationSection, ProjectConfigurationSetting, SettingChoice
-from app.schemas.type_vocabulary import EffectiveTypeOut
 
 _SETTING = "comparisons_counted_as_approved"
 
@@ -95,15 +94,20 @@ CONFIGURATION_SETTINGS: tuple[ProjectConfigurationSetting, ...] = (
 
 
 def _comparison_types(scope: ConfigurationScope) -> list[Any]:
-    """The comparison types in effect in the project."""
+    """The comparison types in effect in the project, each with its template."""
     rows = service.COMPARISON_TYPES.resolve_effective(scope.db, scope.project.id, scope.project.organization_id)
-    return TypeAdapter(list[EffectiveTypeOut]).validate_python(rows, from_attributes=True)
+    return [
+        ComparisonTypeEffectiveOut(
+            id=e.id, name=e.name, display_order=e.display_order, is_enabled=e.is_enabled, source=e.source, template=e.extras["template"],
+        )
+        for e in rows
+    ]
 
 
 CONFIGURATION_SECTIONS: tuple[ConfigurationSection, ...] = (
     ConfigurationSection(
         key="comparison_types", name="Comparison types",
-        description="The types an options comparison can take, as in effect in the project.",
+        description="The types an options comparison can take, as in effect in the project, and what each copies into a new one.",
         access="view", read=_comparison_types, sub_component=COMPARISON_SUBCOMPONENT_KEY,
     ),
 )

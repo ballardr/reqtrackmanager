@@ -29765,3 +29765,46 @@ Accepted limits:
 | Playwright on a temporary stack, each test twice: the advisory, the Decision lifecycle, comparison roles | 8 passed |
 | `mypy`, `ruff`, `tsc`, `eslint`, every `scripts/check_*.py`, Mermaid, interface coverage | No findings. Routes with no screen yet are listed in the interface coverage report |
 | Full backend, Storybook and Playwright suites | Not run; they belong to the local CI review |
+
+## Options comparison: type templates (2027-01-01)
+
+A comparison type can hold a template: a scale, a weighting method, a scoring mode and evaluation criteria. A new comparison of that type receives copies of them and keeps no reference to the template, so a later change of the template changes no comparison. There is an API and no screen yet.
+
+```mermaid
+flowchart LR
+    O["Organisation type<br/>template"] -- "followed while the project has none" --> E["Template in effect"]
+    P["Project type<br/>template"] -- "replaces it" --> E
+    E -- "copied on create" --> C["New comparison:<br/>settings and criteria"]
+    E -- "copied on request" --> X["Comparison<br/>without criteria"]
+```
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| Each of the five default types starts with a template of one or two criteria. Tender evaluation has one mandatory and one weighted criterion and is scored independently | A new organisation sees what a template is for, and has little to remove | User (one or two criteria for each type); Agent (the wording and the tender settings) |
+| A template can also be applied later, to a comparison that has no criteria | The type may be chosen or corrected after creation. Applying it over existing criteria would duplicate or replace work | User |
+| The template is one structured column on the organisation and project type tables, registered as an extra column of the type list. It replaces two tables of this unreleased module that nothing wrote | The type list already inherits, overrides, hides, restores, audits, exports and imports its extra columns. Separate tables would need a private copy of each | Agent |
+| In a project, no template means the organisation's is followed. A project that wants none stores a template without criteria | The two cases need different values | Agent |
+| A child project without a type list of its own uses the nearest ancestor's, with its templates. Once it has its own list it keeps the templates copied with it | Templates follow the type list, which already works this way | Agent |
+| Creating with the template is the default and `apply_template: false` leaves it out, in the API and for AI clients. A row created by a CSV import receives it too; a copy of a comparison does not | A copy takes its criteria from its source | Agent |
+| Changing the type of a comparison changes none of its criteria | The person decides whether to apply the other template | Agent |
+| A weight given in a template counts as entered by a person, at the time it is copied and under nobody's name. A weight left out counts as not given | An AI client may propose the second and never replace the first. The person who creates the comparison did not choose the weight | Agent |
+| A template holds no options, scores, people or record references | They belong to one comparison | Agent |
+| A description in a template holds at most 10,000 characters | Each read of the type list carries every template | Agent |
+| The server's limit on criteria is checked when a template is saved and again when it is applied. A bundle keeps a template over the limit | The limit may be lowered later, and an import must not lose content | Agent |
+
+**Access review.** Identified: a person without the right to manage types changing what every new comparison starts with; a template of another organisation read or overridden; an AI client giving its own weights the standing of a person's through a template; a template opening sealed scoring or changing a locked comparison; template text copied into the audit trail of a comparison. Verified: each has a test in `test_comparison_templates.py`, or is prevented by construction as follows. AI clients can only read the type list, so they cannot write a template. The event for applying a template names settings and criteria and holds no description. A change of a template is audited with its values before and after, as every change of a type is. No finding was open.
+
+**Database.** Migration 0261 has not been released and is edited in place. A local database already at 0261 must be reset. To keep its content instead, add a nullable `template` JSONB column to `comparison_type_definitions` and `project_comparison_types`, then drop `comparison_template_criteria` and `comparison_type_templates`. The downgrade does not work on such a database, because it does not know the two dropped tables.
+
+**Performance.** Creating a comparison with a template of two criteria runs two statements more than without: the criteria and their audit event. Concluding runs two more where there are criteria, for their references and judgements. The write ceilings of create and conclude rise by two to 45 and 51. Creating with a template of 60 criteria runs as many statements as with two; a test holds this.
+
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| Migration 0261 up, down and up on a temporary database with an existing organisation, compared with the models and with the templates of a new organisation | Pass, no drift, the same templates |
+| Decision Management, the write ceilings and a traceability test that creates comparisons | 464 passed, 1 failed: the ceilings of create and conclude. One repeated read was removed and the ceilings set as above; the affected tests then passed |
+| Decision Management and the registry-wide test files (copy, record tables, bundles, search, scaling, agent tools, seeds, project configuration) | 1142 passed |
+| Agent server tests | 211 passed. `test_server.py` was not run: it needs the running stack, and no agent server source changed |
+| `mypy`, `ruff`, the `scripts/check_*.py` checks (except the licence and contributor agreement checks, which this change does not affect), Mermaid, interface coverage | No findings. The new route has no screen yet and is listed in the interface coverage report |
+| Full backend suite, Storybook and Playwright | Not run; they belong to the local CI review. No frontend file changed |

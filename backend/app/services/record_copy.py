@@ -336,7 +336,7 @@ def copy_record(
     source = find_record(db, project, provider, code)
     if source is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"No record with the code {code} in this project.")
-    ctx = RecordImportContext(db=db, project=project, user=user, organization=db.get(Organization, project.organization_id))
+    ctx = RecordImportContext(db=db, project=project, user=user, organization=db.get(Organization, project.organization_id), is_copy=True)
     chosen = dict(overrides or {})
     try:
         with db.begin_nested():
@@ -380,7 +380,7 @@ def copy_org_record(
     source = find_org_record(db, organization, tier, code)
     if source is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"No record with the code {code} in this organisation.")
-    ctx = RecordImportContext(db=db, project=None, user=user, organization=organization)
+    ctx = RecordImportContext(db=db, project=None, user=user, organization=organization, is_copy=True)
     chosen = dict(overrides or {})
     try:
         with db.begin_nested():
