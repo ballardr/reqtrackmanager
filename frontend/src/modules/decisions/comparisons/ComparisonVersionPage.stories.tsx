@@ -2,9 +2,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, spyOn, userEvent, within } from "storybook/test";
 
 import { api } from "../../../api/client";
-import { buildUser, withAuth, withRouter, withToast } from "../../../testing/storybook-helpers";
+import { buildUser, withAuth, withProjectCode, withRouter, withToast } from "../../../testing/storybook-helpers";
 import { ComparisonVersionPage } from "./ComparisonVersionPage";
-import { buildVersion, mockComparisonReads, RETURNED } from "./fixtures";
+import { buildOption, buildVersion, mockComparisonReads, RETURNED } from "./fixtures";
 
 const meta: Meta<typeof ComparisonVersionPage> = {
   title: "Modules/Decisions/Comparisons/ComparisonVersionPage",
@@ -59,6 +59,21 @@ export const ThePresentVersion: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("1 score has no evidence.")).toBeInTheDocument();
     await expect(canvas.queryByRole("note", { name: "Earlier version" })).not.toBeInTheDocument();
+  },
+};
+
+/** A version names its records by the codes it recorded, shown by the record code rule. */
+export const NamesFollowTheRecordCodeRule: Story = {
+  decorators: [withProjectCode("ACME")],
+  beforeEach: () => mockComparisonReads({
+    version: buildVersion({ record_codes: ["REQ-004"], recommended_options: [{ id: "option-1", label: "REQ-004 Managed queue" }] }),
+    options: [buildOption({ label: "REQ-004 Managed queue" })],
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const matrix = within(await canvas.findByRole("table", { name: "Evaluation matrix" }));
+    await expect(matrix.getByRole("button", { name: "ACME-REQ-004 Managed queue" })).toBeInTheDocument();
+    await expect(within(canvas.getByRole("region", { name: "Conclusion" })).getByText("ACME-REQ-004 Managed queue")).toBeInTheDocument();
   },
 };
 

@@ -327,7 +327,7 @@ export const WidenedToTheParent: Story = {
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Show records from" }), "parents");
     await expect(await canvas.findByText("parent.pdf")).toBeInTheDocument();
     await expect(canvas.getByText("From Platform")).toBeInTheDocument();
-    await expect(canvas.getByRole("link", { name: "SW-009 — Parent requirement" })).toHaveAttribute(
+    await expect(canvas.getByRole("link", { name: "PLAT-SW-009 — Parent requirement" })).toHaveAttribute(
       "href", "/projects/project-parent/requirements/requirement-9"
     );
   },

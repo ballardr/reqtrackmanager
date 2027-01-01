@@ -38,7 +38,7 @@ export function buildComparison(overrides: Partial<Comparison> = {}): Comparison
     status: "in_progress", allowed_next_statuses: ["concluded", "abandoned"], owner: ALEX, moderator: PLATFORM, due_date: "2027-02-01",
     is_overdue: false, scale_min: 1, scale_max: 5, weighting_method: "direct", scoring_mode: "agreed", spread_threshold: "2.0000",
     scoring_opened_at: null, scoring_opened_reason: null, rescored_after_opening: false, summary: null, recommendation: null,
-    recommendation_reason: null, recommended_options: [], concluded_at: null, concluded_by_id: null, concluded_by_name: null,
+    recommendation_reason: null, recommended_options: [], record_codes: [], concluded_at: null, concluded_by_id: null, concluded_by_name: null,
     approved_at: null, approved_by_id: null, approved_by_name: null, approval_comment: null, status_reason: null, creator_id: "user-1",
     is_locked: false, row_version: 3, created_at: "2027-01-10T09:00:00Z", updated_at: "2027-01-10T09:00:00Z", ...overrides,
   };
@@ -107,7 +107,7 @@ export function buildCheck(overrides: Partial<ConclusionCheck> = {}): Conclusion
 
 export function buildVersionRow(overrides: Partial<ComparisonVersionRow> = {}): ComparisonVersionRow {
   return {
-    version_number: 1, is_current: true, option_count: 3, recommended_options: [{ id: "option-1", label: "Managed queue" }],
+    version_number: 1, is_current: true, option_count: 3, recommended_options: [{ id: "option-1", label: "Managed queue" }], record_codes: [],
     concluded_at: "2027-01-20T09:00:00Z", concluded_by_id: "user-1", concluded_by_name: "Alex Morgan", approved_at: null, approved_by_id: null,
     approved_by_name: null, approval_comment: null, is_self_approved: false, ended_as: null, ended_at: null, ended_by_id: null,
     ended_by_name: null, ended_reason: null, ...overrides,
@@ -154,7 +154,7 @@ export const COMPARISON_TYPES: ComparisonTypeEntry[] = [
 export function buildSupporting(overrides: Partial<SupportingComparison> = {}): SupportingComparison {
   return {
     id: COMPARISON_ID, project_id: PROJECT_ID, unique_code: "CMP-001", title: "Choose a message broker", status: "concluded",
-    recommendation: "Use the **managed queue**.", recommended_options: [{ id: "option-1", label: "Managed queue" }], ...overrides,
+    recommendation: "Use the **managed queue**.", recommended_options: [{ id: "option-1", label: "Managed queue" }], record_codes: [], ...overrides,
   };
 }
 

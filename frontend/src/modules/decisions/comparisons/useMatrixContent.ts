@@ -11,13 +11,14 @@
  *
  * External dependencies: `partsApi`.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { toErrorMessage, useToast } from "../../../context/ToastContext";
 import { useLatest } from "../../../hooks/useLatest";
 import { useLoadOnChange } from "../../../hooks/useLoadOnChange";
 import type { ComparisonOption, ScoreGrid } from "./partTypes";
 import { getScores, listOptions } from "./partsApi";
+import type { ShownNames } from "./useShownNames";
 
 /** Options read at once. */
 const PAGE = 50;
@@ -35,8 +36,9 @@ export interface MatrixContent {
  * @param projectId The comparison's project.
  * @param comparisonId The comparison.
  * @param version A value that changes with the comparison's content.
+ * @param names How the names of the options are shown.
  */
-export function useMatrixContent(projectId: string, comparisonId: string, version: number): MatrixContent {
+export function useMatrixContent(projectId: string, comparisonId: string, version: number, names: ShownNames): MatrixContent {
   const { showToast } = useToast();
   const [grid, setGrid] = useState<ScoreGrid | null>(null);
   const [options, setOptions] = useState<Map<string, ComparisonOption>>(new Map());
@@ -75,5 +77,9 @@ export function useMatrixContent(projectId: string, comparisonId: string, versio
     readVisible();
   }, [readVisible]);
 
-  return { grid, options, onVisibleOptions };
+  const shownGrid = useMemo(() => grid && { ...grid, option_labels: grid.option_labels.map(names.show) }, [grid, names]);
+  const shownOptions = useMemo(
+    () => new Map([...options].map(([id, option]) => [id, { ...option, label: names.show(option.label) }] as const)), [options, names],
+  );
+  return { grid: shownGrid, options: shownOptions, onVisibleOptions };
 }

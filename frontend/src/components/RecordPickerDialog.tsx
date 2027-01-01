@@ -21,6 +21,7 @@ import { recordTablesApi, type RecordGridData, type RecordTablesApi } from "../a
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage } from "../context/ToastContext";
 import { useLatest } from "../hooks/useLatest";
+import { useRecordCode } from "../hooks/useRecordCode";
 import { useProjectScope } from "../hooks/useProjectScope";
 import { useTagFilter } from "../hooks/useTagFilter";
 import { addSharedListFilters } from "../utils/listFilterParams";
@@ -48,6 +49,7 @@ const PAGE = 50;
 export interface PickedRecord {
   type: string;
   id: string;
+  /** Its code as the person sees it. */
   code: string;
   title: string;
 }
@@ -56,6 +58,8 @@ interface Row {
   type: string;
   id: string;
   code: string;
+  /** Whether the project owns it. */
+  own: boolean;
   title: string;
   status: string;
 }
@@ -98,6 +102,7 @@ export function RecordPickerDialog({
 }) {
   const strings = useStrings();
   const text = strings.recordPicker;
+  const { listed } = useRecordCode();
   const [type, setType] = useState(initialType ?? types[0]?.type ?? "");
   const [search, setSearch] = useState("");
   const [asked, setAsked] = useState("");
@@ -143,13 +148,13 @@ export function RecordPickerDialog({
 
   const data = shown?.data ?? null;
   const rows = useMemo<Row[]>(() => (data?.rows ?? []).map((row) => ({
-    type, id: row.id, code: row.code, title: row.cells[data?.title_column ?? ""] ?? "", status: row.cells.status ?? "",
-  })), [data, type]);
+    type, id: row.id, code: row.code, own: row.project_id === projectId, title: row.cells[data?.title_column ?? ""] ?? "", status: row.cells.status ?? "",
+  })), [data, type, projectId]);
   const statuses = [...new Set(rows.map((row) => row.status).filter(Boolean))].sort();
   const wanted = search.trim().toLocaleLowerCase();
   const matching = rows.filter((row) => (
     (status === "" || row.status === status)
-    && (serverSearch || wanted === "" || `${row.code} ${row.title}`.toLocaleLowerCase().includes(wanted))
+    && (serverSearch || wanted === "" || `${listed(row.code, row.own)} ${row.title}`.toLocaleLowerCase().includes(wanted))
   ));
   const ordered = sortRows(matching, sort, { code: (r) => r.code, title: (r) => r.title, status: (r) => r.status });
   const isPresent = (row: Row) => present?.has(`${type}:${row.id}`) ?? false;
@@ -217,7 +222,7 @@ export function RecordPickerDialog({
                 notSelectableReason: text.present, allLabel: text.chooseAll,
               }}
               columns={[
-                { key: "code", label: text.code, sortable: true, render: (row) => row.code },
+                { key: "code", label: text.code, sortable: true, render: (row) => listed(row.code, row.own) },
                 { key: "title", label: text.title, sortable: true, render: (row) => <CellText lines={2}>{row.title}</CellText> },
                 { key: "status", label: text.status, sortable: true, render: (row) => row.status || "–" },
               ]}
@@ -226,7 +231,7 @@ export function RecordPickerDialog({
         )}
         <FormActions
           error={error} onCancel={onCancel} saveLabel={saveLabel(chosen.size)} saveDisabled={chosen.size === 0}
-          onSave={() => onChoose([...chosen.values()].map((row) => ({ type: row.type, id: row.id, code: row.code, title: row.title })))}
+          onSave={() => onChoose([...chosen.values()].map((row) => ({ type: row.type, id: row.id, code: listed(row.code, row.own), title: row.title })))}
         />
       </div>
     </Modal>

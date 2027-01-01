@@ -8,7 +8,7 @@
  *
  * External dependencies: `ModerationCellDialog`, `partsApi`.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Badge } from "../../../components/Badge";
 import { CellText } from "../../../components/CellText";
@@ -32,6 +32,7 @@ import type { Evaluators, ModerationCell, ModerationPage, ModerationShow, ScoreG
 import { getModeration, getOptionJudgements, saveOptionJudgements, saveScores } from "./partsApi";
 import type { Comparison, Criteria, Criterion } from "./types";
 import { usePartsWrite } from "./usePartsWrite";
+import { useShownNames } from "./useShownNames";
 
 /** Cells read at once, and the most one request reads. */
 const PAGE = 100;
@@ -57,7 +58,14 @@ export function ComparisonModerationTab({ projectId, comparison, criteria, evalu
 }) {
   const write = usePartsWrite(onChanged);
   const [show, setShow] = useState<ModerationShow | "">("");
-  const [page, setPage] = useState<ModerationPage | null>(null);
+  const shownNames = useShownNames();
+  const [read, setPage] = useState<ModerationPage | null>(null);
+  const page = useMemo(() => read && {
+    ...read,
+    items: read.items.map((cell) => ({
+      ...cell, option_label: shownNames.show(cell.option_label), criterion_label: shownNames.show(cell.criterion_label),
+    })),
+  }, [read, shownNames]);
   const [failure, setFailure] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortState | null>(null);

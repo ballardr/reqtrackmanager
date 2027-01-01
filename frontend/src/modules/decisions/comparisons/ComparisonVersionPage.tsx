@@ -13,7 +13,7 @@
  *
  * External dependencies: `RecordHeader`, `ComparisonConclusion`, `ComparisonResult`, `ComparisonVersionContent`.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { fileUrl } from "../../../api/client";
@@ -36,12 +36,19 @@ import { ConclusionWarnings } from "./ConcludeComparisonDialog";
 import { COMPARISONS_HELP } from "./help";
 import { versionStatus } from "./versionText";
 import type { ComparisonVersion } from "./types";
+import { NO_CODES, RecordCodesContext, useShownNames } from "./useShownNames";
 
 /** The version in the address. */
 export function ComparisonVersionPage() {
   const { projectId = "", comparisonId = "", versionNumber = "" } =
     useParams<{ projectId: string; comparisonId: string; versionNumber: string }>();
   const [loaded, setLoaded] = useState<{ code: string; version: ComparisonVersion } | null>(null);
+  const names = useShownNames(loaded?.version.record_codes ?? NO_CODES);
+  const version = useMemo(() => loaded && {
+    ...loaded.version, recommended_options: names.showAll(loaded.version.recommended_options),
+    criteria: { ...loaded.version.criteria, items: names.showAll(loaded.version.criteria.items) },
+    ranking: { ...loaded.version.ranking, options: names.showAll(loaded.version.ranking.options) },
+  }, [loaded, names]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useLoadOnChange(async () => {
@@ -56,13 +63,12 @@ export function ComparisonVersionPage() {
   }, [projectId, comparisonId, versionNumber]);
 
   if (loadError) return <p className="text-muted">{loadError}</p>;
-  if (loaded === null) return <Spinner />;
-  const { code, version } = loaded;
+  if (loaded === null || version === null) return <Spinner />;
 
   return (
     <DetailLayout>
       <RecordHeader
-        recordLabel="Comparison version" title={version.title} code={code} version={version.version_number}
+        recordLabel="Comparison version" title={version.title} code={loaded.code} version={version.version_number}
         back={{ to: `/projects/${projectId}/modules/decisions/comparisons/${comparisonId}`, label: "Comparison" }}
         subtitle={version.comparison_type_name ?? "—"}
         badges={<Badge tone={version.is_current ? "accent" : "muted"}>{versionStatus(version)}</Badge>}
@@ -92,7 +98,9 @@ export function ComparisonVersionPage() {
       </DetailCard>
       <ComparisonConclusion conclusion={version} />
       <ComparisonResult ranking={version.ranking} criteria={version.criteria} scale={{ min: version.scale_min, max: version.scale_max }} />
-      <ComparisonVersionContent projectId={projectId} comparisonId={comparisonId} version={version} />
+      <RecordCodesContext.Provider value={version.record_codes}>
+        <ComparisonVersionContent projectId={projectId} comparisonId={comparisonId} version={version} />
+      </RecordCodesContext.Provider>
       {version.files.length > 0 && (
         <DetailCard heading="Attachments" rank="supporting">
           <ul style={{ margin: 0, overflowWrap: "anywhere" }}>

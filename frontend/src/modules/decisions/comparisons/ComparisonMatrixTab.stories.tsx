@@ -8,6 +8,7 @@ import { ComparisonMatrixTab } from "./ComparisonMatrixTab";
 import { buildComparison, buildCriteria, buildCriterion, buildScores, COMPARISON_ID, mockComparisonReads, PROJECT_ID } from "./fixtures";
 import type { Comparison, Criteria } from "./types";
 import { useMatrixContent } from "./useMatrixContent";
+import { useShownNames } from "./useShownNames";
 
 const OWN = `/api/v1/projects/${PROJECT_ID}/modules/decisions/comparisons/${COMPARISON_ID}`;
 const DRAFT = `comparison-scores-${COMPARISON_ID}`;
@@ -16,7 +17,7 @@ const DRAFT = `comparison-scores-${COMPARISON_ID}`;
 function Tab({ comparison = buildComparison(), criteria = buildCriteria(), editable = true, onChanged = () => undefined }: {
   comparison?: Comparison; criteria?: Criteria; editable?: boolean; onChanged?: () => void;
 }) {
-  const content = useMatrixContent(PROJECT_ID, COMPARISON_ID, comparison.row_version);
+  const content = useMatrixContent(PROJECT_ID, COMPARISON_ID, comparison.row_version, useShownNames());
   return (
     <ComparisonMatrixTab projectId={PROJECT_ID} comparison={comparison} criteria={criteria} content={content} editable={editable} onChanged={onChanged} />
   );

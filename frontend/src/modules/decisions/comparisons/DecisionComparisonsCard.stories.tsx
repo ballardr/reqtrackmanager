@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, waitFor, within } from "storybook/test";
 
 import { api } from "../../../api/client";
-import { withRouter, withToast } from "../../../testing/storybook-helpers";
+import { withProjectCode, withRouter, withToast } from "../../../testing/storybook-helpers";
 import { expectStressStable, stressText } from "../../../testing/stressFixtures";
 import { TextStress } from "../../../testing/TextStress";
 import { DecisionComparisonsCard } from "./DecisionComparisonsCard";
@@ -28,6 +28,20 @@ export const WhatEachRecommends: Story = {
     const rows = table.getAllByRole("row").slice(1);
     await expect(rows[0]).toHaveTextContent("ConcludedManaged queueUse the managed queue.");
     await expect(rows[1]).toHaveTextContent("In progressNone");
+  },
+};
+
+/** A recommended option taken from a record is named with the code of the project that owns the comparison. */
+export const NamesFollowTheRecordCodeRule: Story = {
+  decorators: [withProjectCode("ACME")],
+  beforeEach: () => {
+    const named = { recommended_options: [{ id: "option-1", label: "REQ-004 Managed queue" }], record_codes: ["REQ-004"] };
+    spyOn(api, "get").mockResolvedValue([buildSupporting(named), buildSupporting({ ...named, id: "c-2", from_project_code: "BETA" })]);
+  },
+  play: async ({ canvasElement }) => {
+    const table = within(await within(canvasElement).findByRole("table", { name: "Options comparisons" }));
+    await expect(table.getByText("ACME-REQ-004 Managed queue")).toBeInTheDocument();
+    await expect(table.getByText("BETA-REQ-004 Managed queue")).toBeInTheDocument();
   },
 };
 

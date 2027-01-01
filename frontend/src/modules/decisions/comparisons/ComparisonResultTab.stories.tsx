@@ -28,6 +28,12 @@ export default meta;
 
 type Story = StoryObj<typeof ComparisonResultTab>;
 
+/** No option is recommended from a result that is being replaced. */
+export const AResultBeingRead: Story = {
+  args: { updating: true },
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByRole("button", { name: "Recommend options…" })).toBeDisabled(),
+};
+
 /** Each thing that weakens the result is named, with what can be done about it. */
 export const WhatWeakensTheResult: Story = {
   play: async ({ canvasElement }) => {

@@ -26,6 +26,7 @@ import { chosenFrom } from "./partText";
 import type { CriterionValues } from "./partTypes";
 import { amount, CRITERION_KIND_LABEL, SCORE_METHOD_LABEL } from "./types";
 import type { Criterion, CriterionKind, ScoreMethod } from "./types";
+import { useShownNames } from "./useShownNames";
 import { useStoredField } from "./useStoredField";
 
 const SELECT_WIDTH = "14rem";
@@ -47,6 +48,7 @@ export function CriterionDialog({ projectId, comparisonId, criterion, editable, 
   onSave: (values: CriterionValues) => void;
   onClose: () => void;
 }) {
+  const names = useShownNames();
   const [label, setLabel] = useStoredField(criterion?.label ?? "");
   const [kind, setKind] = useStoredField<CriterionKind>(criterion?.kind ?? "weighted");
   const [method, setMethod] = useStoredField<ScoreMethod>(criterion?.score_method ?? "scale");
@@ -130,7 +132,7 @@ export function CriterionDialog({ projectId, comparisonId, criterion, editable, 
         <FormActions
           error={error} onCancel={onClose} saveDisabled={label.trim() === "" && (criterion !== null || sources.length === 0)}
           onSave={() => onSave({
-            label: label.trim() || null, kind, description: description || null, score_method: weighted ? method : "scale",
+            label: names.store(label.trim()) || null, kind, description: description || null, score_method: weighted ? method : "scale",
             lowest_meaning: lowest || null, highest_meaning: highest || null, importance_rationale: importance || null,
             sources: sources.map(({ type, id }) => ({ type, id })),
           })}

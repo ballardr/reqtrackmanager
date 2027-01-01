@@ -17,8 +17,10 @@ import { withDetailRank } from "../../../components/detailCardOrder";
 import { LoadMoreButton } from "../../../components/LoadMoreButton";
 import { toErrorMessage, useToast } from "../../../context/ToastContext";
 import { useLoadOnChange } from "../../../hooks/useLoadOnChange";
+import { useRecordCode } from "../../../hooks/useRecordCode";
 import { listVersions } from "./api";
 import { COMPARISONS_HELP } from "./help";
+import { shownNames } from "./useShownNames";
 import { versionStatus } from "./versionText";
 import type { ComparisonVersionsPage } from "./types";
 
@@ -31,6 +33,7 @@ const PAGE_SIZE = 20;
  */
 export function ComparisonVersionsCard({ projectId, comparisonId, reloadKey }: { projectId: string; comparisonId: string; reloadKey: number }) {
   const { showToast } = useToast();
+  const { code } = useRecordCode();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [page, setPage] = useState<ComparisonVersionsPage | null>(null);
 
@@ -58,7 +61,7 @@ export function ComparisonVersionsCard({ projectId, comparisonId, reloadKey }: {
                 </Link>
               </td>
               <td><Badge tone={version.is_current ? "accent" : "muted"}>{versionStatus(version)}</Badge></td>
-              <td><CellText lines={2}>{version.recommended_options.map((o) => o.label).join(", ") || "None"}</CellText></td>
+              <td><CellText lines={2}>{shownNames(version.record_codes, (bare) => code(bare)).showAll(version.recommended_options).map((o) => o.label).join(", ") || "None"}</CellText></td>
               <td>
                 {new Date(version.concluded_at).toLocaleString()}
                 {version.concluded_by_name && <CellText lines={2} className="text-muted">{version.concluded_by_name}</CellText>}

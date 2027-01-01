@@ -12,6 +12,11 @@ export interface RecordCodeFormatters {
   code: (code: string, ownerProjectCode?: string | null) => string;
   /** Formats the leading code of a summary label (`REQ-001 Title`). */
   label: (label: string, ownerProjectCode?: string | null) => string;
+  /**
+   * Formats a code of a record list (`api/recordTables`), which the server qualifies for a record of another project or of the
+   * organisation, and for every record when the organisation enforces it. `own` says whether the viewer's project owns the record.
+   */
+  listed: (code: string, own: boolean) => string;
 }
 
 /**
@@ -30,5 +35,6 @@ export function useRecordCode(): RecordCodeFormatters {
   return {
     code: useCallback((c, owner) => formatRecordCode(c, ctx(), owner), [ctx]),
     label: useCallback((l, owner) => formatLabelCode(l, ctx(), owner), [ctx]),
+    listed: useCallback((c, own) => (own && !enforced ? formatRecordCode(c, ctx()) : c), [ctx, enforced]),
   };
 }

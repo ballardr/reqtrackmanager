@@ -335,6 +335,58 @@ def test_every_way_of_deleting_a_record_for_good_tells_the_comparison(world):
     assert all(" " not in o["label"] for o in _options(world, record))
 
 
+def test_only_codes_of_the_projects_own_records_are_listed_for_the_code_rule(world, client):
+    world.enable("stakeholders")
+    child = create_project(client, world.token, world.org["id"], f"Child {uuid.uuid4().hex[:6]}", parent_project_id=world.project["id"])
+    [own, source] = world.records("requirement", 2)
+    [elsewhere] = world.records("requirement", project_id=child["id"])
+    record = world.create()["id"]
+    assert world.get(record)["record_codes"] == []
+    [first, other] = _add(world, record, [own, elsewhere])["option_ids"]
+    world.option(record, "ISO-9001 certified broker")
+    world.criterion(record, sources=[source])
+    code, source_code = (world.ok(client.get(_requirement_url(world, r), headers=world.headers))["unique_code"] for r in (own, source))
+    labels = {o["id"]: o["label"] for o in _options(world, record)}
+    assert labels[first].startswith(f"{code} ") and labels[other].startswith(f"{child['code']}-")
+    assert world.get(record)["record_codes"] == sorted([code, source_code])
+
+    # A list names only the recommended options.
+    [listed] = world.ok(client.get(world.url(), headers=world.headers))
+    assert listed["record_codes"] == []
+
+    # The code of a person who was erased is still one of the project's own.
+    [person] = world.records("stakeholder")
+    [option] = _add(world, record, [person])["option_ids"]
+    erased = f"/api/v1/projects/{world.project['id']}/modules/stakeholders/stakeholders/{person['id']}"
+    assert client.delete(erased, headers=world.headers).status_code == 204
+    left = {o["id"]: o["label"] for o in _options(world, record)}[option]
+    assert " " not in left and left in world.get(record)["record_codes"]
+
+
+def test_an_import_gives_the_names_the_codes_their_records_have_there(world, client):
+    world.enable("stakeholders")
+    [gone, first, second] = world.records(FINDING_ARTEFACT_TYPE, 3)
+    record = world.create()["id"]
+    [option] = _add(world, record, [second])["option_ids"]
+    world.criterion(record, sources=[first, second])
+    typed = world.option(record, "ISO-9001 certified broker")
+    before = {o["id"]: o["label"] for o in _options(world, record)}
+    findings = f"/api/v1/projects/{world.project['id']}/modules/stakeholders/findings"
+    world.ok(client.delete(f"{findings}/{gone['id']}", headers=world.headers))
+    bundle = client.get(f"/api/v1/projects/{world.project['id']}/export", headers=world.headers)
+    world.project = _import(world, bundle.content)["project"]
+    [copy] = world.ok(client.get(world.url(), headers=world.headers))
+    options = {o["label"].partition(" ")[2]: o for o in _options(world, copy["id"])}
+    renewed = options[before[option].partition(" ")[2]]
+    assert renewed["label"].split(" ")[0] == renewed["record"]["unique_code"]
+    assert before[typed] in {o["label"] for o in options.values()}
+    [criterion] = world.read(copy["id"], "/criteria")["items"]
+    assert criterion["label"].split(" ")[0] in {s["unique_code"] for s in criterion["sources"]}
+    assert criterion["label"].endswith(criterion["sources"][0]["title"])
+    assert world.get(copy["id"])["record_codes"] == sorted(s["unique_code"] for s in criterion["sources"])
+    assert renewed["record"]["unique_code"] != before[option].split(" ")[0], "the import numbered the records as they were"
+
+
 # --- bundle, copy, template and baseline ------------------------------------------------------------------------------
 
 

@@ -21,15 +21,17 @@ Dependencies: `matrix`, `modules.decisions.edits.stage_decision`, `services.refe
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 from fastapi import HTTPException, status
 
+from app.models.organization import Organization
 from app.modules.decisions.comparisons import matrix, parts, service
 from app.modules.decisions.comparisons.conclusion import recommended
 from app.modules.decisions.comparisons.enums import ComparisonStatus
 from app.modules.decisions.comparisons.models import ComparisonOption
 from app.modules.decisions.comparisons.parts import Work
+from app.modules.decisions.comparisons.references import record_codes
 from app.modules.decisions.comparisons.version_marks import current_version
 from app.modules.decisions.comparisons.version_schemas import DecisionCreated, DecisionFromComparison
 from app.modules.decisions.edits import MARKDOWN_LIMITS, stage_decision
@@ -42,6 +44,7 @@ from app.modules.decisions.service import (
     SUPPORTS_LINK_TYPE_FORWARD_NAME,
 )
 from app.modules.registry import is_module_subcomponent_enabled, read_artefact_summary
+from app.services.codes import display_code
 from app.services.link_graph import ArtefactResolver
 from app.services.markdown_images import replace_picture
 from app.services.markdown_text import MarkdownLimitError, image_references, validate_markdown
@@ -95,7 +98,22 @@ def _listed(lines: Sequence[str], code: str) -> str | None:
     return "\n".join(shown) or None
 
 
-def _considered(work: Work, grid: matrix.Matrix) -> list[str]:
+def _shown_names(work: Work) -> Callable[[str], str]:
+    """How the Decision's text writes a name that starts with the code of one of the project's records: as a report does, with the
+    project code where the organisation shows it everywhere. The reader's preference cannot apply to stored text."""
+    db, project, comparison = work.db, work.project, work.comparison
+    organization = db.get(Organization, project.organization_id)
+    enforced = organization is not None and organization.enforce_code_everywhere
+    codes = {comparison.unique_code, *record_codes(db, [comparison.id]).get(comparison.id, [])}
+
+    def shown(name: str) -> str:
+        code, space, rest = name.partition(" ")
+        return f"{display_code(code, project.code, own_project_code=project.code, enforced=enforced)}{space}{rest}" if code in codes else name
+
+    return shown
+
+
+def _considered(work: Work, grid: matrix.Matrix, shown: Callable[[str], str]) -> list[str]:
     """Each option with its supplier and result, in the order of the result."""
     ranked = grid.ranked_order()
     options = parts.options_by_id(work.db, work.comparison.id, {option.id for option in ranked[:_LISTED]})
@@ -105,7 +123,7 @@ def _considered(work: Work, grid: matrix.Matrix) -> list[str]:
         result = grid.results[str(row.id)]
         said = f"rank {result.rank}, total {result.total:.2f}" if result.rank is not None else _STATES[result.state]
         supplier = f" ({_plain(option.supplier)})" if option is not None and option.supplier else ""
-        return f"**{_plain(row.label)}**{supplier}: {said}"
+        return f"**{_plain(shown(row.label))}**{supplier}: {said}"
 
     return [line(row) for row in ranked]
 
@@ -127,9 +145,10 @@ def draft_decision(work: Work, payload: DecisionFromComparison) -> DecisionCreat
     if comparison.status not in (ComparisonStatus.CONCLUDED, ComparisonStatus.APPROVED):
         raise parts.conflict("A Decision can be created from a comparison that is Concluded or Approved.")
     grid = matrix.load(db, comparison)
-    chosen = [_plain(option.label) for option in recommended(grid)]
+    shown = _shown_names(work)
+    chosen = [_plain(shown(option.label)) for option in recommended(grid)]
     version = current_version(db, comparison)
-    code = comparison.unique_code
+    code = shown(comparison.unique_code)
     origin = f"From options comparison {code}" + (f", version {version.version_number}." if version is not None else ".")
     words = {
         name: _without_pictures(getattr(comparison, name) or "") for name in ("question", "summary", "recommendation", "recommendation_reason")
@@ -139,7 +158,7 @@ def draft_decision(work: Work, payload: DecisionFromComparison) -> DecisionCreat
         db, project, work.actor, title=payload.title or comparison.title[:_TITLE_LIMIT],
         decision_statement=statement or _plain(comparison.title), decision_type_id=payload.decision_type_id,
         context=_joined("context", code, [words["question"], origin]),
-        options_considered=_joined("options_considered", code, [_listed(_considered(work, grid), code)]),
+        options_considered=_joined("options_considered", code, [_listed(_considered(work, grid, shown), code)]),
         chosen_option=_joined("chosen_option", code, [_listed(chosen, code)]),
         rationale=_joined("rationale", code, [words["summary"], words["recommendation"], words["recommendation_reason"]]),
     )

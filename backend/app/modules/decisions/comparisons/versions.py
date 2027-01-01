@@ -47,7 +47,7 @@ from app.modules.decisions.comparisons.models import (
     OptionsComparison,
 )
 from app.modules.decisions.comparisons.part_schemas import ReferenceOut
-from app.modules.decisions.comparisons.references import CRITERION_LABEL_LIMIT, Names, split_label
+from app.modules.decisions.comparisons.references import CRITERION_LABEL_LIMIT, Names, record_codes, split_label
 from app.modules.decisions.comparisons.service import type_name_of
 from app.modules.decisions.comparisons.version_schemas import (
     OPTION_LABEL_LIMIT,
@@ -244,6 +244,7 @@ def store(
         ranking=ranking.model_copy(update={"options": [o.model_copy(update={"label": ""}) for o in ranking.options]}),
         evaluators=_evaluators(db, comparison, grid) if independent else [],
         judgements=_judgements(db, comparison, grid, independent), record_labels=names.labels,
+        record_codes=record_codes(db, [comparison.id]).get(comparison.id, []),
     ))
     assert comparison.concluded_at is not None
     version = ComparisonVersion(

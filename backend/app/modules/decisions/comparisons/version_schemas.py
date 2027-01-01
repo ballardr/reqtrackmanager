@@ -183,6 +183,7 @@ class StoredContent(VersionHeader):
 
     Attributes:
         record_labels: By record, the texts it was named with here, so its erasure finds a part that took its name.
+        record_codes: The codes of the project's own records it named, which its names may start with.
     """
 
     owner: StoredPrincipal | None = None
@@ -192,6 +193,7 @@ class StoredContent(VersionHeader):
     evaluators: list[StoredEvaluator] = []
     judgements: list[StoredJudgements] = []
     record_labels: dict[UUID, list[str]] = {}
+    record_codes: list[str] = []
 
 
 class StoredOption(BaseModel):
@@ -211,6 +213,9 @@ class VersionRow(BaseModel):
     is_current: bool = Field(description="It is the comparison's present conclusion: it has been neither returned nor reopened.")
     option_count: int
     recommended_options: list[RecommendedOption]
+    record_codes: list[str] = Field(
+        default_factory=list, description="Codes of this project's own records that names here may start with. They leave out the project code.",
+    )
     concluded_at: datetime
     concluded_by_id: UUID | None
     concluded_by_name: str | None = None

@@ -7,7 +7,7 @@ import { ApiError } from "../api/client";
 import { buildGrid, failing, fakeRecordTables } from "../testing/recordTablesFixtures";
 import { keptDraft } from "../testing/draftHelpers";
 import { pressSaveKey } from "../testing/saveShortcut";
-import { buildUser, withStatefulAuth } from "../testing/storybook-helpers";
+import { buildUser, withProjectCode, withStatefulAuth } from "../testing/storybook-helpers";
 import { clearEditorDrafts, writeEditorDraft } from "../utils/editorDrafts";
 import { RecordGrid } from "./RecordGrid";
 
@@ -343,5 +343,32 @@ export const TheSaveKeySavesTheChanges: Story = {
     await pressSaveKey();
     await waitFor(() => expect(args.tables!.saveRow).toHaveBeenCalledTimes(1));
     await expect(await within(document.body).findByText("1 saved.")).toBeInTheDocument();
+  },
+};
+
+const [OWN_ROW, OTHER_ROW] = buildGrid().rows;
+const OTHER_PROJECT = buildGrid({ rows: [OWN_ROW, { ...OTHER_ROW, code: "BETA-PNP-002", project_id: "project-2" }] });
+const ENFORCED = buildGrid({ rows: [{ ...OWN_ROW, code: "ACME-PNP-001" }] });
+
+/** An own record's code follows the record code rule; the server has qualified another project's. */
+export const CodesFollowTheRecordCodeRule: Story = {
+  decorators: [withProjectCode("ACME")],
+  args: { tables: fakeRecordTables({ grid: fn(async () => OTHER_PROJECT) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table");
+    await expect(canvas.getByText("ACME-PNP-001")).toBeInTheDocument();
+    await expect(canvas.getByText("BETA-PNP-002")).toBeInTheDocument();
+  },
+};
+
+/** Where the organisation shows the project code everywhere the list arrives with it, and it is not repeated. */
+export const EnforcedCodesAreNotRepeated: Story = {
+  decorators: [withProjectCode("ACME", true)],
+  args: { tables: fakeRecordTables({ grid: fn(async () => ENFORCED) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table");
+    await expect(canvas.getByText("ACME-PNP-001")).toBeInTheDocument();
   },
 };

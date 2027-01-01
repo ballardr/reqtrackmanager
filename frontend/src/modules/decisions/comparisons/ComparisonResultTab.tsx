@@ -23,15 +23,17 @@ import { usePartsWrite } from "./usePartsWrite";
  * @param projectId The comparison's project.
  * @param comparison / criteria / ranking What is shown.
  * @param editable Whether the person may change the comparison as it is.
+ * @param updating Whether a later result is being read. Nothing is recommended from the one shown until then.
  * @param mayConfirm Whether the person may confirm values and settle proposals.
  * @param onChanged Called after a change.
  */
-export function ComparisonResultTab({ projectId, comparison, criteria, ranking, editable, mayConfirm, onChanged }: {
+export function ComparisonResultTab({ projectId, comparison, criteria, ranking, editable, updating = false, mayConfirm, onChanged }: {
   projectId: string;
   comparison: Comparison;
   criteria: Criteria;
   ranking: Ranking;
   editable: boolean;
+  updating?: boolean;
   mayConfirm: boolean;
   onChanged: () => void;
 }) {
@@ -75,7 +77,7 @@ export function ComparisonResultTab({ projectId, comparison, criteria, ranking, 
       <ComparisonResult
         ranking={ranking} criteria={criteria} scale={{ min: comparison.scale_min, max: comparison.scale_max }} notices={notices}
         action={editable && !ranking.scores_withheld && ranking.options.length > 0 && (
-          <button type="button" className="btn btn-sm" onClick={() => setDialog("recommend")}>Recommend options…</button>
+          <button type="button" className="btn btn-sm" disabled={updating} onClick={() => setDialog("recommend")}>Recommend options…</button>
         )}
       />
       {dialog === "recommend" && (

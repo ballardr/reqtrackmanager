@@ -13,7 +13,7 @@
  * External dependencies: `partsApi`, `DirectoryTable`.
  */
 import { Check, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { CellText } from "../../../components/CellText";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
@@ -34,6 +34,7 @@ import { MANDATORY_RESULT_LABEL } from "./partTypes";
 import type { Proposal, ProposalsPage } from "./partTypes";
 import { confirmProposals, discardProposals, listProposals } from "./partsApi";
 import { amount, CRITERION_KIND_LABEL } from "./types";
+import { useShownNames } from "./useShownNames";
 
 /** Proposals listed at once; the rest follow as these are settled. */
 const SHOWN = 200;
@@ -73,7 +74,18 @@ export function ProposalsDialog({ projectId, comparisonId, evaluatorId, editable
   onClose: () => void;
 }) {
   const { showToast } = useToast();
-  const [page, setPage] = useState<ProposalsPage | null>(null);
+  const names = useShownNames();
+  const [read, setPage] = useState<ProposalsPage | null>(null);
+  const page = useMemo(() => {
+    const shown = (label: string | null) => label && names.show(label);
+    return read && {
+      ...read,
+      items: read.items.map((p) => ({
+        ...p, criterion_label: shown(p.criterion_label), option_label: shown(p.option_label), preferred_label: shown(p.preferred_label),
+        other_label: shown(p.other_label),
+      })),
+    };
+  }, [read, names]);
   const [failure, setFailure] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortState | null>(null);

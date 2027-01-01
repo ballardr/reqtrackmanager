@@ -103,6 +103,8 @@ export interface Comparison extends ProjectScopedRow {
   recommendation: string | null;
   recommendation_reason: string | null;
   recommended_options: RecommendedOption[];
+  /** Codes of the project's own records that names here may start with; `useShownNames` shows such a name. */
+  record_codes: string[];
   concluded_at: string | null;
   concluded_by_id: string | null;
   concluded_by_name: string | null;
@@ -146,6 +148,8 @@ export interface SupportingComparison extends ProjectScopedRow {
   status: ComparisonStatus;
   recommendation: string | null;
   recommended_options: RecommendedOption[];
+  /** Codes of the project's own records that names here may start with; `useShownNames` shows such a name. */
+  record_codes: string[];
 }
 
 // --- the parts a screen reads -----------------------------------------------------------------------------------------
@@ -306,6 +310,8 @@ export interface ComparisonVersionRow {
   is_current: boolean;
   option_count: number;
   recommended_options: RecommendedOption[];
+  /** Codes of the project's own records that names here may start with; `useShownNames` shows such a name. */
+  record_codes: string[];
   concluded_at: string;
   concluded_by_id: string | null;
   concluded_by_name: string | null;

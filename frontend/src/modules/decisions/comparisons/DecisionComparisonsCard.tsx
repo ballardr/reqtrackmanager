@@ -20,10 +20,12 @@ import { MarkdownSummary } from "../../../components/MarkdownSummary";
 import { RecordCode } from "../../../components/RecordCode";
 import { toErrorMessage, useToast } from "../../../context/ToastContext";
 import { useLoadOnChange } from "../../../hooks/useLoadOnChange";
+import { useRecordCode } from "../../../hooks/useRecordCode";
 import { listSupportingComparisons } from "./api";
 import { COMPARISONS_HELP } from "./help";
 import { COMPARISON_STATUS_LABEL, COMPARISON_STATUS_TONE } from "./types";
 import type { SupportingComparison } from "./types";
+import { shownNames } from "./useShownNames";
 
 /**
  * @param projectId The Decision's project.
@@ -31,6 +33,7 @@ import type { SupportingComparison } from "./types";
  */
 export function DecisionComparisonsCard({ projectId, decisionId }: { projectId: string; decisionId: string }) {
   const { showToast } = useToast();
+  const { code } = useRecordCode();
   const [rows, setRows] = useState<SupportingComparison[]>([]);
 
   useLoadOnChange(async () => {
@@ -57,7 +60,7 @@ export function DecisionComparisonsCard({ projectId, decisionId }: { projectId: 
               </td>
               <td><Badge tone={COMPARISON_STATUS_TONE[row.status]}>{COMPARISON_STATUS_LABEL[row.status]}</Badge></td>
               <td>
-                <CellText lines={2}>{row.recommended_options.map((o) => o.label).join(", ") || "None"}</CellText>
+                <CellText lines={2}>{shownNames(row.record_codes, (bare) => code(bare, row.from_project_code)).showAll(row.recommended_options).map((o) => o.label).join(", ") || "None"}</CellText>
                 {row.recommendation && <MarkdownSummary text={row.recommendation} math lines={2} className="text-muted" />}
               </td>
             </tr>

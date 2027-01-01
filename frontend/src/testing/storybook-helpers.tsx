@@ -652,6 +652,20 @@ export function withEditorChoices(autosave: boolean): Decorator {
   return withStatefulAuth(buildUser({ id: "user-1", ui_preferences: { "editor-autosave": autosave } }));
 }
 
+/**
+ * Wraps a story in a project with a code, so record codes are shown by the record code rule.
+ *
+ * @param projectCode The project's code.
+ * @param enforced Whether its organisation shows the project code everywhere.
+ */
+export function withProjectCode(projectCode: string, enforced = false): Decorator {
+  return (Story) => (
+    <ProjectContext.Provider value={{ terminology: {}, projectCode, enforceCodeEverywhere: enforced }}>
+      <Story />
+    </ProjectContext.Provider>
+  );
+}
+
 /** Wraps a story in `TerminologyContext`'s `ProjectContext` with fixed term
  * overrides, bypassing the real per-project fetch effect. */
 export function withTerminology(terminology: Record<string, string> = {}): Decorator {

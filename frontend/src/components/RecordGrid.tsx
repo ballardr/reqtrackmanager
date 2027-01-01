@@ -37,6 +37,7 @@ import { recordTablesApi, type GridColumn, type GridRow, type RecordGridData, ty
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { useEditorDraft } from "../hooks/useEditorDraft";
 import { useLatest } from "../hooks/useLatest";
+import { useRecordCode } from "../hooks/useRecordCode";
 import { useSaveShortcut } from "../hooks/useSaveShortcut";
 import { useUiPreference } from "../hooks/useUiPreference";
 import { useAuth } from "../context/AuthContext";
@@ -122,6 +123,7 @@ export function RecordGrid({
 }) {
   const { showToast } = useToast();
   const userId = useAuth().user?.id ?? "";
+  const { listed } = useRecordCode();
   const [data, setData] = useState<RecordGridData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [edits, setEdits] = useState<Edits>({});
@@ -297,7 +299,7 @@ export function RecordGrid({
           <tbody>
             {data.rows.map((row) => (
               <GridRowView
-                key={row.id} row={row} columns={columns} showEditing={showEditing} edits={edits[row.id]}
+                key={row.id} row={row} shownCode={listed(row.code, row.project_id === projectId)} columns={columns} showEditing={showEditing} edits={edits[row.id]}
                 canEdit={data.can_edit && !saving} columnCount={columnCount} error={rowErrors[row.id]}
                 href={recordHref?.(row)} onChange={setCell} onMove={moveFocus}
               />
@@ -311,9 +313,11 @@ export function RecordGrid({
 
 /** One row (and its error row): the code, then per shown column a control, a locked value or plain text, and the row's editing state. */
 function GridRowView({
-  row, columns, showEditing, edits, canEdit, columnCount, error, href, onChange, onMove,
+  row, shownCode, columns, showEditing, edits, canEdit, columnCount, error, href, onChange, onMove,
 }: {
   row: GridRow;
+  /** The record's code by the record code rule; the controls are named with the code as listed. */
+  shownCode: string;
   columns: GridColumn[];
   showEditing: boolean;
   edits: Record<string, string> | undefined;
@@ -329,7 +333,7 @@ function GridRowView({
     <>
       <tr className={row.read_only ? "record-grid__row--read-only" : undefined}>
         <td>
-          {href ? <Link to={href}>{row.code}</Link> : row.code}
+          {href ? <Link to={href}>{shownCode}</Link> : shownCode}
           {row.read_only && <span className="sr-only"> ({row.read_only})</span>}
         </td>
         {columns.map((column) => {
@@ -358,7 +362,7 @@ function GridRowView({
         {showEditing && <td><EditingState row={row} canEdit={canEdit} /></td>}
       </tr>
       {error && (
-        <tr><td colSpan={columnCount} className="record-grid__error" role="alert">{row.code}: {error}</td></tr>
+        <tr><td colSpan={columnCount} className="record-grid__error" role="alert">{shownCode}: {error}</td></tr>
       )}
     </>
   );

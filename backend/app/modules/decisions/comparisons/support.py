@@ -27,7 +27,7 @@ from app.models.relationship import ArtefactLink
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules.decisions.comparisons.models import ComparisonOption, OptionsComparison
-from app.modules.decisions.comparisons.references import LINK_NAMES, Names
+from app.modules.decisions.comparisons.references import LINK_NAMES, Names, record_codes
 from app.modules.decisions.comparisons.schemas import RecommendedOption, SupportingComparison
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE, DECISION_ARTEFACT_TYPE
 
@@ -77,6 +77,7 @@ def supporting_comparisons(db: Session, project: Project, viewer: User, decision
         .order_by(ComparisonOption.position, ComparisonOption.id)
     ).tuples():
         recommended.setdefault(comparison_id, []).append(RecommendedOption(id=option_id, label=label))
+    codes = record_codes(db, shown, recommended_only=True)
     rows = db.execute(
         select(OptionsComparison, Project).join(Project, Project.id == OptionsComparison.project_id)
         .where(OptionsComparison.id.in_(shown)).order_by(OptionsComparison.unique_code, OptionsComparison.id)
@@ -85,6 +86,7 @@ def supporting_comparisons(db: Session, project: Project, viewer: User, decision
         SupportingComparison(
             id=comparison.id, project_id=comparison.project_id, unique_code=comparison.unique_code, title=comparison.title,
             status=comparison.status, recommendation=comparison.recommendation, recommended_options=recommended.get(comparison.id, []),
+            record_codes=codes.get(comparison.id, []),
             from_project_id=None if home.id == project.id else home.id, from_project_name=None if home.id == project.id else home.name,
             from_project_code=None if home.id == project.id else home.code,
         )

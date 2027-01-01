@@ -471,3 +471,43 @@ def test_listing_the_comparisons_of_a_decision_costs_the_same_however_many_there
     with statements() as five:
         assert len(world.supporting(decision)) == 5
     assert len(five) <= len(one)
+
+
+# --- record codes in names --------------------------------------------------------------------------------------------
+
+
+def test_a_version_and_a_decision_say_which_names_hold_the_projects_own_codes(world):
+    [requirement, source] = world.records("requirement", 2)
+    record = world.create()["id"]
+    [option] = world.ok(world.call("POST", record, "/options/from-records", {"records": [requirement]}))["option_ids"]
+    world.criterion(record, sources=[source])
+    world.ok(world.move(record, "start"))
+    world.ok(world.conclude(record, recommended_option_ids=[option], recommendation_reason=WHY))
+    codes = world.get(record)["record_codes"]
+    [named] = world.get(record)["recommended_options"]
+    code = named["label"].split(" ")[0]
+    assert len(codes) == 2 and code in codes
+    assert world.read(record, "/versions/1")["record_codes"] == codes
+    assert [v["record_codes"] for v in world.read(record, "/versions")["items"]] == [codes]
+    [listed] = world.ok(world.client.get(world.url(), headers=world.headers))
+    assert listed["record_codes"] == [code]
+
+    made = world.ok(world.decide(record))["decision_id"]
+    assert [r["record_codes"] for r in world.supporting(made)] == [[code]]
+    assert world.decision(made)["decision_statement"].startswith(f"Select {code} ")
+
+
+def test_a_decision_writes_the_project_code_where_the_organisation_shows_it_everywhere(world):
+    policy = {"kind": "alphanumeric", "min_length": 2, "max_length": 6, "assignment": "auto", "enforce_code_everywhere": True}
+    world.ok(world.client.put(f"/api/v1/orgs/{world.org['id']}/code-policy", json=policy, headers=world.headers))
+    [requirement] = world.records("requirement")
+    record = world.create()["id"]
+    [option] = world.ok(world.call("POST", record, "/options/from-records", {"records": [requirement]}))["option_ids"]
+    typed = world.option(record, "ISO-9001 certified")
+    world.ok(world.move(record, "start"))
+    world.ok(world.conclude(record, recommended_option_ids=[option, typed], recommendation_reason=WHY))
+    [code] = world.get(record)["record_codes"]
+    decision = world.decision(world.ok(world.decide(record))["decision_id"])
+    prefix = world.project["code"]
+    assert f"{prefix}-{code} " in decision["chosen_option"] and f"{prefix}-MCA-001" in decision["context"]
+    assert f"**{prefix}-{code} " in decision["options_considered"] and f"{prefix}-ISO" not in str(decision)

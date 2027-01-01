@@ -31,6 +31,7 @@ import { PartReferenceList, ReferencesField } from "./PartReferences";
 import { chosenFrom } from "./partText";
 import type { ComparisonOption, OptionValues } from "./partTypes";
 import { listOptionFiles, removeOptionFile, uploadOptionFile } from "./partsApi";
+import { useShownNames } from "./useShownNames";
 import { useStoredField } from "./useStoredField";
 
 const SAFE_ADDRESS = /^https?:\/\//i;
@@ -57,6 +58,7 @@ export function OptionDialog({ projectId, comparisonId, option, editable, filesS
   onClose: () => void;
 }) {
   const { showToast } = useToast();
+  const names = useShownNames();
   const [label, setLabel] = useStoredField(option?.label ?? "");
   const [description, setDescription] = useStoredField(option?.description ?? "");
   const [supplier, setSupplier] = useStoredField(option?.supplier ?? "");
@@ -153,7 +155,7 @@ export function OptionDialog({ projectId, comparisonId, option, editable, filesS
         <FormActions
           error={error} onCancel={onClose} saveDisabled={label.trim() === "" && records.length === 0}
           onSave={() => onSave({
-            label: label.trim() || null, description: description || null, supplier: supplier || null, external_reference: reference || null,
+            label: names.store(label.trim()) || null, description: description || null, supplier: supplier || null, external_reference: reference || null,
             url: url.trim() || null,
             ...(recordChanged || !option ? { record: records[0] ? { type: records[0].type, id: records[0].id } : null } : {}),
           })}

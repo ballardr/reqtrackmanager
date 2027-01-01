@@ -123,6 +123,9 @@ class ComparisonOut(ProjectScopedRow):
     recommendation: str | None
     recommendation_reason: str | None
     recommended_options: list[RecommendedOption]
+    record_codes: list[str] = Field(
+        default_factory=list, description="Codes of this project's own records that names here may start with. They leave out the project code.",
+    )
     concluded_at: datetime | None
     concluded_by_id: UUID | None
     concluded_by_name: str | None = None
@@ -148,6 +151,9 @@ class SupportingComparison(ProjectScopedRow):
     status: ComparisonStatus
     recommendation: str | None = Field(description="What is recommended, in Markdown.")
     recommended_options: list[RecommendedOption]
+    record_codes: list[str] = Field(
+        default_factory=list, description="Codes of this project's own records that names here may start with. They leave out the project code.",
+    )
 
 
 class ComparisonTypeOrgCreate(OrgTypeCreate):

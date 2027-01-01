@@ -29913,12 +29913,19 @@ Options, criteria, weights and scores are entered on the record page, by one per
 | No record rights were added | The evaluation answer already says what an evaluator or moderator may do | Agent |
 | The rating a named record already has stands beside the option as "Rated ..." and never enters the total | It informs a priority without deciding it | Agent |
 | The Weights table is listed in `check_every_column_sortable.py` (the "tied" control of a ranked order) and `check_optional_columns.py` | The column holds only a control; four columns are all needed while weighting | Agent |
+| The name of an option or criterion that starts with a record's code follows the record code rule (style guide, "Pattern: record codes") | One rule for a code wherever it is shown | User |
+| The server lists the codes of the project's own records that names may start with (`record_codes`, from `ComparisonReference.own_code`), and the browser formats only those. The stored name stays without the project code | A typed name may look like a code ("ISO-9001 certified"), another project's record is stored with its project code already, and a stored name cannot follow each person's preference | Agent |
+| An import gives a name the code its record has in the new project; a version keeps the codes it was concluded with | A project import numbers records afresh, so the old code could name another record; a version is a record of what was said | Agent |
+| A Decision created from a comparison writes the codes as a report does: with the project code only where the organisation shows it everywhere | Stored text has no viewer whose preference could apply | Agent |
 | A sixth demonstration comparison has sealed scores waiting for the demonstration administrator | The evaluator's view needs a comparison that is still being scored | Agent |
 
 **Defects found and fixed**
 
 - **A score could be lost.** A cell's dialog opened just after a save started from the value before the save, and saving a rationale there cleared the score. Dialog fields follow the stored value until the person changes them (`useStoredField`), and only changed fields are sent.
 - **Comments on a comparison never worked.** The page drew the comment card and the search offered comments, but the type was not registered for the shared comments, so every read and post answered 404. It is registered (`ModuleDefinition.record_comments`), and comments travel in the project bundle and not in a template. `test_a_type_searchable_by_comment_can_be_commented_on` guards every type.
+- **Codes without the project code.** Options and criteria named from a record, the record picker and the bulk edit grid showed the stored code (`ELM-004`) beside links that showed `F3ID-ELM-004`. All follow the record code rule. The bulk edit grid also returned a saved row with a bare code where the organisation shows the project code everywhere.
+- **A requirement's code in the Links panel.** A code with a component and a category prefix (`AV-PERF-001`) was read as part of the title, so it had no project code. `splitArtefactCode` reads it. The server's `split_record_label` is unchanged, because project bundles match records by what it returns.
+- **Options recommended from an old result.** For about 0.6 seconds after a save, "Recommend options" opened with the order from before it. The button is unavailable until the new result is read. A browser test that failed now and then showed it.
 - On a phone the matrix stacked its cells and could not be read. It stays a table.
 - On a phone a card's heading broke inside a word beside its buttons, on every record page. The buttons move under it.
 - A sortable column heading of two lines was centred over left-aligned values, in every table.

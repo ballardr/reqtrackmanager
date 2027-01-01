@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 
 from fastapi import HTTPException, status
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, or_, select, union
 from sqlalchemy.orm import Session
 
 from app.code_rules import leading_code
@@ -107,6 +107,43 @@ def record_label(summary: ArtefactSummary, own_project_id: uuid.UUID, project_co
     code, title = split_label(summary.label)
     owner = None if summary.project_id == own_project_id else project_code or organization_code
     return (summary.label if code is None or owner is None else f"{owner}-{code} {title}")[:_LABEL_LIMIT]
+
+
+def own_code(summary: ArtefactSummary, own_project_id: uuid.UUID) -> str | None:
+    """The record's code when the comparison's project owns it (`ComparisonReference.own_code`)."""
+    return split_label(summary.label)[0] if summary.project_id == own_project_id else None
+
+
+def record_codes(db: Session, comparison_ids: Collection[uuid.UUID], *, recommended_only: bool = False) -> dict[uuid.UUID, list[str]]:
+    """The codes of their own project's records that the options and criteria of comparisons name. A reader's screen shows a name
+    that starts with one of them by the record code rule.
+
+    Args:
+        db: Active session (read only).
+        comparison_ids: The comparisons.
+        recommended_only: Only the codes of recommended options, for a list that shows no other part.
+    """
+    if not comparison_ids:
+        return {}
+    named = [
+        select(ComparisonOption.comparison_id, ComparisonReference.own_code.label("code"))
+        .join(ComparisonReference, ComparisonReference.option_id == ComparisonOption.id)
+        .where(
+            ComparisonOption.comparison_id.in_(comparison_ids), ComparisonReference.own_code.is_not(None),
+            *([ComparisonOption.is_recommended.is_(True)] if recommended_only else []),
+        )
+    ]
+    if not recommended_only:
+        named.append(
+            select(ComparisonCriterion.comparison_id, ComparisonReference.own_code.label("code"))
+            .join(ComparisonReference, ComparisonReference.criterion_id == ComparisonCriterion.id)
+            .where(ComparisonCriterion.comparison_id.in_(comparison_ids), ComparisonReference.own_code.is_not(None))
+        )
+    both = union(*named).subquery()
+    found: dict[uuid.UUID, list[str]] = {}
+    for comparison_id, code in db.execute(select(both.c.comparison_id, both.c.code).order_by(both.c.comparison_id, both.c.code)).tuples():
+        found.setdefault(comparison_id, []).append(code)
+    return found
 
 
 class Names:
@@ -414,6 +451,7 @@ def set_references(
             if (owner_id, ref) in new:
                 row = ComparisonReference(
                     **{role.value: owner_id}, record_type=ref[0], record_id=ref[1], label=names.label(seen[ref]),
+                    own_code=own_code(seen[ref], project.id),
                 )
                 db.add(row)
                 added.append((row, seen[ref]))

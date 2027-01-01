@@ -166,6 +166,9 @@ def _rows(db: Session, versions: Sequence[ComparisonVersion]) -> list[VersionRow
         .order_by(table.place, table.id)
     ).tuples():
         recommended.setdefault(version_id, []).append(RecommendedOption(id=option_id, label=label))
+    codes = {i: found for i, found in db.execute(  # query-order-ok: a map
+        select(ComparisonVersion.id, ComparisonVersion.content["record_codes"]).where(ComparisonVersion.id.in_(ids))
+    ).tuples()}
     called = people(db, {i for v in versions for i in (v.concluded_by_id, v.approved_by_id, v.ended_by_id)})
 
     def name(user_id: uuid.UUID | None) -> str | None:
@@ -174,7 +177,8 @@ def _rows(db: Session, versions: Sequence[ComparisonVersion]) -> list[VersionRow
     return [
         VersionRow(
             version_number=v.version_number, is_current=v.ended_as is None, option_count=counts.get(v.id, 0),
-            recommended_options=recommended.get(v.id, []), concluded_at=v.concluded_at, concluded_by_id=v.concluded_by_id,
+            recommended_options=recommended.get(v.id, []), record_codes=codes.get(v.id) or [],
+            concluded_at=v.concluded_at, concluded_by_id=v.concluded_by_id,
             concluded_by_name=name(v.concluded_by_id), approved_at=v.approved_at, approved_by_id=v.approved_by_id,
             approved_by_name=name(v.approved_by_id), approval_comment=v.approval_comment, is_self_approved=v.is_self_approved,
             ended_as=v.ended_as, ended_at=v.ended_at, ended_by_id=v.ended_by_id, ended_by_name=name(v.ended_by_id),
@@ -225,7 +229,7 @@ def version_out(
         names: The reader's view of the records it names.
         reader: The reader's place in the scoring.
     """
-    parts = ("criteria", "ranking", "evaluators", "owner", "moderator", "judgements", "record_labels", "files")
+    parts = ("criteria", "ranking", "evaluators", "owner", "moderator", "judgements", "record_labels", "record_codes", "files")
     header = {key: value for key, value in version.content.items() if key not in parts}
     told = _answered(db, names, {
         "header": header, "criteria": version.content["criteria"], "ranking": version.content["ranking"],

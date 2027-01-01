@@ -38,6 +38,7 @@ from app.modules.decisions.comparisons import attachments, edits, service, templ
 from app.modules.decisions.comparisons.configuration_settings import SETTING_KEYS
 from app.modules.decisions.comparisons.enums import ComparisonStatus
 from app.modules.decisions.comparisons.models import ComparisonOption, OptionsComparison
+from app.modules.decisions.comparisons.references import record_codes
 from app.modules.decisions.comparisons.schemas import (
     REASON_LIMIT,
     TYPE_SCHEMAS,
@@ -75,13 +76,16 @@ register_project_vocabulary(
 )
 
 
-def comparisons_out(db: Session, project_id: UUID, comparisons: Sequence[OptionsComparison]) -> list[ComparisonOut]:
+def comparisons_out(
+    db: Session, project_id: UUID, comparisons: Sequence[OptionsComparison], *, listed: bool = False,
+) -> list[ComparisonOut]:
     """The responses for comparisons of one project, with every name and the project's lifecycle read once.
 
     Args:
         db: Active session (read only).
         project_id: The project that owns them.
         comparisons: The comparisons.
+        listed: They are rows of a list, which names no part but the recommended options.
     """
     if not comparisons:
         return []
@@ -104,6 +108,8 @@ def comparisons_out(db: Session, project_id: UUID, comparisons: Sequence[Options
     ).tuples():
         recommended.setdefault(comparison_id, []).append(RecommendedOption(id=option_id, label=label))
 
+    codes = record_codes(db, [c.id for c in comparisons], recommended_only=listed)
+
     def person(user_id: UUID | None) -> str | None:
         found = label_of(labels, "user", user_id) if user_id else None
         return found.label if found else None
@@ -118,7 +124,7 @@ def comparisons_out(db: Session, project_id: UUID, comparisons: Sequence[Options
             weighting_method=c.weighting_method, scoring_mode=c.scoring_mode, spread_threshold=c.spread_threshold,
             scoring_opened_at=c.scoring_opened_at, scoring_opened_reason=c.scoring_opened_reason,
             rescored_after_opening=c.rescored_after_opening, summary=c.summary, recommendation=c.recommendation,
-            recommendation_reason=c.recommendation_reason, recommended_options=recommended.get(c.id, []),
+            recommendation_reason=c.recommendation_reason, recommended_options=recommended.get(c.id, []), record_codes=codes.get(c.id, []),
             concluded_at=c.concluded_at, concluded_by_id=c.concluded_by_id, concluded_by_name=person(c.concluded_by_id),
             approved_at=c.approved_at, approved_by_id=c.approved_by_id, approved_by_name=person(c.approved_by_id),
             approval_comment=c.approval_comment, status_reason=c.status_reason, creator_id=c.creator_id,
@@ -197,7 +203,7 @@ def list_comparisons(
             status_filter=status_filter, owner_type=owner_type, owner_id=owner_id, owner_mine=owner_mine, overdue=overdue,
         )
         found = edits.search_comparisons(tag_filter.keep(db, pid, COMPARISON_ARTEFACT_TYPE, found), search)
-        return comparisons_out(db, pid, found)
+        return comparisons_out(db, pid, found, listed=True)
 
     return project_scope.collect(
         db, project_or_404(db, project_id), current_user.id, COMPARISON_ARTEFACT_TYPE, rows_for,

@@ -38,6 +38,7 @@ import type { Comparison, Criteria, Criterion } from "./types";
 import { useMatrixOrientation } from "./useMatrixOrientation";
 import { usePartsWrite } from "./usePartsWrite";
 import { useScoreEdits } from "./useScoreEdits";
+import { useShownNames } from "./useShownNames";
 
 /** The most options one request reads. */
 const PAGE = 200;
@@ -73,7 +74,9 @@ export function EvaluatorScores({ projectId, comparison, criteria, evaluator, on
 }) {
   const comparisonId = comparison.id;
   const scale = { min: comparison.scale_min, max: comparison.scale_max };
-  const [page, setPage] = useState<EvaluatorScoresPage | null>(null);
+  const names = useShownNames();
+  const [read, setPage] = useState<EvaluatorScoresPage | null>(null);
+  const page = useMemo(() => read && { ...read, items: names.showAll(read.items) }, [read, names]);
   const [failure, setFailure] = useState<string | null>(null);
   const [cellOpen, setCellOpen] = useState<{ optionId: string; criterionId: string } | null>(null);
   const [pairs, setPairs] = useState<Criterion | null>(null);

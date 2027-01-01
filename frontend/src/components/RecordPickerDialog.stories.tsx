@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { buildGrid, buildRecordColumns, failing, fakeRecordTables } from "../testing/recordTablesFixtures";
-import { withRouter } from "../testing/storybook-helpers";
+import { withProjectCode, withRouter } from "../testing/storybook-helpers";
 import { stressText } from "../testing/stressFixtures";
 import { RecordPickerDialog } from "./RecordPickerDialog";
 
@@ -80,5 +80,30 @@ export const LongText: Story = {
     await opened();
     const dialog = await screen.findByRole("dialog");
     await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth + 1);
+  },
+};
+
+const [OWN_ROW, OTHER_ROW] = buildGrid().rows;
+const OTHER_PROJECT = buildGrid({ rows: [OWN_ROW, { ...OTHER_ROW, code: "BETA-PNP-002", project_id: "project-2" }] });
+const ENFORCED = buildGrid({ rows: [{ ...OWN_ROW, code: "ACME-PNP-001" }] });
+
+/** An own record's code follows the record code rule; the server has qualified another project's. */
+export const CodesFollowTheRecordCodeRule: Story = {
+  decorators: [withProjectCode("ACME")],
+  args: { tables: fakeRecordTables({ grid: fn(async () => OTHER_PROJECT) }) },
+  play: async () => {
+    const dialog = await opened();
+    await expect(dialog.getByText("ACME-PNP-001")).toBeInTheDocument();
+    await expect(dialog.getByText("BETA-PNP-002")).toBeInTheDocument();
+  },
+};
+
+/** Where the organisation shows the project code everywhere the list arrives with it, and it is not repeated. */
+export const EnforcedCodesAreNotRepeated: Story = {
+  decorators: [withProjectCode("ACME", true)],
+  args: { tables: fakeRecordTables({ grid: fn(async () => ENFORCED) }) },
+  play: async () => {
+    const dialog = await opened();
+    await expect(dialog.getByText("ACME-PNP-001")).toBeInTheDocument();
   },
 };

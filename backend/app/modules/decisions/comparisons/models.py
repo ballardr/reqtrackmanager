@@ -380,6 +380,8 @@ class ComparisonReference(UUIDPKMixin, TimestampMixin, RecordReferenceMixin, Bas
 
     Attributes:
         option_id / criterion_id / score_id: The part that names the record.
+        own_code: The record's code when the comparison's project owns it, which is how a code at the start of a part's name is
+            told from text that only looks like one. `label` already qualifies the code of any other owner.
     """
 
     __tablename__ = "comparison_references"
@@ -401,6 +403,7 @@ class ComparisonReference(UUIDPKMixin, TimestampMixin, RecordReferenceMixin, Bas
     score_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("comparison_scores.id", ondelete="CASCADE"), nullable=True
     )
+    own_code: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
 class ComparisonFile(UUIDPKMixin, Base):

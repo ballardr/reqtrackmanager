@@ -208,8 +208,10 @@ test.describe("Decisions: the matrix of an options comparison", () => {
     }
     await picker.getByRole("button", { name: "Add 3 options" }).click();
     await expect(page.getByText("3 options added.")).toBeVisible();
-    for (const title of [/Reports arrive late/, /Export the list/, /Crews print the list/]) {
-      await expect(matrix(page).getByRole("button", { name: title }).first()).toBeVisible();
+    // Each is named by its record's code with the project code, as its link is.
+    const { code } = await (await page.request.get(`${API_BASE_URL}/api/v1/projects/${setup.project.id}`, { headers: setup.adminHeaders })).json();
+    for (const title of ["Reports arrive late", "Export the list", "Crews print the list"]) {
+      await expect(matrix(page).getByRole("button", { name: new RegExp(`^${code}-[A-Z]+-\\d+ ${title}$`) }).first()).toBeVisible();
     }
 
     // A record that is an option already is offered as present and cannot be chosen again.

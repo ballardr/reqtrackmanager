@@ -61,7 +61,7 @@ from app.modules.decisions.comparisons.models import (
     OptionsComparison,
 )
 from app.modules.decisions.comparisons.parts import check_criterion_count, check_option_count
-from app.modules.decisions.comparisons.references import LINK_NAMES, Role, record_label
+from app.modules.decisions.comparisons.references import LINK_NAMES, Role, own_code, part_label_limit, record_label
 from app.modules.decisions.comparisons.submissions import check_evaluator_count
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE
 from app.modules.registry import (
@@ -375,6 +375,7 @@ class PartImport:
     users: UserResolver
     warnings: BundleImportWarnings
     _named: list[_Named] = field(default_factory=list)
+    _renumbered: set[uuid.UUID] = field(default_factory=set)
 
     def restore(self, comparison: OptionsComparison, entry: Mapping[str, Any], context: str) -> None:
         """Writes the parts of one comparison.
@@ -602,7 +603,9 @@ class PartImport:
             if entry.get("deleted") is not True:
                 self._named.append(_Named(comparison.id, role, owner_id, entry))
             elif entry.get("type") in get_all_registered_artefact_types():
-                self.db.add(ComparisonReference(**{role.value: owner_id}, record_type=entry["type"], record_id=None, label=code))
+                self.db.add(ComparisonReference(
+                    **{role.value: owner_id}, record_type=entry["type"], record_id=None, label=code, own_code=code or None,
+                ))
 
     def finish(self) -> None:
         """Arranges for the parts to name the imported records once every module has run."""
@@ -636,12 +639,28 @@ class PartImport:
                 label=record_label(
                     summary, self.project.id, None, organization.code if organization and summary.project_id is None else None,
                 ),
-                link_id=links.pop(held, None) if named.entry.get("made_link") is True else None,
+                link_id=links.pop(held, None) if named.entry.get("made_link") is True else None, own_code=own_code(summary, self.project.id),
             ))
+            self._renumber(named, own_code(summary, self.project.id))
         self.db.flush()
         if lost:
             subject = "1 record named by an options comparison was" if lost == 1 else f"{lost} records named by options comparisons were"
             self.warnings.add(f"{subject} left out: the record did not arrive here.")
+
+    def _renumber(self, named: _Named, code: str | None) -> None:
+        """Gives a part whose name starts with the code the record had the code it has here, where the old one may be another
+        record's. A name is changed once: another of the criterion's records may have had the code it starts with by then."""
+        before = _short(named.entry.get("code"), 64)
+        if code is None or before is None or before == code or named.owner_id in self._renumbered:
+            return
+        part: ComparisonOption | ComparisonCriterion | None = None
+        if named.role is Role.OPTION:
+            part = self.db.get(ComparisonOption, named.owner_id)
+        elif named.role is Role.SOURCE:
+            part = self.db.get(ComparisonCriterion, named.owner_id)
+        if part is not None and (part.label == before or part.label.startswith(f"{before} ")):
+            part.label = f"{code}{part.label[len(before):]}"[:part_label_limit(part)]
+            self._renumbered.add(named.owner_id)
 
     def _links(self, comparison_ids: Collection[uuid.UUID]) -> dict[tuple[uuid.UUID, str | None, RecordRef], uuid.UUID]:
         """The restored links of the comparisons, by comparison, link type and record."""

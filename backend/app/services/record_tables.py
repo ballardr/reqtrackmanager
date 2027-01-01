@@ -928,7 +928,8 @@ def update_row(
     if blocked:
         raise HTTPException(status.HTTP_409_CONFLICT, blocked)
 
-    ctx = RecordImportContext(db=db, project=project, user=user, organization=db.get(Organization, project.organization_id))
+    organization = db.get(Organization, project.organization_id)
+    ctx = RecordImportContext(db=db, project=project, user=user, organization=organization)
     values: dict[str, Any] = {}
     try:
         for key, raw in cells.items():
@@ -980,7 +981,7 @@ def update_row(
     db.refresh(record)
     prepared = provider.prepare(db, project, [record]) if provider.prepare is not None else None
     return GridRow(
-        id=str(provider.id_of(record)), code=provider.code_of(record), project_id=str(project.id),
+        id=str(provider.id_of(record)), code=_qualified(project, organization, provider.code_of(record), project), project_id=str(project.id),
         cells={c.key: c.get(prepared, record) for c in available},
         read_only=provider.read_only_reason(prepared, record) if provider.read_only_reason is not None else None,
         locks={c.key: reason for c in available if c.cell_lock is not None and (reason := c.cell_lock(prepared, record))},

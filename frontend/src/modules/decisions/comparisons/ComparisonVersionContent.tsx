@@ -8,7 +8,7 @@
  *
  * External dependencies: `AssessmentMatrix`, `partsApi`.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { DetailCard } from "../../../components/DetailCard";
 import { LoadFailed } from "../../../components/LoadFailed";
@@ -30,6 +30,7 @@ import { getVersionJudgements, listVersionOptions } from "./partsApi";
 import { TurnMatrixButton } from "./TurnMatrixButton";
 import type { ComparisonVersion, Criterion } from "./types";
 import { useMatrixOrientation } from "./useMatrixOrientation";
+import { useShownNames } from "./useShownNames";
 
 const PAGE = 200;
 
@@ -38,10 +39,17 @@ type Open = { kind: "cell"; optionId: string; criterionId: string } | { kind: "o
 
 /**
  * @param projectId / comparisonId The comparison.
- * @param version The version.
+ * @param version The version, its names as they are shown.
  */
 export function ComparisonVersionContent({ projectId, comparisonId, version }: { projectId: string; comparisonId: string; version: ComparisonVersion }) {
-  const [options, setOptions] = useState<VersionOption[] | null>(null);
+  const names = useShownNames();
+  const [read, setOptions] = useState<VersionOption[] | null>(null);
+  const options = useMemo(() => read && read.map((option) => ({
+    ...option, label: names.show(option.label),
+    moderation: option.moderation.map((cell) => ({
+      ...cell, option_label: names.show(cell.option_label), criterion_label: names.show(cell.criterion_label),
+    })),
+  })), [read, names]);
   const [failure, setFailure] = useState<string | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [turned, turn] = useMatrixOrientation(version.option_count);

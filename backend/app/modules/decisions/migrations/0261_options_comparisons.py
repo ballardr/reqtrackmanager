@@ -341,6 +341,7 @@ _STATEMENTS = (
         record_id UUID,
         label VARCHAR(500) NOT NULL,
         link_id UUID,
+        own_code VARCHAR(100),
         PRIMARY KEY (id),
         CONSTRAINT ck_comparison_references_one_owner CHECK (num_nonnulls(option_id, criterion_id, score_id) = 1),
         CONSTRAINT uq_comparison_references_option UNIQUE (option_id),

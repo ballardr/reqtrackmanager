@@ -9,7 +9,9 @@
 
 // The generator's shape (`backend/app/code_rules.py`, `RECORD_CODE_PATTERN`): 2-5 capitals, a hyphen, and a zero-padded number
 // of at least three digits (a counter past 999 simply gains digits). Deliberately narrower than "anything with a hyphen".
-const CODE_PATTERN = /^([A-Z]{2,5}-\d{3,})\s+(\S[\s\S]*)$/;
+// A requirement's code is built from its component and category prefixes (`AV-PERF-001`), so it has a segment more. The server reads
+// both for display with `leading_code`; its `split_record_label` keeps to the first shape, because bundles match records by it.
+const CODE_PATTERN = /^((?:[A-Z]{2,5}|[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+)-\d{3,})\s+(\S[\s\S]*)$/;
 // A compliance clause label, `<standard> v<version> · <clause> <title>`, whose standard can be named like a code
 // ("ISO-27001 v2.0 · A.5.15 ..."): it is never split.
 const CLAUSE_LABEL_PATTERN = /^\S+\s+v[\w.]+\s+·\s/;

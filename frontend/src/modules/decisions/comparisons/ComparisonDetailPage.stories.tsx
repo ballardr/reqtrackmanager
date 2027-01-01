@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, spyOn, userEvent, waitFor, within, type Mock } from "storybook/test";
 
 import { api } from "../../../api/client";
 import { chooseRecordAction, recordActionNames } from "../../../testing/recordActions";
-import { buildUser, withAuth, withRouter, withToast } from "../../../testing/storybook-helpers";
+import { buildUser, withAuth, withProjectCode, withRouter, withToast } from "../../../testing/storybook-helpers";
 import { ComparisonDetailPage } from "./ComparisonDetailPage";
 import {
   buildComparison, buildComparisonLifecycle, buildConcluded, buildCriteria, buildCriterion, buildRanking, buildScores, buildVersionRow,
-  mockComparisonReads,
+  buildOption, mockComparisonReads, OPTIONS,
 } from "./fixtures";
 
 const meta: Meta<typeof ComparisonDetailPage> = {
@@ -260,4 +260,86 @@ export const NotFound: Story = {
     spyOn(api, "get").mockRejectedValue(new Error("Comparison not found."));
   },
   play: async ({ canvasElement }) => expect(await within(canvasElement).findByText("Comparison not found.")).toBeInTheDocument(),
+};
+
+/** A record of the project, a typed name of the same form, and a record of another project, as the server stores their names. */
+const NAMES = ["REQ-004 Managed queue", "ISO-9001 certified broker", "BETA-REQ-004 Shared table"];
+
+const namesFromRecords = () => {
+  mockComparisonReads({
+    comparison: buildComparison({ record_codes: ["REQ-004", "REQ-007"], recommended_options: [{ id: "option-1", label: NAMES[0] }] }),
+    criteria: buildCriteria({ items: [buildCriterion({ label: "REQ-007 Order of events" })] }),
+    ranking: buildRanking({ options: buildRanking().options.map((option, index) => ({ ...option, label: NAMES[index] })) }),
+    scores: buildScores({ option_labels: NAMES }),
+    options: OPTIONS.map((option, index) => buildOption({ ...option, label: NAMES[index] })),
+  });
+  spyOn(api, "put").mockResolvedValue({ row_version: 4, notices: [] });
+};
+
+/** Names taken from the project's own records carry the project code; a typed name and another project's record stay as they are. */
+export const NamesFollowTheRecordCodeRule: Story = {
+  decorators: [withProjectCode("ACME")],
+  beforeEach: namesFromRecords,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const result = within(await canvas.findByRole("table", { name: "Options by rank" }));
+    for (const name of ["ACME-REQ-004 Managed queue", "ISO-9001 certified broker", "BETA-REQ-004 Shared table"]) {
+      await expect(result.getByText(name)).toBeInTheDocument();
+    }
+    await userEvent.click(canvas.getByRole("tab", { name: "Matrix" }));
+    const matrix = within(await canvas.findByRole("table", { name: "Evaluation matrix" }));
+    await expect(await matrix.findByRole("spinbutton", { name: "Score of ACME-REQ-004 Managed queue under ACME-REQ-007 Order of events" })).toBeInTheDocument();
+    await userEvent.click(matrix.getByRole("button", { name: "ACME-REQ-004 Managed queue" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const name = dialog.getByRole("textbox", { name: "Name" });
+    await expect(name).toHaveValue("ACME-REQ-004 Managed queue");
+    await userEvent.type(name, " (hosted)");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      expect.stringMatching(/\/options\/option-1$/), expect.objectContaining({ label: "REQ-004 Managed queue (hosted)" }),
+    ));
+  },
+};
+
+/** With the project code turned off in the person's preferences, an own record's code is bare and another project's is not. */
+export const NamesWithoutTheProjectCode: Story = {
+  decorators: [withProjectCode("ACME"), withAuth(buildUser({ id: "user-1", ui_preferences: { show_project_code: false } }))],
+  beforeEach: namesFromRecords,
+  play: async ({ canvasElement }) => {
+    const result = within(await within(canvasElement).findByRole("table", { name: "Options by rank" }));
+    for (const name of NAMES) await expect(result.getByText(name)).toBeInTheDocument();
+  },
+};
+
+let releaseRanking: () => void = () => undefined;
+
+/** After scores are saved, options are recommended from the result that follows from them and not from the one shown before. */
+export const RecommendsOnlyFromTheLatestResult: Story = {
+  beforeEach: () => {
+    mockComparisonReads();
+    const read = (api.get as unknown as Mock<(path: string) => Promise<unknown>>).getMockImplementation()!;
+    let saved = false;
+    const held = new Promise<void>((resolve) => { releaseRanking = resolve; });
+    spyOn(api, "put").mockImplementation(async () => { saved = true; return { row_version: 4, notices: [] }; });
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (saved && path.endsWith("/comparisons/comparison-1")) return buildComparison({ row_version: 4 });
+      if (saved && path.endsWith("/criteria")) return buildCriteria({ row_version: 4 });
+      if (saved && path.endsWith("/ranking")) { await held; return buildRanking(); }
+      return read(path);
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Options by rank" });
+    await userEvent.click(canvas.getByRole("tab", { name: "Matrix" }));
+    const score = await canvas.findByRole("spinbutton", { name: "Score of Managed queue under Fit with the need" });
+    await userEvent.clear(score);
+    await userEvent.type(score, "1");
+    await userEvent.click(canvas.getByRole("button", { name: "Save 1 change" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalled());
+    await userEvent.click(canvas.getByRole("tab", { name: "Result" }));
+    await expect(canvas.getByRole("button", { name: "Recommend options…" })).toBeDisabled();
+    releaseRanking();
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Recommend options…" })).toBeEnabled());
+  },
 };

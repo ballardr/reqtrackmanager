@@ -24,7 +24,7 @@
  *
  * External dependencies: `DetailLayout`, `RecordHeader`, the lifecycle hooks, `api`.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { withLifecycleSkip } from "../../../api/client";
@@ -79,6 +79,7 @@ import { hasContent, templateOf } from "./templateText";
 import { COMPARISON_STATUS_DESCRIPTION, COMPARISON_STATUS_LABEL } from "./types";
 import type { Comparison, ComparisonTypeEntry, ComparisonUpdateValues, ConcludeValues, Criteria, Ranking } from "./types";
 import { useMatrixContent } from "./useMatrixContent";
+import { NO_CODES, RecordCodesContext, useShownNames } from "./useShownNames";
 
 /** The main path; a project may turn Approved off. */
 const PATH = ["draft", "in_progress", "concluded", "approved"] as const;
@@ -101,9 +102,15 @@ export function ComparisonDetailPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
   const { project, orgUsers } = useProjectPeople(projectId);
-  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const [stored, setComparison] = useState<Comparison | null>(null);
+  const names = useShownNames(stored?.record_codes ?? NO_CODES);
+  const comparison = useMemo(() => stored && { ...stored, recommended_options: names.showAll(stored.recommended_options) }, [stored, names]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [parts, setParts] = useState<{ criteria: Criteria; ranking: Ranking } | null>(null);
+  const [storedParts, setParts] = useState<{ criteria: Criteria; ranking: Ranking } | null>(null);
+  const parts = useMemo(() => storedParts && {
+    criteria: { ...storedParts.criteria, items: names.showAll(storedParts.criteria.items) },
+    ranking: { ...storedParts.ranking, options: names.showAll(storedParts.ranking.options) },
+  }, [storedParts, names]);
   const [evaluators, setEvaluators] = useState<Evaluators | null>(null);
   const [view, setView] = useUrlChoice<View>("view", VIEWS);
   /** The tab shown while the address names none, decided once the options are known. */
@@ -135,6 +142,11 @@ export function ComparisonDetailPage() {
     }
   }
   useLoadOnChange(reload, [projectId, comparisonId]);
+  const [readingChange, setReadingChange] = useState(false);
+  const changed = () => {
+    setReadingChange(true);
+    void reload().finally(() => setReadingChange(false));
+  };
 
   useEffect(() => {
     let live = true;
@@ -161,7 +173,7 @@ export function ComparisonDetailPage() {
     }
   }
   useLoadOnChange(loadParts, [projectId, comparisonId, comparison?.row_version]);
-  const content = useMatrixContent(projectId, comparisonId, comparison?.row_version ?? 0);
+  const content = useMatrixContent(projectId, comparisonId, comparison?.row_version ?? 0, names);
   if (firstView === null && content.grid) setFirstView(content.grid.option_ids.length === 0 ? "matrix" : "result");
 
   const independent = comparison?.scoring_mode === "independent";
@@ -213,7 +225,6 @@ export function ComparisonDetailPage() {
 
   const tabs: TabDef<View>[] = VIEWS.filter((key) => independent || !INDEPENDENT_ONLY.includes(key)).map((key) => ({ key, label: VIEW_LABEL[key] }));
   const active = tabs.find((tab) => tab.key === view)?.key ?? firstView ?? "result";
-  const changed = () => void reload();
 
   const next = lifecycle.nextOnPath(PATH, status);
   const promote: LifecyclePromote | undefined =
@@ -285,10 +296,10 @@ export function ComparisonDetailPage() {
   }
 
   async function saveAsTemplate() {
-    if (!comparison || !parts) return;
+    if (!comparison || !storedParts) return;
     close();
     try {
-      await comparisonsApi.setProjectTemplate(projectId, comparison.comparison_type_id, templateOf(comparison, parts.criteria));
+      await comparisonsApi.setProjectTemplate(projectId, comparison.comparison_type_id, templateOf(comparison, storedParts.criteria));
       setTypes(await comparisonsApi.listComparisonTypes(projectId));
       showToast("The type's template was replaced.");
     } catch (err) {
@@ -297,174 +308,177 @@ export function ComparisonDetailPage() {
   }
 
   return (
-    <DetailLayout
-      record={{ projectId, artefactType: "options_comparison", artefactId: comparison.id }}
-      pictures={{ files, upload: canEdit ? uploadAttachment : undefined }}
-      activity={
-        <RecordActivity
-          projectId={projectId} artefactType="options_comparison" artefactId={comparison.id} refreshToken={recordActivityKey(comparison)}
+    <RecordCodesContext.Provider value={comparison.record_codes}>
+      <DetailLayout
+        record={{ projectId, artefactType: "options_comparison", artefactId: comparison.id }}
+        pictures={{ files, upload: canEdit ? uploadAttachment : undefined }}
+        activity={
+          <RecordActivity
+            projectId={projectId} artefactType="options_comparison" artefactId={comparison.id} refreshToken={recordActivityKey(comparison)}
+          />
+        }
+        aside={<ArtefactLinksPanel key={linksKey} projectId={projectId} artefactType="options_comparison" artefactId={comparison.id} />}
+      >
+        <RecordHeader
+          recordLabel="Comparison"
+          title={comparison.title}
+          code={comparison.unique_code}
+          copy={{ artefactType: "options_comparison", code: comparison.unique_code, projectId }}
+          approval={approval.status}
+          tags={<RecordTags projectId={projectId} artefactType="options_comparison" artefactId={comparison.id} />}
+          back={{ to: `/projects/${projectId}/modules/decisions/comparisons`, label: "Options comparisons" }}
+          subtitle={comparison.comparison_type_name ?? "—"}
+          badges={comparison.is_overdue ? <Badge tone="danger">Overdue</Badge> : undefined}
+          onEdit={canEdit ? () => open("edit") : undefined}
+          endState={{
+            artefactType: "options_comparison", recordId: comparison.id, projectId, onChanged: () => void reload(),
+            stateLabels: COMPARISON_STATUS_LABEL, refreshKey: status,
+          }}
+          actions={[
+            skipSteps.menuRow,
+            decisionsOn === true && (status === "concluded" || status === "approved") && { label: "Create Decision…", onSelect: () => open("decision") },
+            rights.may("approve") && status === "concluded" && approvalUsed && { label: "Return to work…", onSelect: () => open("return") },
+            mayEdit && (status === "concluded" || status === "approved") && { label: "Reopen…", onSelect: () => open("reopen") },
+            rights.may("save_template") && criteria.length > 0 && { label: "Save as type template…", onSelect: () => open("save-template") },
+          ]}
+          lifecycle={{
+            steps: lifecycle.visibleSteps(
+              lifecycleSteps(PATH, COMPARISON_STATUS_LABEL, {
+                descriptions: COMPARISON_STATUS_DESCRIPTION, locked: { concluded: LOCKED_REASON, approved: LOCKED_REASON },
+              }),
+              status,
+            ),
+            current: status, offPath, promote, skip: skipSteps.track,
+          }}
         />
-      }
-      aside={<ArtefactLinksPanel key={linksKey} projectId={projectId} artefactType="options_comparison" artefactId={comparison.id} />}
-    >
-      <RecordHeader
-        recordLabel="Comparison"
-        title={comparison.title}
-        code={comparison.unique_code}
-        copy={{ artefactType: "options_comparison", code: comparison.unique_code, projectId }}
-        approval={approval.status}
-        tags={<RecordTags projectId={projectId} artefactType="options_comparison" artefactId={comparison.id} />}
-        back={{ to: `/projects/${projectId}/modules/decisions/comparisons`, label: "Options comparisons" }}
-        subtitle={comparison.comparison_type_name ?? "—"}
-        badges={comparison.is_overdue ? <Badge tone="danger">Overdue</Badge> : undefined}
-        onEdit={canEdit ? () => open("edit") : undefined}
-        endState={{
-          artefactType: "options_comparison", recordId: comparison.id, projectId, onChanged: () => void reload(),
-          stateLabels: COMPARISON_STATUS_LABEL, refreshKey: status,
-        }}
-        actions={[
-          skipSteps.menuRow,
-          decisionsOn === true && (status === "concluded" || status === "approved") && { label: "Create Decision…", onSelect: () => open("decision") },
-          rights.may("approve") && status === "concluded" && approvalUsed && { label: "Return to work…", onSelect: () => open("return") },
-          mayEdit && (status === "concluded" || status === "approved") && { label: "Reopen…", onSelect: () => open("reopen") },
-          rights.may("save_template") && criteria.length > 0 && { label: "Save as type template…", onSelect: () => open("save-template") },
-        ]}
-        lifecycle={{
-          steps: lifecycle.visibleSteps(
-            lifecycleSteps(PATH, COMPARISON_STATUS_LABEL, {
-              descriptions: COMPARISON_STATUS_DESCRIPTION, locked: { concluded: LOCKED_REASON, approved: LOCKED_REASON },
-            }),
-            status,
-          ),
-          current: status, offPath, promote, skip: skipSteps.track,
-        }}
-      />
-      {comparison.status_reason && (
-        <Notice tone="warning" title="Returned to work" label="Why the comparison is in progress again">{comparison.status_reason}</Notice>
-      )}
-      {canApplyTemplate && (
-        <Notice
-          title="No evaluation criteria yet" label="Template of the comparison type"
-          action={<button type="button" className="btn" onClick={() => void applyTemplate()}>Apply template</button>}
-        >
-          The type {comparison.comparison_type_name} has a template with evaluation criteria.
-        </Notice>
-      )}
+        {comparison.status_reason && (
+          <Notice tone="warning" title="Returned to work" label="Why the comparison is in progress again">{comparison.status_reason}</Notice>
+        )}
+        {canApplyTemplate && (
+          <Notice
+            title="No evaluation criteria yet" label="Template of the comparison type"
+            action={<button type="button" className="btn" onClick={() => void applyTemplate()}>Apply template</button>}
+          >
+            The type {comparison.comparison_type_name} has a template with evaluation criteria.
+          </Notice>
+        )}
 
-      <Tabs idPrefix={tabsId} tabs={tabs} active={active} onChange={setView} />
-      <div key={active} className="stack" {...tabPanelProps(tabsId, active)}>
-        {(!parts || firstView === null) && active !== "details" && <Spinner />}
-        {parts && active === "result" && (
-          <ComparisonResultTab
-            projectId={projectId} comparison={comparison} criteria={parts.criteria} ranking={parts.ranking} editable={canEdit}
-            mayConfirm={independent ? evaluators?.may_moderate ?? false : mayEdit} onChanged={changed}
-          />
-        )}
-        {parts && active === "matrix" && (
-          <ComparisonMatrixTab projectId={projectId} comparison={comparison} criteria={parts.criteria} content={content} editable={canEdit} onChanged={changed} />
-        )}
-        {parts && active === "weights" && (
-          <ComparisonWeightsTab projectId={projectId} comparison={comparison} criteria={parts.criteria} grid={content.grid} editable={canEdit} onChanged={changed} />
-        )}
-        {INDEPENDENT_ONLY.includes(active) && !evaluators && <Spinner />}
-        {parts && evaluators && active === "evaluators" && (
-          <ComparisonEvaluatorsTab
-            projectId={projectId} comparison={comparison} criteria={parts.criteria} evaluators={evaluators} orgUsers={orgUsers ?? []}
-            organizationId={project.organization_id} onChanged={changed} onEvaluatorsChanged={() => void loadEvaluators()}
-          />
-        )}
-        {parts && evaluators && active === "moderation" && (
-          <ComparisonModerationTab
-            projectId={projectId} comparison={comparison} criteria={parts.criteria} evaluators={evaluators} grid={content.grid} onChanged={changed}
-          />
-        )}
-        {active === "details" && (
-          <>
-          <DetailCard>
-            {comparison.question ? <MarkdownView math text={comparison.question} /> : <p className="text-muted">No question recorded.</p>}
-            <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
-              <RecordFieldGroup help={COMPARISONS_HELP.owner} label="Owner"><PrincipalBadge principal={comparison.owner} /></RecordFieldGroup>
-              {comparison.moderator && (
-                <RecordFieldGroup help={COMPARISONS_HELP.moderator} label="Moderator"><PrincipalBadge principal={comparison.moderator} /></RecordFieldGroup>
-              )}
-              <RecordFieldGroup help={COMPARISONS_HELP.dueDate} label="Due date"><span>{comparison.due_date ?? "—"}</span></RecordFieldGroup>
-            </div>
-          </DetailCard>
-
-          <ComparisonConclusion conclusion={comparison} />
-          <ComparisonVersionsCard projectId={projectId} comparisonId={comparison.id} reloadKey={comparison.row_version} />
-
-          <DetailCard heading="Attachments" rank="supporting">
-            <FileAttachmentList
-              files={files} disabled={!canEdit}
-              emptyHint={comparison.is_locked ? "This comparison is locked; new attachments can no longer be added." : !canEdit && files.length === 0 ? "No files are attached." : undefined}
-              onUpload={async (file) => { await uploadAttachment(file); }}
-              onRemove={async (fileId) => {
-                await comparisonsApi.removeComparisonFile(projectId, comparison.id, fileId);
-                setFiles((prev) => prev.filter((f) => f.id !== fileId));
-              }}
+        <Tabs idPrefix={tabsId} tabs={tabs} active={active} onChange={setView} />
+        <div key={active} className="stack" {...tabPanelProps(tabsId, active)}>
+          {(!parts || firstView === null) && active !== "details" && <Spinner />}
+          {parts && active === "result" && (
+            <ComparisonResultTab
+              projectId={projectId} comparison={comparison} criteria={parts.criteria} ranking={parts.ranking} editable={canEdit}
+              updating={readingChange || parts.criteria.row_version < comparison.row_version}
+              mayConfirm={independent ? evaluators?.may_moderate ?? false : mayEdit} onChanged={changed}
             />
-          </DetailCard>
-          <RecordCommentsCards projectId={projectId} artefactType="options_comparison" recordId={comparison.id} currentUserId={user?.id} />
-          </>
-        )}
-      </div>
+          )}
+          {parts && active === "matrix" && (
+            <ComparisonMatrixTab projectId={projectId} comparison={comparison} criteria={parts.criteria} content={content} editable={canEdit} onChanged={changed} />
+          )}
+          {parts && active === "weights" && (
+            <ComparisonWeightsTab projectId={projectId} comparison={comparison} criteria={parts.criteria} grid={content.grid} editable={canEdit} onChanged={changed} />
+          )}
+          {INDEPENDENT_ONLY.includes(active) && !evaluators && <Spinner />}
+          {parts && evaluators && active === "evaluators" && (
+            <ComparisonEvaluatorsTab
+              projectId={projectId} comparison={comparison} criteria={parts.criteria} evaluators={evaluators} orgUsers={orgUsers ?? []}
+              organizationId={project.organization_id} onChanged={changed} onEvaluatorsChanged={() => void loadEvaluators()}
+            />
+          )}
+          {parts && evaluators && active === "moderation" && (
+            <ComparisonModerationTab
+              projectId={projectId} comparison={comparison} criteria={parts.criteria} evaluators={evaluators} grid={content.grid} onChanged={changed}
+            />
+          )}
+          {active === "details" && (
+            <>
+            <DetailCard>
+              {comparison.question ? <MarkdownView math text={comparison.question} /> : <p className="text-muted">No question recorded.</p>}
+              <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
+                <RecordFieldGroup help={COMPARISONS_HELP.owner} label="Owner"><PrincipalBadge principal={comparison.owner} /></RecordFieldGroup>
+                {comparison.moderator && (
+                  <RecordFieldGroup help={COMPARISONS_HELP.moderator} label="Moderator"><PrincipalBadge principal={comparison.moderator} /></RecordFieldGroup>
+                )}
+                <RecordFieldGroup help={COMPARISONS_HELP.dueDate} label="Due date"><span>{comparison.due_date ?? "—"}</span></RecordFieldGroup>
+              </div>
+            </DetailCard>
 
-      {skipSteps.dialog}
-      {dialog === "edit" && (
-        <ComparisonFormModal
-          initial={comparison} types={types} orgUsers={orgUsers ?? []} organizationId={project.organization_id} projectId={projectId}
-          currentUserId={user?.id} error={dialogError} onCancel={close} onUpdate={(values) => void saveEdit(values)}
-        />
-      )}
-      {dialog === "conclude" && (
-        <ConcludeComparisonDialog
-          projectId={projectId} comparison={comparison} error={dialogError} onCancel={close} onConclude={(values) => void conclude(values)}
-        />
-      )}
-      {dialog === "decision" && (
-        <CreateDecisionFromComparisonDialog
-          projectId={projectId} comparison={comparison} error={dialogError} onCancel={close} onCreate={(values) => void createDecision(values)}
-        />
-      )}
-      {dialog === "approve" && (
-        <CommentConfirmDialog
-          title="Approve this comparison?" intro="This approves the conclusion with its options, criteria and scores. A comment is optional."
-          notice={advisories} commentLabel="Approval comment" confirmLabel="Approve" onCancel={close}
-          onConfirm={async (comment) => {
-            close();
-            await run(() => comparisonsApi.approveComparison(projectId, comparison, comment), "Comparison approved.");
-          }}
-        />
-      )}
-      {dialog === "return" && (
-        <CommentConfirmDialog
-          title="Return this comparison to work?" intro="The conclusion is kept as an earlier version. A reason is required."
-          commentLabel="Reason" commentRequired confirmLabel="Return to work" onCancel={close}
-          onConfirm={async (reason) => {
-            close();
-            await run(() => comparisonsApi.returnComparison(projectId, comparison, reason), "Comparison returned to work.");
-          }}
-        />
-      )}
-      {dialog === "reopen" && (
-        <CommentConfirmDialog
-          title="Reopen this comparison?"
-          intro={`The ${status === "approved" ? "approved conclusion" : "conclusion"} is kept as an earlier version, and the comparison needs a new one. A reason is required.`}
-          commentLabel="Reason" commentRequired confirmLabel="Reopen" onCancel={close}
-          onConfirm={async (reason) => {
-            close();
-            await run(() => comparisonsApi.reopenComparison(projectId, comparison, reason), "Comparison reopened.");
-          }}
-        />
-      )}
-      {dialog === "save-template" && (
-        <ConfirmDialog
-          title="Save as the type's template?" confirmTone="primary" confirmLabel="Save as template" onCancel={close}
-          message={`The evaluation criteria and scoring settings of this comparison replace this project's template for ${comparison.comparison_type_name ?? "the type"}. Existing comparisons do not change.`}
-          onConfirm={() => void saveAsTemplate()}
-        />
-      )}
-    </DetailLayout>
+            <ComparisonConclusion conclusion={comparison} />
+            <ComparisonVersionsCard projectId={projectId} comparisonId={comparison.id} reloadKey={comparison.row_version} />
+
+            <DetailCard heading="Attachments" rank="supporting">
+              <FileAttachmentList
+                files={files} disabled={!canEdit}
+                emptyHint={comparison.is_locked ? "This comparison is locked; new attachments can no longer be added." : !canEdit && files.length === 0 ? "No files are attached." : undefined}
+                onUpload={async (file) => { await uploadAttachment(file); }}
+                onRemove={async (fileId) => {
+                  await comparisonsApi.removeComparisonFile(projectId, comparison.id, fileId);
+                  setFiles((prev) => prev.filter((f) => f.id !== fileId));
+                }}
+              />
+            </DetailCard>
+            <RecordCommentsCards projectId={projectId} artefactType="options_comparison" recordId={comparison.id} currentUserId={user?.id} />
+            </>
+          )}
+        </div>
+
+        {skipSteps.dialog}
+        {dialog === "edit" && (
+          <ComparisonFormModal
+            initial={comparison} types={types} orgUsers={orgUsers ?? []} organizationId={project.organization_id} projectId={projectId}
+            currentUserId={user?.id} error={dialogError} onCancel={close} onUpdate={(values) => void saveEdit(values)}
+          />
+        )}
+        {dialog === "conclude" && (
+          <ConcludeComparisonDialog
+            projectId={projectId} comparison={comparison} error={dialogError} onCancel={close} onConclude={(values) => void conclude(values)}
+          />
+        )}
+        {dialog === "decision" && (
+          <CreateDecisionFromComparisonDialog
+            projectId={projectId} comparison={comparison} error={dialogError} onCancel={close} onCreate={(values) => void createDecision(values)}
+          />
+        )}
+        {dialog === "approve" && (
+          <CommentConfirmDialog
+            title="Approve this comparison?" intro="This approves the conclusion with its options, criteria and scores. A comment is optional."
+            notice={advisories} commentLabel="Approval comment" confirmLabel="Approve" onCancel={close}
+            onConfirm={async (comment) => {
+              close();
+              await run(() => comparisonsApi.approveComparison(projectId, comparison, comment), "Comparison approved.");
+            }}
+          />
+        )}
+        {dialog === "return" && (
+          <CommentConfirmDialog
+            title="Return this comparison to work?" intro="The conclusion is kept as an earlier version. A reason is required."
+            commentLabel="Reason" commentRequired confirmLabel="Return to work" onCancel={close}
+            onConfirm={async (reason) => {
+              close();
+              await run(() => comparisonsApi.returnComparison(projectId, comparison, reason), "Comparison returned to work.");
+            }}
+          />
+        )}
+        {dialog === "reopen" && (
+          <CommentConfirmDialog
+            title="Reopen this comparison?"
+            intro={`The ${status === "approved" ? "approved conclusion" : "conclusion"} is kept as an earlier version, and the comparison needs a new one. A reason is required.`}
+            commentLabel="Reason" commentRequired confirmLabel="Reopen" onCancel={close}
+            onConfirm={async (reason) => {
+              close();
+              await run(() => comparisonsApi.reopenComparison(projectId, comparison, reason), "Comparison reopened.");
+            }}
+          />
+        )}
+        {dialog === "save-template" && (
+          <ConfirmDialog
+            title="Save as the type's template?" confirmTone="primary" confirmLabel="Save as template" onCancel={close}
+            message={`The evaluation criteria and scoring settings of this comparison replace this project's template for ${comparison.comparison_type_name ?? "the type"}. Existing comparisons do not change.`}
+            onConfirm={() => void saveAsTemplate()}
+          />
+        )}
+      </DetailLayout>
+    </RecordCodesContext.Provider>
   );
 }

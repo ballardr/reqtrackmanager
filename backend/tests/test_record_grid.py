@@ -91,6 +91,20 @@ def test_a_stale_cell_is_refused_with_the_current_value(world):
     assert _versions(rid) == 2
 
 
+def test_a_saved_row_keeps_the_code_as_the_list_shows_it(world):
+    policy = {"kind": "alphanumeric", "min_length": 2, "max_length": 6, "assignment": "auto", "enforce_code_everywhere": True}
+    headers = auth_headers(world.token)
+    assert world.client.put(f"/api/v1/orgs/{world.org['id']}/code-policy", json=policy, headers=headers).status_code == 200
+    project = world.project()
+    world.requirement(project, "Alpha")
+    grid = _grid(world, project)
+    [row] = grid["rows"]
+    assert row["code"].startswith(f"{project['code']}-")
+    other = next(c for c in next(c for c in grid["columns"] if c["key"] == "level")["choices"] if c != row["cells"]["level"])
+    saved = _save(world, project, row["code"], {"level": other})
+    assert saved.status_code == 200 and saved.json()["code"] == row["code"]
+
+
 def test_an_approved_requirement_is_a_read_only_row_and_a_save_is_refused_with_the_same_reason(world):
     project = world.project()
     rid = world.requirement(project, "Locked one")
