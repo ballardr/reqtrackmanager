@@ -130,6 +130,7 @@ export const LongText: Story = {
     <TextStress render={(long) => (
       <AssessmentMatrix
         {...args} reorder={undefined} criteria={CRITERIA.map((c, i) => ({ ...c, name: stressText(long, c.name, i ? "word" : "name") }))}
+        cell={(o, c) => (c === "c1" ? { value: stressText(long, "One message holds 256 KB.", o === "o1" ? "name" : "word"), control: "text", hasDetails: true } : cell(o, c))}
         options={OPTIONS.map((o, i) => ({ ...o, name: stressText(long, o.name, i ? "name" : "word"), line: stressText(long, o.line) }))}
       />
     )} />

@@ -14,8 +14,9 @@ Design decisions:
 - A named record travels as a reference that finds the copy this import made, or the organisation's own record. One that did
   not arrive is left out with a warning; an option keeps its name. A record deleted for good travels as its code.
 - The links are the bundle's own; a reference holds the link it made again, so the link still goes with it.
-- While evaluators' scores are sealed, no score stays in the bundle, agreed ones included, and neither does who has submitted:
-  a bundle can be read by people who may not read them. The evaluators and what they are to score do travel.
+- While evaluators' scores are sealed, no score goes into the bundle, agreed ones included, and neither does who has submitted:
+  a bundle can be read by people who may not read them. Texts and numbers that are entered once do. The evaluators and what they are to score
+  do travel.
 - An evaluator's scores sit in the evaluator's entry. A group that did not arrive is kept as a deleted group when it gave
   scores, because they are part of the evidence, and is left out otherwise.
 - A bundle is untrusted: text is cut to its column, an address that is not a web address and a value the comparison could not
@@ -39,7 +40,14 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.code_rules import leading_code
-from app.models.assessment import CriterionKind, MandatoryResult, ScoreMethod, ScoringMode, ValueBasis, ValueBasisMixin
+from app.models.assessment import (
+    AssessmentResult,
+    CriterionType,
+    ScoreMethod,
+    ScoringMode,
+    ValueBasis,
+    ValueBasisMixin,
+)
 from app.models.enums import CORE_ARTEFACT_TYPES, PrincipalType
 from app.models.file import FileAsset
 from app.models.organization import Organization
@@ -86,6 +94,10 @@ WITHHELD = "scores_withheld"
 
 _Choice = TypeVar("_Choice", bound=Enum)
 _LARGEST_WEIGHT = Decimal(1_000_000)
+#: The size a number has to stay below.
+_LARGEST_NUMBER = Decimal(10) ** 12
+#: The types whose values are facts.
+_INFORMATION = frozenset({CriterionType.TEXT.value, CriterionType.NUMBER.value})
 
 
 # --- export -----------------------------------------------------------------------------------------------------------
@@ -173,7 +185,8 @@ def export_parts(
         select(ComparisonCriterion).where(ComparisonCriterion.comparison_id.in_(ids))
         .order_by(ComparisonCriterion.comparison_id, ComparisonCriterion.position, ComparisonCriterion.id)
     ))
-    open_criteria = [c.id for c in criteria if c.comparison_id in set(readable)]
+    opened = set(readable)
+    open_criteria = [c.id for c in criteria if c.comparison_id in opened or not matrix.given_by_evaluators(c)]
     scores = list(db.scalars(
         select(ComparisonScore).where(ComparisonScore.criterion_id.in_(open_criteria))
         .order_by(ComparisonScore.created_at, ComparisonScore.id)
@@ -235,7 +248,9 @@ def export_parts(
         }, option.id)
     for criterion in criteria:
         put(criterion.comparison_id, CRITERIA, {
-            "label": criterion.label, "description": criterion.description, "kind": criterion.kind.value,
+            "label": criterion.label, "description": criterion.description, "criterion_type": criterion.criterion_type.value,
+            "is_mandatory": criterion.is_mandatory, "minimum_score": _text(criterion.minimum_score), "is_weighted": criterion.is_weighted,
+            "given_by_evaluators": criterion.given_by_evaluators, "unit": criterion.unit,
             "score_method": criterion.score_method.value, "weight": _text(criterion.weight),
             "importance_rank": criterion.importance_rank, "lowest_meaning": criterion.lowest_meaning,
             "highest_meaning": criterion.highest_meaning, "sources": references.of(criterion.id),
@@ -263,7 +278,8 @@ def export_parts(
         comparison_id, criterion_at = place[score.criterion_id]
         give(score, comparison_id, SCORES, {
             "option": place[score.option_id][1], "criterion": criterion_at, "score": _text(score.score),
-            "result": score.result.value if score.result else None, "rationale": score.rationale,
+            "result": score.result.value if score.result else None, "text_value": score.text_value,
+            "number_value": _text(score.number_value), "rationale": score.rationale,
             "needs_reassessment_since": _text(score.needs_reassessment_since), "evidence": references.of(score.id), **basis(score),
         })
     for weight_answer in weight_answers:
@@ -285,12 +301,17 @@ def export_parts(
 def reset_parts(entry: dict[str, Any]) -> None:
     """Takes out of a comparison's entry what belongs to the template's own history: which options were recommended, the marks
     for reassessment, who recorded and confirmed each value (that a proposal was confirmed stays), and every score of an
-    independent scoring. Its evaluators stay, with nothing submitted; those of a comparison that is scored directly are history
-    and go."""
+    independent scoring, though not the texts and numbers entered once. Its evaluators stay, with nothing submitted; those of a
+    comparison that is scored directly are history and go."""
     entry.pop(WITHHELD, None)
     independent = entry.get("scoring_mode") == ScoringMode.INDEPENDENT.value
     if independent:
-        entry[SCORES], entry[OPTION_JUDGEMENTS] = [], []
+        once = {
+            n for n, criterion in enumerate(entry.get(CRITERIA) or [])
+            if criterion.get("criterion_type") in _INFORMATION and not criterion.get("given_by_evaluators")
+        }
+        entry[SCORES] = [score for score in entry.get(SCORES) or [] if score.get("criterion") in once]
+        entry[OPTION_JUDGEMENTS] = []
     entry[EVALUATORS] = [
         {key: value for key, value in evaluator.items() if key in ("evaluator", "criteria", "limited")}
         for evaluator in entry.get(EVALUATORS) or [] if independent and not evaluator.get("withdrawn_at")
@@ -313,6 +334,10 @@ def _entries(entry: Mapping[str, Any], key: str) -> list[dict[str, Any]]:
 
 def _short(value: Any, limit: int) -> str | None:
     return value.strip()[:limit] or None if isinstance(value, str) else None
+
+
+def _prose(value: Any) -> str | None:
+    return value if isinstance(value, str) and value.strip() else None
 
 
 def _choice(enum: type[_Choice], value: Any, default: _Choice) -> _Choice:
@@ -390,7 +415,7 @@ class PartImport:
         """
         criteria_in, options_in = _entries(entry, CRITERIA), _entries(entry, OPTIONS)
         criteria = [self._criterion(comparison, found, n, context) for n, found in enumerate(criteria_in)]
-        weighted = sum(c.kind is CriterionKind.WEIGHTED for c in criteria)
+        weighted = sum(c.is_weighted for c in criteria)
         check_criterion_count(len(criteria), weighted, comparison.weighting_method)
         check_option_count(len(options_in), in_pairs=any(matrix.scored_in_pairs(c) for c in criteria))
         options = [self._option(comparison, found, n, context) for n, found in enumerate(options_in)]
@@ -442,13 +467,21 @@ class PartImport:
         )
 
     def _criterion(self, comparison: OptionsComparison, entry: Mapping[str, Any], place: int, context: str) -> ComparisonCriterion:
-        kind = _choice(CriterionKind, entry.get("kind"), CriterionKind.WEIGHTED)
+        criterion_type = _choice(CriterionType, entry.get("criterion_type"), CriterionType.SCALE)
         method = _choice(ScoreMethod, entry.get("score_method"), ScoreMethod.SCALE)
+        is_scale, judged = criterion_type is CriterionType.SCALE, criterion_type.value not in _INFORMATION
+        mandatory, minimum = entry.get("is_mandatory") is True, _number(entry.get("minimum_score")) if is_scale else None
+        if is_scale and mandatory and (minimum is None or not comparison.scale_min <= minimum <= comparison.scale_max):
+            self.warnings.add(f"{context}: a criterion is no longer mandatory, because its minimum score is missing or outside the scale.")
+            mandatory = False
         weight, rank = _number(entry.get("weight")), entry.get("importance_rank")
         return ComparisonCriterion(
             id=uuid.uuid4(), comparison_id=comparison.id, label=_short(entry.get("label"), 300) or f"Criterion {place + 1}",
-            description=entry.get("description") or None, kind=kind,
-            score_method=method if kind is CriterionKind.WEIGHTED else ScoreMethod.SCALE,
+            description=entry.get("description") or None, criterion_type=criterion_type, is_mandatory=mandatory,
+            minimum_score=minimum if mandatory else None, is_weighted=judged and entry.get("is_weighted") is True,
+            given_by_evaluators=not judged and entry.get("given_by_evaluators") is True,
+            unit=_short(entry.get("unit"), 40) if criterion_type is CriterionType.NUMBER else None,
+            score_method=method if is_scale else ScoreMethod.SCALE,
             weight=weight if weight is not None and 0 <= weight < _LARGEST_WEIGHT else Decimal(1),
             importance_rank=rank if isinstance(rank, int) and 1 <= rank <= 10_000 else None, position=place,
             lowest_meaning=_short(entry.get("lowest_meaning"), 500), highest_meaning=_short(entry.get("highest_meaning"), 500),
@@ -477,17 +510,22 @@ class PartImport:
                 lost += 1
                 continue
             criterion = by_id[criterion_id]
-            mandatory = criterion.kind is CriterionKind.MANDATORY
-            score = None if mandatory else _number(found.get("score"))
+            held = criterion.criterion_type
+            score = _number(found.get("score")) if held is CriterionType.SCALE else None
+            number = _number(found.get("number_value")) if held is CriterionType.NUMBER else None
             derived = evaluator_id is not None and matrix.scored_in_pairs(criterion)
-            if derived or (score is not None and not comparison.scale_min <= score <= comparison.scale_max):
+            if (
+                derived or (score is not None and not comparison.scale_min <= score <= comparison.scale_max)
+                or (number is not None and abs(number) >= _LARGEST_NUMBER)
+            ):
                 lost += 1
                 continue
             cells.add((option_id, criterion_id))
             row = ComparisonScore(
                 id=uuid.uuid4(), option_id=option_id, criterion_id=criterion_id, evaluator_id=evaluator_id, score=score,
-                result=_choice(MandatoryResult, found.get("result"), MandatoryResult.NOT_ASSESSED)
-                if mandatory and found.get("result") else None,
+                result=_choice(AssessmentResult, found.get("result"), AssessmentResult.NOT_ASSESSED)
+                if held is CriterionType.PASS_FAIL and found.get("result") else None,
+                text_value=_prose(found.get("text_value")) if held is CriterionType.TEXT else None, number_value=number,
                 rationale=found.get("rationale") or None, needs_reassessment_since=_instant(found.get("needs_reassessment_since")),
                 **self._basis(found, context),
             )
@@ -585,7 +623,7 @@ class PartImport:
             self.db.flush()
             self.db.add_all([ComparisonEvaluatorCriterion(evaluator_id=evaluator.id, criterion_id=c) for c in chosen])
             if has_scores:
-                scored = [c for c in criteria if not limited or c.id in chosen]
+                scored = [c for c in criteria if matrix.given_by_evaluators(c) and (not limited or c.id in chosen)]
                 lost += self._scores(
                     comparison, found, criteria, option_ids, context, evaluator.id, {c.id for c in scored},
                 )

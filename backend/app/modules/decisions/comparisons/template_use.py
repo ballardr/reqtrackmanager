@@ -28,7 +28,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.models.assessment import CriterionKind, ScoreMethod, ValueBasis
+from app.models.assessment import ScoreMethod, ValueBasis
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.comparisons import matrix, parts, service, submissions
@@ -41,9 +41,11 @@ _SETTINGS = ("scale_min", "scale_max", "weighting_method", "scoring_mode", "spre
 
 def _criterion(comparison: OptionsComparison, source: TemplateCriterion, position: int, now: datetime) -> ComparisonCriterion:
     """A new criterion of the comparison with the values of `source`."""
-    given = source.kind is CriterionKind.MANDATORY or source.weight is not None or source.importance_rank is not None
+    given = source.is_mandatory or source.weight is not None or source.importance_rank is not None
     return ComparisonCriterion(
-        id=uuid.uuid4(), comparison_id=comparison.id, label=source.label, description=source.description, kind=source.kind,
+        id=uuid.uuid4(), comparison_id=comparison.id, label=source.label, description=source.description,
+        criterion_type=source.criterion_type, is_mandatory=bool(source.is_mandatory), minimum_score=source.minimum_score,
+        is_weighted=bool(source.is_weighted), given_by_evaluators=source.given_by_evaluators, unit=source.unit,
         score_method=source.score_method, weight=Decimal(1) if source.weight is None else source.weight,
         importance_rank=source.importance_rank, position=position, lowest_meaning=source.lowest_meaning,
         highest_meaning=source.highest_meaning, basis=ValueBasis.ENTERED, recorded_at=now if given else None,

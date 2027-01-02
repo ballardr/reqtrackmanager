@@ -30,7 +30,6 @@ from typing import Any, Literal
 from sqlalchemy import not_, select, tuple_
 from sqlalchemy.orm import Session
 
-from app.models.assessment import CriterionKind
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.comparisons import edits, matrix, submissions
@@ -128,9 +127,10 @@ def evaluator_scores(
         if score is None:
             return CellOut(criterion_id=criterion.id)
         return CellOut(
-            criterion_id=criterion.id, score=score.score, result=score.result, rationale=score.rationale,
-            **standing(score, names), needs_reassessment_since=score.needs_reassessment_since,
-            evidence=evidence.by_owner.get(score.id, []), hidden_evidence=evidence.hidden.get(score.id, 0),
+            criterion_id=criterion.id, score=score.score, result=score.result, text_value=score.text_value,
+            number_value=score.number_value, rationale=score.rationale, **standing(score, names),
+            needs_reassessment_since=score.needs_reassessment_since, evidence=evidence.by_owner.get(score.id, []),
+            hidden_evidence=evidence.hidden.get(score.id, 0),
         )
 
     return EvaluatorScoresPage(
@@ -192,14 +192,15 @@ def moderation_page(
     if grid.withheld:
         raise conflict("The evaluators' scores have not been opened yet.")
     marked = {key for key, summary in grid.summaries.items() if summary.marked}
+    criteria = [c for c in grid.criteria if matrix.given_by_evaluators(c)]
     cells = [
-        (option, criterion) for option in grid.options for criterion in grid.criteria
+        (option, criterion) for option in grid.options for criterion in criteria
         if show == "all" or ((str(option.id), str(criterion.id)) in marked if show == "marked"
-                             else (str(option.id), str(criterion.id)) not in grid.agreed)
+                             else matrix.needs_agreement(grid, (str(option.id), str(criterion.id)), criterion))
     ]
     return ModerationPage(
         row_version=comparison.row_version, scoring_stage=grid.stage, shows_individual=reader.reads_individual,
-        spread_threshold=comparison.spread_threshold, cell_count=len(grid.options) * len(grid.criteria), unagreed_cells=grid.unagreed,
+        spread_threshold=comparison.spread_threshold, cell_count=len(grid.options) * len(criteria), unagreed_cells=grid.unagreed,
         marked_cells=len(marked), total_count=len(cells),
         items=moderation_cells(db, project, comparison, reader, Names(db, project, user.id), grid, cells[offset:offset + limit]),
     )
@@ -240,12 +241,16 @@ def moderation_cells(
         proposal = held if held is not None and is_provisional(held.basis, held.confirmed_at) else None
         items.append(ModerationCell(
             option_id=option.id, option_label=option.label, criterion_id=criterion.id, criterion_label=criterion.label,
-            kind=criterion.kind, lowest=numbers.lowest if numbers and reader.reads_individual else None,
+            criterion_type=criterion.criterion_type, unit=criterion.unit,
+            lowest=numbers.lowest if numbers and reader.reads_individual else None,
             highest=numbers.highest if numbers and reader.reads_individual else None, mean=numbers.mean if numbers else None,
-            spread=numbers.spread if numbers else None, unanimous_result=offer.result if offer else None, is_marked=summary.marked,
-            is_agreed=key in grid.agreed, agreed_score=settled.score, agreed_result=settled.result,
+            spread=numbers.spread if numbers else None, unanimous_result=offer.result if offer else None,
+            unanimous_number=offer.number if offer else None, is_marked=summary.marked, is_agreed=key in grid.agreed,
+            needs_agreement=matrix.needs_agreement(grid, key, criterion), agreed_score=settled.score, agreed_result=settled.result,
+            agreed_text=held.text_value if held is not None and proposal is None else None, agreed_number=settled.number,
             agreed_rationale=held.rationale if held is not None and proposal is None else None,
             proposed_score=proposal.score if proposal else None, proposed_result=proposal.result if proposal else None,
+            proposed_text=proposal.text_value if proposal else None, proposed_number=proposal.number_value if proposal else None,
             proposed_rationale=proposal.rationale if proposal else None, values=values.get((option.id, criterion.id), []),
         ))
     return items
@@ -283,7 +288,7 @@ def _values(
                 proposed = is_provisional(score.basis, score.confirmed_at)
                 listed.append(EvaluatorValueOut(
                     **{**about, "is_counted": about["is_counted"] and not proposed}, is_proposed=proposed,
-                    score=score.score if criterion.kind is CriterionKind.WEIGHTED else None, result=score.result,
+                    score=score.score, result=score.result, text_value=score.text_value, number_value=score.number_value,
                     rationale=score.rationale, needs_reassessment_since=score.needs_reassessment_since,
                     evidence=evidence.by_owner.get(score.id, []), hidden_evidence=evidence.hidden.get(score.id, 0),
                 ))

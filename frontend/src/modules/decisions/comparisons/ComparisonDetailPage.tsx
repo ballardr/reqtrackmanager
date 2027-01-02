@@ -174,7 +174,7 @@ export function ComparisonDetailPage() {
   }
   useLoadOnChange(loadParts, [projectId, comparisonId, comparison?.row_version]);
   const content = useMatrixContent(projectId, comparisonId, comparison?.row_version ?? 0, names);
-  if (firstView === null && content.grid) setFirstView(content.grid.option_ids.length === 0 ? "matrix" : "result");
+  if (firstView === null && content.grid) setFirstView(content.grid.option_ids.length === 0 || content.grid.criteria.length === 0 ? "matrix" : "result");
 
   const independent = comparison?.scoring_mode === "independent";
   async function loadEvaluators() {

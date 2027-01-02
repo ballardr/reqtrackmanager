@@ -7,7 +7,7 @@
  * Responsibilities:
  * - Draw the criteria as rows and the options as columns, or turned, with the first column and the heading row in view while the
  *   matrix scrolls in its own box.
- * - Edit a score or a mandatory result in its cell, and open a cell, an option or a criterion.
+ * - Edit a score, a number or a result in its cell, and open a cell, an option or a criterion.
  * - Move between cells: Tab as in any form, Enter and Shift+Enter down and up, and the up and down arrows in a score.
  * - Change the order of what stands in the rows.
  *
@@ -32,7 +32,7 @@ import { InlineSelect } from "../../../components/LabeledSelect";
 import { flatRows } from "../../../components/reorderSlots";
 import { ReorderGrip, RowReorder } from "../../../components/RowReorder";
 import { labelOptions } from "../../../utils/labelOptions";
-import { MANDATORY_RESULT_LABEL } from "./partTypes";
+import { ASSESSMENT_RESULT_LABEL } from "./partTypes";
 import "./matrix.css";
 
 /** Sizes in pixels. A row of options holds a line more than a row of criteria, and a narrow box puts the buttons under the name. */
@@ -54,7 +54,7 @@ const SPARE = 3;
 export interface MatrixHeading {
   id: string;
   name: string;
-  /** The line under the name: the rank and total of an option, the kind or share of a criterion. */
+  /** The line under the name: the rank and total of an option, what a criterion requires and its share. */
   line: string;
   /** An option's rating elsewhere ("Rated High"), which the matrix does not use. */
   rating?: string;
@@ -65,10 +65,10 @@ export interface MatrixHeading {
 
 /** One cell as it is shown. */
 export interface MatrixCellView {
-  /** The score, the result's key, or an empty string for none. */
+  /** The score, the number, the result's key, the words of a cell that is read, or an empty string for none. */
   value: string;
-  /** `score` and `result` are edited in the cell; `text` is read. */
-  control: "score" | "result" | "text";
+  /** `score`, `number` and `result` are edited in the cell; `text` is read. */
+  control: "score" | "number" | "result" | "text";
   isChanged?: boolean;
   /** Why the value cannot be stored ("Between 1 and 5"); null when it can. */
   problem?: string | null;
@@ -76,6 +76,8 @@ export interface MatrixCellView {
   note?: string | null;
   /** Whether a rationale or evidence is recorded. */
   hasDetails?: boolean;
+  /** An evaluator's value the reader may not see yet, so the cell cannot be opened. */
+  isSealed?: boolean;
 }
 
 /** The first and last index drawn on one axis. */
@@ -95,8 +97,9 @@ const indexes = ({ first, last }: Span) => Array.from({ length: Math.max(0, last
 const sameSpan = (a: Span, b: Span) => a.first === b.first && a.last === b.last;
 
 /** The words of a cell that is read, not edited. */
-function readText({ value }: MatrixCellView): string {
-  return value === "" ? "–" : MANDATORY_RESULT_LABEL[value as keyof typeof MANDATORY_RESULT_LABEL] ?? value;
+function readText({ value, control }: MatrixCellView): string {
+  if (value === "") return "–";
+  return control === "result" ? ASSESSMENT_RESULT_LABEL[value as keyof typeof ASSESSMENT_RESULT_LABEL] ?? value : value;
 }
 
 /**
@@ -324,14 +327,17 @@ function MatrixCell({ view, subject, scale, onChange, onOpen }: {
         {edits && view.control === "score" && (
           <InlineTextInput type="number" ariaLabel={`Score of ${subject}`} placeholder={`${scale.min}–${scale.max}`} value={view.value} onChange={onChange} />
         )}
+        {edits && view.control === "number" && (
+          <InlineTextInput type="number" ariaLabel={`Number of ${subject}`} value={view.value} onChange={onChange} />
+        )}
         {edits && view.control === "result" && (
           <InlineSelect
             ariaLabel={`Result of ${subject}`} fixedWidth="100%" placeholder="–" value={view.value} onChange={onChange}
-            options={labelOptions(MANDATORY_RESULT_LABEL)}
+            options={labelOptions(ASSESSMENT_RESULT_LABEL)}
           />
         )}
-        {!edits && <span className="assessment-matrix__text">{readText(view)}</span>}
-        {onOpen && (
+        {!edits && <CellText lines={2} className="assessment-matrix__text">{readText(view)}</CellText>}
+        {onOpen && !view.isSealed && (
           <IconAction label={`Details of ${subject}`} help={view.hasDetails ? "A rationale or evidence is recorded." : undefined} onClick={onOpen}>
             {view.hasDetails ? <FileText /> : <NotebookPen />}
           </IconAction>

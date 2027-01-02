@@ -12,6 +12,7 @@ import io
 import re
 import uuid
 import zipfile
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -27,7 +28,7 @@ from app.modules.decisions.comparisons import part_export
 from app.modules.decisions.comparisons.enums import ModerationBy
 from app.modules.decisions.comparisons.models import OptionsComparison, OrganizationComparisonSettings
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE as TYPE
-from app.modules.decisions.tests.comparison_helpers import Matrix, statements
+from app.modules.decisions.tests.comparison_helpers import RULE, Matrix, Value, entries, statements
 from app.modules.decisions.tests.test_comparison_references import _rename_requirement
 from tests.conftest import auth_headers, create_org_group, create_org_user, create_project_group
 
@@ -55,12 +56,9 @@ class Panel(Matrix):
     def evaluator(self, record: str, principal_id: str, kind: str = "user", **values: Any) -> str:
         return self.ok(self.add(record, principal_id, kind, **values))["evaluator_ids"][0]
 
-    def give(self, record: str, evaluator: str, token: str, cells: dict[tuple[str, str], float | str | None], **shared: Any):
+    def give(self, record: str, evaluator: str, token: str, cells: Mapping[tuple[str, str], Value], **shared: Any):
         """The response to an evaluator's own scores, as `score` writes agreed ones."""
-        return self.call("PUT", record, f"/evaluators/{evaluator}/scores", {"scores": [
-            {"option_id": o, "criterion_id": c, ("result" if isinstance(value, str) else "score"): value, **shared}
-            for (o, c), value in cells.items()
-        ]}, token=token)
+        return self.call("PUT", record, f"/evaluators/{evaluator}/scores", {"scores": entries(cells, **shared)}, token=token)
 
     def submit(self, record: str, evaluator: str, token: str):
         return self.call("POST", record, f"/evaluators/{evaluator}/submit", token=token)
@@ -76,12 +74,9 @@ class Panel(Matrix):
     def cells(self, record: str, *, token: str | None = None, **query: Any) -> dict[tuple[str, str], dict[str, Any]]:
         return {(c["option_id"], c["criterion_id"]): c for c in self.read(record, "/moderation", token=token, **query)["items"]}
 
-    def agree(self, record: str, cells: dict[tuple[str, str], float | str | None], *, token: str | None = None, **shared: Any):
+    def agree(self, record: str, cells: Mapping[tuple[str, str], Value], *, token: str | None = None, **shared: Any):
         """The response to agreed scores by this person."""
-        return self.call("PUT", record, "/scores", {"scores": [
-            {"option_id": o, "criterion_id": c, ("result" if isinstance(value, str) else "score"): value, **shared}
-            for (o, c), value in cells.items()
-        ]}, token=token)
+        return self.call("PUT", record, "/scores", {"scores": entries(cells, **shared)}, token=token)
 
     def settings(self, *, organisation: bool = False, **values: Any):
         base = f"{self.org_modules}/comparison-settings" if organisation else SETTINGS.format(self.project["id"])
@@ -93,7 +88,7 @@ def world(client, admin_token) -> Panel:
     return Panel(client, admin_token, f"Panel {uuid.uuid4().hex[:8]}")
 
 
-def _grid(options: list[str], criteria: list[str], value: float) -> dict[tuple[str, str], float | str | None]:
+def _grid(options: list[str], criteria: list[str], value: float) -> dict[tuple[str, str], Value]:
     return {(o, c): value for o in options for c in criteria}
 
 
@@ -213,7 +208,7 @@ def test_a_refusal_while_sealed_is_the_same_whether_or_not_anyone_scored(world):
     record, options, criteria, [evaluator] = world.panel(person)
 
     def refusals() -> list[tuple[int, str]]:
-        kind = {"label": "Criterion 0", "kind": "mandatory"}
+        kind = {"label": "Criterion 0", **RULE}
         return [(r.status_code, r.text) for r in (
             world.scoring(record, scale_max=4), world.call("PUT", record, f"/criteria/{criteria[0]}", kind),
             world.agree(record, {(options[0], criteria[0]): 3}), world.move(record, "conclude"),
@@ -321,7 +316,7 @@ def test_an_evaluator_is_removed_before_submitting_and_withdrawn_afterwards(worl
 def test_a_submission_needs_every_assigned_score_and_locks_them(world):
     person = world.person("first")
     record, options, [cost, fit], [evaluator] = world.panel(person)
-    rule = world.criterion(record, "Certified", kind="mandatory")
+    rule = world.criterion(record, "Certified", criterion_type="pass_fail")
     look = world.criterion(record, "Look", score_method="pairwise")
     world.ok(world.give(record, evaluator, person[1], {**_grid(options, [cost], 3), (options[0], fit): 2, (options[0], rule): "pass"}))
     refused = world.submit(record, evaluator, person[1])
@@ -423,7 +418,7 @@ def test_an_agreed_score_needs_a_rationale_outside_the_range_or_where_evaluators
 def test_a_mandatory_result_is_offered_only_when_every_evaluator_gave_it(world):
     first, second = world.person("first"), world.person("second")
     record, options, _, [mine, theirs] = world.panel(first, second, criteria=0)
-    rule = world.criterion(record, "Certified", kind="mandatory")
+    rule = world.criterion(record, "Certified", criterion_type="pass_fail")
     world.ok(world.give(record, mine, first[1], {(options[0], rule): "pass", (options[1], rule): "pass"}))
     world.ok(world.give(record, theirs, second[1], {(options[0], rule): "pass", (options[1], rule): "fail"}))
     world.ok(world.open(record, "Ready"))

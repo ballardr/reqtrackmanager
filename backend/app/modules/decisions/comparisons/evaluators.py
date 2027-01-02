@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, delete, func, select, update
+from sqlalchemy import ColumnElement, delete, select, update
 from sqlalchemy.orm import Session
 
 from app.models.assessment import ScoringMode
@@ -49,7 +49,7 @@ from app.modules.decisions.comparisons.part_schemas import Assignment, Evaluator
 from app.modules.decisions.comparisons.parts import Work, audit_name, conflict, needs_confirmation, unprocessable
 from app.modules.decisions.comparisons.submissions import listed, names_of, said
 from app.schemas.principal import PrincipalRef
-from app.services.assessment import readable_scores
+from app.services.assessment import has_value, readable_scores
 from app.services.principals import (
     principal_filter_clause,
     principal_member_ids,
@@ -174,15 +174,18 @@ def _chosen(db: Session, comparison: OptionsComparison, wanted: Assignment) -> l
     """The criteria an assignment names.
 
     Raises:
-        HTTPException: 404 for a criterion of another comparison.
+        HTTPException: 404 for a criterion of another comparison; 422 for one that evaluators do not score.
     """
     criteria = matrix.criteria_of(db, comparison.id)
     if wanted.all_criteria:
-        return criteria
+        return [c for c in criteria if matrix.given_by_evaluators(c)]
     ids = set(wanted.criterion_ids)
     chosen = [c for c in criteria if c.id in ids]
     if len(chosen) != len(ids):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Evaluation criterion not found.")
+    once = next((c for c in chosen if not matrix.given_by_evaluators(c)), None)
+    if once is not None:
+        raise unprocessable(f'"{audit_name(once.label)}" is entered once for the comparison, so it cannot be assigned to an evaluator.')
     return chosen
 
 
@@ -503,7 +506,7 @@ def mark_agreed(db: Session, criterion_id: uuid.UUID, option_ids: Collection[uui
         update(ComparisonScore).where(
             ComparisonScore.criterion_id == criterion_id, ComparisonScore.option_id.in_(option_ids),
             ComparisonScore.evaluator_id.is_(None), ComparisonScore.needs_reassessment_since.is_(None),
-            func.num_nonnulls(ComparisonScore.score, ComparisonScore.result) > 0,
+            has_value(ComparisonScore),
         ).values(needs_reassessment_since=now).execution_options(synchronize_session=False)
     )
     table = ComparisonOptionJudgement

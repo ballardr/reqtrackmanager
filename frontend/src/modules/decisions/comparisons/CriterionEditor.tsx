@@ -3,7 +3,7 @@
  *
  * The criterion dialog with its save, for every tab that opens a criterion.
  *
- * Design decisions: a change of kind or scoring method can leave scores that the criterion can no longer hold. The server then
+ * Design decisions: a new type, scoring method or way of giving the value can leave values that the criterion can no longer hold. The server then
  * asks first, and its words are repeated in a confirmation.
  *
  * External dependencies: `CriterionDialog`, `partsApi`.
@@ -14,24 +14,25 @@ import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { CriterionDialog } from "./CriterionDialog";
 import type { CriterionValues } from "./partTypes";
 import { addCriterion, updateCriterion } from "./partsApi";
-import type { Criterion } from "./types";
+import type { Comparison, Criterion } from "./types";
 import { usePartsWrite } from "./usePartsWrite";
 
 /**
- * @param projectId / comparisonId The comparison.
+ * @param projectId / comparison The comparison.
  * @param criterion The criterion; null for a new one.
  * @param editable Whether the person may change it.
  * @param onChanged Called after a save.
  * @param onClose Closes the dialog.
  */
-export function CriterionEditor({ projectId, comparisonId, criterion, editable, onChanged, onClose }: {
+export function CriterionEditor({ projectId, comparison, criterion, editable, onChanged, onClose }: {
   projectId: string;
-  comparisonId: string;
+  comparison: Comparison;
   criterion: Criterion | null;
   editable: boolean;
   onChanged: () => void;
   onClose: () => void;
 }) {
+  const comparisonId = comparison.id;
   const write = usePartsWrite(onChanged);
   const [values, setValues] = useState<CriterionValues | null>(null);
 
@@ -48,11 +49,12 @@ export function CriterionEditor({ projectId, comparisonId, criterion, editable, 
     <>
       <CriterionDialog
         projectId={projectId} comparisonId={comparisonId} criterion={criterion} editable={editable} error={write.error}
+        scale={{ min: comparison.scale_min, max: comparison.scale_max }} isIndependent={comparison.scoring_mode === "independent"}
         onSave={(next) => void save(next)} onClose={onClose}
       />
       {write.question && values && (
         <ConfirmDialog
-          title="Delete the scores of this criterion?" message={write.question} confirmLabel="Delete scores and save" onCancel={write.clear}
+          title="Delete the values of this criterion?" message={write.question} confirmLabel="Delete values and save" onCancel={write.clear}
           onConfirm={() => void save({ ...values, discard_scores: true })}
         />
       )}

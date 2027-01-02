@@ -3,40 +3,43 @@
  *
  * One option under one criterion in moderation: what each evaluator gave, and the agreed score with its rationale.
  *
- * Design decisions: the mean, or the result every evaluator gave, is offered as the agreed value only where the evaluators are
- * close; where they differ, the person enters what was agreed. The server applies the same rule for when a rationale is needed.
+ * Design decisions: the mean, or the result or number every evaluator gave, is offered as the agreed value only where the evaluators are
+ * close; where they differ, and for a text, the person enters what was agreed. The server applies the same rule for when a rationale is needed.
  *
  * External dependencies: `Modal`, `EvaluatorValues`.
  */
 import { FormActions } from "../../../components/FormActions";
-import { TextAreaField, TextField } from "../../../components/FormFields";
-import { LabeledSelect } from "../../../components/LabeledSelect";
+import { TextAreaField } from "../../../components/FormFields";
+import { MarkdownSummary } from "../../../components/MarkdownSummary";
 import { Modal } from "../../../components/Modal";
 import { Notice } from "../../../components/Notice";
 import { RecordField } from "../../../components/RecordDetailParts";
-import { labelOptions } from "../../../utils/labelOptions";
+import { CellValueField } from "./CellValueField";
 import { EvaluatorValues } from "./EvaluatorValues";
 import { COMPARISONS_HELP } from "./help";
-import { scoreProblem, valueText } from "./matrixModel";
-import { spreadText } from "./partText";
-import { MANDATORY_RESULT_LABEL } from "./partTypes";
-import type { MandatoryResult, ModerationCell, ScoreEntry } from "./partTypes";
+import { fieldText, valueEntry, valueProblem, valueText, valueWords } from "./matrixModel";
+import { agreedValue, proposedValue, spreadText } from "./partText";
+import type { ModerationCell, ScoreEntry } from "./partTypes";
 import { useStoredField } from "./useStoredField";
 
-const VALUE_WIDTH = "14rem";
+/** The result or number every evaluator gave, or the mean of their scores; an empty text where there is none, as for texts. */
+function commonValue(cell: ModerationCell): string {
+  if (cell.criterion_type === "pass_fail") return cell.unanimous_result ?? "";
+  if (cell.criterion_type === "number") return valueText(cell.unanimous_number);
+  return cell.mean === null ? "" : String(Number(Number(cell.mean).toFixed(3)));
+}
 
 /** The value the form opens with. */
 function startValue(cell: ModerationCell): string {
-  const agreed = valueText(cell.agreed_result ?? cell.agreed_score);
-  if (agreed !== "" || cell.is_marked) return agreed;
-  return cell.kind === "mandatory" ? cell.unanimous_result ?? "" : cell.mean === null ? "" : String(Number(Number(cell.mean).toFixed(3)));
+  const agreed = fieldText(cell.criterion_type, agreedValue(cell));
+  return agreed !== "" || cell.is_marked ? agreed : commonValue(cell);
 }
 
-/** Whether the agreed value needs a rationale: the evaluators differ, or the value is not one between theirs. */
+/** Whether the agreed value needs a rationale: the evaluators differ, or the value is not one between theirs. A text needs none. */
 function needsRationale(cell: ModerationCell, value: string): boolean {
-  if (value === "") return false;
+  if (value === "" || cell.criterion_type === "text") return false;
   if (cell.is_marked) return true;
-  if (cell.kind === "mandatory") return cell.unanimous_result !== null && value !== cell.unanimous_result;
+  if (cell.criterion_type !== "scale") return commonValue(cell) !== "" && value !== commonValue(cell);
   return cell.lowest !== null && cell.highest !== null && (Number(value) < Number(cell.lowest) || Number(value) > Number(cell.highest));
 }
 
@@ -64,55 +67,44 @@ export function ModerationCellDialog({ projectId, cell, nameOf, showsIndividual,
   onCompare?: () => void;
   onClose: () => void;
 }) {
-  const mandatory = cell.kind === "mandatory";
+  const type = cell.criterion_type;
   const [value, setValue] = useStoredField(startValue(cell));
   const [rationale, setRationale] = useStoredField(cell.agreed_rationale ?? "");
-  const problem = mandatory ? null : scoreProblem(value, scale);
+  const problem = valueProblem(type, value, scale);
   const reasonNeeded = needsRationale(cell, value);
-  const agreed = valueText(cell.agreed_result ?? cell.agreed_score);
-  const proposed = valueText(cell.proposed_result ?? cell.proposed_score);
+  const proposed = valueWords(proposedValue(cell), cell.unit);
   return (
     <Modal title={`${cell.option_label}: ${cell.criterion_label}`} onClose={onClose} size="lg">
       <div className="stack">
-        {cell.is_marked && <Notice tone="warning" title="To discuss">The evaluators differ by the threshold or more.</Notice>}
+        {cell.is_marked && <Notice tone="warning" title="To discuss">{type === "scale" ? "The evaluators differ by the threshold or more." : "The evaluators did not give the same value."}</Notice>}
         {spreadText(cell) && <span>{spreadText(cell)}</span>}
         {showsIndividual
-          ? <EvaluatorValues values={cell.values} nameOf={nameOf} projectId={projectId} />
-          : <p className="text-muted">Each evaluator's score is shown to moderators, editors and evaluators.</p>}
+          ? <EvaluatorValues values={cell.values} unit={cell.unit} nameOf={nameOf} projectId={projectId} />
+          : <p className="text-muted">Each evaluator's value is shown to moderators, editors and evaluators.</p>}
         {proposed !== "" && (
           <Notice tone="warning" title="Agreed value proposed by AI">
-            {mandatory ? MANDATORY_RESULT_LABEL[proposed as MandatoryResult] : proposed}{cell.proposed_rationale && `: ${cell.proposed_rationale}`}
+            {cell.proposed_text ? <MarkdownSummary text={cell.proposed_text} math lines={6} /> : proposed}
+            {cell.proposed_rationale && <MarkdownSummary text={cell.proposed_rationale} math lines={4} />}
           </Notice>
         )}
         {!editable ? (
           <>
-            <RecordField label="Agreed value" value={agreed === "" ? "Not agreed" : mandatory ? MANDATORY_RESULT_LABEL[agreed as MandatoryResult] : agreed} />
+            {cell.agreed_text ? <RecordField markdown label="Agreed value" value={cell.agreed_text} />
+              : <RecordField label="Agreed value" value={valueWords(agreedValue(cell), cell.unit) || "Not agreed"} />}
             {cell.agreed_rationale && <RecordField markdown label="Rationale" value={cell.agreed_rationale} />}
           </>
         ) : (
           <>
-            {mandatory ? (
-              <LabeledSelect
-                required fixedWidth={VALUE_WIDTH} help={COMPARISONS_HELP.agreedScore} label="Agreed result" placeholder="–" value={value} onChange={setValue}
-                options={labelOptions(MANDATORY_RESULT_LABEL)}
-              />
-            ) : (
-              <div style={{ maxWidth: VALUE_WIDTH }}>
-                <TextField
-                  required help={COMPARISONS_HELP.agreedScore} label={`Agreed score (from ${scale.min} to ${scale.max})`} value={value} onChange={setValue}
-                  inputProps={{ type: "number", min: scale.min, max: scale.max, step: "any" }} hint={problem ?? undefined}
-                />
-              </div>
-            )}
+            <CellValueField agreed type={type} unit={cell.unit} scale={scale} value={value} onChange={setValue} />
             {onCompare && <div><button type="button" className="btn btn-sm" onClick={onCompare}>Compare options in pairs…</button></div>}
             <TextAreaField
               markdown="math" required={reasonNeeded} help={COMPARISONS_HELP.agreedRationale} label="Rationale" value={rationale} onChange={setRationale}
             />
             <FormActions
-              error={error} onCancel={onClose} saveLabel="Agree" saveDisabled={value === "" || problem !== null || (reasonNeeded && !rationale.trim())}
+              error={error} onCancel={onClose} saveLabel="Agree" saveDisabled={value.trim() === "" || problem !== null || (reasonNeeded && !rationale.trim())}
               onSave={() => onSave({
                 option_id: cell.option_id, criterion_id: cell.criterion_id, rationale: rationale || null,
-                ...(mandatory ? { result: value as MandatoryResult } : { score: value }),
+                ...valueEntry(type, value),
               })}
             />
           </>

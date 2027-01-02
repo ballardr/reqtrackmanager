@@ -31,7 +31,7 @@ from sqlalchemy import insert, or_, select
 from sqlalchemy.orm import Session, undefer
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.models.assessment import CriterionKind, ScoringMode
+from app.models.assessment import ScoringMode
 from app.models.file import FileAsset
 from app.models.project import Project
 from app.models.user import User
@@ -136,7 +136,7 @@ def record_ids_in(value: Any) -> list[uuid.UUID]:
 
 def _judgements(db: Session, comparison: OptionsComparison, grid: matrix.Matrix, independent: bool) -> list[StoredJudgements]:
     """Every set of pairwise answers the conclusion rests on."""
-    weighted = [c.id for c in grid.criteria if c.kind is CriterionKind.WEIGHTED]
+    weighted = [c.id for c in grid.criteria if c.is_weighted]
     about_weights = list(db.scalars(
         select(ComparisonWeightJudgement)
         .where(ComparisonWeightJudgement.preferred_id.in_(weighted), ComparisonWeightJudgement.other_id.in_(weighted))
@@ -201,7 +201,7 @@ def _option_rows(
         group = grid.options[start:start + size]
         moderated: dict[uuid.UUID, list[Any]] = {}
         if grid.stage is not None:
-            cells = [(option, criterion) for option in group for criterion in grid.criteria]
+            cells = [(option, criterion) for option in group for criterion in grid.criteria if matrix.given_by_evaluators(criterion)]
             for cell in evaluation_reading.moderation_cells(db, project, comparison, _EVERYTHING, names, grid, cells):
                 moderated.setdefault(cell.option_id, []).append(cell.model_copy(update={"option_label": "", "criterion_label": ""}))
         rows = []

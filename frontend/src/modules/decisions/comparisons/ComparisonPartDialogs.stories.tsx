@@ -3,14 +3,17 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, spyOn, userEvent, within } from "storybook/test";
 
 import { api } from "../../../api/client";
+import { fieldWidthViolations } from "../../../testing/fieldWidths";
 import { withRouter, withToast } from "../../../testing/storybook-helpers";
 import { CellDialog } from "./CellDialog";
 import { CriterionDialog } from "./CriterionDialog";
+import { usualSettings } from "./criterionSettings";
 import { buildCell, buildComparison, buildCriterion, buildOption, COMPARISON_ID, mockComparisonReads, PROJECT_ID } from "./fixtures";
 import { OptionDialog } from "./OptionDialog";
 import { ScoringSettingsDialog } from "./ScoringSettingsDialog";
 import type { PartReference } from "./types";
 
+const SCALE = { min: 1, max: 5 };
 const at = { projectId: PROJECT_ID, comparisonId: COMPARISON_ID };
 const REQUIREMENT: PartReference = {
   is_readable: true, is_deleted: false, record_type: "requirement", record_type_label: "Requirement", record_id: "req-1", unique_code: "REQ-001",
@@ -61,26 +64,58 @@ export const ReadOnlyOption: Story = {
   },
 };
 
-/** A mandatory criterion has no scoring method and no meaning of a lowest or highest score. */
+/** Each type offers only its own settings, and a mandatory Scale needs the score that meets it. */
 export const NewCriterion: Story = {
-  render: () => <CriterionDialog {...at} criterion={null} editable onSave={onSave} onClose={fn()} />,
+  render: () => <CriterionDialog {...at} criterion={null} scale={SCALE} isIndependent editable onSave={onSave} onClose={fn()} />,
   play: async () => {
     const dialog = await dialogNamed("New evaluation criterion");
     await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "Meets the security policy");
     await expect(dialog.getByRole("textbox", { name: "Meaning of the lowest score" })).toBeInTheDocument();
-    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Kind" }), "mandatory");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Every option has to meet it" }));
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.type(dialog.getByRole("spinbutton", { name: /^Minimum score/ }), "3");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ criterion_type: "scale", is_mandatory: true, minimum_score: "3", is_weighted: true }));
+    const type = dialog.getByRole("combobox", { name: "Type" });
+    await userEvent.selectOptions(type, "number");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Unit" }), "EUR");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Each evaluator separately" }));
+    await expect(dialog.queryByRole("checkbox", { name: "Adds to the total" })).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({
+      criterion_type: "number", unit: "EUR", given_by_evaluators: true, is_mandatory: false, is_weighted: false, minimum_score: null,
+    }));
+    await userEvent.selectOptions(type, "pass_fail");
     await expect(dialog.queryByRole("textbox", { name: "Meaning of the lowest score" })).not.toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ label: "Meets the security policy", kind: "mandatory", sources: [] }));
+    await expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ label: "Meets the security policy", criterion_type: "pass_fail", is_mandatory: true, unit: null, sources: [] }));
+    // A name is long text by nature.
+    await expect(fieldWidthViolations(document.body).filter((v) => !v.includes('"Name"'))).toEqual([]);
   },
 };
 
 /** Records a reader may not view are a number and nothing else. */
 export const ReadOnlyCriterion: Story = {
-  render: () => <CriterionDialog {...at} criterion={buildCriterion({ sources: [REQUIREMENT], hidden_sources: 2 })} editable={false} onSave={onSave} onClose={fn()} />,
+  render: () => <CriterionDialog {...at} scale={SCALE} isIndependent={false} criterion={buildCriterion({ sources: [REQUIREMENT], hidden_sources: 2 })} editable={false} onSave={onSave} onClose={fn()} />,
   play: async () => {
     const dialog = await dialogNamed("Fit with the need");
     await expect(dialog.getByText("2 more records you do not have access to")).toBeInTheDocument();
+  },
+};
+
+/** A text is written in Markdown in the dialog of its cell. */
+export const ATextCell: Story = {
+  render: () => (
+    <CellDialog
+      {...at} option={{ id: "option-1", label: "Managed queue" }} criterion={buildCriterion({ ...usualSettings("text"), label: "Known limits" })} scale={SCALE} editable
+      onSave={onSave} onClose={fn()} cell={buildCell({ text_value: "256 KB" })}
+    />
+  ),
+  play: async () => {
+    const dialog = await dialogNamed("Managed queue: Known limits");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Text" }), " in one message");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(onSave).toHaveBeenLastCalledWith({ option_id: "option-1", criterion_id: "criterion-1", text_value: "256 KB in one message" });
   },
 };
 

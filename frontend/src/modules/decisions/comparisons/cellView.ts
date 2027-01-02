@@ -6,8 +6,10 @@
  * External dependencies: none.
  */
 import type { MatrixCellView } from "./AssessmentMatrix";
-import { scoreProblem, type CellEdit } from "./matrixModel";
-import type { Cell } from "./partTypes";
+import { valueProblem, valueWords, type CellEdit } from "./matrixModel";
+import { ASSESSMENT_RESULT_LABEL } from "./partTypes";
+import type { AssessmentResult, Cell } from "./partTypes";
+import { amount } from "./types";
 import type { Criterion } from "./types";
 
 /** The state of a stored value in a few words, or null for an ordinary one. */
@@ -18,9 +20,16 @@ function noteOf(cell: Cell): string | null {
   return cell.is_derived ? "From pairs" : null;
 }
 
+/** A value that is read in its cell. A text is there before its words are read from the server. */
+function readValue(criterion: Criterion, held: string, cell: Cell | undefined): string {
+  if (held === "") return "";
+  if (criterion.criterion_type === "text") return cell ? valueWords(cell) : "…";
+  return ASSESSMENT_RESULT_LABEL[held as AssessmentResult] ?? held;
+}
+
 /**
  * @param criterion The cell's criterion, which decides how its value is entered.
- * @param value The stored value as text.
+ * @param value The stored value as the matrix keeps it.
  * @param cell The stored cell with its texts; undefined until it is read.
  * @param edit The unsaved change, if any.
  * @param editable Whether the value can be typed in the matrix.
@@ -29,11 +38,13 @@ function noteOf(cell: Cell): string | null {
 export function cellView(
   criterion: Criterion, value: string, cell: Cell | undefined, edit: CellEdit | undefined, editable: boolean, scale: { min: number; max: number },
 ): MatrixCellView {
-  const mandatory = criterion.kind === "mandatory";
-  const control = !editable || (!mandatory && criterion.score_method === "pairwise") ? "text" : mandatory ? "result" : "score";
-  const shown = edit?.value ?? value;
+  const type = criterion.criterion_type;
+  const isRead = !editable || type === "text" || criterion.score_method === "pairwise";
+  const control = isRead ? "text" : type === "pass_fail" ? "result" : type === "number" ? "number" : "score";
+  const held = edit?.value ?? value;
   return {
-    value: shown, control, isChanged: edit !== undefined, problem: control === "score" ? scoreProblem(shown, scale) : null,
+    value: isRead ? readValue(criterion, held, cell) : held, control, isChanged: edit !== undefined,
+    problem: isRead ? null : valueProblem(type, held, scale),
     note: edit || !cell ? null : noteOf(cell),
     hasDetails: cell !== undefined && (Boolean(cell.rationale) || cell.evidence.length > 0 || cell.hidden_evidence > 0),
   };
@@ -42,17 +53,21 @@ export function cellView(
 /** A cell nothing has been recorded for. */
 export function emptyCell(criterionId: string): Cell {
   return {
-    criterion_id: criterionId, score: null, result: null, is_derived: false, rationale: null, needs_reassessment_since: null, is_provisional: false,
+    criterion_id: criterionId, score: null, result: null, text_value: null, number_value: null, is_derived: false, rationale: null, needs_reassessment_since: null, is_provisional: false,
     evidence: [], hidden_evidence: 0, basis: null, is_proposed: false, recorded_by_name: null, recorded_at: null, confirmed_by_name: null,
     confirmed_at: null,
   };
 }
 
-/** The line under a criterion's name: its kind, or its share of the weight and how it is scored. */
+/** The line under a criterion's name: what it requires, its share of the weight, its unit and how it is scored. */
 export function criterionLine(criterion: Criterion): string {
-  if (criterion.kind === "mandatory") return "Mandatory";
-  const share = criterion.share === null ? "Weighted" : `${Number(criterion.share.toFixed(1))}% of the weight`;
-  return criterion.score_method === "pairwise" ? `${share} · in pairs` : share;
+  const { is_mandatory: isMandatory, minimum_score: minimum, is_weighted: isWeighted, share, unit } = criterion;
+  const parts = [
+    isMandatory && (minimum === null ? "Mandatory" : `At least ${amount(minimum, 3)}`),
+    isWeighted && (share === null ? "Weighted" : `${Number(share.toFixed(1))}% of the weight`),
+    unit, criterion.score_method === "pairwise" && "in pairs",
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : "For information";
 }
 
 /** What is asked about two options under a criterion. */

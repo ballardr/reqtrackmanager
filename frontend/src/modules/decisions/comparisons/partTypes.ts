@@ -9,13 +9,14 @@
  * with, holds numbers.
  */
 import type { Principal, PrincipalRef } from "../../../api/types";
+import type { CriterionSettings } from "./criterionSettings";
 import type {
-  CriterionKind, OptionResult, PartReference, ScoreMethod, ScoringMode, ValueOrigin, WeightingMethod,
+  CriterionType, OptionResult, PartReference, ScoringMode, ValueOrigin, WeightingMethod,
 } from "./types";
 
-export type MandatoryResult = "pass" | "fail" | "not_assessed";
+export type AssessmentResult = "pass" | "fail" | "not_assessed";
 
-export const MANDATORY_RESULT_LABEL: Record<MandatoryResult, string> = { pass: "Pass", fail: "Fail", not_assessed: "Not assessed" };
+export const ASSESSMENT_RESULT_LABEL: Record<AssessmentResult, string> = { pass: "Pass", fail: "Fail", not_assessed: "Not assessed" };
 
 /** A record as a request names it. */
 export interface RecordRefIn {
@@ -40,12 +41,11 @@ export interface ScoringValues {
   confirm_mode_change?: boolean;
 }
 
-export interface CriterionValues {
+/** What the criterion form sends. Without settings the server chooses them from the source records of a new criterion. */
+export interface CriterionValues extends Partial<CriterionSettings> {
   /** Null takes the code and title of the first source; only for a new criterion. */
   label: string | null;
-  kind: CriterionKind;
   description: string | null;
-  score_method: ScoreMethod;
   lowest_meaning: string | null;
   highest_meaning: string | null;
   importance_rationale: string | null;
@@ -76,12 +76,15 @@ export interface OptionValues {
 export interface Cell extends ValueOrigin {
   criterion_id: string;
   score: string | null;
-  result: MandatoryResult | null;
+  result: AssessmentResult | null;
+  /** Markdown. */
+  text_value: string | null;
+  number_value: string | null;
   /** Calculated from pairwise answers. */
   is_derived: boolean;
   rationale: string | null;
   needs_reassessment_since: string | null;
-  /** No score is agreed: the value is the mean, or the unanimous result, of the evaluators'. */
+  /** No score is agreed: the value is the mean, or the common result or number, of the evaluators'. */
   is_provisional: boolean;
   evidence: PartReference[];
   hidden_evidence: number;
@@ -121,12 +124,24 @@ export interface ScoreEntry {
   option_id: string;
   criterion_id: string;
   score?: string | null;
-  result?: MandatoryResult | null;
+  result?: AssessmentResult | null;
+  text_value?: string | null;
+  number_value?: string | null;
   rationale?: string | null;
   evidence?: RecordRefIn[];
 }
 
-/** Every score without its text: one row per option and one column per criterion. */
+/** A criterion as the result is calculated from it; `weight` counts only where `is_weighted`. */
+export interface GridCriterion {
+  id: string;
+  criterion_type: CriterionType;
+  is_mandatory: boolean;
+  minimum_score: number | null;
+  is_weighted: boolean;
+  weight: number;
+}
+
+/** Every score without its text: one row per option and one column per criterion. A text is only said to be given. */
 export interface ScoreGrid {
   row_version: number;
   scale_min: number;
@@ -137,9 +152,7 @@ export interface ScoreGrid {
   option_ids: string[];
   option_labels: string[];
   recommended_option_ids: string[];
-  criterion_ids: string[];
-  criterion_kinds: CriterionKind[];
-  weights: number[];
+  criteria: GridCriterion[];
   values: (number | string | null)[][];
 }
 
@@ -179,10 +192,15 @@ export interface Proposal extends ValueOrigin {
   id: string;
   kind: ProposalKind;
   criterion_label: string | null;
-  criterion_kind: CriterionKind | null;
+  criterion_type: CriterionType | null;
+  is_mandatory: boolean | null;
+  minimum_score: string | null;
+  unit: string | null;
   option_label: string | null;
   score: string | null;
-  result: MandatoryResult | null;
+  result: AssessmentResult | null;
+  text_value: string | null;
+  number_value: string | null;
   weight: string | null;
   importance_rank: number | null;
   preferred_label: string | null;
@@ -261,7 +279,9 @@ export interface EvaluatorScoresPage {
 export interface EvaluatorValue {
   evaluator_id: string;
   score: string | null;
-  result: MandatoryResult | null;
+  result: AssessmentResult | null;
+  text_value: string | null;
+  number_value: string | null;
   rationale: string | null;
   /** False for a withdrawn evaluator and for a proposal the evaluator did not confirm. */
   is_counted: boolean;
@@ -277,20 +297,28 @@ export interface ModerationCell {
   option_label: string;
   criterion_id: string;
   criterion_label: string;
-  kind: CriterionKind;
+  criterion_type: CriterionType;
+  unit: string | null;
   lowest: string | null;
   highest: string | null;
   mean: string | null;
   spread: string | null;
-  unanimous_result: MandatoryResult | null;
-  /** The scores differ by the threshold or more, or the results are not the same. */
+  unanimous_result: AssessmentResult | null;
+  unanimous_number: string | null;
+  /** The scores differ by the threshold or more, or the results or numbers are not the same. */
   is_marked: boolean;
   is_agreed: boolean;
+  /** No value is agreed and the result waits for one. */
+  needs_agreement: boolean;
   agreed_score: string | null;
-  agreed_result: MandatoryResult | null;
+  agreed_result: AssessmentResult | null;
+  agreed_text: string | null;
+  agreed_number: string | null;
   agreed_rationale: string | null;
   proposed_score: string | null;
-  proposed_result: MandatoryResult | null;
+  proposed_result: AssessmentResult | null;
+  proposed_text: string | null;
+  proposed_number: string | null;
   proposed_rationale: string | null;
   values: EvaluatorValue[];
 }

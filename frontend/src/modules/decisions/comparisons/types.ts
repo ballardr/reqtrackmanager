@@ -12,6 +12,8 @@
 import type { ProjectScopedRow } from "../../../api/projectScope";
 import type { BadgeTone, Principal, PrincipalRef } from "../../../api/types";
 import type { EffectiveTypeRow, OrgTypeRow } from "../../../components/TypeVocabularyPanels";
+import type { AssessmentCriterionType } from "../../../utils/assessment";
+import type { CriterionSettings } from "./criterionSettings";
 import type { Evaluator } from "./partTypes";
 
 // --- the record -------------------------------------------------------------------------------------------------------
@@ -52,7 +54,7 @@ export const COMPARISON_OPEN_STATUSES: readonly ComparisonStatus[] = ["draft", "
 
 export type WeightingMethod = "direct" | "ranked" | "pairwise";
 export type ScoringMode = "agreed" | "independent";
-export type CriterionKind = "mandatory" | "weighted";
+export type CriterionType = AssessmentCriterionType;
 export type ScoreMethod = "scale" | "pairwise";
 
 export const WEIGHTING_METHOD_LABEL: Record<WeightingMethod, string> = {
@@ -66,7 +68,10 @@ export const SCORING_MODE_LABEL: Record<ScoringMode, string> = {
   independent: "Independent evaluators",
 };
 
-export const CRITERION_KIND_LABEL: Record<CriterionKind, string> = { mandatory: "Mandatory", weighted: "Weighted" };
+export const CRITERION_TYPE_LABEL: Record<CriterionType, string> = { scale: "Scale", pass_fail: "Pass or Fail", text: "Text", number: "Number" };
+
+/** What a value under each type is called. */
+export const VALUE_NAME: Record<CriterionType, string> = { scale: "Score", pass_fail: "Result", text: "Text", number: "Number" };
 
 export const SCORE_METHOD_LABEL: Record<ScoreMethod, string> = { scale: "Score on the scale", pairwise: "Pairwise comparison" };
 
@@ -186,14 +191,12 @@ export interface ValueOrigin {
 }
 
 /** One criterion of a comparison or a version. */
-export interface Criterion extends ValueOrigin {
+export interface Criterion extends ValueOrigin, CriterionSettings {
   id: string;
   label: string;
   description: string | null;
-  kind: CriterionKind;
-  score_method: ScoreMethod;
   weight: string;
-  /** Percentage of the total weight; null for a mandatory criterion and while the weights give no result. */
+  /** Percentage of the total weight; null for a criterion without a weight and while the weights give no result. */
   share: number | null;
   importance_rank: number | null;
   lowest_meaning: string | null;
@@ -358,11 +361,9 @@ export interface ComparisonVersion extends ComparisonVersionRow {
 
 // --- types and their templates ----------------------------------------------------------------------------------------
 
-export interface TemplateCriterion {
+export interface TemplateCriterion extends CriterionSettings {
   label: string;
   description: string | null;
-  kind: CriterionKind;
-  score_method: ScoreMethod;
   /** Only with entered weights; null starts with an equal weight. */
   weight: string | null;
   /** Only with an order of importance, 1 first. */

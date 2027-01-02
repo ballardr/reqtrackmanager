@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
-import { rankItems, rankOrderWeights, sensitivity, weightShares, type AssessmentCriterion, type AssessmentValue } from "./assessment";
+import { countedScore, rankItems, rankOrderWeights, sensitivity, weightShares, type AssessmentCriterion, type AssessmentValue } from "./assessment";
 import cases from "./assessmentCases.json";
 
 /** The assessment calculation, run on the results the server's calculation gives (`generate_assessment_cases.py`). */
@@ -21,14 +21,15 @@ function rounded(value: unknown): unknown {
 export const AgreesWithTheServer: Story = {
   play: async () => {
     await expect(cases.length).toBeGreaterThan(10);
-    for (const { name, criteria, items, recommended, expected } of cases) {
+    for (const { name, scaleMin: min, scaleMax: max, criteria: listed, items, recommended, expected } of cases) {
+      const criteria = listed as AssessmentCriterion[];
       const held = new Map(items.map((item) => [item.key, item.values as Record<string, AssessmentValue | undefined>]));
       const value = (item: string, criterion: string) => held.get(item)?.[criterion] ?? null;
-      const results = rankItems(items.map((item) => item.key), criteria as AssessmentCriterion[], value);
-      const weighted = criteria.filter((c) => c.kind === "weighted");
-      const shares = weightShares(Object.fromEntries(weighted.map((c) => [c.key, c.weight])));
+      const results = rankItems(items.map((item) => item.key), criteria, value, { min, max });
+      const weighted = criteria.filter((c) => c.weight !== null);
+      const shares = weightShares(Object.fromEntries(weighted.map((c) => [c.key, c.weight ?? 0])));
       const scores = Object.fromEntries(results.filter((r) => r.state === "ranked").map((r) => (
-        [r.key, Object.fromEntries(weighted.map((c) => [c.key, Number(value(r.key, c.key))]))]
+        [r.key, Object.fromEntries(weighted.map((c) => [c.key, countedScore(c.type, value(r.key, c.key), { min, max }) ?? 0]))]
       )));
       const first = results.filter((r) => r.rank === 1).map((r) => r.key).slice(0, 1);
       await expect(rounded({ name, shares, results, first: sensitivity(shares, scores, first), recommended: sensitivity(shares, scores, recommended) }))

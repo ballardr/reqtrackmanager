@@ -126,7 +126,7 @@ def test_only_a_set_that_is_not_the_first_of_the_ranking_needs_a_reason(world, t
 
 def test_an_option_ruled_out_by_a_mandatory_criterion_needs_a_reason(world):
     record, options = world.ranked(5, 4)
-    must = world.criterion(record, "Certified", kind="mandatory")
+    must = world.criterion(record, "Certified", criterion_type="pass_fail")
     world.ok(world.score(record, {(options[0], must): "fail", (options[1], must): "pass"}))
     assert world.conclude(record, recommended_option_ids=[options[0]]).status_code == 422
     world.ok(world.conclude(record, recommended_option_ids=[options[1]]))
@@ -135,7 +135,7 @@ def test_an_option_ruled_out_by_a_mandatory_criterion_needs_a_reason(world):
 def test_options_that_only_pass_or_fail_are_recommended_without_a_reason(world):
     record = world.create()["id"]
     options = [world.option(record, name) for name in "AB"]
-    must = world.criterion(record, "Certified", kind="mandatory")
+    must = world.criterion(record, "Certified", criterion_type="pass_fail")
     world.ok(world.score(record, dict.fromkeys([(o, must) for o in options], "pass")))
     world.ok(world.move(record, "start"))
     world.ok(world.conclude(record, recommended_option_ids=[options[1]]))

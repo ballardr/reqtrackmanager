@@ -92,7 +92,7 @@ def warnings_of(grid: matrix.Matrix, to_reassess: int) -> list[ConclusionWarning
             "unconfirmed", grid.proposed_values, "1 value was proposed by an AI client and has not been confirmed.",
             "{count} values were proposed by an AI client and have not been confirmed.",
         ),
-        *_counted("unagreed", grid.unagreed, "1 score has not been agreed.", "{count} scores have not been agreed."),
+        *_counted("unagreed", grid.unagreed, "1 value has not been agreed.", "{count} values have not been agreed."),
     ]
 
 

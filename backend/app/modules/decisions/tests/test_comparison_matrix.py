@@ -16,9 +16,9 @@ import pytest
 
 from app.config import get_settings
 from app.database import SessionLocal
-from app.models.assessment import CriterionKind, ScoreMethod, ScoringMode
+from app.models.assessment import ScoreMethod, ScoringMode
 from app.modules.decisions.comparisons.models import ComparisonCriterion, ComparisonOption, ComparisonScore, OptionsComparison
-from app.modules.decisions.tests.comparison_helpers import Matrix, statements
+from app.modules.decisions.tests.comparison_helpers import RULE, SCALE, Matrix, statements
 from tests.conftest import create_project
 
 
@@ -69,7 +69,7 @@ def test_a_missing_score_is_incomplete_and_never_zero(world):
 
 def test_a_failed_mandatory_criterion_rules_out_the_highest_total(world):
     record, options, _ = _worked(world)
-    rule = world.criterion(record, "Certified", kind="mandatory")
+    rule = world.criterion(record, "Certified", criterion_type="pass_fail")
     world.ok(world.score(record, {(options["North"], rule): "fail", (options["East"], rule): "pass", (options["South"], rule): "pass"}))
     results = world.results(record)
     assert results["North"][0] == "ruled_out" and results["North"][2] is None
@@ -79,7 +79,7 @@ def test_a_failed_mandatory_criterion_rules_out_the_highest_total(world):
 
 def test_only_mandatory_criteria_give_states_and_no_rank(world):
     record = world.create()["id"]
-    rule = world.criterion(record, "Certified", kind="mandatory")
+    rule = world.criterion(record, "Certified", criterion_type="pass_fail")
     good, bad, open_one = (world.option(record, name) for name in ("Good", "Bad", "Open"))
     world.ok(world.score(record, {(good, rule): "pass", (bad, rule): "fail", (open_one, rule): "not_assessed"}))
     assert world.results(record) == {
@@ -212,7 +212,7 @@ def test_no_weight_alters_the_result_of_an_option_that_leads_everywhere(world):
 
 def test_a_value_the_criterion_cannot_hold_is_refused_and_nothing_is_written(world):
     record, options, criteria = _worked(world)
-    rule = world.criterion(record, "Certified", kind="mandatory")
+    rule = world.criterion(record, "Certified", criterion_type="pass_fail")
     north = options["North"]
     before = world.read(record, "/scores")["values"]
     for cells in ({(north, criteria["Cost"]): 6}, {(north, criteria["Cost"]): 0}, {(north, criteria["Cost"]): "pass"}, {(north, rule): 3}):
@@ -230,9 +230,9 @@ def test_a_scale_that_would_strand_a_score_is_refused_with_the_cells_named(world
     assert world.get(record)["scale_max"] == 10
 
 
-def test_a_new_kind_or_method_needs_consent_to_delete_the_scores(world):
+def test_a_new_type_or_method_needs_consent_to_delete_the_scores(world):
     record, _, criteria = _worked(world)
-    body = {"label": "Cost", "kind": "mandatory"}
+    body = {"label": "Cost", **RULE}
     refused = world.call("PUT", record, f"/criteria/{criteria['Cost']}", body)
     assert refused.status_code == 409 and refused.json()["detail"]["confirm_with"] == "discard_scores"
     world.ok(world.call("PUT", record, f"/criteria/{criteria['Cost']}", {**body, "discard_scores": True}))
@@ -274,7 +274,7 @@ def test_parts_are_reordered_and_removed_with_what_they_hold(world):
     world.ok(world.call("DELETE", record, f"/criteria/{criteria['Cost']}"))
     world.ok(world.call("DELETE", record, f"/options/{options['South']}"))
     grid = world.read(record, "/scores")
-    assert grid["values"] == [[5.0, 4.0], [3.0, 4.0]] and len(grid["criterion_ids"]) == 2
+    assert grid["values"] == [[5.0, 4.0], [3.0, 4.0]] and len(grid["criteria"]) == 2
 
 
 # --- ceilings ---------------------------------------------------------------------------------------------------------
@@ -308,7 +308,7 @@ def test_options_compared_in_pairs_have_their_own_ceiling(world, monkeypatch):
         world.option(record, name)
     look = world.criterion(record, "Look", score_method="pairwise")
     assert world.call("POST", record, "/options", {"label": "C"}).status_code == 422
-    world.ok(world.call("PUT", record, f"/criteria/{look}", {"label": "Look", "kind": "weighted", "score_method": "scale"}))
+    world.ok(world.call("PUT", record, f"/criteria/{look}", {"label": "Look", **SCALE, "score_method": "scale"}))
     world.option(record, "C")
     assert world.call("POST", record, "/criteria", {"label": "Feel", "score_method": "pairwise"}).status_code == 422
 
@@ -326,7 +326,7 @@ def test_every_write_is_refused_once_the_comparison_is_concluded(world):
     cost = criteria["Cost"]
     writes: list[tuple[str, str, Any]] = [
         ("PUT", "/scoring", {"row_version": version, "scale_min": 1, "scale_max": 9, "weighting_method": "direct"}),
-        ("POST", "/criteria", {"label": "New"}), ("PUT", f"/criteria/{cost}", {"label": "New", "kind": "weighted"}),
+        ("POST", "/criteria", {"label": "New"}), ("PUT", f"/criteria/{cost}", {"label": "New", **SCALE}),
         ("DELETE", f"/criteria/{cost}", None), ("PUT", "/criteria/order", {"row_version": version, "ids": [*criteria.values(), look]}),
         ("PUT", "/weights", {"row_version": version, "weights": [{"criterion_id": cost, "weight": 9}]}),
         ("PUT", "/weight-judgements", {"judgements": []}), ("POST", "/options", {"label": "New"}),
@@ -395,7 +395,7 @@ def test_audit_events_hold_labels_and_values_and_never_a_rationale(world):
     record, options, criteria = _worked(world)
     secret = "The supplier is in dispute"
     world.ok(world.score(record, {(options["North"], criteria["Cost"]): 2}, rationale=secret))
-    world.ok(world.call("PUT", record, f"/criteria/{criteria['Cost']}", {"label": "Cost", "kind": "weighted", "description": secret}))
+    world.ok(world.call("PUT", record, f"/criteria/{criteria['Cost']}", {"label": "Cost", **SCALE, "description": secret}))
     world.ok(world.call("PUT", record, f"/options/{options['North']}", {"label": "North", "description": secret}))
     events = world.events(record)
     assert secret not in str([e.detail for e in events])
@@ -410,7 +410,7 @@ def test_withheld_scores_give_no_result_and_accept_no_agreed_score(world):
         db.get_one(OptionsComparison, uuid.UUID(record)).scoring_mode = ScoringMode.INDEPENDENT
         db.commit()
     ranking, grid, page = (world.read(record, p) for p in ("/ranking", "/scores", "/options"))
-    assert ranking["scores_withheld"] and ranking["options"] == [] and grid["values"] == []
+    assert ranking["scores_withheld"] and ranking["options"] == [] and {value for row in grid["values"] for value in row} == {None}
     assert all(o["cells"] == [] and o["result"] is None for o in page["items"])
     assert world.score(record, {(options["North"], criteria["Cost"]): 1}).status_code == 409
     refused = world.scoring(record, scale_max=4)
@@ -427,7 +427,7 @@ def _fill(record: str, options: int, criteria: int) -> list[float]:
         wanted = [
             ComparisonCriterion(
                 id=uuid.uuid4(), comparison_id=comparison_id, label=f"C{n}", position=n, weight=Decimal(n + 1),
-                kind=CriterionKind.WEIGHTED, score_method=ScoreMethod.SCALE,
+                score_method=ScoreMethod.SCALE,
             )
             for n in range(criteria)
         ]

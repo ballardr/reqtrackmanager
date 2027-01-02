@@ -96,21 +96,39 @@ def editing(work: parts.Work = Depends(locked)) -> parts.Work:
 
 
 def confirming(work: parts.Work = Depends(locked)) -> parts.Work:
-    """As `agreeing`, for a request that changes no content and so is allowed after the comparison is concluded."""
-    if work.comparison.scoring_mode is ScoringMode.INDEPENDENT:
-        service.require_moderate(work.db, work.actor, work.project, work.comparison)
-    else:
-        service.require_edit(work.db, work.actor, work.project, work.comparison)
+    """A request of whoever may edit the comparison, or moderate one that is scored independently. What is asked for decides which of
+    the two it takes (`scoring.require_rights`). It is allowed after the comparison is concluded, for a request that changes no
+    content.
+
+    Raises:
+        HTTPException: 404 or 403.
+    """
+    if not service.may_edit(work.db, work.actor, work.project, work.comparison):
+        if work.comparison.scoring_mode is ScoringMode.INDEPENDENT:
+            service.require_moderate(work.db, work.actor, work.project, work.comparison)
+        else:
+            service.require_edit(work.db, work.actor, work.project, work.comparison)
     return work
 
 
-def agreeing(work: parts.Work = Depends(confirming)) -> parts.Work:
-    """A change of agreed scores: by whoever may edit the comparison, or may moderate one that is scored independently.
+def giving(work: parts.Work = Depends(confirming)) -> parts.Work:
+    """As `confirming`, for a change of content.
 
     Raises:
         HTTPException: 404, 403 or 409 as `editing`.
     """
     edits.require_unlocked(work.comparison)
+    return work
+
+
+def agreeing(work: parts.Work = Depends(giving)) -> parts.Work:
+    """A change of agreed answers about the options: by whoever may edit the comparison, or may moderate one that is scored independently.
+
+    Raises:
+        HTTPException: 404, 403 or 409 as `editing`.
+    """
+    if work.comparison.scoring_mode is ScoringMode.INDEPENDENT:
+        service.require_moderate(work.db, work.actor, work.project, work.comparison)
     return work
 
 
@@ -147,7 +165,7 @@ def apply_template(payload: ComparisonMove, work: parts.Work = Depends(editing))
 def list_criteria(
     project_id: UUID, comparison_id: UUID, current_user: User = Depends(require_view), db: Session = Depends(get_db),
 ):
-    """The evaluation criteria in order, with each weight as a percentage of the total and the records it comes from."""
+    """The evaluation criteria in order, with what each holds, its weight as a percentage of the total and the records it comes from."""
     comparison = edits.comparison_or_404(db, project_id, comparison_id)
     project = project_or_404(db, project_id)
     return reading.criteria_out(db, project, comparison, Names(db, project, current_user.id))
@@ -170,7 +188,7 @@ def order_criteria(payload: PartOrder, work: parts.Work = Depends(editing)):
 
 @router.put(_CRITERION, response_model=PartsChanged)
 def update_criterion(criterion_id: UUID, payload: CriterionUpdate, work: parts.Work = Depends(editing)):
-    """Edits a criterion. 409 when a new kind or scoring method cannot keep its scores and `discard_scores` is not set."""
+    """Edits a criterion. 409 when a new type or scoring method cannot keep its values and `discard_scores` is not set."""
     parts.update_criterion(work, parts.criterion_or_404(work.db, work.comparison.id, criterion_id), payload)
     return changed(work)
 
@@ -306,10 +324,11 @@ def get_scores(project_id: UUID, comparison_id: UUID, _: User = Depends(require_
 
 
 @router.put("/scores", response_model=PartsChanged)
-def update_scores(payload: ScoresUpdate, work: parts.Work = Depends(agreeing)):
-    """Writes the agreed scores of up to 1,000 cells. Every other cell, and every field left out, is kept. Where evaluators
+def update_scores(payload: ScoresUpdate, work: parts.Work = Depends(giving)):
+    """Writes the agreed values of up to 1,000 cells. Every other cell, and every field left out, is kept. Where evaluators
     scored independently it needs the right to moderate, their scores to be open, and a rationale where they differ by the
-    spread threshold or the score is outside their range."""
+    spread threshold or the score is outside their range. A text or number that is entered once needs the right to edit, at any
+    time."""
     scoring.write_scores(work, payload.scores)
     return changed(work)
 

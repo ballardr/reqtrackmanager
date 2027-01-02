@@ -46,7 +46,7 @@ async function openComparison(page: Page, setup: Setup, title: string, scoring: 
 async function addCriteria(page: Page, setup: Setup, comparisonId: string, labels: string[]): Promise<string[]> {
   const ids: string[] = [];
   for (const label of labels) {
-    ids.push((await send<{ criterion_id: string }>(page, setup, "POST", `/comparisons/${comparisonId}/criteria`, { label, kind: "weighted" })).criterion_id);
+    ids.push((await send<{ criterion_id: string }>(page, setup, "POST", `/comparisons/${comparisonId}/criteria`, { label })).criterion_id);
   }
   return ids;
 }
@@ -58,7 +58,7 @@ const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: t
 async function score(page: Page, cells: [string, string, number][]): Promise<void> {
   for (const [option, criterion, value] of cells) await page.getByRole("spinbutton", { name: `Score of ${option} under ${criterion}` }).fill(String(value));
   await page.getByRole("button", { name: `Save ${cells.length} changes` }).click();
-  await expect(page.getByText(`${cells.length} scores saved.`)).toBeVisible();
+  await expect(page.getByText(`${cells.length} values saved.`)).toBeVisible();
 }
 
 /** The rows of a result table, without its heading. */
@@ -104,11 +104,11 @@ test.describe("Decisions: the matrix of an options comparison", () => {
     });
 
     await test.step("criteria are added, one of them mandatory", async () => {
-      for (const [name, kind] of [["Keeps data on site", "mandatory"], ["Fit", "weighted"], ["Cost", "weighted"]]) {
+      for (const [name, type] of [["Keeps data on site", "pass_fail"], ["Fit", "scale"], ["Cost", "scale"]]) {
         await page.getByRole("button", { name: "Add criterion…" }).click();
         const dialog = page.getByRole("dialog", { name: "New evaluation criterion" });
         await dialog.getByRole("textbox", { name: "Name" }).fill(name);
-        await dialog.getByRole("combobox", { name: "Kind" }).selectOption(kind);
+        await dialog.getByRole("combobox", { name: "Type" }).selectOption(type);
         await dialog.getByRole("button", { name: "Save", exact: true }).click();
         await expect(dialog).toHaveCount(0);
       }
@@ -128,7 +128,7 @@ test.describe("Decisions: the matrix of an options comparison", () => {
       }
       await expect(page.getByText("Trial result (not saved)")).toBeVisible();
       await page.getByRole("button", { name: "Save 9 changes" }).click();
-      await expect(page.getByText("9 scores saved.")).toBeVisible();
+      await expect(page.getByText("9 values saved.")).toBeVisible();
       await expect(matrix(page).getByRole("columnheader").nth(3)).toContainText("Ruled out");
     });
 
@@ -137,7 +137,7 @@ test.describe("Decisions: the matrix of an options comparison", () => {
       const dialog = page.getByRole("dialog", { name: "Product Q: Fit" });
       await dialog.getByRole("textbox", { name: "Rationale" }).fill("It covers every need.");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.getByText("Score saved.")).toBeVisible();
+      await expect(page.getByText("Value saved.")).toBeVisible();
     });
 
     await test.step("the criteria are weighted by their order, and a trial change is discarded", async () => {
@@ -187,6 +187,66 @@ test.describe("Decisions: the matrix of an options comparison", () => {
       await decision.getByRole("button", { name: "Create Decision" }).click();
       await expect(decision).toHaveCount(0);
       await expect(page.getByRole("link", { name: /DEC-001/ }).first()).toBeVisible();
+    });
+  });
+
+  test("a comparison uses every type of criterion, and a score below the minimum rules an option out", async ({ page }) => {
+    const setup = await setUpOrg(page, "CmpTypes", false, "Decision Management");
+    const comparisonId = await openComparison(page, setup, "Which hall?");
+    for (const label of ["Hall North", "Hall South"]) await send(page, setup, "POST", `/comparisons/${comparisonId}/options`, { label });
+    await page.reload();
+
+    await test.step("a criterion of each type is added with its settings", async () => {
+      for (const [name, type] of [["Access", "scale"], ["Insured", "pass_fail"], ["Restrictions", "text"], ["Rent", "number"]]) {
+        await page.getByRole("button", { name: "Add criterion…" }).click();
+        const dialog = page.getByRole("dialog", { name: "New evaluation criterion" });
+        await dialog.getByRole("textbox", { name: "Name" }).fill(name);
+        await dialog.getByRole("combobox", { name: "Type" }).selectOption(type);
+        if (type === "scale") {
+          await dialog.getByRole("checkbox", { name: "Every option has to meet it" }).check();
+          await expect(dialog.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+          await dialog.getByRole("spinbutton", { name: /^Minimum score/ }).fill("3");
+        }
+        if (type === "number") await dialog.getByRole("textbox", { name: "Unit" }).fill("EUR per day");
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+      }
+      await expect(matrix(page).getByText("At least 3 · 100% of the weight")).toBeVisible();
+      await expect(matrix(page).getByText("EUR per day")).toBeVisible();
+    });
+
+    await test.step("each value is given in its own way", async () => {
+      for (const [option, access] of [["Hall North", "4"], ["Hall South", "2"]]) {
+        await page.getByRole("spinbutton", { name: `Score of ${option} under Access` }).fill(access);
+        await page.getByRole("combobox", { name: `Result of ${option} under Insured` }).selectOption("pass");
+      }
+      await page.getByRole("spinbutton", { name: "Number of Hall North under Rent" }).fill("1250.5");
+      await page.getByRole("button", { name: "Save 5 changes" }).click();
+      await expect(page.getByText("5 values saved.")).toBeVisible();
+      await page.getByRole("button", { name: "Details of Hall North under Restrictions" }).click();
+      const dialog = page.getByRole("dialog", { name: "Hall North: Restrictions" });
+      await dialog.getByRole("textbox", { name: "Text" }).fill("No music after **22:00**.");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(matrix(page).getByText("No music after 22:00.")).toBeVisible();
+    });
+
+    await test.step("the minimum rules an option out, and the facts change no total", async () => {
+      await expect(matrix(page).getByRole("columnheader", { name: /Hall South/ })).toContainText("Ruled out");
+      await tab(page, "Result");
+      await expect(ranks(page, "Options by rank").nth(1)).toContainText("Hall North");
+      await expect(ranks(page, "Options by rank").nth(2)).toContainText('Does not meet "Access"');
+    });
+
+    await test.step("a new type asks before the values it cannot hold are deleted", async () => {
+      await tab(page, "Matrix");
+      await matrix(page).getByRole("button", { name: "Rent", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Edit Rent" });
+      await dialog.getByRole("combobox", { name: "Type" }).selectOption("text");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: "Delete values and save" }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.getByRole("spinbutton", { name: /under Rent/ })).toHaveCount(0);
     });
   });
 
@@ -270,7 +330,7 @@ test.describe("Decisions: the matrix of an options comparison", () => {
     await expect(fields).toHaveCount(4);
     for (const [index, value] of ["2", "5", "4", "3"].entries()) await fields.nth(index).fill(value);
     await page.getByRole("button", { name: "Save 4 changes" }).click();
-    await expect(page.getByText("4 scores saved.")).toBeVisible();
+    await expect(page.getByText("4 values saved.")).toBeVisible();
 
     await tab(page, "Result");
     await page.getByRole("button", { name: "Recommend options…" }).click();
@@ -351,8 +411,8 @@ test.describe("Decisions: the matrix of an options comparison", () => {
       await expect(ranks(page, "Options by rank").nth(1)).toContainText("Tender A");
       await expect(ranks(page, "Options by rank").nth(2)).toContainText("Tender B");
     });
-    const grid = await send<{ values: (number | null)[][]; criterion_ids: string[] }>(page, setup, "GET", `/comparisons/${comparisonId}/scores`);
-    expect(grid.criterion_ids).toEqual([criterionId]);
+    const grid = await send<{ values: (number | null)[][]; criteria: { id: string }[] }>(page, setup, "GET", `/comparisons/${comparisonId}/scores`);
+    expect(grid.criteria.map((c) => c.id)).toEqual([criterionId]);
     expect(grid.values).toEqual([[4], [3]]);
   });
 });

@@ -1,23 +1,34 @@
 /**
  * Module: utils/assessment
  *
- * The result of a structured assessment in the browser: items scored against mandatory and weighted criteria, their totals,
- * states and ranks, and how far each weight can move before the result changes. A person therefore sees the effect of a score or
+ * The result of a structured assessment in the browser: items assessed under criteria of several types, their totals, states and
+ * ranks, and how far each weight can move before the result changes. A person therefore sees the effect of a score or
  * a weight before it is stored. The server calculates the stored result itself.
  *
  * Design: mirrors `backend/app/services/assessment.py` and `backend/app/services/sensitivity.py`, which explain every rule;
  * change them together. `assessmentCases.json` holds the cases both are tested against. It has no dependencies.
  */
 
+export type AssessmentCriterionType = "scale" | "pass_fail" | "text" | "number";
+
 export interface AssessmentCriterion {
   key: string;
-  kind: "mandatory" | "weighted";
-  /** Read for a weighted criterion only. */
-  weight: number;
+  type: AssessmentCriterionType;
+  /** Null for a criterion that adds nothing to the total. */
+  weight: number | null;
+  /** Whether an item has to meet it. */
+  isMandatory: boolean;
+  /** The lowest score that meets a mandatory criterion of the type `scale`. */
+  minimum: number | null;
 }
 
-/** A score, the result of a mandatory criterion, or null for no value. */
+/** A score, a number, the key of a result, a text, or null for no value. */
 export type AssessmentValue = number | string | null;
+
+export interface AssessmentScale {
+  min: number;
+  max: number;
+}
 
 export type AssessmentState = "ranked" | "incomplete" | "ruled_out" | "passed";
 
@@ -26,9 +37,9 @@ export interface AssessmentItemResult {
   state: AssessmentState;
   total: number | null;
   rank: number | null;
-  /** The criteria with no value, in the criteria's order. */
+  /** The criteria that need a value and have none, in the criteria's order. */
   missing: string[];
-  /** The mandatory criteria that failed, in the criteria's order. */
+  /** The mandatory criteria the item does not meet, in the criteria's order. */
   failed: string[];
 }
 
@@ -102,38 +113,58 @@ export function rankOrderWeights(ranks: Record<string, number>): Record<string, 
   return weights;
 }
 
+/** What a value adds to a total before its weight: the score, or an end of the scale for a pass or fail; null for no value. */
+export function countedScore(type: AssessmentCriterionType, value: AssessmentValue, scale: AssessmentScale): number | null {
+  if (type === "pass_fail") return value === "pass" ? scale.max : value === "fail" ? scale.min : null;
+  return typeof value === "number" ? value : null;
+}
+
+/** Whether a value is there. "Not assessed" is none. */
+const isGiven = (type: AssessmentCriterionType, value: AssessmentValue) => (
+  type === "pass_fail" ? value === "pass" || value === "fail" : value !== null && value !== ""
+);
+
+/** Whether a value rules its item out. */
+function isFailed({ type, isMandatory, minimum }: AssessmentCriterion, value: AssessmentValue): boolean {
+  if (!isMandatory) return false;
+  if (type === "scale") return typeof value === "number" && minimum !== null && round(value, 3) < minimum;
+  return type === "pass_fail" && value === "fail";
+}
+
 /**
  * Totals, states and ranks of the items.
  *
  * @param items The items.
  * @param criteria The criteria, in display order.
  * @param value The value of an item under a criterion.
+ * @param scale The lowest and highest score.
  * @returns One result per item, in the order of `items`. Equal totals share a rank and the next one is skipped.
  * @throws Error when the weights cannot be used (`weightShares`).
  */
 export function rankItems(
   items: readonly string[], criteria: readonly AssessmentCriterion[], value: (item: string, criterion: string) => AssessmentValue,
+  scale: AssessmentScale,
 ): AssessmentItemResult[] {
-  const weighted = criteria.filter((c) => c.kind === "weighted");
-  const shares = weightShares(Object.fromEntries(weighted.map((c) => [c.key, c.weight])));
+  const shares = weightShares(Object.fromEntries(criteria.flatMap((c) => (c.weight === null ? [] : [[c.key, c.weight]]))));
+  const isWeighted = Object.keys(shares).length > 0;
+  const needed = criteria.filter((c) => c.isMandatory || c.weight !== null);
   const results = items.map((item): AssessmentItemResult => {
     const failed: string[] = [];
     const missing: string[] = [];
     let total = 0;
-    let complete = true;
-    for (const { key, kind } of criteria) {
+    let complete = isWeighted;
+    for (const criterion of needed) {
+      const { key, type, weight } = criterion;
       const held = value(item, key);
-      if (kind === "mandatory") {
-        if (held === "fail") failed.push(key);
-        else if (held !== "pass") missing.push(key);
-      } else if (typeof held === "number") total += (shares[key] * held) / 100;
-      else {
-        missing.push(key);
-        complete = false;
-      }
+      if (isFailed(criterion, held)) failed.push(key);
+      if (!isGiven(type, held)) missing.push(key);
+      if (weight === null) continue;
+      const score = countedScore(type, held, scale);
+      if (score === null) complete = false;
+      else total += (shares[key] * score) / 100;
     }
-    const state = failed.length > 0 ? "ruled_out" : missing.length > 0 || criteria.length === 0 ? "incomplete" : weighted.length > 0 ? "ranked" : "passed";
-    return { key: item, state, total: weighted.length > 0 && complete ? round(total) : null, rank: null, missing, failed };
+    const state = failed.length > 0 ? "ruled_out" : missing.length > 0 || needed.length === 0 ? "incomplete" : isWeighted ? "ranked" : "passed";
+    return { key: item, state, total: complete ? round(total) : null, rank: null, missing, failed };
   });
   const places = new Map<number, number>();
   results.flatMap((r) => (r.state === "ranked" && r.total !== null ? [r.total] : [])).sort((a, b) => b - a)

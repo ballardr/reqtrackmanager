@@ -36,7 +36,7 @@ export const AgreesAScoreTheEvaluatorsDifferOn: Story = {
     await expect(rows[1]).toHaveTextContent("To discuss");
     await userEvent.click(within(rows[1]).getByRole("button", { name: /Managed queue/ }));
     const dialog = within(await screen.findByRole("dialog", { name: "Managed queue: Fit with the need" }));
-    await expect(dialog.getByRole("table", { name: "Scores of the evaluators" })).toHaveTextContent("Platform Architecture");
+    await expect(dialog.getByRole("table", { name: "Values of the evaluators" })).toHaveTextContent("Platform Architecture");
     const score = dialog.getByRole("spinbutton");
     await expect(score).toHaveValue(null);
     await userEvent.type(score, "3");
@@ -58,6 +58,35 @@ export const OffersTheMean: Story = {
     const dialog = within(await screen.findByRole("dialog"));
     await expect(dialog.getByRole("spinbutton")).toHaveValue(4);
     await expect(dialog.getByRole("button", { name: "Agree" })).toBeEnabled();
+  },
+};
+
+/** A text has no common value to offer: the panel writes the agreed one from those the evaluators gave. */
+export const AgreesAText: Story = {
+  beforeEach: () => {
+    const [value] = buildModerationCell().values;
+    mockComparisonReads({
+      moderation: buildModeration({
+        total_count: 1,
+        items: [buildModerationCell({
+          criterion_label: "Known limits", criterion_type: "text", lowest: null, highest: null, mean: null, spread: null, is_marked: false, needs_agreement: false,
+          values: [{ ...value, score: null, text_value: "**256 KB** in one message." }],
+        })],
+      }),
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const row = within(await within(canvasElement).findByRole("table", { name: "Scores to agree" })).getAllByRole("row")[1];
+    await expect(row).toHaveTextContent("256 KB in one message.");
+    await expect(row).toHaveTextContent("Not needed");
+    await userEvent.click(within(row).getByRole("button", { name: /Managed queue/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Managed queue: Known limits" }));
+    await expect(dialog.getByRole("button", { name: "Agree" })).toBeDisabled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Agreed text" }), "At most 256 KB.");
+    await userEvent.click(dialog.getByRole("button", { name: "Agree" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${OWN}/scores`, {
+      scores: [{ option_id: "option-1", criterion_id: "criterion-1", text_value: "At most 256 KB.", rationale: null }],
+    }));
   },
 };
 

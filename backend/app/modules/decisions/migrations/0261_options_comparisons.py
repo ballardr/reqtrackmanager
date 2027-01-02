@@ -150,7 +150,12 @@ _STATEMENTS = (
         updated_at TIMESTAMPTZ NOT NULL,
         label VARCHAR(300) NOT NULL,
         description TEXT,
-        kind VARCHAR(20) NOT NULL,
+        criterion_type VARCHAR(20) NOT NULL,
+        is_mandatory BOOLEAN NOT NULL,
+        minimum_score NUMERIC(8, 3),
+        is_weighted BOOLEAN NOT NULL,
+        given_by_evaluators BOOLEAN NOT NULL,
+        unit VARCHAR(40),
         score_method VARCHAR(20) NOT NULL,
         weight NUMERIC(12, 6) NOT NULL,
         importance_rank INTEGER,
@@ -164,7 +169,10 @@ _STATEMENTS = (
         confirmed_at TIMESTAMPTZ,
         importance_rationale TEXT,
         PRIMARY KEY (id),
-        CONSTRAINT ck_comparison_criteria_weight CHECK (weight >= 0),
+        CONSTRAINT ck_comparison_criteria_settings CHECK (
+            weight >= 0 AND (NOT is_weighted OR criterion_type IN ('scale', 'pass_fail'))
+            AND (minimum_score IS NOT NULL) = (is_mandatory AND criterion_type = 'scale')
+        ),
         FOREIGN KEY (comparison_id) REFERENCES options_comparisons (id) ON DELETE CASCADE,
         FOREIGN KEY (recorded_by_id) REFERENCES users (id),
         FOREIGN KEY (confirmed_by_id) REFERENCES users (id)
@@ -283,6 +291,8 @@ _STATEMENTS = (
         updated_at TIMESTAMPTZ NOT NULL,
         score NUMERIC(8, 3),
         result VARCHAR(20),
+        text_value TEXT,
+        number_value NUMERIC(18, 6),
         rationale TEXT,
         needs_reassessment_since TIMESTAMPTZ,
         basis VARCHAR(20) NOT NULL,
@@ -292,7 +302,7 @@ _STATEMENTS = (
         confirmed_at TIMESTAMPTZ,
         PRIMARY KEY (id),
         CONSTRAINT uq_comparison_scores_cell UNIQUE NULLS NOT DISTINCT (option_id, criterion_id, evaluator_id),
-        CONSTRAINT ck_comparison_scores_one_value CHECK (score IS NULL OR result IS NULL),
+        CONSTRAINT ck_comparison_scores_one_value CHECK (num_nonnulls(score, result, text_value, number_value) <= 1),
         FOREIGN KEY (option_id) REFERENCES comparison_options (id) ON DELETE CASCADE,
         FOREIGN KEY (criterion_id) REFERENCES comparison_criteria (id) ON DELETE CASCADE,
         FOREIGN KEY (evaluator_id) REFERENCES comparison_evaluators (id) ON DELETE CASCADE,
@@ -423,11 +433,13 @@ _TABLES = (
 )
 
 
-def _criterion(label: str, description: str, lowest: str | None = None, highest: str | None = None, kind: str = "weighted") -> dict:
-    """A template's criterion as the column stores it, scored on the scale and without a weight of its own."""
+def _criterion(label: str, description: str, lowest: str | None = None, highest: str | None = None, *, must_pass: bool = False) -> dict:
+    """A template's criterion as the column stores it: scored on the scale, with a weight still to be given, or with `must_pass` a
+    mandatory Pass or Fail."""
     return {
-        "label": label, "description": description, "kind": kind, "score_method": "scale", "weight": None, "importance_rank": None,
-        "lowest_meaning": lowest, "highest_meaning": highest,
+        "label": label, "description": description, "criterion_type": "pass_fail" if must_pass else "scale", "is_mandatory": must_pass,
+        "minimum_score": None, "is_weighted": not must_pass, "given_by_evaluators": False, "unit": None, "score_method": "scale",
+        "weight": None, "importance_rank": None, "lowest_meaning": lowest, "highest_meaning": highest,
     }
 
 
@@ -489,7 +501,7 @@ _DEFAULT_TYPES: dict[str, dict] = {
             _criterion(
                 "Compliance with the mandatory conditions",
                 "Whether the tender meets every condition stated as mandatory in the request for tender.",
-                kind="mandatory",
+                must_pass=True,
             ),
             _criterion(
                 "Value for money",

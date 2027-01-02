@@ -29960,3 +29960,34 @@ Strategies, Guiding Principles, Pain Points, Open Questions, Risks, Personas, St
 **Open.** The boxes, outline and selection titles of a diagram show element codes without the project code. The browser is not told who owns an element there, and a box's caption sets its size, which the server's drawing has to match, so it is a change of its own.
 
 **Access review.** Identified: a right stated more widely than the route's check shows a control that is refused, and one stated more narrowly hides a control from a person who may use it; the organisation route could tell a person about a record of another organisation; the confidential access read could reveal that a file exists. Verified: each type's test compares every stated right with the response of the operations it stands for, for a holder, an owner and a plain member; both rights routes answer 404 for a record the caller may not open; the confidential access read leaves out a file the caller cannot open and does not say which. Nothing was authorised, widened or narrowed: every route keeps its own check, and no permission, role or audit event changed.
+
+## Options comparison: criterion types (2027-01-02)
+
+An evaluation criterion has a type, which decides what a cell holds. Whether it is mandatory and whether it adds to the total are settings of it. They replace one field that made a criterion either mandatory or weighted.
+
+| Type | A cell holds | Adds to the total | Mandatory means |
+| --- | --- | --- | --- |
+| Scale | A score, entered or from pairs | If weighted | At least the minimum score, or the option is ruled out |
+| Pass or Fail | Pass or Fail | If weighted: the highest or the lowest score | Fail rules the option out |
+| Text | Markdown | Never | It is filled in, or the option is incomplete |
+| Number | A figure with a unit | Never | It is filled in, or the option is incomplete |
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| A criterion has a type, and mandatory is a setting of any criterion | "At least 3 of 5, and better is worth more" needed two criteria for one subject | User |
+| A Scale compared in pairs may have a minimum; its help says the scores are relative | A team may want it, and the limit is explained where it is set | User |
+| Who gives a Text or Number is set for each criterion: entered once (default), or by each evaluator | It is a fact in one comparison and an opinion in another | User for Text; Agent for Number, for the same reason |
+| The Number type is added now, for information only | Prices and durations had no place in the matrix | User |
+| A value entered once is never sealed and needs the right to edit, not the right to moderate | It is no evaluator's judgement, and the work on it does not wait for the scoring | Agent |
+| A new criterion without a type takes it from its sources: an approved requirement or decision gives a mandatory Pass or Fail | Keeps the earlier default for binding sources | Agent |
+| The minimum is compared with the score rounded to three places, half up, in the server and the browser | A mean of 2.9996 is shown as 3, so it has to meet a minimum of 3 | Agent |
+| A new type, or a new scoring method, deletes the values it cannot hold after a confirmation. A change of the mandatory setting, the minimum or the weight deletes nothing | Only the first leaves values without a meaning | Agent |
+| Evaluators' numbers are offered as the agreed value only when all are the same, and texts never | There is no mean of a text, and a mean price is nobody's figure | Agent |
+| The mandatory setting and the weight of a criterion share one record of whose judgement they are | They are proposed and confirmed together. Limit: confirming one confirms the other | Agent |
+| The database checks the weight and the minimum; the service checks the other combinations | They depend on the scoring mode, which another table holds | Agent |
+
+**Access review.** Identified: a Text or Number of an evaluator readable while the scores are sealed; a value entered once writable by a moderator without the right to edit. Verified by tests: while sealed, the options, scores, ranking, moderation and evaluator reads leave out an evaluator's score, text and number for the owner, the other evaluator and the moderator; a value entered once is refused to a moderator who may not edit, and to an evaluator as their own; a changed setting is audited with its old and new value, and no audit event holds a text or number. No permission or role changed.
+
+**Defect found and fixed.** A comparison with options and no criteria opened on the Result tab, where nothing can be added. It opens on the Matrix while it has no options or no criteria.
+
+**Database.** Migration `0261` is unreleased and was edited. A local database that has it must be reset.

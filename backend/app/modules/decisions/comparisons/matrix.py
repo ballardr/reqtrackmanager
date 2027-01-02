@@ -14,8 +14,11 @@ Responsibilities:
 Design decisions:
 - The number of statements depends on how the comparison is scored, never on how many options or criteria it has.
 - While evaluators' scores are withheld nothing is calculated, because a total or a missing cell would disclose them.
-- Once independent scores are open, a cell uses its agreed value, else the mean of its evaluators' scores or the mandatory result
-  they all gave. A withdrawn evaluator counts in neither. Until every cell is agreed the result is provisional.
+- A text or number that is entered once is a fact and no evaluator's judgement: it is read while the scores are sealed, needs no
+  agreement, and a proposed one counts as where scores are entered directly.
+- Once independent scores are open, a cell uses its agreed value, else the mean of its evaluators' scores, or the result or number
+  they all gave. Texts are never merged, so a text is missing until one is agreed. A withdrawn evaluator counts in
+  neither. Until every cell is agreed the result is provisional.
 - The database calculates the range and mean of a cell, because a matrix has one score per cell and evaluator.
 - A value an AI client proposed counts where scores are entered directly, and makes the result provisional. Where evaluators score,
   neither an evaluator's proposal nor a proposed agreed score counts until a person confirms it, because there is already a
@@ -40,11 +43,18 @@ from decimal import Decimal
 from functools import lru_cache
 from typing import Any, Literal
 
-from sqlalchemy import String, cast, exists, func, not_, or_, select
+from sqlalchemy import ColumnElement, String, and_, cast, exists, false, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models.assessment import CriterionKind, MandatoryResult, ScoreMethod, ScoringMode, WeightingMethod
+from app.models.assessment import (
+    JUDGED_TYPES,
+    AssessmentResult,
+    CriterionType,
+    ScoreMethod,
+    ScoringMode,
+    WeightingMethod,
+)
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
     ComparisonEvaluator,
@@ -60,6 +70,8 @@ from app.services.assessment import (
     CriterionInput,
     ItemResult,
     ScoreSummary,
+    counted_score,
+    has_value,
     is_provisional,
     pairwise_scores,
     rank_items,
@@ -129,7 +141,7 @@ class Weights:
     """The criteria weights as a result uses them.
 
     Attributes:
-        shares: Each weighted criterion's percentage of the total.
+        shares: The percentage of the total of each criterion with a weight.
         problem: Why they give no result yet, in words for a person; `None` when they do.
         unconnected: The weighted criteria the pairwise answers do not reach.
         proposed: How many of the values they come from an AI client proposed and nobody has confirmed.
@@ -144,7 +156,7 @@ class Weights:
 def importance_counts(comparison: OptionsComparison, criterion: ComparisonCriterion) -> bool:
     """Whether the result uses the importance stored on the criterion: that it is mandatory, or a weight that does not come from
     pairwise answers."""
-    return criterion.kind is CriterionKind.MANDATORY or comparison.weighting_method is not WeightingMethod.PAIRWISE
+    return criterion.is_mandatory or (criterion.is_weighted and comparison.weighting_method is not WeightingMethod.PAIRWISE)
 
 
 def importance_is_proposed(comparison: OptionsComparison, criterion: ComparisonCriterion) -> bool:
@@ -153,14 +165,14 @@ def importance_is_proposed(comparison: OptionsComparison, criterion: ComparisonC
 
 
 def weights_of(db: Session, comparison: OptionsComparison, criteria: Sequence[ComparisonCriterion]) -> Weights:
-    """The shares of the weighted criteria.
+    """The shares of the criteria that have a weight.
 
     Args:
         db: Active session (read only).
         comparison: The comparison.
         criteria: Its criteria.
     """
-    weighted = [c for c in criteria if c.kind is CriterionKind.WEIGHTED]
+    weighted = [c for c in criteria if c.is_weighted]
     proposed = sum(importance_is_proposed(comparison, c) for c in criteria)
     if comparison.weighting_method is WeightingMethod.PAIRWISE and weighted:
         keys = [str(c.id) for c in weighted]
@@ -226,23 +238,31 @@ class CellSummary:
     """The values the evaluators gave one cell, those withdrawn left out.
 
     Attributes:
-        scores: The range, mean and spread, for a weighted criterion.
-        results: How many gave each result, for a mandatory one.
+        scores: The range, mean and spread, for a Scale criterion.
+        results: How many gave each result, for a Pass or Fail one.
+        number: The number they all gave, for a Number criterion; `None` when they differ.
+        numbers_differ: Whether they gave different numbers.
+        texts: How many gave a text, for a Text criterion.
     """
 
     scores: ScoreSummary | None = None
-    results: dict[MandatoryResult, int] = field(default_factory=dict)
+    results: dict[AssessmentResult, int] = field(default_factory=dict)
+    number: Decimal | None = None
+    numbers_differ: bool = False
+    texts: int = 0
 
     @property
     def marked(self) -> bool:
-        """Whether the evaluators differ enough that the cell should be discussed."""
-        return self.scores.marked if self.scores is not None else len(self.results) > 1
+        """Whether the evaluators differ enough that the cell should be discussed. Two texts always differ, which says nothing."""
+        return self.scores.marked if self.scores is not None else len(self.results) > 1 or self.numbers_differ
 
     @property
     def offer(self) -> CellInput | None:
-        """The value used until one is agreed: the mean, or the mandatory result every evaluator gave."""
+        """The value used until one is agreed: the mean, or the result or number every evaluator gave."""
         if self.scores is not None:
             return CellInput(self.scores.mean)
+        if self.number is not None:
+            return CellInput(number=self.number)
         result = unanimous_result(self.results)
         return None if result is None else CellInput(result=result)
 
@@ -263,11 +283,12 @@ class Matrix:
 
     Attributes:
         options / criteria: In display order.
-        withheld: Whether the scores are sealed, in which case `cells` and `results` are empty.
+        withheld: Whether the scores are sealed, in which case `results` is empty and `cells` holds only values entered once.
         cells: The agreed or calculated value of each `(option, criterion)` that has one.
         agreed: The cells whose value is agreed.
         summaries: The evaluators' values of each cell, once independent scores are open.
         stage: `Stage`, or `None` while one score per cell is entered directly.
+        unagreed: How many cells of an open independent scoring still need an agreed value.
         proposed_cells: The cells whose value is, or rests on, a proposal nobody has confirmed.
         proposed_values: How many unconfirmed proposals the result rests on: scores, answers, weights, and that a criterion
             is mandatory.
@@ -286,13 +307,9 @@ class Matrix:
     agreed: frozenset[Cell] = frozenset()
     summaries: dict[Cell, CellSummary] = field(default_factory=dict)
     stage: Stage | None = None
+    unagreed: int = 0
     proposed_cells: frozenset[Cell] = frozenset()
     proposed_values: int = 0
-
-    @property
-    def unagreed(self) -> int:
-        """How many cells of an open independent scoring have no agreed value."""
-        return len(self.options) * len(self.criteria) - len(self.agreed) if self.stage in ("moderation", "agreed") else 0
 
     @property
     def is_provisional(self) -> bool:
@@ -324,15 +341,33 @@ def has_options(db: Session, comparison_id: uuid.UUID) -> bool:
     return bool(db.scalar(select(exists().where(ComparisonOption.comparison_id == comparison_id))))
 
 
+def given_by_evaluators(criterion: ComparisonCriterion) -> bool:
+    """Whether the evaluators of an independent scoring give the values under the criterion. A text or number is otherwise a fact
+    that whoever edits the comparison enters once."""
+    return criterion.criterion_type in JUDGED_TYPES or criterion.given_by_evaluators
+
+
+def judged_criteria(comparison_id: uuid.UUID) -> Any:
+    """The criteria whose values the evaluators of an independent scoring give (`given_by_evaluators`), as a subquery of ids."""
+    return select(ComparisonCriterion.id).where(
+        ComparisonCriterion.comparison_id == comparison_id,
+        or_(ComparisonCriterion.criterion_type.in_(JUDGED_TYPES), ComparisonCriterion.given_by_evaluators.is_(True)),
+    )
+
+
+def entered_once(table: Any, comparison: OptionsComparison) -> ColumnElement[bool]:
+    """The condition of the values that no evaluator gives: facts entered once."""
+    if table is not ComparisonScore:
+        return false()
+    return and_(table.evaluator_id.is_(None), table.criterion_id.not_in(judged_criteria(comparison.id)))
+
+
 def has_agreed_values(db: Session, comparison_id: uuid.UUID) -> bool:
-    """Whether an agreed score or answer about options exists. It says nothing about evaluators' scores, so it may be asked
-    while they are sealed."""
-    ids = select(ComparisonCriterion.id).where(ComparisonCriterion.comparison_id == comparison_id)
+    """Whether an agreed score or answer exists under a criterion that evaluators would score. It says nothing about evaluators'
+    scores, so it may be asked while they are sealed."""
+    ids = judged_criteria(comparison_id)
     return bool(db.scalar(select(or_(
-        exists().where(
-            ComparisonScore.criterion_id.in_(ids), ComparisonScore.evaluator_id.is_(None),
-            or_(ComparisonScore.score.is_not(None), ComparisonScore.result.is_not(None)),
-        ),
+        exists().where(ComparisonScore.criterion_id.in_(ids), ComparisonScore.evaluator_id.is_(None), has_value(ComparisonScore)),
         exists().where(ComparisonOptionJudgement.criterion_id.in_(ids), ComparisonOptionJudgement.evaluator_id.is_(None)),
     ))))
 
@@ -343,16 +378,19 @@ def is_withheld(comparison: OptionsComparison) -> bool:
 
 
 def agreed(table: Any, comparison: OptionsComparison) -> tuple[Any, Any]:
-    """The conditions every read of agreed scores or option judgements applies: the agreed set only, and nothing while the
-    scores are sealed."""
+    """The conditions every read of agreed scores or option judgements applies: the agreed set only, and while the scores are
+    sealed only the facts entered once."""
     return table.evaluator_id.is_(None), readable_scores(
         table.evaluator_id, sealed=is_withheld(comparison), own_evaluator_ids=(), reads_others=False,
+        entered_once=entered_once(table, comparison),
     )
 
 
 def counted(table: Any, comparison: OptionsComparison) -> tuple[Any, ...]:
-    """The conditions of the agreed values the result uses. Where evaluators score, a proposed agreed value is not agreed."""
-    people_only = [not_(unconfirmed(table))] if comparison.scoring_mode is ScoringMode.INDEPENDENT else []
+    """The conditions of the agreed values the result uses. Where evaluators score, a proposed agreed value is not agreed; a
+    proposed fact is used, and makes the result provisional."""
+    independent = comparison.scoring_mode is ScoringMode.INDEPENDENT
+    people_only = [or_(not_(unconfirmed(table)), entered_once(table, comparison))] if independent else []
     return *agreed(table, comparison), *people_only
 
 
@@ -404,23 +442,27 @@ def summaries(
         cells: `(options, criteria)` to read scores of; every cell when `None`.
     """
     table, threshold = ComparisonScore, comparison.spread_threshold
-    kinds = (MandatoryResult.PASS, MandatoryResult.FAIL, MandatoryResult.NOT_ASSESSED)
+    kinds = (AssessmentResult.PASS, AssessmentResult.FAIL, AssessmentResult.NOT_ASSESSED)
     found: dict[Cell, CellSummary] = {}
-    for option_id, criterion_id, lowest, highest, mean, *counts in db.execute(
+    for option_id, criterion_id, lowest, highest, mean, smallest, largest, texts, *counts in db.execute(
         # query-order-ok: a map
         select(
             cast(table.option_id, String), cast(table.criterion_id, String), func.min(table.score), func.max(table.score),
-            func.avg(table.score), *(func.count().filter(table.result == kind) for kind in kinds),
+            func.avg(table.score), func.min(table.number_value), func.max(table.number_value), func.count(table.text_value),
+            *(func.count().filter(table.result == kind) for kind in kinds),
         )
         .where(
-            *_open_to_calculation(table, comparison), or_(table.score.is_not(None), table.result.is_not(None)),
+            *_open_to_calculation(table, comparison), has_value(table),
             *([] if cells is None else [table.option_id.in_(cells[0]), table.criterion_id.in_(cells[1])]),
         )
         .group_by(table.option_id, table.criterion_id)
     ):
         found[(option_id, criterion_id)] = (
             CellSummary(score_summary(lowest, highest, mean, threshold=threshold)) if mean is not None
-            else CellSummary(results={kind: count for kind, count in zip(kinds, counts, strict=True) if count})
+            else CellSummary(
+                results={kind: count for kind, count in zip(kinds, counts, strict=True) if count},
+                number=smallest if smallest == largest else None, numbers_differ=smallest != largest, texts=texts,
+            )
         )
     derived: dict[Cell, list[Decimal]] = {}
     answers = _judgements(db, in_pairs, *_open_to_calculation(ComparisonOptionJudgement, comparison))
@@ -447,30 +489,33 @@ def load(db: Session, comparison: OptionsComparison) -> Matrix:
     ]
     criteria = criteria_of(db, comparison.id)
     weights = weights_of(db, comparison, criteria)
-    if is_withheld(comparison):
-        return Matrix(options, criteria, True, {}, weights, {}, {}, stage="scoring", proposed_values=weights.proposed)
-
+    withheld = is_withheld(comparison)
     in_pairs = [c.id for c in criteria if scored_in_pairs(c)]
     # Identifiers are read as text: a large matrix has tens of thousands of cells, and building a UUID for each costs more
     # than reading them.
     cells: dict[Cell, CellInput] = {}
     proposed: set[Cell] = set()
-    for option_id, key, score, result, is_proposed in db.execute(
+    for option_id, key, score, result, number, has_text, is_proposed in db.execute(
         # query-order-ok: a map
         select(
             cast(ComparisonScore.option_id, String), cast(ComparisonScore.criterion_id, String),
-            ComparisonScore.score, ComparisonScore.result, unconfirmed(ComparisonScore),
+            ComparisonScore.score, ComparisonScore.result, ComparisonScore.number_value, ComparisonScore.text_value.is_not(None),
+            unconfirmed(ComparisonScore),
         )
         .join(ComparisonCriterion, ComparisonCriterion.id == ComparisonScore.criterion_id)
         .where(
-            ComparisonCriterion.comparison_id == comparison.id,
-            or_(ComparisonScore.score.is_not(None), ComparisonScore.result.is_not(None)), *counted(ComparisonScore, comparison),
+            ComparisonCriterion.comparison_id == comparison.id, has_value(ComparisonScore), *counted(ComparisonScore, comparison),
         )
     ):
-        cells[option_id, key] = CellInput(score, result)
+        cells[option_id, key] = CellInput(score, result, number, has_text)
         if is_proposed:
             proposed.add((option_id, key))
     proposed_values = weights.proposed + len(proposed)
+    if withheld:
+        return Matrix(
+            options, criteria, True, cells, weights, {}, {}, stage="scoring", proposed_cells=frozenset(proposed),
+            proposed_values=proposed_values,
+        )
     keys = [str(option.id) for option in options]
     answers = option_judgements(db, comparison, in_pairs)
     for criterion_id in in_pairs:
@@ -485,26 +530,56 @@ def load(db: Session, comparison: OptionsComparison) -> Matrix:
     settled: frozenset[Cell] = frozenset()
     evaluated: dict[Cell, CellSummary] = {}
     stage: Stage | None = None
+    unagreed = 0
     if comparison.scoring_mode is ScoringMode.INDEPENDENT:
-        settled = frozenset(cells)
+        by_evaluators = {str(c.id): needs_value(c) for c in criteria if given_by_evaluators(c)}
+        settled = frozenset(cell for cell in cells if cell[1] in by_evaluators)
         evaluated = summaries(db, comparison, keys, in_pairs)
         for cell, summary in evaluated.items():
             if cell not in cells and summary.offer is not None:
                 cells[cell] = summary.offer
-        stage = "agreed" if len(settled) == len(options) * len(criteria) else "moderation"
+        # An optional text or number needs agreement only where an evaluator gave one.
+        needed = sum(by_evaluators.values())
+        unagreed = len(options) * needed - sum(by_evaluators[key] for _, key in settled)
+        unagreed += sum(not by_evaluators.get(cell[1], True) and cell not in settled for cell in evaluated)
+        stage = "moderation" if unagreed else "agreed"
     unconnected = {
         str(criterion_id): apart for criterion_id in in_pairs
         if (apart := [key for key in keys if (key, str(criterion_id)) not in cells])
     }
     return Matrix(
         options, criteria, False, cells, weights, unconnected, _results(comparison, keys, criteria, cells, weights),
-        settled, evaluated, stage, frozenset(proposed), proposed_values,
+        settled, evaluated, stage, unagreed, frozenset(proposed), proposed_values,
     )
 
 
 def scored_in_pairs(criterion: ComparisonCriterion) -> bool:
     """Whether the options are compared in pairs under the criterion."""
-    return criterion.kind is CriterionKind.WEIGHTED and criterion.score_method is ScoreMethod.PAIRWISE
+    return criterion.criterion_type is CriterionType.SCALE and criterion.score_method is ScoreMethod.PAIRWISE
+
+
+def needs_value(criterion: ComparisonCriterion) -> bool:
+    """Whether everybody who gives values under the criterion has to give one for each option: always for a judgement, and for a
+    text or number where the criterion is mandatory."""
+    return criterion.criterion_type in JUDGED_TYPES or criterion.is_mandatory
+
+
+def needs_agreement(grid: Matrix, cell: Cell, criterion: ComparisonCriterion) -> bool:
+    """Whether a cell of an open independent scoring still needs an agreed value."""
+    return given_by_evaluators(criterion) and cell not in grid.agreed and (needs_value(criterion) or cell in grid.summaries)
+
+
+def input_of(criterion: ComparisonCriterion, *, weight: Decimal | None = None) -> CriterionInput:
+    """A criterion as the calculation needs it.
+
+    Args:
+        criterion: The criterion.
+        weight: Takes the place of its stored weight, where it has one.
+    """
+    return CriterionInput(
+        str(criterion.id), criterion.criterion_type, (weight or criterion.weight) if criterion.is_weighted else None,
+        criterion.is_mandatory, criterion.minimum_score,
+    )
 
 
 def _results(
@@ -512,10 +587,8 @@ def _results(
     cells: dict[Cell, CellInput], weights: Weights,
 ) -> dict[str, ItemResult]:
     """Each option's result; without usable weights an option has a state and no total."""
-    inputs = [
-        CriterionInput(str(c.id), c.kind, c.weight if weights.problem is None else Decimal(1)) for c in criteria
-    ]
-    results = rank_items(keys, inputs, cells, scale_max=comparison.scale_max)
+    inputs = [input_of(c, weight=None if weights.problem is None else Decimal(1)) for c in criteria]
+    results = rank_items(keys, inputs, cells, scale_min=comparison.scale_min, scale_max=comparison.scale_max)
     if weights.problem is not None:
         results = [
             replace(r, state="incomplete" if r.state == "ranked" else r.state, total=None, rank=None) for r in results
@@ -531,12 +604,19 @@ class Sensitivities:
     recommended: list[CriterionSensitivity] | None
 
 
-def sensitivities(matrix: Matrix) -> Sensitivities:
+def sensitivities(comparison: OptionsComparison, matrix: Matrix) -> Sensitivities:
     """How far each weight can move before the result changes."""
     ranked = [option for option in matrix.ranked_order() if (r := matrix.results.get(str(option.id))) and r.state == "ranked"]
     shares = matrix.weights.shares
+    counting = [input_of(c) for c in matrix.criteria if str(c.id) in shares]
     scores = {
-        str(option.id): {key: float(matrix.cells[(str(option.id), key)].score or 0) for key in shares} for option in ranked
+        str(option.id): {
+            c.key: float(counted_score(
+                c, matrix.cells[(str(option.id), c.key)], scale_min=comparison.scale_min, scale_max=comparison.scale_max,
+            ) or 0)
+            for c in counting
+        }
+        for option in ranked
     }
     recommended = [str(option.id) for option in matrix.options if option.is_recommended]
     return Sensitivities(

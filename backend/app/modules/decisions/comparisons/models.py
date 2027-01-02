@@ -131,7 +131,7 @@ class OptionsComparison(UUIDPKMixin, TimestampMixin, AssessmentSettingsMixin, Ba
         scoring_opened_reason: Why they were opened before every evaluator had submitted.
         rescored_after_opening: Whether scoring was reopened after the scores had been read, so they are no longer
             independent.
-        weights_changed_at / weights_changed_by_id: The last change of a weight, kind, method or criterion made after a
+        weights_changed_at / weights_changed_by_id: The last change of a weight, type, mandatory setting, method or criterion made after a
             score existed (UTC).
         summary / recommendation: The conclusion, in Markdown.
         recommendation_reason: Why the recommended options are not the highest ranked, in Markdown.
@@ -250,8 +250,8 @@ class ComparisonOption(UUIDPKMixin, TimestampMixin, Base):
 
 
 class ComparisonCriterion(UUIDPKMixin, TimestampMixin, EvaluationCriterionMixin, CriterionImportanceMixin, Base):
-    """An evaluation criterion of one comparison. Where the weights come from pairwise answers, the basis of a weighted criterion
-    is that of the last weight given directly and no result uses it.
+    """An evaluation criterion of one comparison. Where the weights come from pairwise answers, the basis of a criterion
+    that is not mandatory is that of the last weight given directly and no result uses it.
 
     Attributes:
         comparison_id: The comparison.
@@ -260,7 +260,7 @@ class ComparisonCriterion(UUIDPKMixin, TimestampMixin, EvaluationCriterionMixin,
     __tablename__ = "comparison_criteria"
     __table_args__ = (
         Index("ix_comparison_criteria_comparison_id", "comparison_id", "position"),
-        criterion_constraint("ck_comparison_criteria_weight"),
+        criterion_constraint("ck_comparison_criteria_settings"),
     )
 
     comparison_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("options_comparisons.id", ondelete="CASCADE"))

@@ -1,7 +1,7 @@
 /**
  * Module: modules/decisions/comparisons/ResultTable
  *
- * The options in the order of a result, with what keeps an option without a rank in words: the criterion it fails, or those
+ * The options in the order of a result, with what keeps an option without a rank in words: the criterion it does not meet, or those
  * without a value. The stored result, a version's and a trial result that is not saved are drawn by it, so they read alike.
  *
  * Design decisions: a comparison can hold a thousand options, so the table shows a first part and offers the rest.
@@ -31,7 +31,7 @@ export interface ResultRow {
   state: OptionState;
   rank: number | null;
   total: number | string | null;
-  /** Names of the criteria without a value, and of the mandatory ones that failed. */
+  /** Names of the criteria without a value, and of the mandatory ones it does not meet. */
   missing: string[];
   failed: string[];
   /** The stored rank a trial result is compared with; left out for a stored result. */
@@ -47,7 +47,7 @@ function named(names: string[]): string {
 
 /** Why an option has no rank, or null for one that has. */
 function reasonOf({ failed, missing }: ResultRow): string | null {
-  if (failed.length > 0) return `Fails ${named(failed)}`;
+  if (failed.length > 0) return `Does not meet ${named(failed)}`;
   return missing.length > 0 ? `No value for ${named(missing)}` : null;
 }
 

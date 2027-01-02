@@ -8,7 +8,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 
 ## Status / Resume Here
 
-12 / 25 phases complete. Phase 12 is next. The phases with a "Review item" in section 4 come from the user's review of the built screens.
+13 / 25 phases complete. Phase 13 is next. The phases with a "Review item" in section 4 come from the user's review of the built screens.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -24,7 +24,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 | 9 | Frontend: list, record page, forms, types and settings | [x] Complete (2027-01-01) |
 | 10 | Frontend: matrix, weighting, judging, ranking, sensitivity, moderation; demo seed | [x] Complete (2027-01-01) |
 | 11 | Controls follow the reader's rights on the other 12 record types | [x] Complete (2027-01-02) |
-| 12 | Criterion types | [ ] |
+| 12 | Criterion types | [x] Complete (2027-01-02) |
 | 13 | Enforced criteria of a comparison type | [ ] |
 | 14 | Comparison rounds: rules and API | [ ] |
 | 15 | Bundle round trip, reports, notifications | [ ] |
@@ -62,7 +62,7 @@ flowchart LR
 ## 2. Challenges to the request (read first)
 
 - **Placement.** It is a second record type of the Decisions module and not a section of a Decision, because comparing usually starts before a Decision is written, and a comparison may be issued as a report in its own right. **Decided by: User.**
-- **A weighted total can hide a failed must-have.** Criteria are **mandatory** (pass or fail) or **weighted**, and a failed mandatory criterion rules the option out of the ranking visibly. **Decided by: User.**
+- **A weighted total can hide a failed must-have.** Any criterion can be **mandatory**, and an option that fails a mandatory Pass or Fail, or scores below the minimum of a mandatory Scale, is visibly ruled out of the ranking. **Decided by: User.**
 - **One criterion per requirement does not work.** Overlapping requirements count twice and the matrix becomes unreadable. One criterion cites as many records as it rests on. **Decided by: User.**
 - **Weights can be adjusted until a preferred option wins, and totals suggest a precision they do not have.** Weight changes after scoring starts are audited and shown, a missing score is "Incomplete" and never zero, and the screen states how far each weight must move before the first-ranked option changes. **Decided by: User.**
 - **A ranking can be mistaken for the decision.** It informs the recommendation and never sets it; the Decision makes the choice under its own gate. **Decided by: User.**
@@ -132,7 +132,7 @@ stateDiagram-v2
 flowchart LR
     EXT["Outside the product<br/>off-the-shelf product, tender,<br/>supplier, approach, ..."] -- "described on" --> OPT["Options"]
     REC["Any record (optional)<br/>requirement, Pain Point,<br/>element, Design, ..."] -. "is evaluated by" .-> OPT
-    SRC["Requirement, Decision,<br/>Risk, ..."] -. "is the source of" .-> CRI["Evaluation criteria<br/>mandatory or weighted"]
+    SRC["Requirement, Decision,<br/>Risk, ..."] -. "is the source of" .-> CRI["Evaluation criteria<br/>Scale, Pass or Fail, Text, Number"]
     OPT --> CELL["Score per option and criterion<br/>with rationale"]
     CRI --> CELL
     FND["Evidence<br/>investigation, Finding, ..."] -. "supports" .-> CELL
@@ -146,8 +146,8 @@ flowchart LR
 | Comparison settings | `scale_min`, `scale_max` (default 1 to 5), `weighting_method` (`direct` / `ranked` / `pairwise`), `scoring_mode` (`agreed` / `independent`). |
 | Option | `label`, `description` (Markdown), `position`. All optional: `supplier`, `external_reference` (a product, quotation or tender number), `url` (`http`/`https`, stored and never fetched by the server), files, and a record reference to any registered record type. |
 | Pairwise judgements | One per pair, for the criteria weights and for each criterion scored pairwise: the two items, the judgement, the person and UTC time. See section 3.4. |
-| Evaluation criterion | `score_method` (`scale` / `pairwise`), `label`, `description` (Markdown), `kind` (`mandatory` / `weighted`), `weight`, `position`, scoring guidance (what the lowest and highest scores mean), any number of source record references. |
-| Score | One per option and criterion: `score` (weighted) or `result` (`pass` / `fail` / `not_assessed`, mandatory), `rationale` (Markdown), scorer, UTC time, any number of linked records that support it (an investigation, a Finding, a test result). |
+| Evaluation criterion | `score_method` (`scale` / `pairwise`), `label`, `description` (Markdown), `criterion_type` (`scale` / `pass_fail` / `text` / `number`), `is_mandatory`, `minimum_score` (a mandatory Scale), `is_weighted` (Scale, Pass or Fail), `given_by_evaluators` (Text, Number), `unit` (Number), `weight`, `position`, scoring guidance (what the lowest and highest scores mean), any number of source record references. |
+| Score | One per option and criterion: the value of the criterion's type (`score`, `result`: `pass` / `fail`, `text_value` in Markdown, or `number_value`), `rationale` (Markdown), scorer, UTC time, any number of linked records that support it (an investigation, a Finding, a test result). |
 
 - **An option stands on its own.** Only its label is required. It may be something the organisation does not own or record anywhere, such as an off-the-shelf product, a tender, a supplier, a process or "make no change", and one comparison may mix these with options that name records. No screen, API, report or template assumes that an option is a Design or any other record, and the comparison works in full with every other module unavailable. **Decided by: User** (option fields: Agent).
 - **Requirements and Pain Points can be the items compared**, as well as the source of criteria (**Decided by: User**): ranking Pain Points by which to solve first, or requirements by which to deliver first, is the same matrix. What this use needs beyond choosing one solution (**Decided by: Agent**):
@@ -158,13 +158,13 @@ flowchart LR
   - **The same record as option and criterion source** is allowed and shows a notice, since an item scored against itself always does well.
 - **No kind field on an option.** What is being compared is said by the comparison's type, which an organisation defines, so a new use (a grant application, a site) needs no change to the product. **Decided by: Agent.**
 - **Commercial information.** Tender prices and supplier documents are readable by everyone who can read the comparison, and the create form says so. Until [participants-only access](record-level-access-plan.md) is built, a sensitive tender belongs in a project with restricted membership. The seeded Tender evaluation type suggests independent scoring and never forces it. **Decided by: Agent.**
-- **Mandatory by default for binding sources.** A criterion created from an approved requirement or an approved decision defaults to `mandatory`; the person may change it. **Decided by: User** (default; which states count as binding: Agent).
+- **Mandatory by default for binding sources.** A criterion created from an approved requirement or an approved decision starts as a mandatory Pass or Fail; the person may change it. **Decided by: User** (default; which states count as binding: Agent).
 - **Weights** are entered directly, as any non-negative numbers shown as percentages of their total, or derived from the order of the criteria. A ranked order of *n* criteria uses rank-order centroid weights, `w(i) = (1/n) × Σ(k=i..n) 1/k`; tied criteria share the mean of their places. A third method derives them from pairwise judgements (section 3.4). Switching to direct keeps the derived weights as the starting values. **Decided by: User** (all three methods; formula: Agent).
 - **A higher score is always better.** For cost or effort the scoring guidance states it ("5 = lowest cost"), so no criterion is inverted. A measured value goes in the rationale. **Decided by: Agent.**
 - **Calculation.** The weighted sum is `services.scoring.compute_score` with a `ScoringModelDefinition` built in memory (`combination="weighted_sum"`, one axis per weighted criterion). A core scoring scheme is not used, because its axes belong to an organisation or project and these belong to one comparison. Totals and ranks are derived on read and never stored. **Decided by: Agent.**
-- **Option states:** `ranked`; `incomplete` (a score is missing or a mandatory criterion is not assessed; no rank and the missing cells are named); `ruled_out` (a mandatory criterion failed; no rank, the criterion is named). Equal totals share a rank. A comparison with only mandatory criteria shows which options pass and gives no rank. **Decided by: Agent.**
+- **Option states:** `ranked`; `incomplete` (a weighted or mandatory criterion has no value; no rank and the missing cells are named); `ruled_out` (a mandatory Pass or Fail failed, or a score is below the mandatory minimum; no rank, the criterion is named). Equal totals share a rank. A comparison without a weighted criterion shows which options pass and gives no rank. **Decided by: Agent.**
 - **Sensitivity.** For each weighted criterion: the smallest change to its weight, the others keeping their proportions, that changes the first-ranked option, or "No change alters the first-ranked option". When several options are recommended, the same is stated for the recommended set. The browser recalculates while weights are edited; the server calculates the same for reports and MCP; both are tested against one shared fixture. A trial change to weights is not saved until the person saves it. **Decided by: Agent.**
-- **Weight changes after scoring starts** (a weight, kind or method changed, or a criterion added or removed, once any score exists) are allowed, audited with the old and new values, and shown as "Weights changed after scoring started" with who and when. **Decided by: User** (audit and visibility; presentation: Agent).
+- **Weight changes after scoring starts** (a weight, type, mandatory setting, minimum or method changed, or a criterion added or removed, once any score exists) are allowed, audited with the old and new values, and shown as "Weights changed after scoring started" with who and when. **Decided by: User** (audit and visibility; presentation: Agent).
 - **Agreed score.** The ranking uses one agreed score per cell. In the default `agreed` scoring mode a person enters it directly; in `independent` mode it is set in moderation (section 3.3). The score table has a nullable `evaluator` principal in its unique key (null = the agreed score, with nulls treated as equal). **Decided by: Agent.**
 - **References are visible from the other end.** Naming a record as an option or a criterion source also creates the ordinary link (section 3.6), so a requirement shows which comparisons used it. Removing the last reference removes a link the comparison created, never one a person made. A referenced record that the viewer may not read is shown as the Links panel shows it. **Decided by: Agent.**
 - **Stale scores.** When a referenced record changes after a cell was scored, `on_artefact_changed` marks the affected cells "Needs reassessment"; the scores still count and the comparison says so. Confirming or changing a score clears the mark. Concluded comparisons are marked too, because a Decision may rest on them. **Decided by: Agent.**
@@ -195,7 +195,7 @@ stateDiagram-v2
 - **Moderator:** a named user or group, or the owner where none is named. By default everyone who may edit the comparison (its owner and the leads) may open the scores and record the agreed ones beside the moderator; a setting of the project or the organisation, which a governance profile can lock, limits this to the moderator (**Decided by: User**). A moderator who is also an evaluator sees only their own scores until opening. Opening before everyone has submitted needs a reason and names who is outstanding; scores not submitted are opened, counted and marked (**Decided by: User**).
 - **After opening** moderators, evaluators and editors read each evaluator's scores and rationale; other readers get the agreed scores, the mean and the spread (**Decided by: User**).
 - **Added while people score.** An option or criterion may be added; the submissions it affects return to their evaluators, who keep their scores, and the person adding it is told who they are (**Decided by: User**).
-- **Moderation** shows each cell's scores, lowest, highest and mean, and marks a **spread** at or above a threshold (default 2 points, set on the comparison). The mean is offered as the agreed score and never applied automatically; a mandatory criterion offers a result only when unanimous. An agreed score needs a rationale when the spread is marked or the score is outside the evaluators' range. Until every cell is agreed the ranking uses the means where no agreed score exists and is labelled "Provisional".
+- **Moderation** shows each cell's scores, lowest, highest and mean, and marks a **spread** at or above a threshold (default 2 points, set on the comparison). The mean is offered as the agreed score and never applied automatically; a result or a number is offered only when unanimous, and a text never. An agreed score needs a rationale when the spread is marked or the score is outside the evaluators' range. Until every cell is agreed the ranking uses the means where no agreed score exists and is labelled "Provisional".
 - **Reopened scoring** is marked "Rescored after opening", because those scores are no longer independent.
 - **An evaluator who leaves** can be withdrawn with a reason: their submitted scores stay readable and are left out of the mean and the spread.
 - **Changing mode:** agreed to independent keeps existing scores as agreed ones and asks for confirmation; independent to agreed is allowed once scoring has been opened, and keeps the evaluators' scores as history.
@@ -303,7 +303,7 @@ Core names no module. Gap analysis is the second user, so the shape is checked a
 
 ### 3.8 Type templates
 
-A comparison type can carry the scale, weighting method, scoring mode and evaluation criteria (label, description, kind, weight, scoring guidance), copied on create and never linked afterwards. Never options, scores, people or record references. Templates follow the type's own rules: organisation defaults, project override, hide and restore, nearest-ancestor fallback with root-only seeding (**Decided by: Agent**, as Decision Types do), and travel with the type in the bundles.
+A comparison type can carry the scale, weighting method, scoring mode and evaluation criteria (label, description, type with its settings, weight, scoring guidance), copied on create and never linked afterwards. Never options, scores, people or record references. Templates follow the type's own rules: organisation defaults, project override, hide and restore, nearest-ancestor fallback with root-only seeding (**Decided by: Agent**, as Decision Types do), and travel with the type in the bundles.
 
 ### 3.9 Cross-cutting obligations (all through `ModuleDefinition`)
 
@@ -434,12 +434,13 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
   - **Text never enters the total** and an empty one makes an option incomplete only where the criterion is mandatory, because words give no number to calculate with. To judge a text, use a Scale criterion and give the text as its rationale. The cell shows the text shortened and plain; it is edited in the dialog.
   - **Changing the type** of a criterion that has values says how many are removed and asks first.
 - **Limit to explain on the screen:** a weight on a mandatory Pass or Fail criterion never changes the order, because every option still ranked has passed it. It is permitted, starts without a weight, and its help says so.
-- **To confirm with the user before building:**
-  - A Scale criterion compared in pairs has no mandatory minimum, because its scores are relative to the other options and change when one is added (recommended).
-  - With independent evaluators, Text is entered once for the option by those who edit the comparison, is not sealed, and is not scored by each evaluator, because it is a fact and not a judgement (recommended). A minimum is checked against the agreed score.
-  - Whether a **Number** type (a price or a duration with its unit, for information) is wanted now. It can be added later without changing the other types.
+- **Answers (2027-01-02, Decided by: User):**
+  - A Scale criterion compared in pairs may have a mandatory minimum. Its help says that such scores are relative to the best option.
+  - With independent evaluators, who gives a Text is chosen for each criterion: entered once by those who edit the comparison and never sealed (the default), or given by each evaluator, sealed and then agreed. A minimum is checked against the agreed score.
+  - A **Number** type with a unit is added now. It is for information and never enters the total; mandatory means that it has to be filled in.
 - **Scope:** the calculation on the server and in the browser with their shared cases, sensitivity, weighting by order and in pairs, evaluators and moderation, AI proposals, versions, type templates, copies, export and import, search, the criterion form, demonstration data. The text column is declared as Markdown. Nothing is released, so the migration that creates the tables is edited and no value is converted; a local database must be reset. It stands before the reports so that they are written once. Section 3.2 and decision M6 are updated in the same change, and the gap analysis plan, which reuses the shared parts, is checked.
 - **Tests:** shared cases for each type with and without a weight, and mandatory or not; a score at, below and above the minimum; a missing score is incomplete and not ruled out; an empty text changes nothing unless it is mandatory; the order unchanged by a weight on a mandatory Pass or Fail criterion; a change of type with values; round trip of a template, a version and the bundle; Playwright for a comparison that uses all three types, with one option ruled out by a minimum.
+- **Close-out (2027-01-02):** done. Account in `docs/decisions.md`, "Options comparison: criterion types". Migration `0261` was edited, so a local database that has it must be reset. Phase 15 writes the bundle, and carries the six criterion settings and the four value columns. Phase 20 describes the types in the MCP tools.
 
 ### Phase 13 — Enforced criteria of a comparison type
 - **Review item (2027-01-02, Decided by: User):** a comparison type can enforce criteria on its comparisons, which is separate from a criterion being mandatory for the options.
@@ -570,7 +571,7 @@ flowchart LR
 | M3 | Name and code | "Options comparison (MCA)", `MCA-nnn` | User |
 | M4 | Lifecycle and approval | Draft, In progress, Concluded, optionally Approved, or Abandoned; reopen with a reason; versions kept | User (approval available; states and versions: Agent) |
 | M5 | Permissions | Its own roles, `comparison_lead` and `comparison_approver`, which Decision roles can also carry through a setting | User (names, mapping, default on: Agent) |
-| M6 | Criteria and weights | Mandatory or weighted; weights direct, ranked or pairwise; one criterion may cite several records | User |
+| M6 | Criteria and weights | Each criterion has a type and can be mandatory, weighted, both or neither (M15); weights direct, ranked or pairwise; one criterion may cite several records | User |
 | M7 | What an option can be | Anything, inside or outside the product, including requirements and Pain Points; nothing written back | User (no write-back: Agent) |
 | M8 | Scores | One agreed score per cell, optionally reached through independent, sealed scoring and moderation | User (rules: Agent) |
 | M9 | Ranking and recommendation | Informs and never sets; a reason when not the highest ranked | User |
@@ -579,7 +580,7 @@ flowchart LR
 | M12 | AI-assisted judging | Through MCP; proposals marked and provisional until confirmed | User (marking: Agent) |
 | M13 | Left out | Conflict-of-interest declarations, evaluator weighting, staged price disclosure | User |
 | M14 | Alternatives in Module 6 | Ordinary Designs with an Active marker, which a comparison can name like any record; no second matrix; the connection is optional | User |
-| M15 | Criterion types | A criterion has a type (Scale, Pass or Fail, Text) in place of mandatory or weighted; mandatory and weight are settings, and a Scale can have a mandatory minimum. Changes M6; built in Phase 12 | User (2027-01-02; Text outside the total and what mandatory means for it: Agent) |
+| M15 | Criterion types | A criterion has a type (Scale, Pass or Fail, Text, Number); mandatory and weight are settings, and a Scale, also one compared in pairs, can have a mandatory minimum. Who gives a Text or Number is set for each criterion. Built in Phase 12 | User (2027-01-02; Text and Number outside the total and what mandatory means for them: Agent) |
 | M16 | Enforced criteria | A comparison type can enforce criteria on its comparisons; built in Phase 13 | User (2027-01-02; the rules: Agent, to be confirmed) |
 | M17 | Rounds | A comparison can have several rounds, and an option can be ruled out in each; Phases 14 and 19 | Suggested by the User (2027-01-02); design by the Agent, sign-off open |
 

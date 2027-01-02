@@ -43,7 +43,7 @@ function isCellEdits(value: unknown): value is CellEdits {
 }
 
 const counted = (count: number, [one, many]: readonly [string, string]) => `${count} ${count === 1 ? one : many}`;
-const SCORES = ["score", "scores"] as const;
+const VALUES = ["value", "values"] as const;
 
 /**
  * @param draftKey Names the matrix; null where nothing can be edited.
@@ -54,7 +54,7 @@ const SCORES = ["score", "scores"] as const;
  * @param onSaved Called after a save.
  * @param noun What one value and several are called in messages.
  */
-export function useScoreEdits({ draftKey, stored, blocked, read, write, onSaved, noun = SCORES }: {
+export function useScoreEdits({ draftKey, stored, blocked, read, write, onSaved, noun = VALUES }: {
   draftKey: string | null;
   stored: Map<string, string> | null;
   blocked: (edits: CellEdits) => boolean;

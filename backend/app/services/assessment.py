@@ -1,10 +1,12 @@
 """
 Module: services.assessment
 
-Calculations of a structured assessment (`models.assessment`): items scored against mandatory and weighted criteria.
+Calculations of a structured assessment (`models.assessment`): items assessed under criteria of several types.
 
 Responsibilities:
 - `weight_shares`, `rank_order_weights`: criteria weights as shares of their total, and weights from an order.
+- `criterion_problem`: the one rule for which settings a criterion may have together.
+- `counted_score`, `requires_value`, `has_value`: what a cell adds to a total, and whether it has to be, and is, filled in.
 - `rank_items`: each item's total, state and rank.
 - `summarise`, `score_summary`, `unanimous_result`: the evaluators' scores of one cell, for moderation.
 - `pairwise_scores`: scores on the scale from pairwise weights.
@@ -18,8 +20,11 @@ Design decisions:
 - An AI client's own view never replaces a person's judgement, and always says why, so a person can review it.
 - Items, criteria and evaluators are plain keys, so any module's rows can be calculated.
 - The weighted sum is `services.scoring.compute_score` with a model built in memory; there is no second formula.
-- A missing score never counts as zero: the item is incomplete and has no rank. A failed mandatory criterion rules an item
-  out whatever its total.
+- A missing score never counts as zero: the item is incomplete and has no rank. A failed mandatory criterion, or a score below a
+  mandatory minimum, rules an item out whatever its total.
+- A value is missing only where the result needs it: under a criterion that has a weight or is mandatory.
+- A text or a number states a fact and never enters a total.
+- A minimum is compared after rounding as a score is stored, so a derived score is judged by the figure a person reads.
 - Equal totals share a rank and the next rank is skipped (1, 1, 3). Totals are compared after rounding, so a difference
   that exists only in the last digits of a division is not one.
 
@@ -31,13 +36,13 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, or_, true
+from sqlalchemy import ColumnElement, and_, func, or_, true
 
-from app.models.assessment import CriterionKind, MandatoryResult, ScoringMode, ValueBasis
+from app.models.assessment import JUDGED_TYPES, AssessmentResult, CriterionType, ScoreMethod, ScoringMode, ValueBasis
 from app.modules.registry import ScoringModelDefinition
 from app.services.scoring import compute_score
 
@@ -59,21 +64,28 @@ class CriterionInput:
 
     Attributes:
         key: Any identifier, unique among the criteria.
-        kind: `CriterionKind`.
-        weight: The stored weight; read for a weighted criterion only.
+        type: `CriterionType`.
+        weight: The stored weight, or `None` for a criterion that adds nothing to the total.
+        is_mandatory: Whether an item has to meet it.
+        minimum: The lowest score that meets a mandatory Scale criterion.
     """
 
     key: str
-    kind: CriterionKind
-    weight: Decimal = Decimal(1)
+    type: CriterionType = CriterionType.SCALE
+    weight: Decimal | None = Decimal(1)
+    is_mandatory: bool = False
+    minimum: Decimal | None = None
 
 
 @dataclass(frozen=True)
 class CellInput:
-    """The value of one item under one criterion: `score` for a weighted criterion, `result` for a mandatory one."""
+    """The value of one item under one criterion, of which the criterion's type uses one field. A text is known only to be there,
+    because no calculation reads it."""
 
     score: Decimal | None = None
-    result: MandatoryResult | None = None
+    result: AssessmentResult | None = None
+    number: Decimal | None = None
+    has_text: bool = False
 
 
 @dataclass(frozen=True)
@@ -82,13 +94,13 @@ class ItemResult:
 
     Attributes:
         key: The item.
-        state: `ranked`; `incomplete` (a score is missing or a mandatory criterion is not assessed); `ruled_out` (a
-            mandatory criterion failed); `passed` (every mandatory criterion passed and there is no weighted one, so
-            there is nothing to rank by).
-        total: The weighted mean of the scores, on the scale; `None` while any weighted score is missing.
+        state: `ranked`; `incomplete` (a value the result needs is missing, or no criterion is mandatory or has a
+            weight); `ruled_out` (a mandatory criterion is not met); `passed` (every mandatory criterion is met and none has a
+            weight, so there is nothing to rank by).
+        total: The weighted mean of the scores, on the scale; `None` while a score with a weight is missing.
         rank: The place among the ranked items; `None` in every other state.
-        missing: The criteria with no value, in the criteria's order.
-        failed: The mandatory criteria that failed, in the criteria's order.
+        missing: The criteria that need a value and have none, in the criteria's order.
+        failed: The mandatory criteria the item does not meet, in the criteria's order.
     """
 
     key: str
@@ -169,9 +181,87 @@ def rank_order_weights(ranks: Mapping[str, int]) -> dict[str, Decimal]:
     return weights
 
 
+def criterion_problem(
+    criterion_type: CriterionType, *, score_method: ScoreMethod, is_mandatory: bool, minimum: Decimal | None, is_weighted: bool,
+    given_by_evaluators: bool, unit: str | None, scale_min: int, scale_max: int,
+) -> str | None:
+    """Why a criterion may not have these settings together, or `None`.
+
+    Args:
+        criterion_type: Its type.
+        score_method: How its scores are found.
+        is_mandatory: Whether an item has to meet it.
+        minimum: The lowest score that meets it.
+        is_weighted: Whether it adds to the total.
+        given_by_evaluators: Whether each evaluator gives its value.
+        unit: Its unit.
+        scale_min / scale_max: The assessment's scale.
+
+    Returns:
+        A sentence for the person.
+    """
+    judged = criterion_type in JUDGED_TYPES
+    if score_method is ScoreMethod.PAIRWISE and criterion_type is not CriterionType.SCALE:
+        return "Options can be compared in pairs only under a Scale criterion."
+    if is_weighted and not judged:
+        return "A Text or Number criterion is for information, so it cannot have a weight."
+    if given_by_evaluators and judged:
+        return "Who gives the value can be chosen only for a Text or Number criterion."
+    if unit is not None and criterion_type is not CriterionType.NUMBER:
+        return "Only a Number criterion has a unit."
+    if criterion_type is CriterionType.SCALE and is_mandatory:
+        if minimum is None:
+            return "A mandatory Scale criterion needs the minimum score that an option has to reach."
+        if not scale_min <= minimum <= scale_max:
+            return f"The minimum score must be from {scale_min} to {scale_max}."
+    elif minimum is not None:
+        return "Only a mandatory Scale criterion has a minimum score."
+    return None
+
+
+def requires_value(criterion: CriterionInput) -> bool:
+    """Whether the result needs a value under the criterion."""
+    return criterion.is_mandatory or criterion.weight is not None
+
+
+def counted_score(criterion: CriterionInput, cell: CellInput, *, scale_min: int, scale_max: int) -> Decimal | None:
+    """What a cell adds to a total before its weight: the score, or the highest one for a pass and the lowest for a fail.
+
+    Returns:
+        `None` for no value.
+    """
+    if criterion.type is CriterionType.PASS_FAIL:
+        counted = {AssessmentResult.PASS: Decimal(scale_max), AssessmentResult.FAIL: Decimal(scale_min)}
+        return None if cell.result is None else counted.get(cell.result)
+    return cell.score
+
+
+def _is_given(criterion: CriterionInput, cell: CellInput) -> bool:
+    """Whether the cell holds a value of the criterion's type. "Not assessed" is none."""
+    if criterion.type is CriterionType.SCALE:
+        return cell.score is not None
+    if criterion.type is CriterionType.PASS_FAIL:
+        return cell.result not in (None, AssessmentResult.NOT_ASSESSED)
+    return cell.has_text if criterion.type is CriterionType.TEXT else cell.number is not None
+
+
+def _is_failed(criterion: CriterionInput, cell: CellInput) -> bool:
+    """Whether the cell rules its item out."""
+    if not criterion.is_mandatory:
+        return False
+    if criterion.type is CriterionType.SCALE:
+        return cell.score is not None and criterion.minimum is not None and stored_score(cell.score) < criterion.minimum
+    return cell.result is AssessmentResult.FAIL
+
+
+def has_value(table: Any) -> ColumnElement[bool]:
+    """Whether a row of a table with `AssessmentScoreMixin` holds a value, as the condition of a query. "Not assessed" is one."""
+    return func.num_nonnulls(table.score, table.result, table.text_value, table.number_value) > 0
+
+
 def rank_items(
     items: Sequence[str], criteria: Sequence[CriterionInput], cells: Mapping[tuple[str, str], CellInput],
-    *, scale_max: int,
+    *, scale_min: int, scale_max: int,
 ) -> list[ItemResult]:
     """Totals, states and ranks of the items.
 
@@ -179,7 +269,7 @@ def rank_items(
         items: The items.
         criteria: The criteria, in display order.
         cells: The value of each `(item, criterion)`; an absent key is a missing value.
-        scale_max: The highest score of the scale.
+        scale_min / scale_max: The ends of the scale.
 
     Returns:
         One result per item, in the order of `items`.
@@ -187,8 +277,9 @@ def rank_items(
     Raises:
         AssessmentError: The weights cannot be used (`weight_shares`).
     """
-    mandatory = [c.key for c in criteria if c.kind is CriterionKind.MANDATORY]
-    weighted = {c.key: c.weight for c in criteria if c.kind is CriterionKind.WEIGHTED}
+    weighted = {c.key: c.weight for c in criteria if c.weight is not None}
+    counting = [c for c in criteria if c.weight is not None]
+    needed = [c for c in criteria if requires_value(c)]
     shares = weight_shares(weighted)
     model = ScoringModelDefinition(
         key="assessment", label="Assessment", axis_keys=tuple(weighted), combination="weighted_sum",
@@ -200,18 +291,15 @@ def rank_items(
     results: list[ItemResult] = []
     for item in items:
         values = {c.key: cells.get((item, c.key), CellInput()) for c in criteria}
-        failed = tuple(key for key in mandatory if values[key].result is MandatoryResult.FAIL)
-        missing = tuple(
-            c.key for c in criteria
-            if (values[c.key].score is None if c.kind is CriterionKind.WEIGHTED
-                else values[c.key].result in (None, MandatoryResult.NOT_ASSESSED))
-        )
+        failed = tuple(c.key for c in needed if _is_failed(c, values[c.key]))
+        missing = tuple(c.key for c in needed if not _is_given(c, values[c.key]))
         total: Decimal | None = None
         if weighted:
-            scored = compute_score(model, {key: values[key].score for key in weighted}, top, [], min_weights=lowest)
+            scores = {c.key: counted_score(c, values[c.key], scale_min=scale_min, scale_max=scale_max) for c in counting}
+            scored = compute_score(model, scores, top, [], min_weights=lowest)
             if scored is not None:
                 total = (scored.raw * scale_max / 100).quantize(_TOTAL_PLACES)
-        state: ItemState = "ruled_out" if failed else "incomplete" if missing or not criteria else "ranked" if weighted else "passed"
+        state: ItemState = "ruled_out" if failed else "incomplete" if missing or not needed else "ranked" if weighted else "passed"
         results.append(ItemResult(item, state, total, None, missing, failed))
 
     places: dict[Decimal, int] = {}
@@ -261,16 +349,17 @@ def score_summary(lowest: Decimal, highest: Decimal, mean: Decimal, *, threshold
 
 
 def stored_score(value: Decimal) -> Decimal:
-    """A calculated score rounded as a score is stored, so it compares equal to one entered."""
-    return value.quantize(_SCORE_PLACES)
+    """A calculated score rounded as a score is stored, so it compares equal to one entered. Halves go up, as the database and the
+    browser round them."""
+    return value.quantize(_SCORE_PLACES, ROUND_HALF_UP)
 
 
-def unanimous_result(results: Collection[MandatoryResult]) -> MandatoryResult | None:
-    """The result every evaluator gave a mandatory criterion, or `None` when they differ, nobody answered or it was not
+def unanimous_result(results: Collection[AssessmentResult]) -> AssessmentResult | None:
+    """The result every evaluator gave a Pass or Fail criterion, or `None` when they differ, nobody answered or it was not
     assessed. A result is offered only in that case, because a mean of pass and fail has no meaning."""
     found = set(results)
     only = found.pop() if len(found) == 1 else None
-    return None if only is MandatoryResult.NOT_ASSESSED else only
+    return None if only is AssessmentResult.NOT_ASSESSED else only
 
 
 def scores_sealed(mode: ScoringMode, opened_at: datetime | None) -> bool:
@@ -280,6 +369,7 @@ def scores_sealed(mode: ScoringMode, opened_at: datetime | None) -> bool:
 
 def readable_scores(
     evaluator_column: Any, *, sealed: bool, own_evaluator_ids: Collection[UUID], reads_others: bool,
+    entered_once: ColumnElement[bool] | None = None,
 ) -> ColumnElement[bool]:
     """The condition every read of scores or option judgements applies.
 
@@ -295,13 +385,15 @@ def readable_scores(
             for a report, a bundle or any other reader that is nobody's evaluator.
         reads_others: Whether individual evaluators' scores may be read once they are open: the reader has that right, or
             only their mean and range are taken from them. It has no effect while the scores are sealed.
+        entered_once: The condition of values that no evaluator gives: facts under a Text or Number criterion that is entered
+            once. Everyone reads them in every state, because they disclose nothing an evaluator judged.
 
     Returns:
         A SQL condition for the query's `where`.
     """
     own = evaluator_column.in_(list(own_evaluator_ids))
     if sealed:
-        return own
+        return own if entered_once is None else or_(own, entered_once)
     return true() if reads_others else or_(evaluator_column.is_(None), own)
 
 

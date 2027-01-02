@@ -26,7 +26,7 @@ from typing import Any
 from sqlalchemy import not_, select
 from sqlalchemy.orm import Session
 
-from app.models.assessment import CriterionKind, WeightingMethod
+from app.models.assessment import WeightingMethod
 from app.modules.decisions.comparisons import edits, evaluators, matrix, submissions
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
@@ -91,7 +91,7 @@ def weight_question(db: Session, comparison: OptionsComparison) -> JudgingQuesti
     edits.require_unlocked(comparison)
     if comparison.weighting_method is not WeightingMethod.PAIRWISE:
         raise conflict("The weights do not come from pairwise judgements. Change the weighting method to judge the criteria in pairs.")
-    ids = [c.id for c in matrix.criteria_of(db, comparison.id) if c.kind is CriterionKind.WEIGHTED]
+    ids = [c.id for c in matrix.criteria_of(db, comparison.id) if c.is_weighted]
     answers = matrix.weight_judgements(db, ids, people_only=True).judgements
     return _question(db, comparison, ComparisonCriterion, ids, answers, None)
 

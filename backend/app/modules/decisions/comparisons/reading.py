@@ -8,7 +8,8 @@ Responsibilities:
 - `options_page`, `criteria_out`, `score_grid`, `judgements_out`, `ranking_out`.
 
 Design decisions:
-- Every score and answer is read through `matrix`, whose one rule withholds evaluators' scores. A single evaluator's are read
+- Every score and answer is read through `matrix`, whose one rule withholds evaluators' scores; a text or number entered once is
+  shown all the same. A single evaluator's are read
   by `evaluation_reading` and never appear here; a cell with no agreed score shows their mean, marked as provisional.
 - A page reads the text, evidence and named records of its own options only, in a number of statements that does not depend on
   how many it holds. Its totals and ranks count every option.
@@ -28,7 +29,7 @@ from typing import Any, Literal
 from sqlalchemy import ColumnElement, false, func, select
 from sqlalchemy.orm import Session
 
-from app.models.assessment import CriterionKind, ScoringMode, ValueBasisMixin
+from app.models.assessment import ScoringMode, ValueBasisMixin
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.comparisons import matrix, scoring
@@ -47,6 +48,7 @@ from app.modules.decisions.comparisons.part_schemas import (
     ConflictOut,
     CriteriaOut,
     CriterionOut,
+    GridCriterion,
     JudgementOut,
     JudgementsOut,
     OptionOut,
@@ -66,6 +68,8 @@ from app.services.sensitivity import CriterionSensitivity
 
 OptionOrder = Literal["position", "rank"]
 
+#: What the score grid holds for a text or a number, which no calculation reads.
+GIVEN = "given"
 #: What a reader sees of a record they may not view.
 HIDDEN = ReferenceOut(is_readable=False)
 
@@ -165,19 +169,22 @@ def option_rows(
     def cell(option_id: uuid.UUID, criterion: ComparisonCriterion) -> CellOut:
         key = (str(option_id), str(criterion.id))
         used = grid.cells.get(key, CellInput())
-        provisional = grid.stage is not None and key in grid.cells and key not in grid.agreed
+        provisional = (
+            grid.stage is not None and key in grid.cells and key not in grid.agreed and matrix.given_by_evaluators(criterion)
+        )
         score = scores.get((option_id, criterion.id))
         in_pairs = matrix.scored_in_pairs(criterion)
         since = marked.get((option_id, criterion.id)) if in_pairs else None
         if score is None:
             return CellOut(
-                criterion_id=criterion.id, score=used.score, result=used.result, is_derived=in_pairs, is_provisional=provisional,
-                is_proposed=key in grid.proposed_cells, needs_reassessment_since=since,
+                criterion_id=criterion.id, score=used.score, result=used.result, number_value=used.number, is_derived=in_pairs,
+                is_provisional=provisional, is_proposed=key in grid.proposed_cells, needs_reassessment_since=since,
             )
         return CellOut(
-            criterion_id=criterion.id, score=used.score, result=used.result, is_provisional=provisional, rationale=score.rationale,
-            **standing(score, named), needs_reassessment_since=score.needs_reassessment_since or since, evidence=evidence.by_owner.get(score.id, []),
-            hidden_evidence=evidence.hidden.get(score.id, 0),
+            criterion_id=criterion.id, score=used.score, result=used.result, text_value=score.text_value, number_value=used.number,
+            is_provisional=provisional, rationale=score.rationale, **standing(score, named),
+            needs_reassessment_since=score.needs_reassessment_since or since,
+            evidence=evidence.by_owner.get(score.id, []), hidden_evidence=evidence.hidden.get(score.id, 0),
         )
 
     items: list[OptionOut] = []
@@ -192,7 +199,10 @@ def option_rows(
             record_rating=records.ratings.get((record.record_type, record.record_id))
             if record is not None and record.record_type is not None and record.record_id is not None else None,
             file_count=files.get(option_id, 0), result=_result(result) if result else None,
-            cells=[] if grid.withheld else [cell(option_id, criterion) for criterion in grid.criteria],
+            cells=[
+                cell(option_id, criterion) for criterion in grid.criteria
+                if not grid.withheld or not matrix.given_by_evaluators(criterion)
+            ],
         ))
     return items
 
@@ -224,16 +234,17 @@ def criteria_out(
     criteria = grid.criteria if grid else matrix.criteria_of(db, comparison.id)
     weights = grid.weights if grid else matrix.weights_of(db, comparison, criteria)
     sources = read(db, project, comparison, names, Role.SOURCE, [c.id for c in criteria])
-    stated = {c.id for c in criteria if matrix.importance_counts(comparison, c) and (c.recorded_at or c.kind is CriterionKind.MANDATORY)}
+    stated = {c.id for c in criteria if matrix.importance_counts(comparison, c) and (c.recorded_at or c.is_mandatory)}
     named = people(db, recorders(c for c in criteria if c.id in stated))
     return CriteriaOut(
         row_version=comparison.row_version, weighting_method=comparison.weighting_method, weight_problem=weights.problem,
         unconnected_criteria=_ids(weights.unconnected),
         items=[
             CriterionOut(
-                id=c.id, label=c.label, description=c.description, kind=c.kind, score_method=c.score_method, weight=c.weight,
-                share=weights.shares.get(str(c.id)), importance_rank=c.importance_rank, position=c.position,
-                lowest_meaning=c.lowest_meaning, highest_meaning=c.highest_meaning,
+                id=c.id, label=c.label, description=c.description, criterion_type=c.criterion_type, is_mandatory=c.is_mandatory,
+                minimum_score=c.minimum_score, is_weighted=c.is_weighted, given_by_evaluators=c.given_by_evaluators, unit=c.unit,
+                score_method=c.score_method, weight=c.weight, share=weights.shares.get(str(c.id)),
+                importance_rank=c.importance_rank, position=c.position, lowest_meaning=c.lowest_meaning, highest_meaning=c.highest_meaning,
                 importance_rationale=c.importance_rationale, **(standing(c, named) if c.id in stated else {}),
                 sources=sources.by_owner.get(c.id, []), hidden_sources=sources.hidden.get(c.id, 0),
             )
@@ -243,7 +254,7 @@ def criteria_out(
 
 
 def score_grid(db: Session, comparison: OptionsComparison) -> ScoreGrid:
-    """Every score without its text."""
+    """Every score without its text. While scores are withheld `matrix.load` returns only the values entered once."""
     grid = matrix.load(db, comparison)
     keys = [str(c.id) for c in grid.criteria]
 
@@ -251,15 +262,25 @@ def score_grid(db: Session, comparison: OptionsComparison) -> ScoreGrid:
         cell = grid.cells.get((str(option_id), key))
         if cell is None:
             return None
+        if cell.has_text:
+            return GIVEN
+        if cell.number is not None:
+            return float(cell.number)
         return cell.result.value if cell.result is not None else None if cell.score is None else float(cell.score)
 
     return ScoreGrid(
         row_version=comparison.row_version, scale_min=comparison.scale_min, scale_max=comparison.scale_max,
         scores_withheld=grid.withheld, is_provisional=grid.is_provisional, proposed_values=grid.proposed_values,
         option_ids=[o.id for o in grid.options], option_labels=[o.label for o in grid.options],
-        recommended_option_ids=[o.id for o in grid.options if o.is_recommended], criterion_ids=[c.id for c in grid.criteria],
-        criterion_kinds=[c.kind for c in grid.criteria], weights=[float(c.weight) for c in grid.criteria],
-        values=[] if grid.withheld else [[value(o.id, key) for key in keys] for o in grid.options],
+        recommended_option_ids=[o.id for o in grid.options if o.is_recommended],
+        criteria=[
+            GridCriterion(
+                id=c.id, criterion_type=c.criterion_type, is_mandatory=c.is_mandatory, is_weighted=c.is_weighted,
+                minimum_score=None if c.minimum_score is None else float(c.minimum_score), weight=float(c.weight),
+            )
+            for c in grid.criteria
+        ],
+        values=[[value(o.id, key) for key in keys] for o in grid.options],
     )
 
 
@@ -279,9 +300,7 @@ def judgements_out(
     withheld = criterion is not None and evaluator is None and matrix.is_withheld(comparison)
     rows: list[ComparisonWeightJudgement] | list[ComparisonOptionJudgement]
     if criterion is None:
-        items = [
-            c.id for c in matrix.criteria_of(db, comparison.id) if c.kind is CriterionKind.WEIGHTED
-        ]
+        items = [c.id for c in matrix.criteria_of(db, comparison.id) if c.is_weighted]
         weight = ComparisonWeightJudgement
         rows = list(db.scalars(
             select(weight).where(weight.preferred_id.in_(items), weight.other_id.in_(items)).order_by(weight.created_at, weight.id)
@@ -313,7 +332,7 @@ def judgement_set(
 
     Args:
         comparison: The comparison.
-        items: What is compared, in order: the weighted criteria, or the options.
+        items: What is compared, in order: the criteria with a weight, or the options.
         rows: The answers of one set.
         named: Display names by user, for `standing`.
         about_weights: The items are criteria.
@@ -377,7 +396,7 @@ def ranking_out(
     """The result over every option, and how far each weight can move before it changes. `grid` is the comparison's matrix, and
     `to_reassess` its `scoring.reassessment_count`, when the caller has read them."""
     grid = grid or matrix.load(db, comparison)
-    found = matrix.sensitivities(grid)
+    found = matrix.sensitivities(comparison, grid)
     changed_by = comparison.weights_changed_by_id
     return RankingOut(
         row_version=comparison.row_version, scores_withheld=grid.withheld, scoring_stage=grid.stage,

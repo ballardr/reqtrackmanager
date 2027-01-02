@@ -22,7 +22,7 @@ import { CriteriaTable } from "./CriteriaTable";
 import { CriterionDialog } from "./CriterionDialog";
 import { COMPARISONS_HELP } from "./help";
 import { JudgementsDialog } from "./JudgementsDialog";
-import { resultLine, valueText } from "./matrixModel";
+import { resultLine, cellText } from "./matrixModel";
 import { ModerationCellDialog } from "./ModerationCellDialog";
 import { OptionDialog } from "./OptionDialog";
 import type { VersionOption } from "./partTypes";
@@ -98,12 +98,12 @@ export function ComparisonVersionContent({ projectId, comparisonId, version }: {
             options={options.map((o) => ({ id: o.id, name: o.label, line: resultLine(o.result ?? undefined), isRecommended: o.is_recommended }))}
             criteria={version.criteria.items.map((c) => ({
               id: c.id, name: c.label, line: criterionLine(c),
-              actions: c.kind === "weighted" && c.score_method === "pairwise"
+              actions: c.score_method === "pairwise"
                 ? [{ label: "Show comparisons", onSelect: () => setOpen({ kind: "pairs", criterion: c }) }] : undefined,
             }))}
             cell={(optionId, criterionId) => {
               const cell = cellOf(optionId, criterionId);
-              return cellView(criterionOf.get(criterionId)!, valueText(cell?.result ?? cell?.score), cell, undefined, false, scale);
+              return cellView(criterionOf.get(criterionId)!, cell ? cellText(cell) : "", cell, undefined, false, scale);
             }}
             onOpenCell={(optionId, criterionId) => setOpen({ kind: "cell", optionId, criterionId })}
             onOpenOption={(optionId) => setOpen({ kind: "option", optionId })}
@@ -127,7 +127,10 @@ export function ComparisonVersionContent({ projectId, comparisonId, version }: {
         <OptionDialog projectId={projectId} comparisonId={comparisonId} option={openedOption} editable={false} filesShown={false} onSave={close} onClose={close} />
       )}
       {open?.kind === "criterion" && (
-        <CriterionDialog projectId={projectId} comparisonId={comparisonId} criterion={open.criterion} editable={false} onSave={close} onClose={close} />
+        <CriterionDialog
+          projectId={projectId} comparisonId={comparisonId} criterion={open.criterion} scale={scale} isIndependent={version.scoring_mode === "independent"}
+          editable={false} onSave={close} onClose={close}
+        />
       )}
       {open?.kind === "pairs" && (
         <JudgementsDialog

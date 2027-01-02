@@ -255,6 +255,18 @@ export const WithoutOptionsOpensOnTheMatrix: Story = {
   },
 };
 
+/** Options without criteria have nothing to rank either. */
+export const WithoutCriteriaOpensOnTheMatrix: Story = {
+  beforeEach: () => mockComparisonReads({
+    scores: buildScores({ criteria: [], values: [[], [], []] }), criteria: buildCriteria({ items: [] }), options: OPTIONS.map((o) => ({ ...o, cells: [] })),
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("This comparison has no evaluation criteria yet.")).toBeInTheDocument();
+    await expect(canvas.getByRole("tab", { name: "Matrix" })).toHaveAttribute("aria-selected", "true");
+  },
+};
+
 export const NotFound: Story = {
   beforeEach: () => {
     spyOn(api, "get").mockRejectedValue(new Error("Comparison not found."));

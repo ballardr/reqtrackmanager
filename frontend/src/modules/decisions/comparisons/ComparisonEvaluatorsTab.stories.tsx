@@ -40,7 +40,7 @@ export const ScoresSeparately: Story = {
     const canvas = within(canvasElement);
     const matrix = within(await canvas.findByRole("table", { name: "Scores of Alex Morgan" }));
     await expect(matrix.queryByText(/^Rank/)).not.toBeInTheDocument();
-    await expect(canvas.getByText("1 score missing")).toBeInTheDocument();
+    await expect(canvas.getByText("1 value missing")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Submit scores" })).toBeDisabled();
     await userEvent.type(matrix.getByRole("spinbutton", { name: "Score of Shared database table under Total cost" }), "4");
     await userEvent.click(canvas.getByRole("button", { name: "Save 1 change" }));

@@ -20,7 +20,7 @@ from app.models.requirement import BaselineItem
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules.context_strategy.tests.test_context_strategy_pain_point_scoring import _entry, _levels
 from app.modules.decisions.comparisons.models import ComparisonReference
-from app.modules.decisions.tests.comparison_helpers import Matrix
+from app.modules.decisions.tests.comparison_helpers import SCALE, Matrix
 from app.modules.decisions.tests.test_comparisons import TYPE
 from app.modules.stakeholders.engagements import FINDING_ARTEFACT_TYPE
 from tests.conftest import auth_headers, create_project, login
@@ -132,7 +132,7 @@ def test_one_record_may_be_an_option_and_the_source_of_a_criterion(world):
     _add(world, record, [requirement])
     criterion = world.criterion(record, sources=[requirement])
     [shown] = world.read(record, "/criteria")["items"]
-    assert shown["id"] == criterion and shown["kind"] == "weighted" and shown["sources"][0]["in_both_roles"] is True
+    assert shown["id"] == criterion and shown["criterion_type"] == "scale" and shown["sources"][0]["in_both_roles"] is True
     assert _options(world, record)[0]["record"]["in_both_roles"] is True
     assert {name for name, _ in _links(record)} == {"Evaluates", "Uses as a criterion"}
 
@@ -141,9 +141,11 @@ def test_a_criterion_from_an_approved_requirement_is_mandatory_unless_said_other
     draft, approved = world.records("requirement", 2)
     world.ok(world.client.post(f"{_requirement_url(world, approved)}/approve", headers=world.headers))
     record = world.create()["id"]
-    for source, kind in ((draft, None), (approved, None), (approved, "weighted")):
-        world.criterion(record, sources=[source], **({"kind": kind} if kind else {}))
-    assert [c["kind"] for c in world.read(record, "/criteria")["items"]] == ["weighted", "mandatory", "weighted"]
+    for source, kind in ((draft, None), (approved, None), (approved, "scale")):
+        world.criterion(record, sources=[source], **({"criterion_type": kind} if kind else {}))
+    assert [(c["criterion_type"], c["is_mandatory"], c["is_weighted"]) for c in world.read(record, "/criteria")["items"]] == [
+        ("scale", False, True), ("pass_fail", True, False), ("scale", False, True),
+    ]
 
 
 # --- links ------------------------------------------------------------------------------------------------------------
@@ -158,7 +160,7 @@ def test_a_link_follows_its_references_and_is_kept_while_one_remains(world):
     [link] = _links(record).values()
     world.ok(world.call("DELETE", record, f"/criteria/{first}"))
     assert _links(record) == {key: link}
-    world.ok(world.call("PUT", record, f"/criteria/{second}", {"label": "Second", "kind": "weighted", "sources": []}))
+    world.ok(world.call("PUT", record, f"/criteria/{second}", {"label": "Second", **SCALE, "sources": []}))
     assert _links(record) == {}
 
 
@@ -217,7 +219,7 @@ def test_a_record_the_reader_may_not_view_is_only_counted(world, client):
     for ref in (theirs, {"type": "requirement", "id": str(uuid.uuid4())}):
         refused = world.call("POST", record, "/options", {"label": "x", "record": ref}, token=token)
         assert refused.status_code == 404 and refused.json()["detail"] == "A record named here was not found."
-    world.ok(world.call("PUT", record, f"/criteria/{criterion}", {"label": "Rule", "kind": "weighted", "sources": []}, token=token))
+    world.ok(world.call("PUT", record, f"/criteria/{criterion}", {"label": "Rule", **SCALE, "sources": []}, token=token))
     assert world.read(record, "/criteria")["items"][0]["sources"][0]["record_id"] == theirs["id"]
 
 
@@ -398,11 +400,20 @@ def _full(world: Matrix) -> tuple[str, Ref]:
     b = world.option(record, "Buy", description="A **product**.", supplier="Acme", external_reference="Q-1", url="https://example.com/q")
     look = world.criterion(record, "Look", score_method="pairwise", lowest_meaning="Poor", highest_meaning="Good")
     cost = world.criterion(record, "Cost", description="Over *five* years.", sources=[requirement])
-    rule = world.criterion(record, "Certified", kind="mandatory")
+    rule = world.criterion(record, "Certified", criterion_type="pass_fail")
+    remarks = world.criterion(record, "Remarks", criterion_type="text", is_mandatory=True)
+    price = world.criterion(record, "Price", criterion_type="number", unit="EUR per year")
+    local = world.criterion(record, "Local", criterion_type="pass_fail", is_mandatory=False, is_weighted=True)
     world.ok(world.scoring(record, weighting_method="pairwise", scale_max=10))
+    world.ok(world.change(record, cost, is_mandatory=True, minimum_score=7))
+    world.ok(world.judge(record, "/weight-judgements", (cost, local, 3), (look, local, 2)))
     world.ok(world.judge(record, "/weight-judgements", (cost, look, 3)))
     world.ok(world.judge(record, f"/criteria/{look}/judgements", (a, b, 2)))
-    world.ok(world.score(record, {(a, cost): 7.5, (b, cost): 9, (a, rule): "pass", (b, rule): "fail"}))
+    world.ok(world.score(record, {(a, cost): 7.5, (b, cost): 9, (a, rule): "pass", (b, rule): "fail", (a, local): "pass", (b, local): "fail"}))
+    world.ok(world.score(record, {
+        (a, remarks): {"text_value": "Ready in **May**."}, (b, remarks): {"text_value": "Unknown."}, (a, price): {"number_value": 1250.5},
+        (b, price): {"number_value": -3},
+    }))
     world.ok(world.call("PUT", record, "/scores", {"scores": [
         {"option_id": a, "criterion_id": cost, "rationale": "Quoted.", "evidence": [requirement]},
     ]}))
@@ -512,7 +523,7 @@ def test_a_template_gives_fresh_parts_without_its_history(world):
     assert not any(_marks(world, copy["id"]))
     url = f"/api/v1/projects/{made['id']}{comments.format(copy['id'])}"
     assert world.ok(world.client.get(url, headers=world.headers))["comments"] == []
-    look, cost, rule = (c["id"] for c in world.read(copy["id"], "/criteria")["items"])
+    look, cost, rule, *_ = (c["id"] for c in world.read(copy["id"], "/criteria")["items"])
     cells = {c["criterion_id"]: c["basis"] for c in _options(world, copy["id"])[0]["cells"]}
     assert cells[cost] == cells[rule] == "entered"
 
@@ -527,7 +538,7 @@ def test_a_baseline_holds_the_parts_and_no_person_or_foreign_record(world):
         assert item.snapshot is not None
         content = item.snapshot
     assert content["unique_code"] == world.get(record)["unique_code"]
-    assert len(content["options"]) == 2 and len(content["criteria"]) == 3 and len(content["scores"]) == 4
+    assert len(content["options"]) == 2 and len(content["criteria"]) == 6 and len(content["scores"]) == 10
     assert content["options"][0]["record"].keys() == {"type", "code"}
     assert content["options"][0]["label"] == content["options"][0]["record"]["code"]
     assert "@" not in str(content) and requirement["id"] not in str(content) and "Probe requirement" not in str(content)

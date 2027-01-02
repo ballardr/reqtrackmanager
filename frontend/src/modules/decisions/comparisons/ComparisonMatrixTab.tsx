@@ -10,7 +10,8 @@
  *
  * Design decisions:
  * - Nothing typed in a cell is stored until Save; a cell's dialog stores that one cell, because its rationale belongs to it.
- * - With independent evaluators the cells are read: their scores are given on the Evaluators tab and agreed on Moderation.
+ * - With independent evaluators a cell is read: their scores are given on the Evaluators tab and agreed on Moderation. Only a text or
+ *   number that is entered once is written here, also while the scores are sealed.
  * - A new order is shown at once and kept until the scores are read again, so a dropped row does not jump back.
  *
  * External dependencies: `AssessmentMatrix`, `useScoreEdits`, `partsApi`.
@@ -30,7 +31,8 @@ import { cellView, criterionLine, emptyCell, optionQuestion } from "./cellView";
 import { CriterionEditor } from "./CriterionEditor";
 import { COMPARISONS_HELP } from "./help";
 import { JudgementsDialog } from "./JudgementsDialog";
-import { cellKey, gridValues, resultLine, scoreEntries, scoreProblem, trialResult } from "./matrixModel";
+import { isEnteredOnce } from "./criterionSettings";
+import { cellKey, gridValues, isBadEdit, resultLine, scoreEntries, trialResult } from "./matrixModel";
 import { OptionDialog } from "./OptionDialog";
 import type { ComparisonOption } from "./partTypes";
 import {
@@ -86,17 +88,18 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
   const [name, setName] = useState("");
   const [newOrder, setNewOrder] = useState<NewOrder | null>(null);
   const [turned, turn] = useMatrixOrientation(grid?.option_ids.length ?? 0);
-  const scores = editable && comparison.scoring_mode === "agreed";
+  const isAgreed = comparison.scoring_mode === "agreed";
+  const enters = (criterion: Criterion) => editable && (isAgreed || isEnteredOnce(criterion));
+  const scores = editable && (isAgreed || criteria.items.some(enters));
 
   const stored = useMemo(() => (grid ? gridValues(grid) : null), [grid]);
   const criterionOf = new Map(criteria.items.map((c) => [c.id, c]));
+  const typeOf = (id: string) => criterionOf.get(id)?.criterion_type;
   const edits = useScoreEdits({
     draftKey: scores ? `comparison-scores-${comparisonId}` : null, stored,
-    blocked: (held) => Object.entries(held).some(([key, edit]) => (
-      criterionOf.get(key.split(":")[1])?.kind === "weighted" && scoreProblem(edit.value, scale) !== null
-    )),
+    blocked: (held) => Object.entries(held).some(([key, edit]) => isBadEdit(key, edit.value, typeOf, scale)),
     read: async () => gridValues(await getScores(projectId, comparisonId)),
-    write: (held) => saveScores(projectId, comparisonId, scoreEntries(held, (id) => criterionOf.get(id)?.kind)),
+    write: (held) => saveScores(projectId, comparisonId, scoreEntries(held, typeOf)),
     onSaved: onChanged,
   });
   const results = useMemo(() => grid && trialResult(grid, edits.edits), [grid, edits.edits]);
@@ -112,9 +115,7 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
   const optionIds = placedBy("options", grid.option_ids);
   const criterionIds = placedBy("criteria", criteria.items.map((c) => c.id));
   const cellOf = (optionId: string, criterionId: string) => options.get(optionId)?.cells.find((c) => c.criterion_id === criterionId);
-  const problems = Object.entries(edits.edits).some(([key, edit]) => (
-    criterionOf.get(key.split(":")[1])?.kind === "weighted" && scoreProblem(edit.value, scale) !== null
-  ));
+  const problems = Object.entries(edits.edits).some(([key, edit]) => isBadEdit(key, edit.value, typeOf, scale));
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -134,7 +135,7 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
 
   const openCell = (optionId: string, criterionId: string) => {
     const criterion = criterionOf.get(criterionId)!;
-    setOpen(criterion.kind === "weighted" && criterion.score_method === "pairwise" && comparison.scoring_mode === "agreed"
+    setOpen(criterion.score_method === "pairwise" && isAgreed
       ? { kind: "pairs", criterion } : { kind: "cell", optionId, criterionId });
   };
   const optionHeadings = optionIds.map((id) => {
@@ -152,7 +153,7 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
   });
   const criterionHeadings = criterionIds.map((id) => {
     const criterion = criterionOf.get(id)!;
-    const inPairs = criterion.kind === "weighted" && criterion.score_method === "pairwise" && comparison.scoring_mode === "agreed";
+    const inPairs = criterion.score_method === "pairwise" && isAgreed;
     return {
       id, name: criterion.label, line: criterionLine(criterion),
       actions: editable || inPairs ? [
@@ -193,7 +194,7 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
         </form>
       )}
       {grid.scores_withheld && <Notice>The evaluators' scores are sealed. They are shown once a moderator opens them.</Notice>}
-      {edits.count > 0 && <Notice title="Trial result (not saved)">The ranks follow your changes. Save stores them, and Discard changes returns to the stored scores.</Notice>}
+      {edits.count > 0 && !grid.scores_withheld && <Notice title="Trial result (not saved)">The ranks follow your changes. Save stores them, and Discard changes returns to the stored scores.</Notice>}
       {isEmpty && (
         <p className="text-muted">
           {optionIds.length === 0 && criterionIds.length === 0 ? "This comparison has no options and no evaluation criteria yet."
@@ -205,10 +206,14 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
           label="Evaluation matrix" criteria={criterionHeadings} options={optionHeadings} turned={turned} scale={scale}
           cell={(optionId, criterionId) => {
             const key = cellKey(optionId, criterionId);
-            return cellView(criterionOf.get(criterionId)!, stored?.get(key) ?? "", cellOf(optionId, criterionId), edits.edits[key], scores, scale);
+            const criterion = criterionOf.get(criterionId)!;
+            return {
+              ...cellView(criterion, stored?.get(key) ?? "", cellOf(optionId, criterionId), edits.edits[key], enters(criterion), scale),
+              isSealed: grid.scores_withheld && !isEnteredOnce(criterion),
+            };
           }}
           onChange={scores ? (optionId, criterionId, value) => edits.change(cellKey(optionId, criterionId), value) : undefined}
-          onOpenCell={grid.scores_withheld ? undefined : openCell} onOpenOption={(optionId) => setOpen({ kind: "option", optionId })}
+          onOpenCell={openCell} onOpenOption={(optionId) => setOpen({ kind: "option", optionId })}
           onOpenCriterion={(id) => setOpen({ kind: "criterion", criterion: criterionOf.get(id)! })} onVisibleOptions={content.onVisibleOptions}
           reorder={editable ? { options: (ids) => void order("options", ids), criteria: (ids) => void order("criteria", ids) } : undefined}
         />
@@ -218,13 +223,13 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
         <CellDialog
           projectId={projectId} comparisonId={comparisonId} option={{ id: open.optionId, label: labelOf.get(open.optionId) ?? "" }}
           criterion={openedCriterion} cell={cellOf(open.optionId, open.criterionId) ?? emptyCell(open.criterionId)}
-          unsaved={edits.edits[cellKey(open.optionId, open.criterionId)]?.value} scale={scale} editable={scores} error={write.error} onClose={close}
+          unsaved={edits.edits[cellKey(open.optionId, open.criterionId)]?.value} scale={scale} editable={enters(openedCriterion)} error={write.error} onClose={close}
           onSave={async (entry) => {
-            if (!await write.submit(() => saveScores(projectId, comparisonId, [entry]), "Score saved.")) return;
+            if (!await write.submit(() => saveScores(projectId, comparisonId, [entry]), "Value saved.")) return;
             edits.forget(cellKey(entry.option_id, entry.criterion_id));
             close();
           }}
-          onConfirm={scores ? async () => {
+          onConfirm={enters(openedCriterion) ? async () => {
             const cells = [{ option_id: open.optionId, criterion_id: open.criterionId }];
             if (await write.submit(() => confirmScores(projectId, comparisonId, cells), "Value confirmed.")) close();
           } : undefined}
@@ -241,12 +246,12 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
       )}
       {open?.kind === "criterion" && (
         <CriterionEditor
-          projectId={projectId} comparisonId={comparisonId} criterion={open.criterion && (criterionOf.get(open.criterion.id) ?? open.criterion)} editable={editable} onChanged={onChanged} onClose={close}
+          projectId={projectId} comparison={comparison} criterion={open.criterion && (criterionOf.get(open.criterion.id) ?? open.criterion)} editable={editable} onChanged={onChanged} onClose={close}
         />
       )}
       {open?.kind === "pairs" && (
         <JudgementsDialog
-          title={`Compare options: ${open.criterion.label}`} question={optionQuestion(open.criterion)} editable={scores} error={write.error}
+          title={`Compare options: ${open.criterion.label}`} question={optionQuestion(open.criterion)} editable={enters(open.criterion)} error={write.error}
           items={optionIds.map((id) => ({ key: id, label: labelOf.get(id) ?? "" }))} onClose={close}
           read={() => getOptionJudgements(projectId, comparisonId, open.criterion.id)}
           onSave={async (change) => {
@@ -279,7 +284,7 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
       )}
       {open?.kind === "delete-criterion" && (
         <ConfirmDialog
-          title={`Delete ${open.criterion.label}?`} message="The criterion is deleted with every score under it." confirmLabel="Delete criterion"
+          title={`Delete ${open.criterion.label}?`} message="The criterion is deleted with every value under it." confirmLabel="Delete criterion"
           onCancel={close}
           onConfirm={() => { close(); void write.run(() => removeCriterion(projectId, comparisonId, open.criterion.id), "Criterion deleted."); }}
         />

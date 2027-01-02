@@ -16,7 +16,7 @@ async function addScoredOptions(page: Page, setup: Setup, comparisonId: string):
   const first = await send<{ option_id: string }>(page, setup, "POST", `${base}/options`, { label: "Managed service" });
   const second = await send<{ option_id: string }>(page, setup, "POST", `${base}/options`, { label: "Self-hosted" });
   const criterion = await send<{ criterion_id: string }>(page, setup, "POST", `${base}/criteria`, {
-    label: "Running effort", kind: "weighted", weight: 3,
+    label: "Running effort", weight: 3,
   });
   await send(page, setup, "PUT", `${base}/scores`, {
     scores: [first, second].map(({ option_id }, index) => ({ option_id, criterion_id: criterion.criterion_id, score: index === 0 ? 5 : 2 })),

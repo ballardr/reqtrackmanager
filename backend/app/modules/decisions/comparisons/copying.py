@@ -19,7 +19,7 @@ import uuid
 
 from sqlalchemy import select
 
-from app.models.assessment import CriterionKind, WeightingMethod
+from app.models.assessment import WeightingMethod
 from app.modules.decisions.comparisons import matrix
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
@@ -28,14 +28,20 @@ from app.modules.decisions.comparisons.models import (
     OptionsComparison,
 )
 from app.modules.decisions.comparisons.part_schemas import RecordRefIn
-from app.modules.decisions.comparisons.parts import check_criterion_count, check_option_count, judged_standing, standing_of
+from app.modules.decisions.comparisons.parts import (
+    check_criterion_count,
+    check_option_count,
+    judged_standing,
+    standing_of,
+    takes_judged_standing,
+)
 from app.modules.decisions.comparisons.references import Names, Role, set_references
 from app.modules.registry import RecordImportContext
 
 _SETTINGS = ("scale_min", "scale_max", "scoring_mode", "spread_threshold")
 _CRITERION = (
-    "label", "description", "kind", "score_method", "weight", "importance_rank", "position", "lowest_meaning", "highest_meaning",
-    "importance_rationale",
+    "label", "description", "criterion_type", "is_mandatory", "minimum_score", "is_weighted", "given_by_evaluators", "unit",
+    "score_method", "weight", "importance_rank", "position", "lowest_meaning", "highest_meaning", "importance_rationale",
 )
 _OPTION = ("label", "description", "position", "supplier", "external_reference", "url")
 
@@ -61,9 +67,9 @@ def copy_comparison_parts(ctx: RecordImportContext, source: OptionsComparison, c
         .order_by(ComparisonOption.position, ComparisonOption.id)
     ))
     criteria = matrix.criteria_of(db, source.id)
-    check_criterion_count(len(criteria), sum(c.kind is CriterionKind.WEIGHTED for c in criteria), copy.weighting_method)
+    check_criterion_count(len(criteria), sum(c.is_weighted for c in criteria), copy.weighting_method)
     check_option_count(len(options), in_pairs=any(matrix.scored_in_pairs(c) for c in criteria))
-    weighted = [c for c in criteria if c.kind is CriterionKind.WEIGHTED]
+    weighted = [c for c in criteria if c.is_weighted]
     judged = judged_standing(db, weighted) if pairwise else None
     new_ids = {part_id: uuid.uuid4() for part_id in (*(o.id for o in options), *(c.id for c in criteria))}
     db.add_all([
@@ -72,7 +78,7 @@ def copy_comparison_parts(ctx: RecordImportContext, source: OptionsComparison, c
     db.add_all([
         ComparisonCriterion(
             id=new_ids[c.id], comparison_id=copy.id, **{name: getattr(c, name) for name in _CRITERION},
-            **(judged if judged is not None and c.kind is CriterionKind.WEIGHTED else standing_of(c)),
+            **(judged if judged is not None and takes_judged_standing(c) else standing_of(c)),
         )
         for c in criteria
     ])

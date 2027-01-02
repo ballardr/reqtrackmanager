@@ -28,9 +28,10 @@ from tests.conftest import auth_headers, create_project
 TENDER = {
     "scale_min": 0, "scale_max": 10, "weighting_method": "direct", "scoring_mode": "agreed", "spread_threshold": "3",
     "criteria": [
-        {"label": "Insured", "kind": "mandatory", "description": "Holds **public liability** cover."},
+        {"label": "Insured", "criterion_type": "pass_fail", "description": "Holds **public liability** cover."},
         {"label": "Price", "weight": "60", "lowest_meaning": "Highest price", "highest_meaning": "Lowest price"},
-        {"label": "Method", "weight": "40", "score_method": "pairwise"},
+        {"label": "Method", "weight": "40", "score_method": "pairwise", "is_mandatory": True, "minimum_score": "4"},
+        {"label": "Warranty", "criterion_type": "number", "unit": "months", "given_by_evaluators": True},
     ],
 }
 SETTINGS = ("scale_min", "scale_max", "weighting_method", "scoring_mode", "spread_threshold")
@@ -100,14 +101,15 @@ def test_a_new_comparison_takes_the_settings_and_criteria_of_its_type(world):
     record = world.start()
     assert {k: record[k] for k in SETTINGS if k != "spread_threshold"} == {k: TENDER[k] for k in SETTINGS if k != "spread_threshold"}
     assert float(record["spread_threshold"]) == 3
-    insured, price, method = world.read(record["id"], "/criteria")["items"]
-    assert (insured["label"], insured["kind"], insured["share"]) == ("Insured", "mandatory", None)
+    insured, price, method, warranty = world.read(record["id"], "/criteria")["items"]
+    assert (insured["label"], insured["criterion_type"], insured["is_mandatory"], insured["share"]) == ("Insured", "pass_fail", True, None)
     assert insured["description"] == "Holds **public liability** cover."
     assert (price["share"], price["lowest_meaning"], price["highest_meaning"]) == (60, "Highest price", "Lowest price")
-    assert (method["share"], method["score_method"]) == (40, "pairwise")
+    assert (method["share"], method["score_method"], method["is_mandatory"], float(method["minimum_score"])) == (40, "pairwise", True, 4)
+    assert (warranty["criterion_type"], warranty["unit"], warranty["given_by_evaluators"], warranty["share"]) == ("number", "months", True, None)
     [created, applied] = world.events(record["id"])
     assert (created.action, applied.action) == ("created", "template_applied")
-    assert applied.detail["criteria"] == ["Insured", "Price", "Method"] and "liability" not in str(applied.detail)
+    assert applied.detail["criteria"] == ["Insured", "Price", "Method", "Warranty"] and "liability" not in str(applied.detail)
 
 
 def test_the_template_can_be_left_out(world):
@@ -137,12 +139,12 @@ def test_later_changes_of_the_template_or_the_comparison_stay_apart(world):
     type_id = world.org_type(template=TENDER)
     record = world.start()
     world.ok(world.set_org(type_id, _only("Location")))
-    assert world.labels(record) == ["Insured", "Price", "Method"]
+    assert world.labels(record) == ["Insured", "Price", "Method", "Warranty"]
     price = next(c for c in world.read(record["id"], "/criteria")["items"] if c["label"] == "Price")
     world.ok(world.call("DELETE", record["id"], f"/criteria/{price['id']}"))
     assert world.labels(world.start()) == ["Location"]
     world.ok(world.set_org(type_id, None))
-    assert world.labels(world.start()) == [] and world.labels(record) == ["Insured", "Method"]
+    assert world.labels(world.start()) == [] and world.labels(record) == ["Insured", "Method", "Warranty"]
 
 
 def test_a_weight_of_the_template_is_a_judgement_and_a_missing_one_is_not(world):
@@ -167,7 +169,7 @@ def test_an_agent_creates_with_and_without_the_template(world):
     headers = {**world.headers, "X-Reqtrack-Client": "mcp-server"}
     body = {"title": "Which site?", "comparison_type_id": world.types()["Site selection"]}
     filled = world.ok(world.client.post(world.url(), json=body, headers=headers))
-    assert world.labels(filled) == ["Insured", "Price", "Method"]
+    assert world.labels(filled) == ["Insured", "Price", "Method", "Warranty"]
     assert world.events(filled["id"])[-1].detail["via"] == "mcp"
     assert world.read(filled["id"], "/ranking")["proposed_values"] == 0, "the organisation's own criteria are no proposals"
     bare = world.ok(world.client.post(world.url(), json={**body, "apply_template": False}, headers=headers))
@@ -191,8 +193,13 @@ def test_independent_scoring_starts_sealed_and_can_be_changed(world):
     {"criteria": [{"label": " "}]},
     {"criteria": [{"label": "A", "weight": "-1"}]},
     {"criteria": [{"label": "A", "weight": "0"}, {"label": "B", "weight": "0"}]},
-    {"criteria": [{"label": "A", "kind": "mandatory", "weight": "1"}]},
-    {"criteria": [{"label": "A", "kind": "mandatory", "score_method": "pairwise"}]},
+    {"criteria": [{"label": "A", "criterion_type": "pass_fail", "weight": "1"}]},
+    {"criteria": [{"label": "A", "criterion_type": "pass_fail", "score_method": "pairwise"}]},
+    {"criteria": [{"label": "A", "is_mandatory": True}]},
+    {"criteria": [{"label": "A", "is_mandatory": True, "minimum_score": "6"}]},
+    {"criteria": [{"label": "A", "minimum_score": "2"}]},
+    {"criteria": [{"label": "A", "criterion_type": "text", "is_weighted": True}]},
+    {"criteria": [{"label": "A", "unit": "EUR"}]},
     {"criteria": [{"label": "A", "importance_rank": 1}]},
     {"weighting_method": "ranked", "criteria": [{"label": "A", "weight": "1"}]},
     {"weighting_method": "pairwise", "criteria": [{"label": "A", "weight": "1"}]},
@@ -238,7 +245,7 @@ def test_only_the_right_people_change_a_template_and_it_is_audited(world):
     row = world.ok(world.set_project(type_id, TENDER, token=lead))
     change = world.events(row["id"])[-1]
     assert (change.action, change.detail["before"]["template"]) == ("updated", None)
-    assert [c["label"] for c in change.detail["after"]["template"]["criteria"]] == ["Insured", "Price", "Method"]
+    assert [c["label"] for c in change.detail["after"]["template"]["criteria"]] == ["Insured", "Price", "Method", "Warranty"]
     assert world.ok(world.client.get(world.types_url(), headers=auth_headers(member))), "every reader sees what a type starts with"
 
 
@@ -269,7 +276,7 @@ def test_renaming_or_disabling_a_type_keeps_its_template(world):
     type_id = world.org_type(template=TENDER)
     world.ok(world.client.patch(f"{world.org_types_url}/{type_id}", json={"name": "Location"}, headers=world.headers))
     world.ok(world.client.put(f"{world.types_url()}/{type_id}", json={"name": "Place"}, headers=world.headers))
-    assert world.labels(world.start("Place")) == ["Insured", "Price", "Method"]
+    assert world.labels(world.start("Place")) == ["Insured", "Price", "Method", "Warranty"]
 
 
 def test_a_hidden_type_gives_its_template_again_once_restored(world):
@@ -277,9 +284,9 @@ def test_a_hidden_type_gives_its_template_again_once_restored(world):
     bare = world.create(type_name="Site selection")["id"]
     world.ok(world.client.delete(f"{world.types_url()}/{world.entry()['id']}", headers=world.headers))
     assert world.post(comparison_type_id=type_id, apply_template=True).status_code == 400
-    assert world.ok(world.versioned("POST", bare, "/apply-template"))["criteria_added"] == 3, "a comparison keeps the hidden type"
+    assert world.ok(world.versioned("POST", bare, "/apply-template"))["criteria_added"] == 4, "a comparison keeps the hidden type"
     world.ok(world.client.post(f"{world.types_url()}/restore", json={}, headers=world.headers))
-    assert world.labels(world.start()) == ["Insured", "Price", "Method"]
+    assert world.labels(world.start()) == ["Insured", "Price", "Method", "Warranty"]
 
 
 def test_a_child_project_follows_its_parent_until_it_has_its_own(world):
@@ -312,8 +319,8 @@ def test_a_template_is_applied_after_the_type_changed(world):
     world.ok(world.edit(record, comparison_type_id=world.types()["Site selection"]))
     assert world.labels({"id": record}) == [], "changing the type copies nothing"
     answer = world.ok(world.versioned("POST", record, "/apply-template"))
-    assert answer["criteria_added"] == 3 and answer["row_version"] == world.get(record)["row_version"]
-    assert world.labels({"id": record}) == ["Insured", "Price", "Method"] and world.get(record)["scale_max"] == 10
+    assert answer["criteria_added"] == 4 and answer["row_version"] == world.get(record)["row_version"]
+    assert world.labels({"id": record}) == ["Insured", "Price", "Method", "Warranty"] and world.get(record)["scale_max"] == 10
     assert world.events(record)[-1].action == "template_applied"
 
 
@@ -323,7 +330,7 @@ def test_a_template_is_applied_only_where_it_replaces_nothing(world):
     record = world.start()["id"]
     again = world.versioned("POST", record, "/apply-template")
     assert again.status_code == 409 and "has evaluation criteria" in again.text
-    assert len(world.labels({"id": record})) == 3
+    assert len(world.labels({"id": record})) == 4
     none = world.versioned("POST", world.create(type_name="Empty")["id"], "/apply-template")
     assert none.status_code == 409 and "no template" in none.text
     bare = world.create(type_name="Site selection")["id"]
@@ -357,7 +364,7 @@ def test_a_copy_takes_the_sources_criteria_and_not_the_templates(world):
     copied = world.ok(world.client.post(
         f"/api/v1/projects/{world.project['id']}/records/{TYPE}/rows/{world.get(record)['unique_code']}/copy", json={}, headers=world.headers,
     ))
-    assert world.labels({"id": copied["id"]}) == ["Price", "Method"]
+    assert world.labels({"id": copied["id"]}) == ["Price", "Method", "Warranty"]
 
 
 def test_an_imported_row_takes_the_template_and_an_updated_one_does_not(world):
@@ -374,7 +381,7 @@ def test_an_imported_row_takes_the_template_and_an_updated_one_does_not(world):
 
     load(["", "New", "Site selection"], [kept["unique_code"], "Kept and renamed", "Site selection"])
     found = {c["title"]: c for c in world.ok(world.client.get(world.url(), headers=world.headers))}
-    assert world.labels(found["New"]) == ["Insured", "Price", "Method"]
+    assert world.labels(found["New"]) == ["Insured", "Price", "Method", "Warranty"]
     assert world.labels(found["Kept and renamed"]) == []
 
 
@@ -423,7 +430,7 @@ def test_templates_travel_with_an_organisation(world, admin_token):
         }
     assert kept[restored] == kept[uuid.UUID(world.org["id"])]
     site, changed_template = kept[restored]["Site selection"], kept[restored]["Prioritisation"]
-    assert site and len(site["criteria"]) == 3
+    assert site and len(site["criteria"]) == 4
     assert changed_template and changed_template["criteria"][0]["label"] == "Urgency"
 
 

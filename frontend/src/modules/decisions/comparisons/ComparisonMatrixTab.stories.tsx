@@ -5,7 +5,9 @@ import { api, ApiError } from "../../../api/client";
 import { buildUser, withAuth, withRouter, withToast } from "../../../testing/storybook-helpers";
 import { removeEditorDraft, writeEditorDraft } from "../../../utils/editorDrafts";
 import { ComparisonMatrixTab } from "./ComparisonMatrixTab";
-import { buildComparison, buildCriteria, buildCriterion, buildScores, COMPARISON_ID, mockComparisonReads, PROJECT_ID } from "./fixtures";
+import {
+  buildComparison, buildCriteria, buildCriterion, buildScores, COMPARISON_ID, EVERY_TYPE, EVERY_TYPE_OPTIONS, EVERY_TYPE_SCORES, mockComparisonReads, PROJECT_ID,
+} from "./fixtures";
 import type { Comparison, Criteria } from "./types";
 import { useMatrixContent } from "./useMatrixContent";
 import { useShownNames } from "./useShownNames";
@@ -86,7 +88,7 @@ export const PutsUnsavedScoresBack: Story = {
     const canvas = within(canvasElement);
     await expect(await scoreOf(canvas, "Shared database table", "Total cost")).toHaveValue(4);
     await expect(await scoreOf(canvas, "Managed queue", "Fit with the need")).toHaveValue(5);
-    await expect(await screen.findByText(/1 score not saved earlier was not restored/)).toBeInTheDocument();
+    await expect(await screen.findByText(/1 value not saved earlier was not restored/)).toBeInTheDocument();
   },
 };
 
@@ -97,7 +99,7 @@ export const KeepsWhatSomebodyElseChanged: Story = {
     await userEvent.type(await scoreOf(canvas, "Shared database table", "Total cost"), "4");
     mockComparisonReads({ scores: buildScores({ values: [[5, 4], [3, 5], [2, 1]] }) });
     await userEvent.click(canvas.getByRole("button", { name: "Save 1 change" }));
-    await expect(await screen.findByText(/1 score changed by someone else since/)).toBeInTheDocument();
+    await expect(await screen.findByText(/1 value changed by someone else since/)).toBeInTheDocument();
     await expect(api.put).not.toHaveBeenCalled();
   },
 };
@@ -170,13 +172,56 @@ export const AsksBeforeScoresAreDeleted: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Total cost" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Edit Total cost" }));
-    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Kind" }), "mandatory");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Type" }), "pass_fail");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    const question = within(await screen.findByRole("dialog", { name: "Delete the scores of this criterion?" }));
+    const question = within(await screen.findByRole("dialog", { name: "Delete the values of this criterion?" }));
     await expect(question.getByText("This criterion has scores.")).toBeInTheDocument();
-    await userEvent.click(question.getByRole("button", { name: "Delete scores and save" }));
-    await waitFor(() => expect(api.put).toHaveBeenLastCalledWith(`${OWN}/criteria/criterion-2`, expect.objectContaining({ kind: "mandatory", discard_scores: true })));
+    await userEvent.click(question.getByRole("button", { name: "Delete values and save" }));
+    await waitFor(() => expect(api.put).toHaveBeenLastCalledWith(`${OWN}/criteria/criterion-2`, expect.objectContaining({ criterion_type: "pass_fail", discard_scores: true })));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  },
+};
+
+/** Each type has its own cell: a number is typed in the matrix, a text is read there, and a score below the minimum rules an option out. */
+export const EveryType: Story = {
+  args: { criteria: EVERY_TYPE },
+  beforeEach: () => mockComparisonReads({ criteria: EVERY_TYPE, scores: EVERY_TYPE_SCORES, options: EVERY_TYPE_OPTIONS }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const score = await scoreOf(canvas, "Self-hosted broker", "Fit with the need");
+    await expect(canvas.getByText("Ruled out")).toBeInTheDocument();
+    await expect(canvas.getByText("At least 3 · 100% of the weight")).toBeInTheDocument();
+    await expect(await canvas.findByText("256 KB in one message.")).toBeInTheDocument();
+    await expect(canvas.getByRole("spinbutton", { name: "Number of Managed queue under Price" })).toHaveValue(12500.5);
+    await userEvent.clear(score);
+    await userEvent.type(score, "3");
+    await expect(canvas.getByText(/^Rank 2 .* 3$/)).toBeInTheDocument();
+    await userEvent.type(canvas.getByRole("spinbutton", { name: "Number of Self-hosted broker under Price" }), "-20.5");
+    await userEvent.click(canvas.getByRole("button", { name: "Save 2 changes" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${OWN}/scores`, { scores: [
+      { option_id: "option-2", criterion_id: "criterion-1", score: "3" }, { option_id: "option-2", criterion_id: "criterion-number", number_value: "-20.5" },
+    ] }));
+  },
+};
+
+/** While the evaluators' scores are sealed, a text or number entered once is still read and written. */
+export const FactsWhileScoresAreSealed: Story = {
+  args: { comparison: buildComparison({ scoring_mode: "independent" }), criteria: EVERY_TYPE },
+  beforeEach: () => mockComparisonReads({
+    criteria: EVERY_TYPE, options: EVERY_TYPE_OPTIONS,
+    scores: { ...EVERY_TYPE_SCORES, scores_withheld: true, values: [[null, null, "given", 12500.5], [null, null, null, null]] },
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(await canvas.findByRole("spinbutton", { name: "Number of Self-hosted broker under Price" }), "900");
+    await expect(canvas.queryByText("Trial result (not saved)")).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("spinbutton", { name: /^Score of/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /under Fit with the need/ })).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Details of Self-hosted broker under Known limits" })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Save 1 change" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${OWN}/scores`, {
+      scores: [{ option_id: "option-2", criterion_id: "criterion-number", number_value: "900" }],
+    }));
   },
 };
 

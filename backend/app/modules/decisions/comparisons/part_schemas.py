@@ -24,7 +24,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, StringConstraints, field_validator
 
-from app.models.assessment import CriterionKind, MandatoryResult, ScoreMethod, ScoringMode, ValueBasis, WeightingMethod
+from app.models.assessment import AssessmentResult, CriterionType, ScoreMethod, ScoringMode, ValueBasis, WeightingMethod
 from app.modules.decisions.comparisons.models import ComparisonCriterion, ComparisonOption
 from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
@@ -42,6 +42,8 @@ _Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)
 _Url = Annotated[str, StringConstraints(strip_whitespace=True, max_length=900), AfterValidator(check_web_url)]
 _Weight = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=6)]
 _Score = Annotated[Decimal, Field(ge=0, max_digits=8, decimal_places=3)]
+_Number = Annotated[Decimal, Field(max_digits=18, decimal_places=6)]
+_Unit = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
 _OptionLabel = Annotated[str, name_of(ComparisonOption.label)]
 _CriterionLabel = Annotated[str, name_of(ComparisonCriterion.label)]
 
@@ -134,22 +136,45 @@ class TemplateApplied(PartsChanged):
 # --- criteria ---------------------------------------------------------------------------------------------------------
 
 
+_TYPE = (
+    "What a cell holds: `scale` (a score), `pass_fail`, `text` (Markdown) or `number`. A text and a number are for information and "
+    "never enter the total."
+)
+_MANDATORY = (
+    "An option has to meet the criterion. A score below `minimum_score` or a fail rules the option out; an option without a mandatory "
+    "text or number is incomplete."
+)
+_WEIGHTED = "The criterion adds to the total. Only `scale` and `pass_fail` can: a pass counts as the highest score and a fail as the lowest."
+
+
 class CriterionFields(BaseModel):
     """What a criterion says."""
 
     description: str | None = None
-    score_method: ScoreMethod = ScoreMethod.SCALE
+    score_method: ScoreMethod = Field(default=ScoreMethod.SCALE, description="How a `scale` criterion is scored; `scale` for any other type.")
+    minimum_score: _Score | None = Field(default=None, description="The lowest score that meets a mandatory `scale` criterion, which needs one.")
+    given_by_evaluators: bool = Field(
+        default=False,
+        description=(
+            "For `text` and `number` where evaluators score independently: each evaluator gives the value, sealed like a score. "
+            "Otherwise it is entered once by whoever edits the comparison, and everyone reads it at any time."
+        ),
+    )
+    unit: _Unit | None = Field(default=None, description="The unit of a `number` criterion, such as `EUR per year`.")
     lowest_meaning: _Meaning | None = None
     highest_meaning: _Meaning | None = None
 
 
 class CriterionCreate(CriterionFields):
     """A new criterion, added last. The label may be left out when it has a source, whose code and title it then takes. Without
-    a kind it is mandatory when a source is an approved requirement or decision, and weighted otherwise. `basis` and
-    `importance_rationale` are about its weight, or that it is mandatory."""
+    a type it is a mandatory `pass_fail` when a source is an approved requirement or decision, and a `scale` otherwise. Left out,
+    `is_weighted` is true for a `scale` only and `is_mandatory` for a `pass_fail` only. `basis` and `importance_rationale` are about
+    its weight, or that it is mandatory."""
 
     label: _CriterionLabel | None = None
-    kind: CriterionKind | None = None
+    criterion_type: CriterionType | None = Field(default=None, description=_TYPE)
+    is_mandatory: bool | None = Field(default=None, description=_MANDATORY)
+    is_weighted: bool | None = Field(default=None, description=_WEIGHTED)
     weight: _Weight | None = None
     sources: list[RecordRefIn] = Field(default=[], max_length=MAX_RECORDS_PER_PART)
     basis: _Basis = None
@@ -158,14 +183,16 @@ class CriterionCreate(CriterionFields):
 
 class CriterionUpdate(CriterionFields):
     """Every field of a criterion except its weight and place, which are set with the others'. `sources` and
-    `importance_rationale` are kept when left out; a source the person may not view is always kept. `basis` is read when the
-    kind changes."""
+    `importance_rationale` are kept when left out; a source the person may not view is always kept. `basis` is read when
+    `is_mandatory`, `minimum_score` or `is_weighted` changes."""
 
     label: _CriterionLabel
-    kind: CriterionKind
+    criterion_type: CriterionType = Field(description=_TYPE)
+    is_mandatory: bool = Field(description=_MANDATORY)
+    is_weighted: bool = Field(description=_WEIGHTED)
     sources: list[RecordRefIn] | None = Field(default=None, max_length=MAX_RECORDS_PER_PART)
     discard_scores: bool = Field(
-        default=False, description="Delete the scores or judgements that a new kind or scoring method cannot keep.",
+        default=False, description="Delete the values that a new type, scoring method or way of giving the value cannot keep.",
     )
     basis: _Basis = None
     importance_rationale: str | None = None
@@ -178,10 +205,15 @@ class CriterionOut(BasisOut):
     id: UUID
     label: str
     description: str | None
-    kind: CriterionKind
+    criterion_type: CriterionType
+    is_mandatory: bool
+    minimum_score: Decimal | None
+    is_weighted: bool
+    given_by_evaluators: bool
+    unit: str | None
     score_method: ScoreMethod
     weight: Decimal
-    share: float | None = Field(description="Percentage of the total weight; null for a mandatory criterion.")
+    share: float | None = Field(description="Percentage of the total weight; null for a criterion without a weight.")
     importance_rank: int | None
     position: int
     lowest_meaning: str | None
@@ -197,7 +229,7 @@ class CriteriaOut(BaseModel):
     row_version: int
     weighting_method: WeightingMethod
     weight_problem: str | None = Field(description="Why the weights give no result yet; null when they do.")
-    unconnected_criteria: list[UUID] = Field(description="Weighted criteria the pairwise judgements do not reach yet.")
+    unconnected_criteria: list[UUID] = Field(description="Criteria with a weight that the pairwise judgements do not reach yet.")
     items: list[CriterionOut]
 
 
@@ -288,12 +320,14 @@ class CellOut(BasisOut):
 
     criterion_id: UUID
     score: Decimal | None = None
-    result: MandatoryResult | None = None
+    result: AssessmentResult | None = None
+    text_value: str | None = None
+    number_value: Decimal | None = None
     is_derived: bool = False
     rationale: str | None = None
     needs_reassessment_since: datetime | None = None
     is_provisional: bool = Field(
-        default=False, description="No score is agreed: the value is the mean, or the unanimous result, of the evaluators'.",
+        default=False, description="Nothing is agreed: the value is the mean of the evaluators' scores, or the result or number they all gave.",
     )
     evidence: list[ReferenceOut] = []
     hidden_evidence: int = 0
@@ -310,7 +344,8 @@ class ResultOut(BaseModel):
 
 
 class OptionOut(BaseModel):
-    """One option with its scores. `result` is null while evaluators' scores are withheld."""
+    """One option with its scores. While evaluators' scores are withheld `result` is null, and `cells` holds only the texts and numbers
+    that are entered once."""
 
     id: UUID
     label: str
@@ -342,13 +377,15 @@ class OptionsPage(BaseModel):
 
 
 class ScoreEntry(BaseModel):
-    """One cell. A field left out is kept. `score` belongs to a weighted criterion scored on the scale and `result` to a
-    mandatory one; null clears it. Evidence the person may not view is always kept."""
+    """One cell. A field left out is kept. `score` belongs to a Scale criterion, `result` to a Pass or Fail one,
+    `text_value` (Markdown) to a Text one and `number_value` to a Number one; null clears it. Evidence the person may not view is always kept."""
 
     option_id: UUID
     criterion_id: UUID
     score: _Score | None = None
-    result: MandatoryResult | None = None
+    result: AssessmentResult | None = None
+    text_value: str | None = None
+    number_value: _Number | None = None
     rationale: str | None = None
     basis: _Basis = None
     evidence: list[RecordRefIn] | None = Field(default=None, max_length=MAX_RECORDS_PER_PART)
@@ -379,9 +416,21 @@ class ScoresConfirmed(PartsChanged):
     confirmed: int
 
 
+class GridCriterion(BaseModel):
+    """A criterion as the result is calculated from it. `weight` is read only where `is_weighted`."""
+
+    id: UUID
+    criterion_type: CriterionType
+    is_mandatory: bool
+    minimum_score: float | None
+    is_weighted: bool
+    weight: float
+
+
 class ScoreGrid(BaseModel):
     """Every score without its text, for recalculating a result while weights are edited. `values` has one row per option and
-    one column per criterion: a number, `pass`, `fail`, `not_assessed`, or null."""
+    one column per criterion: a score or number, `pass`, `fail`, `not_assessed`, `given` for a text, or null. While evaluators' scores
+    are withheld it holds only the numbers and texts that are entered once."""
 
     row_version: int
     scale_min: int
@@ -392,9 +441,7 @@ class ScoreGrid(BaseModel):
     option_ids: list[UUID]
     option_labels: list[str]
     recommended_option_ids: list[UUID]
-    criterion_ids: list[UUID]
-    criterion_kinds: list[CriterionKind]
-    weights: list[float]
+    criteria: list[GridCriterion]
     values: list[list[float | str | None]]
 
 
@@ -524,11 +571,16 @@ class ProposalOut(BasisOut):
     kind: ProposalKind
     criterion_id: UUID | None = Field(default=None, description="Null for an answer about two criteria.")
     criterion_label: str | None = None
-    criterion_kind: CriterionKind | None = None
+    criterion_type: CriterionType | None = None
+    is_mandatory: bool | None = Field(default=None, description="For the importance of a criterion, with `minimum_score` and `weight`.")
+    minimum_score: Decimal | None = None
+    unit: str | None = None
     option_id: UUID | None = None
     option_label: str | None = None
     score: Decimal | None = None
-    result: MandatoryResult | None = None
+    result: AssessmentResult | None = None
+    text_value: str | None = None
+    number_value: Decimal | None = None
     weight: Decimal | None = None
     importance_rank: int | None = None
     preferred_id: UUID | None = None
@@ -673,7 +725,9 @@ class EvaluatorValueOut(BaseModel):
 
     evaluator_id: UUID
     score: Decimal | None = None
-    result: MandatoryResult | None = None
+    result: AssessmentResult | None = None
+    text_value: str | None = None
+    number_value: Decimal | None = None
     rationale: str | None = None
     is_counted: bool = Field(description=(
         "False for a withdrawn evaluator and for a proposal the evaluator did not confirm; both are left out of the mean and the spread."
@@ -692,19 +746,28 @@ class ModerationCell(BaseModel):
     option_label: str
     criterion_id: UUID
     criterion_label: str
-    kind: CriterionKind
+    criterion_type: CriterionType
+    unit: str | None = None
     lowest: Decimal | None = None
     highest: Decimal | None = None
     mean: Decimal | None = None
     spread: Decimal | None = None
-    unanimous_result: MandatoryResult | None = None
-    is_marked: bool = Field(description="The scores differ by the spread threshold or more, or the results are not the same.")
+    unanimous_result: AssessmentResult | None = None
+    unanimous_number: Decimal | None = None
+    is_marked: bool = Field(
+        description="The scores differ by the spread threshold or more, or the results or numbers are not the same. Never for a text.",
+    )
     is_agreed: bool
+    needs_agreement: bool = Field(description="No value is agreed and the result waits for one. An optional text or number nobody gave needs none.")
     agreed_score: Decimal | None = None
-    agreed_result: MandatoryResult | None = None
+    agreed_result: AssessmentResult | None = None
+    agreed_text: str | None = None
+    agreed_number: Decimal | None = None
     agreed_rationale: str | None = None
     proposed_score: Decimal | None = Field(default=None, description="What an AI client proposes to agree; it counts once it is confirmed.")
-    proposed_result: MandatoryResult | None = None
+    proposed_result: AssessmentResult | None = None
+    proposed_text: str | None = None
+    proposed_number: Decimal | None = None
     proposed_rationale: str | None = None
     values: list[EvaluatorValueOut] = []
 
@@ -776,6 +839,6 @@ class RankingOut(BaseModel):
     first_ranked: list[SensitivityOut] | None
     recommended: list[SensitivityOut] | None
     needs_reassessment: int = Field(description="Values given before a record they rest on changed.")
-    weights_changed_at: datetime | None = Field(description="When a weight, kind or method last changed after scoring started.")
+    weights_changed_at: datetime | None = Field(description="When a weight, type, mandatory setting or method last changed after scoring started.")
     weights_changed_by_id: UUID | None
     weights_changed_by_name: str | None = None

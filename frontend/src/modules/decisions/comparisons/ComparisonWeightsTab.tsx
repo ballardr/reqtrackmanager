@@ -51,7 +51,7 @@ const WEIGHT = /^\d{1,6}(\.\d{1,6})?$/;
 
 /** The stored weight, or place in the order, of each weighted criterion as text. */
 const storedValues = (criteria: Criteria, method: WeightingMethod) => new Map(
-  criteria.items.filter((c) => c.kind === "weighted").map((c) => [c.id, valueText(method === "ranked" ? c.importance_rank : c.weight)] as const),
+  criteria.items.filter((c) => c.is_weighted).map((c) => [c.id, valueText(method === "ranked" ? c.importance_rank : c.weight)] as const),
 );
 
 /** The results of a trial, the ranked ones first, as the table shows them. */
@@ -91,8 +91,8 @@ export function ComparisonWeightsTab({ projectId, comparison, criteria, grid, ed
   const [opened, setOpened] = useState<Criterion | null>(null);
   const [sort, setSort] = useState<SortState | null>(null);
   const [judging, setJudging] = useState(false);
-  const weighted = criteria.items.filter((c) => c.kind === "weighted");
-  const mandatory = criteria.items.filter((c) => c.kind === "mandatory");
+  const weighted = criteria.items.filter((c) => c.is_weighted);
+  const others = criteria.items.filter((c) => !c.is_weighted);
 
   const stored = useMemo(() => storedValues(criteria, method), [criteria, method]);
   const typed = (id: string) => edits.edits[id]?.value ?? stored.get(id) ?? "";
@@ -212,9 +212,9 @@ export function ComparisonWeightsTab({ projectId, comparison, criteria, grid, ed
             </RowReorder>
           ) : table}
       </DetailCard>
-      {mandatory.length > 0 && (
-        <DetailCard heading="Mandatory criteria" help={COMPARISONS_HELP.criterionKind}>
-          <CriteriaTable criteria={mandatory} onOpen={setOpened} />
+      {others.length > 0 && (
+        <DetailCard heading="Criteria without a weight" help={COMPARISONS_HELP.withoutWeight}>
+          <CriteriaTable criteria={others} onOpen={setOpened} />
         </DetailCard>
       )}
       {grid && grid.option_ids.length > 0 && weighted.length > 0 && !grid.scores_withheld && (
@@ -226,7 +226,7 @@ export function ComparisonWeightsTab({ projectId, comparison, criteria, grid, ed
       )}
       {opened && (
         <CriterionEditor
-          projectId={projectId} comparisonId={comparison.id} criterion={criteria.items.find((c) => c.id === opened.id) ?? opened} editable={editable} onChanged={onChanged} onClose={() => setOpened(null)}
+          projectId={projectId} comparison={comparison} criterion={criteria.items.find((c) => c.id === opened.id) ?? opened} editable={editable} onChanged={onChanged} onClose={() => setOpened(null)}
         />
       )}
       {judging && (

@@ -30,10 +30,11 @@ import { toErrorMessage, useToast } from "../../../context/ToastContext";
 import { useLoadOnChange } from "../../../hooks/useLoadOnChange";
 import { PAIRWISE_STRENGTH_LABEL } from "../../../utils/pairwise";
 import { sortRows } from "../../../utils/sortRows";
-import { MANDATORY_RESULT_LABEL } from "./partTypes";
+import { mandatoryText } from "./criterionSettings";
+import { valueWords } from "./matrixModel";
 import type { Proposal, ProposalsPage } from "./partTypes";
 import { confirmProposals, discardProposals, listProposals } from "./partsApi";
-import { amount, CRITERION_KIND_LABEL } from "./types";
+import { amount } from "./types";
 import { useShownNames } from "./useShownNames";
 
 /** Proposals listed at once; the rest follow as these are settled. */
@@ -51,11 +52,10 @@ function subjectOf(p: Proposal): string {
 /** The value proposed, in words. */
 function valueOf(p: Proposal): string {
   if (p.strength !== null) return `${PAIRWISE_STRENGTH_LABEL[p.strength]} (${p.strength})`;
-  if (p.result) return MANDATORY_RESULT_LABEL[p.result];
-  if (p.score !== null) return amount(p.score, 3);
-  if (p.importance_rank !== null) return `Place ${p.importance_rank}`;
-  if (p.criterion_kind === "mandatory") return CRITERION_KIND_LABEL.mandatory;
-  return amount(p.weight);
+  if (p.kind === "score") return valueWords(p, p.unit);
+  const rule = p.is_mandatory ? `Mandatory: ${mandatoryText({ is_mandatory: true, minimum_score: p.minimum_score })}` : null;
+  const weight = p.importance_rank !== null ? `Place ${p.importance_rank}` : p.weight !== null ? `Weight ${amount(p.weight)}` : null;
+  return [rule, weight].filter(Boolean).join("; ") || "–";
 }
 
 /**
@@ -145,7 +145,7 @@ export function ProposalsDialog({ projectId, comparisonId, evaluatorId, editable
                 rows={sortRows(matching, sort, { subject: subjectOf, value: valueOf, rationale: (p) => p.rationale })}
                 columns={[
                   { key: "subject", label: "About", sortable: true, render: (p) => <CellText lines={3}>{subjectOf(p)}</CellText> },
-                  { key: "value", label: "Proposed value", sortable: true, render: valueOf },
+                  { key: "value", label: "Proposed value", sortable: true, render: (p) => <CellText lines={3}>{valueOf(p)}</CellText> },
                   {
                     key: "rationale", label: "Rationale", sortable: true,
                     render: (p) => (p.rationale ? <MarkdownSummary text={p.rationale} math lines={3} /> : "–"),

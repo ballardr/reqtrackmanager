@@ -1,48 +1,53 @@
 /**
  * Module: modules/decisions/comparisons/CriterionDialog
  *
- * One evaluation criterion of a comparison: what it is, its kind, how options are scored under it, what the ends of the scale mean
+ * One evaluation criterion of a comparison: what it is, its type with the settings that go with it, what the ends of the scale mean
  * and the records it comes from.
  *
  * Responsibilities: create a criterion, on its own or from records; edit one; or show one to a reader who may not edit.
  *
  * Design decisions:
  * - The weight is not here: a weight means something only beside the others, so all of them are set together on the Weights tab.
+ * - A new criterion made from records leaves its type to the server until the person chooses one, because an approved requirement or
+ *   decision makes it a mandatory Pass or Fail.
  * - Several records make one criterion, whose name is the first one's until the person gives it another.
  *
- * External dependencies: `Modal`, `PartReferences`.
+ * External dependencies: `Modal`, `PartReferences`, `CriterionSettingsFields`.
  */
 import { FormActions } from "../../../components/FormActions";
 import { TextAreaField, TextField } from "../../../components/FormFields";
 import { FormGrid, FormGridFull } from "../../../components/FormGrid";
-import { LabeledSelect } from "../../../components/LabeledSelect";
 import { MarkdownView } from "../../../components/MarkdownView";
 import { Modal } from "../../../components/Modal";
 import { RecordField, RecordFieldGroup } from "../../../components/RecordDetailParts";
-import { labelOptions } from "../../../utils/labelOptions";
+import { CriterionSettingsFields } from "./CriterionSettingsFields";
+import { mandatoryText, minimumProblem, settingsOf, usedSettings, usualSettings } from "./criterionSettings";
+import type { CriterionSettings } from "./criterionSettings";
 import { COMPARISONS_HELP } from "./help";
 import { PartReferenceList, ReferencesField } from "./PartReferences";
 import { chosenFrom } from "./partText";
 import type { CriterionValues } from "./partTypes";
-import { amount, CRITERION_KIND_LABEL, SCORE_METHOD_LABEL } from "./types";
-import type { Criterion, CriterionKind, ScoreMethod } from "./types";
+import { amount, CRITERION_TYPE_LABEL, SCORE_METHOD_LABEL } from "./types";
+import type { Criterion } from "./types";
 import { useShownNames } from "./useShownNames";
 import { useStoredField } from "./useStoredField";
-
-const SELECT_WIDTH = "14rem";
 
 /**
  * @param projectId / comparisonId The comparison.
  * @param criterion The criterion shown or edited; null for a new one.
+ * @param scale The lowest and highest score.
+ * @param isIndependent Whether evaluators score separately.
  * @param editable Whether the person may change it.
  * @param error The message of the last refused save.
  * @param onSave Receives the values.
  * @param onClose Closes the dialog.
  */
-export function CriterionDialog({ projectId, comparisonId, criterion, editable, error, onSave, onClose }: {
+export function CriterionDialog({ projectId, comparisonId, criterion, scale, isIndependent, editable, error, onSave, onClose }: {
   projectId: string;
   comparisonId: string;
   criterion: Criterion | null;
+  scale: { min: number; max: number };
+  isIndependent: boolean;
   editable: boolean;
   error?: string | null;
   onSave: (values: CriterionValues) => void;
@@ -50,14 +55,14 @@ export function CriterionDialog({ projectId, comparisonId, criterion, editable, 
 }) {
   const names = useShownNames();
   const [label, setLabel] = useStoredField(criterion?.label ?? "");
-  const [kind, setKind] = useStoredField<CriterionKind>(criterion?.kind ?? "weighted");
-  const [method, setMethod] = useStoredField<ScoreMethod>(criterion?.score_method ?? "scale");
+  // `own` is null while the person has not chosen a type for a criterion made from records.
+  const [own, setSettings] = useStoredField<CriterionSettings | null>(criterion && settingsOf(criterion));
   const [description, setDescription] = useStoredField(criterion?.description ?? "");
   const [lowest, setLowest] = useStoredField(criterion?.lowest_meaning ?? "");
   const [highest, setHighest] = useStoredField(criterion?.highest_meaning ?? "");
   const [importance, setImportance] = useStoredField(criterion?.importance_rationale ?? "");
   const [sources, setSources] = useStoredField(chosenFrom(criterion?.sources ?? []));
-  const weighted = kind === "weighted";
+  const settings = own ?? (sources.length > 0 ? null : usualSettings("scale"));
 
   if (!editable && criterion) {
     return (
@@ -65,8 +70,10 @@ export function CriterionDialog({ projectId, comparisonId, criterion, editable, 
         <div className="stack">
           {criterion.description && <MarkdownView math text={criterion.description} />}
           <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
-            <RecordField label="Kind" value={CRITERION_KIND_LABEL[criterion.kind]} />
-            {criterion.kind === "weighted" && <RecordField label="How options are scored" value={SCORE_METHOD_LABEL[criterion.score_method]} />}
+            <RecordField label="Type" value={CRITERION_TYPE_LABEL[criterion.criterion_type]} />
+            <RecordField label="Mandatory" value={mandatoryText(criterion)} />
+            {criterion.unit && <RecordField label="Unit" value={criterion.unit} />}
+            {criterion.criterion_type === "scale" && <RecordField label="How options are scored" value={SCORE_METHOD_LABEL[criterion.score_method]} />}
             {criterion.share !== null && <RecordField label="Share of the weight" value={`${amount(criterion.share, 1)}%`} />}
             {criterion.lowest_meaning && <RecordField label="Meaning of the lowest score" value={criterion.lowest_meaning} />}
             {criterion.highest_meaning && <RecordField label="Meaning of the highest score" value={criterion.highest_meaning} />}
@@ -92,16 +99,10 @@ export function CriterionDialog({ projectId, comparisonId, criterion, editable, 
               onChange={setLabel} inputProps={{ maxLength: 500 }}
             />
           </FormGridFull>
-          <LabeledSelect
-            fixedWidth={SELECT_WIDTH} placeholder={null} help={COMPARISONS_HELP.criterionKind} label="Kind" value={kind}
-            onChange={(next) => setKind(next as CriterionKind)} options={labelOptions(CRITERION_KIND_LABEL)}
+          <CriterionSettingsFields
+            value={settings} onChange={setSettings} scale={scale} isIndependent={isIndependent} isNew={criterion === null}
+            fromSource={criterion === null && sources.length > 0 ? "From the source records" : undefined}
           />
-          {weighted && (
-            <LabeledSelect
-              fixedWidth={SELECT_WIDTH} placeholder={null} help={COMPARISONS_HELP.scoreMethod} label="How options are scored" value={method}
-              onChange={(next) => setMethod(next as ScoreMethod)} options={labelOptions(SCORE_METHOD_LABEL)}
-            />
-          )}
           <FormGridFull>
             <ReferencesField
               label="Source records" help={COMPARISONS_HELP.sources} projectId={projectId} comparisonId={comparisonId} records={sources}
@@ -111,7 +112,7 @@ export function CriterionDialog({ projectId, comparisonId, criterion, editable, 
           <FormGridFull>
             <TextAreaField markdown="math" help={COMPARISONS_HELP.criterionDescription} label="Description" value={description} onChange={setDescription} />
           </FormGridFull>
-          {weighted && method === "scale" && (
+          {settings?.criterion_type === "scale" && settings.score_method === "scale" && (
             <>
               <TextField
                 help={COMPARISONS_HELP.lowestMeaning} label="Meaning of the lowest score" value={lowest} onChange={setLowest}
@@ -130,9 +131,10 @@ export function CriterionDialog({ projectId, comparisonId, criterion, editable, 
           </FormGridFull>
         </FormGrid>
         <FormActions
-          error={error} onCancel={onClose} saveDisabled={label.trim() === "" && (criterion !== null || sources.length === 0)}
+          error={error} onCancel={onClose} 
+          saveDisabled={(label.trim() === "" && (criterion !== null || sources.length === 0)) || (settings !== null && minimumProblem(settings, scale) !== null)}
           onSave={() => onSave({
-            label: names.store(label.trim()) || null, kind, description: description || null, score_method: weighted ? method : "scale",
+            label: names.store(label.trim()) || null, description: description || null, ...(settings && usedSettings(settings)),
             lowest_meaning: lowest || null, highest_meaning: highest || null, importance_rationale: importance || null,
             sources: sources.map(({ type, id }) => ({ type, id })),
           })}

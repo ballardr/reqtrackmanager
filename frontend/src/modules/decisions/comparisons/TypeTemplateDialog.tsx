@@ -12,7 +12,7 @@
  *   able to say so while its organisation has some.
  * - An importance is asked for only in the form the weighting method uses, and a value the method ignores is left out on save.
  *
- * External dependencies: `Modal`, `RowReorder`, the shared form fields, `templateText`.
+ * External dependencies: `Modal`, `RowReorder`, `CriterionSettingsFields`, `templateText`.
  */
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -29,10 +29,12 @@ import { flatRows, moveItem } from "../../../components/reorderSlots";
 import { ReorderGrip, RowReorder } from "../../../components/RowReorder";
 import { useRowKeys } from "../../../hooks/useRowKeys";
 import { labelOptions } from "../../../utils/labelOptions";
+import { CriterionSettingsFields } from "./CriterionSettingsFields";
+import { minimumProblem, settingsOf, usedSettings, usualSettings } from "./criterionSettings";
 import { COMPARISONS_HELP } from "./help";
 import { EMPTY_TEMPLATE, hasContent } from "./templateText";
-import { CRITERION_KIND_LABEL, SCORE_METHOD_LABEL, SCORING_MODE_LABEL, WEIGHTING_METHOD_LABEL } from "./types";
-import type { CriterionKind, ScoreMethod, ScoringMode, TemplateCriterion, TypeTemplate, WeightingMethod } from "./types";
+import { SCORING_MODE_LABEL, WEIGHTING_METHOD_LABEL } from "./types";
+import type { ScoringMode, TemplateCriterion, TypeTemplate, WeightingMethod } from "./types";
 
 /** The highest score a scale can have. */
 const MAX_SCALE = 10_000;
@@ -42,20 +44,19 @@ const SELECT_WIDTH = "14rem";
 export type TemplateChoice = "follow" | "own" | "none";
 
 const NEW_CRITERION: TemplateCriterion = {
-  label: "", description: null, kind: "weighted", score_method: "scale", weight: null, importance_rank: null, lowest_meaning: null,
-  highest_meaning: null,
+  ...usualSettings("scale"), label: "", description: null, weight: null, importance_rank: null, lowest_meaning: null, highest_meaning: null,
 };
 
 const whole = (text: string, lowest: number) => /^\d+$/.test(text) && Number(text) >= lowest;
 const positive = (text: string) => text === "" || (/^\d+(\.\d+)?$/.test(text));
 
-/** A criterion with only what its kind and the weighting method use. */
+/** A criterion with only what its type and the weighting method use. */
 function usable(criterion: TemplateCriterion, method: WeightingMethod): TemplateCriterion {
-  const weighted = criterion.kind === "weighted";
+  const settings = usedSettings(criterion);
+  const weighted = settings.is_weighted;
   return {
-    ...criterion,
+    ...criterion, ...settings,
     label: criterion.label.trim(),
-    score_method: weighted ? criterion.score_method : "scale",
     weight: weighted && method === "direct" ? criterion.weight : null,
     importance_rank: weighted && method === "ranked" ? criterion.importance_rank : null,
   };
@@ -99,9 +100,10 @@ export function TypeTemplateDialog({ typeName, template, choice: initialChoice, 
     { value: "none", label: "No template", description: "A new comparison of this type starts without criteria." },
   ];
   const scaleValid = whole(lowest, 0) && whole(highest, 1) && Number(highest) > Number(lowest) && Number(highest) <= MAX_SCALE;
+  const scale = { min: Number(lowest), max: Number(highest) };
   const valid = choice !== "own" || (
     scaleValid && spread !== "" && positive(spread) && criteria.length > 0
-    && criteria.every((c) => c.label.trim() !== "" && positive(c.weight ?? ""))
+    && criteria.every((c) => c.label.trim() !== "" && positive(c.weight ?? "") && minimumProblem(c, scale) === null)
   );
 
   function save() {
@@ -161,7 +163,7 @@ export function TypeTemplateDialog({ typeName, template, choice: initialChoice, 
             >
               <div className="stack">
                 {criteria.map((criterion, index) => {
-                  const weighted = criterion.kind === "weighted";
+                  const { is_weighted: weighted } = usedSettings(criterion);
                   return (
                     <section key={rowKeys.keys[index]} className="card stack" data-reorder-row="" aria-label={`Criterion ${index + 1}`}>
                       <div className="row" style={{ justifyContent: "space-between" }}>
@@ -180,17 +182,10 @@ export function TypeTemplateDialog({ typeName, template, choice: initialChoice, 
                         <FormGridFull>
                           <TextField helpNotNeeded required label="Name" value={criterion.label} onChange={(label) => change(index, { label })} />
                         </FormGridFull>
-                        <LabeledSelect
-                          fixedWidth={SELECT_WIDTH} placeholder={null} help={COMPARISONS_HELP.criterionKind} label="Kind" value={criterion.kind}
-                          onChange={(kind) => change(index, { kind: kind as CriterionKind })} options={labelOptions(CRITERION_KIND_LABEL)}
+                        <CriterionSettingsFields
+                          value={settingsOf(criterion)} onChange={(settings) => settings && change(index, settings)} scale={scale}
+                          isIndependent={mode === "independent"} isNew
                         />
-                        {weighted && (
-                          <LabeledSelect
-                            fixedWidth={SELECT_WIDTH} placeholder={null} help={COMPARISONS_HELP.scoreMethod} label="How options are scored"
-                            value={criterion.score_method} onChange={(next) => change(index, { score_method: next as ScoreMethod })}
-                            options={labelOptions(SCORE_METHOD_LABEL)}
-                          />
-                        )}
                         {weighted && method === "direct" && (
                           <TextField
                             help={COMPARISONS_HELP.weight} label="Weight" value={criterion.weight ?? ""}
@@ -210,7 +205,7 @@ export function TypeTemplateDialog({ typeName, template, choice: initialChoice, 
                             onChange={(description) => change(index, { description: description || null })}
                           />
                         </FormGridFull>
-                        {weighted && criterion.score_method === "scale" && (
+                        {criterion.criterion_type === "scale" && criterion.score_method === "scale" && (
                           <>
                             <TextField
                               help={COMPARISONS_HELP.lowestMeaning} label="Meaning of the lowest score" value={criterion.lowest_meaning ?? ""}

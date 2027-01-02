@@ -26,7 +26,7 @@ import { optionQuestion } from "./cellView";
 import { COMPARISONS_HELP } from "./help";
 import { JudgementsDialog } from "./JudgementsDialog";
 import { ModerationCellDialog } from "./ModerationCellDialog";
-import { evaluatorValueText, spreadText } from "./partText";
+import { agreedValue, evaluatorValueText, spreadText } from "./partText";
 import { MODERATION_SHOW_LABEL } from "./partTypes";
 import type { Evaluators, ModerationCell, ModerationPage, ModerationShow, ScoreGrid } from "./partTypes";
 import { getModeration, getOptionJudgements, saveOptionJudgements, saveScores } from "./partsApi";
@@ -39,7 +39,7 @@ const PAGE = 100;
 const MAX_PAGE = 500;
 
 const agreedText = (cell: ModerationCell) => (
-  cell.is_agreed ? evaluatorValueText({ score: cell.agreed_score, result: cell.agreed_result }) : "Not agreed"
+  cell.is_agreed ? evaluatorValueText(agreedValue(cell), cell.unit) : cell.needs_agreement ? "Not agreed" : "Not needed"
 );
 
 /**
@@ -106,7 +106,7 @@ export function ComparisonModerationTab({ projectId, comparison, criteria, evalu
     );
   }
   const close = () => { setOpened(null); setPairs(null); write.clear(); };
-  const inPairs = (criterionId: string) => criteria.items.find((c) => c.id === criterionId && c.kind === "weighted" && c.score_method === "pairwise");
+  const inPairs = (criterionId: string) => criteria.items.find((c) => c.id === criterionId && c.score_method === "pairwise");
 
   return (
     <DetailCard heading="Moderation" help={COMPARISONS_HELP.moderation}>
@@ -136,16 +136,16 @@ export function ComparisonModerationTab({ projectId, comparison, criteria, evalu
                 { key: "option", label: "Option", sortable: true, render: (cell) => <CellText lines={2}>{cell.option_label}</CellText> },
                 { key: "criterion", label: "Criterion", sortable: true, render: (cell) => <CellText lines={2}>{cell.criterion_label}</CellText> },
                 {
-                  key: "scores", label: "Evaluators' scores", sortable: true,
+                  key: "scores", label: "Evaluators' values", sortable: true,
                   render: (cell) => (
                     <>
-                      {page.shows_individual && <CellText lines={2}>{cell.values.filter((v) => v.is_counted).map(evaluatorValueText).join(" · ") || "–"}</CellText>}
+                      {page.shows_individual && <CellText lines={2}>{cell.values.filter((v) => v.is_counted).map((v) => evaluatorValueText(v, cell.unit)).join(" · ") || "–"}</CellText>}
                       {spreadText(cell) && <CellText lines={2} className="text-muted">{spreadText(cell)!}</CellText>}
                       {cell.is_marked && <Badge tone="warning">To discuss</Badge>}
                     </>
                   ),
                 },
-                { key: "agreed", label: "Agreed", sortable: true, render: agreedText },
+                { key: "agreed", label: "Agreed", sortable: true, render: (cell) => <CellText lines={2}>{agreedText(cell)}</CellText> },
               ]}
             />
           )}
@@ -156,7 +156,7 @@ export function ComparisonModerationTab({ projectId, comparison, criteria, evalu
           projectId={projectId} cell={opened} nameOf={nameOf} showsIndividual={page?.shows_individual ?? false} editable={editable} error={write.error}
           scale={{ min: comparison.scale_min, max: comparison.scale_max }} onClose={close}
           onCompare={inPairs(opened.criterion_id) && (() => setPairs(inPairs(opened.criterion_id)!))}
-          onSave={async (entry) => { if (await write.submit(() => saveScores(projectId, comparison.id, [entry]), "Score agreed.")) close(); }}
+          onSave={async (entry) => { if (await write.submit(() => saveScores(projectId, comparison.id, [entry]), "Value agreed.")) close(); }}
         />
       )}
       {pairs && grid && (

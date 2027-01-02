@@ -6,18 +6,20 @@ from __future__ import annotations
 import time
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import uuid4
 
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.models.assessment import CriterionKind, MandatoryResult, ScoringMode, ValueBasis
+from app.models.assessment import AssessmentResult, CriterionType, ScoreMethod, ScoringMode, ValueBasis
 from app.modules.decisions.comparisons.models import ComparisonScore
 from app.services.assessment import (
     AssessmentError,
     CellInput,
     CriterionInput,
     basis_of,
+    criterion_problem,
     is_provisional,
     pairwise_scores,
     proposal_refusal,
@@ -31,11 +33,15 @@ from app.services.assessment import (
     weight_shares,
 )
 
-_PASS, _FAIL, _OPEN = MandatoryResult.PASS, MandatoryResult.FAIL, MandatoryResult.NOT_ASSESSED
+_PASS, _FAIL, _OPEN = AssessmentResult.PASS, AssessmentResult.FAIL, AssessmentResult.NOT_ASSESSED
 
 
 def _weighted(**weights: int) -> list[CriterionInput]:
-    return [CriterionInput(key, CriterionKind.WEIGHTED, Decimal(weight)) for key, weight in weights.items()]
+    return [CriterionInput(key, CriterionType.SCALE, Decimal(weight)) for key, weight in weights.items()]
+
+
+def _rule(key: str, weight: int | None = None, *, mandatory: bool = True) -> CriterionInput:
+    return CriterionInput(key, CriterionType.PASS_FAIL, None if weight is None else Decimal(weight), mandatory)
 
 
 def _cells(**rows: dict[str, int]) -> dict[tuple[str, str], CellInput]:
@@ -47,7 +53,7 @@ def test_the_total_is_the_weighted_mean_on_the_scale():
     results = rank_items(
         ["a", "b", "c"], criteria,
         _cells(a={"cost": 4, "fit": 3, "risk": 5}, b={"cost": 5, "fit": 5, "risk": 5}, c={"cost": 1, "fit": 1, "risk": 1}),
-        scale_max=5,
+        scale_min=1, scale_max=5,
     )
     assert [(r.key, r.total, r.rank, r.state) for r in results] == [
         ("a", Decimal("3.9"), 2, "ranked"), ("b", Decimal(5), 1, "ranked"), ("c", Decimal(1), 3, "ranked"),
@@ -60,37 +66,93 @@ def test_equal_totals_share_a_rank_and_the_next_one_is_skipped():
     results = rank_items(
         ["a", "b", "c"], criteria,
         _cells(a={"one": 5, "two": 1, "three": 3}, b={"one": 1, "two": 3, "three": 5}, c={"one": 1, "two": 1, "three": 1}),
-        scale_max=5,
+        scale_min=1, scale_max=5,
     )
     assert [r.rank for r in results] == [1, 1, 3]
 
 
 def test_a_missing_score_is_incomplete_and_never_zero():
-    results = rank_items(["a", "b"], _weighted(cost=1, fit=1), _cells(a={"cost": 5}, b={"cost": 1, "fit": 1}), scale_max=5)
+    results = rank_items(["a", "b"], _weighted(cost=1, fit=1), _cells(a={"cost": 5}, b={"cost": 1, "fit": 1}), scale_min=1, scale_max=5)
     assert (results[0].state, results[0].total, results[0].rank, results[0].missing) == ("incomplete", None, None, ("fit",))
     assert (results[1].state, results[1].rank) == ("ranked", 1)
 
 
 def test_a_failed_mandatory_criterion_rules_out_the_highest_total():
-    criteria = [CriterionInput("secure", CriterionKind.MANDATORY), *_weighted(cost=1)]
+    criteria = [_rule("secure"), *_weighted(cost=1)]
     cells = _cells(best={"cost": 5}, other={"cost": 2}, unknown={"cost": 4})
     cells |= {("best", "secure"): CellInput(result=_FAIL), ("other", "secure"): CellInput(result=_PASS),
               ("unknown", "secure"): CellInput(result=_OPEN)}
-    best, other, unknown = rank_items(["best", "other", "unknown"], criteria, cells, scale_max=5)
+    best, other, unknown = rank_items(["best", "other", "unknown"], criteria, cells, scale_min=1, scale_max=5)
     assert (best.state, best.total, best.rank, best.failed) == ("ruled_out", Decimal(5), None, ("secure",))
     assert (other.state, other.rank) == ("ranked", 1)
     assert (unknown.state, unknown.rank, unknown.missing) == ("incomplete", None, ("secure",))
 
 
 def test_only_mandatory_criteria_give_no_rank():
-    criteria = [CriterionInput("secure", CriterionKind.MANDATORY)]
+    criteria = [_rule("secure")]
     results = rank_items(
         ["a", "b", "c"], criteria,
-        {("a", "secure"): CellInput(result=_PASS), ("b", "secure"): CellInput(result=_FAIL)}, scale_max=5,
+        {("a", "secure"): CellInput(result=_PASS), ("b", "secure"): CellInput(result=_FAIL)}, scale_min=1, scale_max=5,
     )
     assert [(r.state, r.rank, r.total) for r in results] == [
         ("passed", None, None), ("ruled_out", None, None), ("incomplete", None, None),
     ]
+
+
+@pytest.mark.parametrize(("score", "state"), [
+    ("2.999", "ruled_out"), ("3", "ranked"), ("3.001", "ranked"), ("2.9995", "ranked"), ("2.9994", "ruled_out"), (None, "incomplete"),
+])
+def test_a_minimum_rules_out_what_is_below_it_as_the_score_is_shown(score, state):
+    criteria = [CriterionInput("cost", CriterionType.SCALE, Decimal(1), True, Decimal(3))]
+    [found] = rank_items(["a"], criteria, {("a", "cost"): CellInput(score=None if score is None else Decimal(score))}, scale_min=1, scale_max=5)
+    assert found.state == state and (found.missing == ("cost",)) is (score is None)
+
+
+@pytest.mark.parametrize("weight", [None, 1, 40])
+def test_a_weight_on_a_mandatory_pass_or_fail_never_changes_the_order(weight):
+    criteria = [_rule("licence", weight), *_weighted(cost=1, fit=2)]
+    cells = _cells(a={"cost": 5, "fit": 2}, b={"cost": 2, "fit": 4}, c={"cost": 5, "fit": 5})
+    cells |= {("a", "licence"): CellInput(result=_PASS), ("b", "licence"): CellInput(result=_PASS), ("c", "licence"): CellInput(result=_FAIL)}
+    assert [(r.state, r.rank) for r in rank_items(["a", "b", "c"], criteria, cells, scale_min=1, scale_max=5)] == [
+        ("ranked", 2), ("ranked", 1), ("ruled_out", None),
+    ]
+
+
+def test_an_optional_pass_or_fail_counts_as_the_ends_of_the_scale():
+    cells = {("a", "local"): CellInput(result=_PASS), ("b", "local"): CellInput(result=_FAIL), ("c", "local"): CellInput(result=_OPEN)}
+    results = rank_items(["a", "b", "c"], [_rule("local", 1, mandatory=False)], cells, scale_min=2, scale_max=7)
+    assert [(r.state, r.total) for r in results] == [("ranked", 7), ("ranked", 2), ("incomplete", None)]
+
+
+@pytest.mark.parametrize("mandatory", [True, False])
+def test_an_empty_text_or_number_matters_only_when_it_is_mandatory(mandatory):
+    facts = [CriterionInput(t.value, t, None, mandatory) for t in (CriterionType.TEXT, CriterionType.NUMBER)]
+    cells = _cells(a={"cost": 3}, b={"cost": 3}) | {("b", "text"): CellInput(has_text=True), ("b", "number"): CellInput(number=Decimal(0))}
+    empty, full = rank_items(["a", "b"], [*_weighted(cost=1), *facts], cells, scale_min=1, scale_max=5)
+    assert (full.state, full.total) == ("ranked", 3) and empty.total == 3
+    assert (empty.state, empty.missing) == (("incomplete", ("text", "number")) if mandatory else ("ranked", ()))
+
+
+_SETTINGS: dict[str, Any] = {
+    "score_method": ScoreMethod.SCALE, "is_mandatory": False, "minimum": None, "is_weighted": False, "given_by_evaluators": False,
+    "unit": None, "scale_min": 1, "scale_max": 5,
+}
+
+
+@pytest.mark.parametrize(("criterion_type", "settings", "said"), [
+    ("scale", {"is_mandatory": True}, "needs the minimum"), ("scale", {"is_mandatory": True, "minimum": Decimal(6)}, "from 1 to 5"),
+    ("scale", {"minimum": Decimal(3)}, "Only a mandatory Scale"),
+    ("pass_fail", {"is_mandatory": True, "minimum": Decimal(3)}, "Only a mandatory Scale"),
+    ("text", {"is_weighted": True}, "for information"), ("number", {"is_weighted": True}, "for information"),
+    ("text", {"unit": "EUR"}, "unit"), ("scale", {"given_by_evaluators": True}, "Text or Number"),
+    ("pass_fail", {"score_method": ScoreMethod.PAIRWISE}, "in pairs"),
+    ("scale", {"is_mandatory": True, "minimum": Decimal(5), "score_method": ScoreMethod.PAIRWISE, "is_weighted": True}, None),
+    ("pass_fail", {"is_mandatory": True, "is_weighted": True}, None), ("number", {"unit": "EUR", "given_by_evaluators": True}, None),
+    ("text", {"is_mandatory": True}, None),
+])
+def test_settings_that_contradict_each_other_are_named(criterion_type, settings, said):
+    problem = criterion_problem(CriterionType(criterion_type), **{**_SETTINGS, **settings})
+    assert problem is None if said is None else problem is not None and said in problem
 
 
 def test_weights_that_cannot_be_used_are_refused():
@@ -189,7 +251,7 @@ def test_the_largest_assessment_is_calculated_in_reasonable_time():
     criteria = _weighted(**{f"c{n}": n + 1 for n in range(100)})
     cells = {(item, c.key): CellInput(score=Decimal((i * 7 + j * 3) % 5 + 1)) for i, item in enumerate(items) for j, c in enumerate(criteria)}
     started = time.process_time()
-    results = rank_items(items, criteria, cells, scale_max=5)
+    results = rank_items(items, criteria, cells, scale_min=1, scale_max=5)
     elapsed = time.process_time() - started
     assert min(r.rank for r in results if r.rank is not None) == 1
     assert elapsed < 10

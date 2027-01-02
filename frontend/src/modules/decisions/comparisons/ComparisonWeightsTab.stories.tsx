@@ -8,6 +8,7 @@ import { expectStressStable, stressText } from "../../../testing/stressFixtures"
 import { TextStress } from "../../../testing/TextStress";
 import { removeEditorDraft } from "../../../utils/editorDrafts";
 import { ComparisonWeightsTab } from "./ComparisonWeightsTab";
+import { usualSettings } from "./criterionSettings";
 import { buildComparison, buildCriteria, buildCriterion, buildScores, COMPARISON_ID, mockComparisonReads, PROJECT_ID } from "./fixtures";
 
 const OWN = `/api/v1/projects/${PROJECT_ID}/modules/decisions/comparisons/${COMPARISON_ID}`;
@@ -104,17 +105,18 @@ export const ComparedInPairs: Story = {
   },
 };
 
-/** A reader sees the shares and reasons, and a mandatory criterion stands apart because it has no weight. */
+/** A reader sees the shares and reasons, and a criterion without a weight stands apart. */
 export const ReadOnly: Story = {
   args: {
     editable: false,
-    criteria: buildCriteria({ items: [...buildCriteria().items, buildCriterion({ id: "criterion-3", label: "Meets the security policy", kind: "mandatory", share: null })] }),
+    criteria: buildCriteria({ items: [...buildCriteria().items, buildCriterion({ id: "criterion-3", ...usualSettings("pass_fail"), label: "Meets the security policy", share: null })] }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("spinbutton")).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
-    await expect(within(canvas.getByRole("region", { name: "Mandatory criteria" })).getByText("Meets the security policy")).toBeInTheDocument();
+    const others = within(canvas.getByRole("region", { name: "Criteria without a weight" }));
+    await expect(others.getByRole("row", { name: /Meets the security policy/ })).toHaveTextContent("Pass or FailYes");
   },
 };
 

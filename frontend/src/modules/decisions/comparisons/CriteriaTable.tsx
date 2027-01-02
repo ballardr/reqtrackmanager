@@ -14,7 +14,8 @@ import { FilteredRows } from "../../../components/FilteredRows";
 import { MarkdownSummary } from "../../../components/MarkdownSummary";
 import { cycleSort, type SortState } from "../../../components/sortState";
 import { sortRows } from "../../../utils/sortRows";
-import { amount, CRITERION_KIND_LABEL } from "./types";
+import { mandatoryText } from "./criterionSettings";
+import { amount, CRITERION_TYPE_LABEL } from "./types";
 import type { Criterion } from "./types";
 
 const SEARCH_ABOVE = 10;
@@ -36,11 +37,12 @@ export function CriteriaTable({ criteria, onOpen }: { criteria: Criterion[]; onO
           ariaLabel="Evaluation criteria" rowKey={(c) => c.id} sort={sort} onSort={(key) => setSort(cycleSort(sort, key))} onRowClick={onOpen}
           emptyState={<p className="text-muted">This comparison has no evaluation criteria yet.</p>}
           rows={sortRows(matching, sort, {
-            criterion: (c) => c.label, kind: (c) => CRITERION_KIND_LABEL[c.kind], share: (c) => c.share, reason: (c) => c.importance_rationale,
+            criterion: (c) => c.label, type: (c) => CRITERION_TYPE_LABEL[c.criterion_type], mandatory: mandatoryText, share: (c) => c.share, reason: (c) => c.importance_rationale,
           })}
           columns={[
             { key: "criterion", label: "Criterion", sortable: true, render: (c) => <CellText lines={3}>{c.label}</CellText> },
-            { key: "kind", label: "Kind", sortable: true, render: (c) => CRITERION_KIND_LABEL[c.kind] },
+            { key: "type", label: "Type", sortable: true, render: (c) => CRITERION_TYPE_LABEL[c.criterion_type] },
+            { key: "mandatory", label: "Mandatory", sortable: true, render: mandatoryText },
             { key: "share", label: "Share of the weight", sortable: true, render: (c) => (c.share === null ? "—" : `${amount(c.share, 1)}%`) },
             {
               key: "reason", label: "Reason", sortable: true,

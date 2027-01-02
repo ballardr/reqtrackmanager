@@ -14,22 +14,19 @@
  * External dependencies: `Modal`, `PartReferences`.
  */
 import { FormActions } from "../../../components/FormActions";
-import { TextAreaField, TextField } from "../../../components/FormFields";
-import { LabeledSelect } from "../../../components/LabeledSelect";
+import { TextAreaField } from "../../../components/FormFields";
 import { Modal } from "../../../components/Modal";
 import { Notice } from "../../../components/Notice";
 import { RecordField, RecordFieldGroup } from "../../../components/RecordDetailParts";
-import { labelOptions } from "../../../utils/labelOptions";
+import { CellValueField } from "./CellValueField";
 import { COMPARISONS_HELP } from "./help";
-import { scoreProblem, valueText } from "./matrixModel";
+import { fieldText, valueEntry, valueProblem, valueWords } from "./matrixModel";
 import { PartReferenceList, ReferencesField } from "./PartReferences";
 import { chosenFrom } from "./partText";
-import { MANDATORY_RESULT_LABEL } from "./partTypes";
-import type { Cell, MandatoryResult, ScoreEntry } from "./partTypes";
+import type { Cell, ScoreEntry } from "./partTypes";
+import { VALUE_NAME } from "./types";
 import type { Criterion } from "./types";
 import { useStoredField } from "./useStoredField";
-
-const VALUE_WIDTH = "14rem";
 
 /** Who recorded a value, and who confirmed it, in one sentence; null for a cell without a value. */
 function originText(cell: Cell): string | null {
@@ -70,16 +67,15 @@ export function CellDialog({ projectId, comparisonId, option, criterion, cell, u
   onConfirm?: () => void;
   onClose: () => void;
 }) {
-  const mandatory = criterion.kind === "mandatory";
-  const stored = valueText(mandatory ? cell.result : cell.score);
+  const type = criterion.criterion_type;
+  const stored = fieldText(type, cell);
   const [value, setValue] = useStoredField(stored, unsaved);
   const [rationale, setRationale, rationaleChanged] = useStoredField(cell.rationale ?? "");
   const [evidence, setEvidence, evidenceChanged] = useStoredField(chosenFrom(cell.evidence));
-  const problem = mandatory ? null : scoreProblem(value, scale);
+  const problem = valueProblem(type, value, scale);
   const origin = originText(cell);
   // A proposed value is stored as the person's own by saving it unchanged.
   const valueGiven = value !== stored || cell.is_proposed;
-  const shown = stored === "" ? "–" : mandatory ? MANDATORY_RESULT_LABEL[stored as MandatoryResult] : stored;
 
   const marks = (
     <>
@@ -92,7 +88,7 @@ export function CellDialog({ projectId, comparisonId, option, criterion, cell, u
           A record this value rests on changed on {new Date(cell.needs_reassessment_since).toLocaleDateString()}.
         </Notice>
       )}
-      {cell.is_provisional && <Notice>No score is agreed yet. This is the mean, or the common result, of the evaluators.</Notice>}
+      {cell.is_provisional && <Notice>No value is agreed yet. This is the mean, or the common result or number, of the evaluators.</Notice>}
     </>
   );
 
@@ -101,7 +97,8 @@ export function CellDialog({ projectId, comparisonId, option, criterion, cell, u
       <Modal title={`${option.label}: ${criterion.label}`} onClose={onClose} size="lg">
         <div className="stack">
           {marks}
-          <RecordField label={mandatory ? "Result" : "Score"} value={shown} />
+          {type === "text" && stored !== "" ? <RecordField markdown label={VALUE_NAME.text} value={stored} />
+            : <RecordField label={VALUE_NAME[type]} value={valueWords(cell, criterion.unit) || "–"} />}
           {cell.rationale ? <RecordField markdown label="Rationale" value={cell.rationale} /> : <p className="text-muted">No rationale recorded.</p>}
           {(cell.evidence.length > 0 || cell.hidden_evidence > 0) && (
             <RecordFieldGroup label="Evidence" help={COMPARISONS_HELP.evidence}>
@@ -118,20 +115,8 @@ export function CellDialog({ projectId, comparisonId, option, criterion, cell, u
     <Modal title={`${option.label}: ${criterion.label}`} onClose={onClose} size="lg">
       <div className="stack">
         {marks}
-        {mandatory ? (
-          <LabeledSelect
-            fixedWidth={VALUE_WIDTH} help={COMPARISONS_HELP.mandatoryResult} label="Result" placeholder="–" value={value} onChange={setValue}
-            options={labelOptions(MANDATORY_RESULT_LABEL)}
-          />
-        ) : (
-          <div style={{ maxWidth: VALUE_WIDTH }}>
-            <TextField
-              help={COMPARISONS_HELP.score} label={`Score (from ${scale.min} to ${scale.max})`} value={value} onChange={setValue}
-              inputProps={{ type: "number", min: scale.min, max: scale.max, step: "any" }} hint={problem ?? undefined}
-            />
-          </div>
-        )}
-        {(criterion.lowest_meaning || criterion.highest_meaning) && (
+        <CellValueField type={type} unit={criterion.unit} scale={scale} value={value} onChange={setValue} />
+        {type === "scale" && (criterion.lowest_meaning || criterion.highest_meaning) && (
           <span className="text-muted" style={{ overflowWrap: "anywhere" }}>
             {[criterion.lowest_meaning && `${scale.min}: ${criterion.lowest_meaning}`, criterion.highest_meaning && `${scale.max}: ${criterion.highest_meaning}`]
               .filter(Boolean).join(" · ")}
@@ -149,7 +134,7 @@ export function CellDialog({ projectId, comparisonId, option, criterion, cell, u
             option_id: option.id, criterion_id: criterion.id,
             ...(rationaleChanged && { rationale: rationale || null }),
             ...(evidenceChanged && { evidence: evidence.map(({ type, id }) => ({ type, id })) }),
-            ...(valueGiven && (mandatory ? { result: value === "" ? null : value as MandatoryResult } : { score: value === "" ? null : value })),
+            ...(valueGiven && valueEntry(type, value)),
           })}
         />
       </div>

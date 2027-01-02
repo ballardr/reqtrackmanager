@@ -33,7 +33,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, undefer
 
-from app.models.assessment import CriterionKind, ScoreMethod, WeightingMethod
+from app.models.assessment import ScoreMethod, WeightingMethod
 from app.models.enums import PrincipalType
 from app.models.project import Project
 from app.models.user import User
@@ -331,7 +331,7 @@ class VersionImport:
     def _check_size(self, content: Mapping[str, Any], options: int) -> None:
         found = content.get("criteria")
         criteria = [c for c in found.get("items") or [] if isinstance(c, dict)] if isinstance(found, dict) else []
-        weighted = sum(c.get("kind") != CriterionKind.MANDATORY.value for c in criteria)
+        weighted = sum(c.get("is_weighted") is True for c in criteria)
         in_pairs = content.get("weighting_method") == WeightingMethod.PAIRWISE.value
         check_criterion_count(len(criteria), weighted, WeightingMethod.PAIRWISE if in_pairs else WeightingMethod.DIRECT)
         check_option_count(options, in_pairs=any(c.get("score_method") == ScoreMethod.PAIRWISE.value for c in criteria))

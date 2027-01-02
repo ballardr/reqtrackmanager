@@ -15,7 +15,9 @@ Design decisions:
 - A reopened submission keeps its scores, so the evaluator adds only what is new. The person who made the change is told which
   evaluators are affected.
 - What an AI client proposed for an evaluator is still to be scored until the evaluator confirms it.
-- "Not assessed" is an answer to a mandatory criterion, so it does not stop a submission.
+- "Not assessed" is an answer to a Pass or Fail criterion, so it does not stop a submission, and neither does an optional text or
+  number left empty.
+- A text or number that is entered once belongs to no evaluator, so it is not among what anyone is assigned.
 
 Dependencies: `matrix`, `services.principals`.
 """
@@ -27,11 +29,11 @@ from collections.abc import Collection, Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, and_, func, not_, or_, select
+from sqlalchemy import ColumnElement, and_, func, not_, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models.assessment import CriterionKind, ScoringMode
+from app.models.assessment import CriterionType, ScoringMode
 from app.modules.decisions.comparisons import matrix
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
@@ -42,7 +44,7 @@ from app.modules.decisions.comparisons.models import (
     ComparisonScore,
     OptionsComparison,
 )
-from app.services.assessment import unconfirmed
+from app.services.assessment import has_value, unconfirmed
 from app.services.pairwise import Judgement
 from app.services.principals import label_of, principal_labels, principal_ref
 
@@ -105,7 +107,8 @@ def said(evaluator: ComparisonEvaluator) -> dict[str, str]:
 def assigned(
     db: Session, evaluators: Sequence[ComparisonEvaluator], criteria: Sequence[ComparisonCriterion],
 ) -> dict[uuid.UUID, list[ComparisonCriterion]]:
-    """The criteria each evaluator scores, in display order, by the evaluator's row id."""
+    """The criteria each evaluator scores, in display order, by the evaluator's row id. Those entered once are left out."""
+    scored = [c for c in criteria if matrix.given_by_evaluators(c)]
     limited = [e.id for e in evaluators if not e.all_criteria]
     chosen: dict[uuid.UUID, set[uuid.UUID]] = {}
     if limited:
@@ -115,7 +118,7 @@ def assigned(
         ).tuples():
             chosen.setdefault(evaluator_id, set()).add(criterion_id)
     return {
-        e.id: list(criteria) if e.all_criteria else [c for c in criteria if c.id in chosen.get(e.id, ())] for e in evaluators
+        e.id: list(scored) if e.all_criteria else [c for c in scored if c.id in chosen.get(e.id, ())] for e in evaluators
     }
 
 
@@ -136,12 +139,13 @@ def missing(db: Session, evaluator: ComparisonEvaluator, criteria: Sequence[Comp
         criteria: The criteria they score.
     """
     options = option_ids(db, evaluator.comparison_id)
+    criteria = [c for c in criteria if matrix.needs_value(c)]
     ids = [c.id for c in criteria]
     counts = {
         criterion_id: count for criterion_id, count in db.execute(  # query-order-ok: a map
             select(ComparisonScore.criterion_id, func.count()).where(
                 ComparisonScore.evaluator_id == evaluator.id, ComparisonScore.criterion_id.in_(ids),
-                or_(ComparisonScore.score.is_not(None), ComparisonScore.result.is_not(None)), not_(unconfirmed(ComparisonScore)),
+                has_value(ComparisonScore), not_(unconfirmed(ComparisonScore)),
             ).group_by(ComparisonScore.criterion_id)
         ).tuples()
     }
@@ -209,8 +213,13 @@ def reopen_submissions(
     return {"submissions_reopened": [said(e) for e in affected]}
 
 
+_VALUE_NAMES = {
+    CriterionType.SCALE: "score", CriterionType.PASS_FAIL: "result", CriterionType.TEXT: "text", CriterionType.NUMBER: "number",
+}
+
+
 def value_kind(criterion: ComparisonCriterion) -> str:
     """What an evaluator gives under the criterion, as a refusal names it."""
     if matrix.scored_in_pairs(criterion):
         return "not yet connected by the judgements given or confirmed"
-    return f"without a {'result' if criterion.kind is CriterionKind.MANDATORY else 'score'} given or confirmed"
+    return f"without a {_VALUE_NAMES[criterion.criterion_type]} given or confirmed"

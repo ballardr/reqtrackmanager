@@ -19,6 +19,22 @@ from app.modules.registry import ScalingProbeApi, get_module_registry, get_scali
 from tests.conftest import auth_headers
 
 Cell = tuple[str, str]
+#: The settings an edit sends to make a criterion a weighted score, or a rule that has to be passed.
+SCALE = {"criterion_type": "scale", "is_mandatory": False, "is_weighted": True}
+RULE = {"criterion_type": "pass_fail", "is_mandatory": True, "is_weighted": False}
+
+
+#: A score; "pass", "fail" or "not_assessed"; or the field and value of a text or number, such as `{"text_value": "Good"}`.
+Value = float | str | dict[str, Any] | None
+
+
+def entries(cells: Mapping[Cell, Value], **shared: Any) -> list[dict[str, Any]]:
+    """The cells of a request that writes values, each with the `shared` fields."""
+    return [
+        {"option_id": o, "criterion_id": c, **shared,
+         **(value if isinstance(value, dict) else {"result" if isinstance(value, str) else "score": value})}
+        for (o, c), value in cells.items()
+    ]
 
 
 class _Api(ScalingProbeApi):
@@ -66,12 +82,18 @@ class Matrix(Comparisons):
     def criterion(self, comparison_id: str, label: str | None = None, **values: Any) -> str:
         return self.ok(self.call("POST", comparison_id, "/criteria", {"label": label, **values}))["criterion_id"]
 
-    def score(self, comparison_id: str, cells: Mapping[Cell, float | str | None], **shared: Any):
-        """The response to writing `{(option, criterion): value}`; text is a result, a number a score."""
-        return self.call("PUT", comparison_id, "/scores", {"scores": [
-            {"option_id": o, "criterion_id": c, ("result" if isinstance(value, str) else "score"): value, **shared}
-            for (o, c), value in cells.items()
-        ]})
+    def change(self, comparison_id: str, criterion_id: str, *, token: str | None = None, **values: Any):
+        """The response to an edit of a criterion, everything not named kept."""
+        now = next(c for c in self.read(comparison_id, "/criteria")["items"] if c["id"] == criterion_id)
+        keep = {key: now[key] for key in (
+            "label", "description", "criterion_type", "is_mandatory", "minimum_score", "is_weighted", "given_by_evaluators", "unit",
+            "score_method", "lowest_meaning", "highest_meaning",
+        )}
+        return self.call("PUT", comparison_id, f"/criteria/{criterion_id}", {**keep, **values}, token=token)
+
+    def score(self, comparison_id: str, cells: Mapping[Cell, Value], *, token: str | None = None, **shared: Any):
+        """The response to writing `{(option, criterion): value}`."""
+        return self.call("PUT", comparison_id, "/scores", {"scores": entries(cells, **shared)}, token=token)
 
     def judge(self, comparison_id: str, path: str, *answers: tuple[str, str, int], remove: tuple[Cell, ...] = ()):
         """The response to pairwise answers `(preferred, other, strength)`."""

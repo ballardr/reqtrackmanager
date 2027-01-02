@@ -2257,7 +2257,7 @@ flowchart LR
 ```
 
 - **Where it stands.** On tabs of the record page, under the header and the lifecycle: Result, Matrix, Weights, then Evaluators and Moderation where people score independently, and Details last (question, conclusion, versions, attachments, comments). The page opens on the Matrix while there is nothing to rank and on the Result after that.
-- **Value in the cell, reasons in a dialog.** A score is a number field and a mandatory criterion is Pass, Fail or Not assessed. The small button of a cell opens its rationale and evidence; its icon changes from a notepad to a page of text when the cell has either. Never a side panel.
+- **Value in the cell, reasons in a dialog.** The criterion's type decides the control: a Scale and a Number are number fields, and a Pass or Fail is a choice of Pass, Fail or Not assessed. A Text is read in the cell, plain and shortened to two lines, and edited in the dialog. The line under a criterion's name states the minimum score or that it is mandatory, its share of the weight and its unit. The small button of a cell opens its rationale and evidence; its icon changes from a notepad to a page of text when the cell has either. Never a side panel.
 - **Nothing is stored until Save.** The button counts the changes, Cmd/Ctrl+S saves, Discard restores, and unsaved changes are kept as a draft in the browser. A changed rank reads "Rank 1 (was 2)". Weights work the same way. A dialog sends only the fields the person changed.
 - **Keyboard.** Tab moves as in any form; Enter and Shift+Enter move down and up; so do the arrows in a number.
 - **Orientation.** Criteria in rows suit a few options; options in rows suit many (the default above eight). The switch is remembered for the person.

@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.models.assessment import CriterionKind, MandatoryResult, ValueBasis, WeightingMethod
+from app.models.assessment import AssessmentResult, CriterionType, ValueBasis, WeightingMethod
 from app.models.user import User
 from app.modules.decisions.comparisons.enums import ComparisonStatus
 from app.modules.decisions.comparisons.models import (
@@ -93,7 +93,8 @@ def test_a_new_comparison_has_the_stated_defaults(matrix):
     row = matrix.comparison
     assert (row.status, row.scale_min, row.scale_max, row.weighting_method) == (ComparisonStatus.DRAFT, 1, 5, WeightingMethod.DIRECT)
     assert row.spread_threshold == Decimal(2) and row.scoring_opened_at is None and not row.rescored_after_opening
-    assert (matrix.cost.kind, matrix.cost.weight, matrix.cost.basis) == (CriterionKind.WEIGHTED, Decimal(1), ValueBasis.ENTERED)
+    assert (matrix.cost.criterion_type, matrix.cost.weight, matrix.cost.basis) == (CriterionType.SCALE, Decimal(1), ValueBasis.ENTERED)
+    assert matrix.cost.is_weighted and not matrix.cost.is_mandatory and not matrix.cost.given_by_evaluators
 
 
 def test_a_cell_has_one_agreed_score_and_one_of_each_evaluator(matrix):
@@ -104,8 +105,19 @@ def test_a_cell_has_one_agreed_score_and_one_of_each_evaluator(matrix):
     assert "uq_comparison_scores_cell" in matrix.refused(matrix.score(matrix.mine, score=Decimal(4)))
 
 
-def test_a_score_is_a_number_or_a_result(matrix):
-    assert "ck_comparison_scores_one_value" in matrix.refused(matrix.score(score=Decimal(3), result=MandatoryResult.PASS))
+def test_a_cell_holds_one_kind_of_value(matrix):
+    assert "ck_comparison_scores_one_value" in matrix.refused(matrix.score(score=Decimal(3), result=AssessmentResult.PASS))
+    assert "ck_comparison_scores_one_value" in matrix.refused(matrix.score(text_value="Good", number_value=Decimal(0)))
+
+
+@pytest.mark.parametrize("settings", [
+    {"is_mandatory": True}, {"minimum_score": Decimal(3)},
+    {"criterion_type": CriterionType.TEXT}, {"criterion_type": CriterionType.NUMBER},
+    {"criterion_type": CriterionType.PASS_FAIL, "is_mandatory": True, "minimum_score": Decimal(3)},
+])
+def test_settings_a_criterion_cannot_have_together_are_refused(matrix, settings):
+    refused = matrix.refused(ComparisonCriterion(comparison_id=matrix.comparison.id, label="New", **settings))
+    assert "ck_comparison_criteria_settings" in refused
 
 
 def test_a_pair_is_judged_once_whichever_item_is_preferred(matrix):
@@ -128,7 +140,7 @@ def test_a_judgement_outside_the_nine_point_scale_or_of_one_item_is_refused(matr
 
 
 def test_settings_and_weights_outside_their_range_are_refused(matrix):
-    assert "ck_comparison_criteria_weight" in matrix.refused(
+    assert "ck_comparison_criteria_settings" in matrix.refused(
         ComparisonCriterion(comparison_id=matrix.comparison.id, label="Negative", weight=Decimal(-1)))
     with pytest.raises(IntegrityError, match="ck_options_comparisons_settings"), matrix.db.begin_nested():
         matrix.comparison.scale_min = matrix.comparison.scale_max

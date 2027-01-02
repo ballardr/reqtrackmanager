@@ -7,18 +7,24 @@
  * External dependencies: none.
  */
 import type { PickedRecord } from "../../../components/RecordPickerDialog";
-import { valueText } from "./matrixModel";
-import { MANDATORY_RESULT_LABEL } from "./partTypes";
-import type { EvaluatorValue, ModerationCell } from "./partTypes";
+import { valueWords } from "./matrixModel";
+import type { CellValue } from "./matrixModel";
+import type { ModerationCell } from "./partTypes";
 import { amount } from "./types";
 import type { PartReference } from "./types";
 
-/** A value in words. */
-export const evaluatorValueText = (value: Pick<EvaluatorValue, "score" | "result">) => (
-  value.result ? MANDATORY_RESULT_LABEL[value.result] : valueText(value.score) || "–"
-);
+/** A value in words, or a dash for none. */
+export const evaluatorValueText = (value: CellValue, unit?: string | null) => valueWords(value, unit) || "–";
 
-/** The mean and range of the evaluators' scores in one line; null for results. */
+/** The agreed value of a cell in moderation, and the one proposed for it. */
+export const agreedValue = (cell: ModerationCell): CellValue => ({
+  score: cell.agreed_score, result: cell.agreed_result, text_value: cell.agreed_text, number_value: cell.agreed_number,
+});
+export const proposedValue = (cell: ModerationCell): CellValue => ({
+  score: cell.proposed_score, result: cell.proposed_result, text_value: cell.proposed_text, number_value: cell.proposed_number,
+});
+
+/** The mean and range of the evaluators' scores in one line; null for other values. */
 export function spreadText(cell: ModerationCell): string | null {
   if (cell.mean === null) return null;
   return `Mean ${amount(cell.mean)}, from ${amount(cell.lowest)} to ${amount(cell.highest)}`;

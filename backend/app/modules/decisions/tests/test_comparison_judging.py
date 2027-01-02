@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE as TYPE
-from app.modules.decisions.tests.comparison_helpers import statements
+from app.modules.decisions.tests.comparison_helpers import SCALE, statements
 from app.modules.decisions.tests.test_comparison_evaluators import Panel
 
 WHY = "Two published benchmarks"
@@ -87,7 +87,7 @@ def test_a_proposal_needs_a_rationale_and_an_answer_does_not(world):
     assert world.ai("PUT", record, "/weight-judgements", _answer(cost, fit, 3)).status_code == 422
     world.ok(world.ai("PUT", record, "/weight-judgements", _answer(cost, fit, 3, basis="answered")))
     assert world.ranking(record)["proposed_values"] == 0
-    added = world.ai("POST", record, "/criteria", {"label": "Licence", "kind": "mandatory"})
+    added = world.ai("POST", record, "/criteria", {"label": "Licence", "criterion_type": "pass_fail"})
     assert added.status_code == 422 and len(_criteria(world, record)) == 2
     assert _cells(world, record)[a, cost]["score"] is None
 
@@ -170,7 +170,7 @@ def test_a_ranked_place_is_proposed_like_a_weight(world):
 
 def test_a_criterion_an_ai_client_adds_is_proposed_until_confirmed(world):
     record, (a, b), (cost, _) = _matrix(world)
-    rule = world.ok(world.ai("POST", record, "/criteria", {"label": "Licence", "kind": "mandatory", "importance_rationale": WHY}))
+    rule = world.ok(world.ai("POST", record, "/criteria", {"label": "Licence", "criterion_type": "pass_fail", "importance_rationale": WHY}))
     world.ok(world.ai("POST", record, "/criteria", {"label": "Speed", "importance_rationale": WHY}))
     assert world.ranking(record)["proposed_values"] == 2
     world.ok(world.scoring(record, weighting_method="pairwise"))
@@ -181,9 +181,9 @@ def test_a_criterion_an_ai_client_adds_is_proposed_until_confirmed(world):
     world.ok(_confirm(world, record))
     held = _criteria(world, record)[rule["criterion_id"]]
     assert held["basis"] == "proposed" and not held["is_proposed"] and held["confirmed_by_name"]
-    change = {"label": "Licence", "kind": "weighted", "importance_rationale": "Not a rule"}
+    change = {"label": "Licence", **SCALE, "importance_rationale": "Not a rule"}
     assert world.ai("PUT", record, f"/criteria/{rule['criterion_id']}", change).status_code == 409
-    world.ok(world.ai("PUT", record, f"/criteria/{cost}", {"label": "Price", "kind": "weighted"}))
+    world.ok(world.ai("PUT", record, f"/criteria/{cost}", {"label": "Price", **SCALE}))
     world.ok(world.ai("PUT", record, f"/criteria/{rule['criterion_id']}", {**change, "basis": "answered"}))
     assert _criteria(world, record)[rule["criterion_id"]]["basis"] is None
 

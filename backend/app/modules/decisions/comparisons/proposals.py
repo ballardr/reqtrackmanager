@@ -12,11 +12,13 @@ Design decisions:
 - Only a person in the application confirms. An AI client may discard, because that leaves no judgement of a person's behind it.
 - A request quotes the time of the latest proposal the person read. One recorded or changed later is left alone, so nobody confirms
   a value they have not seen, and no version is needed, which an evaluator's work must not change.
-- Confirming needs the right to give the value: to edit the comparison, or to moderate for an agreed score of evaluators. A person
+- Confirming needs the right to give the value: to edit the comparison, or to moderate for an agreed value under a criterion that
+  evaluators score. A person
   who has one of the two settles what it covers.
 - Confirming changes no value and clears the mark for reassessment, because the person has just looked at it.
 - The importance of a criterion is confirmed or changed and never discarded, because every criterion has one.
-- While evaluators' scores are withheld a proposed agreed score is neither listed nor settled.
+- While evaluators' scores are withheld a proposed agreed score is neither listed nor settled. A proposed text or number that is
+  entered once is.
 - Nothing here commits.
 
 Dependencies: `matrix`, `parts`, `scoring`, `evaluators`, `reading`, `references`.
@@ -26,17 +28,18 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, delete, func, not_, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.models.assessment import CriterionKind, ScoringMode, WeightingMethod
+from app.models.assessment import ScoringMode, WeightingMethod
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.comparisons import evaluators, matrix, service, submissions
+from app.modules.decisions.comparisons.matrix import entered_once
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
     ComparisonEvaluator,
@@ -51,7 +54,7 @@ from app.modules.decisions.comparisons.parts import Work, note_weight_change, re
 from app.modules.decisions.comparisons.reading import people, recorders, standing
 from app.modules.decisions.comparisons.references import Names, References, Role, read
 from app.modules.decisions.comparisons.scoring import require_person
-from app.services.assessment import unconfirmed
+from app.services.assessment import has_value, unconfirmed
 
 
 @dataclass(frozen=True)
@@ -80,7 +83,7 @@ def _given(comparison: OptionsComparison, *whose: Any) -> list[Source]:
     return [
         Source(
             "score", score,
-            (score.criterion_id.in_(criteria), or_(score.score.is_not(None), score.result.is_not(None)), unconfirmed(score), *whose[0]),
+            (score.criterion_id.in_(criteria), has_value(score), unconfirmed(score), *whose[0]),
             (option_place, criterion_place, score.id),
         ),
         Source(
@@ -97,12 +100,12 @@ def _about_weights(comparison: OptionsComparison) -> list[Source]:
         "importance", criterion,
         (
             criterion.comparison_id == comparison.id, unconfirmed(criterion),
-            *([criterion.kind == CriterionKind.MANDATORY] if in_pairs else []),
+            *([criterion.is_mandatory.is_(True)] if in_pairs else []),
         ),
         (criterion.position, criterion.id),
     )]
     if in_pairs:
-        weighted = select(criterion.id).where(criterion.comparison_id == comparison.id, criterion.kind == CriterionKind.WEIGHTED)
+        weighted = select(criterion.id).where(criterion.comparison_id == comparison.id, criterion.is_weighted.is_(True))
         found.append(Source(
             "weight_judgement", answer, (answer.preferred_id.in_(weighted), answer.other_id.in_(weighted), unconfirmed(answer)),
             (answer.created_at, answer.id),
@@ -145,8 +148,16 @@ def settleable(work: Work) -> list[Source]:
     elif not independent:
         service.require_edit(work.db, work.actor, work.project, work.comparison)
     agrees = not independent or service.may_moderate(work.db, work.actor, work.project, work.comparison)
-    about = {"importance", "weight_judgement"}
-    return [s for s in shared(work.comparison) if (edits_it if s.kind in about else agrees)]
+    once = entered_once(ComparisonScore, work.comparison)
+    found: list[Source] = []
+    for source in shared(work.comparison):
+        if source.kind in ("importance", "weight_judgement"):
+            found += [source] if edits_it else []
+        elif agrees and (edits_it or source.kind != "score"):
+            found.append(source)
+        elif source.kind == "score":
+            found.append(replace(source, where=(*source.where, not_(once) if agrees else once)))
+    return found
 
 
 # --- reading ----------------------------------------------------------------------------------------------------------
@@ -215,18 +226,22 @@ def _what(kind: ProposalKind, row: Any, criteria: Mapping[uuid.UUID, ComparisonC
     """The fields of a proposal that depend on its kind."""
     if kind == "importance":
         return {
-            "criterion_id": row.id, "criterion_label": row.label, "criterion_kind": row.kind, "rationale": row.importance_rationale,
-            "weight": None if row.kind is CriterionKind.MANDATORY else row.weight, "importance_rank": row.importance_rank,
+            "criterion_id": row.id, "criterion_label": row.label, "criterion_type": row.criterion_type, "is_mandatory": row.is_mandatory,
+            "minimum_score": row.minimum_score, "rationale": row.importance_rationale,
+            "weight": row.weight if row.is_weighted else None, "importance_rank": row.importance_rank if row.is_weighted else None,
         }
     found: dict[str, Any] = {"rationale": row.rationale}
     if kind != "weight_judgement":
         criterion = criteria[row.criterion_id]
         found |= {
-            "criterion_id": criterion.id, "criterion_label": criterion.label, "criterion_kind": criterion.kind,
+            "criterion_id": criterion.id, "criterion_label": criterion.label, "criterion_type": criterion.criterion_type,
             "needs_reassessment_since": row.needs_reassessment_since,
         }
     if kind == "score":
-        return {**found, "option_id": row.option_id, "option_label": options[row.option_id], "score": row.score, "result": row.result}
+        return {
+            **found, "option_id": row.option_id, "option_label": options[row.option_id], "score": row.score, "result": row.result,
+            "text_value": row.text_value, "number_value": row.number_value, "unit": criteria[row.criterion_id].unit,
+        }
     labels = options if kind == "option_judgement" else {key: c.label for key, c in criteria.items()}
     return {
         **found, "preferred_id": row.preferred_id, "preferred_label": labels[row.preferred_id], "other_id": row.other_id,

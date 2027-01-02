@@ -5,15 +5,17 @@ Column mixins and value sets for a structured assessment: items scored against e
 evaluators, on a scale or by pairwise comparison.
 
 Responsibilities:
-- The value sets a stored assessment uses (kind of criterion, scoring and weighting method, scoring mode, mandatory
-  result, basis of a value).
+- The value sets a stored assessment uses (type of criterion, scoring and weighting method, scoring mode, result, basis of a
+  value).
 - One mixin per part: the settings, a criterion, a score, a pairwise judgement, an evaluator and a reference to a record.
 - The check constraints that belong to each part.
 
 Design decisions:
 - Each module keeps its own tables and declares its own keys to its record, items, criteria and evaluators, so this module
   names none of them. `services.assessment` holds the calculations over the same parts.
-- A score holds either a number (weighted criterion) or a result (mandatory criterion), never both.
+- The type of a criterion says what a cell holds. That it is mandatory, and that it has a weight, are settings of the criterion
+  and not types, so one criterion can rule an item out and add to its total.
+- A cell holds one value: a score, a result, a text or a number, as the criterion's type says.
 - A value carries its basis: entered by a person, a person's answer an AI client relayed, or the AI client's own proposal.
   A proposal stays provisional until a person confirms it, so who recorded and who confirmed are kept apart.
 - `record_id` of a reference has no foreign key, because it may point at any registered record type; the label is kept
@@ -42,11 +44,27 @@ DEFAULT_SCALE_MAX = 5
 DEFAULT_SPREAD_THRESHOLD = Decimal(2)
 
 
-class CriterionKind(str, enum.Enum):
-    """A mandatory criterion is passed or failed and rules an item out; a weighted one adds to its total."""
+class CriterionType(str, enum.Enum):
+    """What a cell under a criterion holds.
 
-    MANDATORY = "mandatory"
-    WEIGHTED = "weighted"
+    SCALE: a score on the assessment's scale, entered or derived from comparing the items in pairs.
+    PASS_FAIL: `AssessmentResult`. Where the criterion has a weight, a pass counts as the highest score and a fail as the lowest.
+    TEXT: a text in Markdown. NUMBER: a number with the criterion's unit. Both are information and never enter a total.
+    """
+
+    SCALE = "scale"
+    PASS_FAIL = "pass_fail"
+    TEXT = "text"
+    NUMBER = "number"
+
+
+#: The types whose values are judgements. The others state facts about an item.
+JUDGED_TYPES = frozenset({CriterionType.SCALE, CriterionType.PASS_FAIL})
+#: The column of `AssessmentScoreMixin` that holds the value of each type.
+VALUE_COLUMN = {
+    CriterionType.SCALE: "score", CriterionType.PASS_FAIL: "result", CriterionType.TEXT: "text_value",
+    CriterionType.NUMBER: "number_value",
+}
 
 
 class ScoreMethod(str, enum.Enum):
@@ -71,8 +89,8 @@ class ScoringMode(str, enum.Enum):
     INDEPENDENT = "independent"
 
 
-class MandatoryResult(str, enum.Enum):
-    """The result of an item under a mandatory criterion."""
+class AssessmentResult(str, enum.Enum):
+    """The result of an item under a Pass or Fail criterion."""
 
     PASS = "pass"
     FAIL = "fail"
@@ -103,21 +121,26 @@ def assessment_settings_constraint(name: str) -> CheckConstraint:
 
 
 def criterion_constraint(name: str) -> CheckConstraint:
-    """The check of a table with `EvaluationCriterionMixin`: a weight is never negative.
+    """The check of a table with `EvaluationCriterionMixin`: a weight is never negative and belongs to a judged type, and a
+    minimum score is what makes a Scale criterion mandatory.
 
     Args:
         name: The constraint's name.
     """
-    return CheckConstraint("weight >= 0", name=name)
+    return CheckConstraint(
+        "weight >= 0 AND (NOT is_weighted OR criterion_type IN ('scale', 'pass_fail')) "
+        "AND (minimum_score IS NOT NULL) = (is_mandatory AND criterion_type = 'scale')",
+        name=name,
+    )
 
 
 def score_constraint(name: str) -> CheckConstraint:
-    """The check of a table with `AssessmentScoreMixin`: a number or a result, never both.
+    """The check of a table with `AssessmentScoreMixin`: one value at most.
 
     Args:
         name: The constraint's name.
     """
-    return CheckConstraint("score IS NULL OR result IS NULL", name=name)
+    return CheckConstraint("num_nonnulls(score, result, text_value, number_value) <= 1", name=name)
 
 
 def judgement_constraint(name: str) -> CheckConstraint:
@@ -134,7 +157,7 @@ class AssessmentSettingsMixin:
     """How an assessment is scored.
 
     Attributes:
-        scale_min / scale_max: The ends of the scale of a weighted criterion. A higher score is always better.
+        scale_min / scale_max: The ends of the scale of a Scale criterion. A higher score is always better.
         weighting_method: `WeightingMethod`.
         scoring_mode: `ScoringMode`.
         spread_threshold: The difference between evaluators' scores, in points, from which a cell is marked.
@@ -155,10 +178,17 @@ class EvaluationCriterionMixin:
     Attributes:
         label: Short name.
         description: What the criterion means, in Markdown.
-        kind: `CriterionKind`.
-        score_method: `ScoreMethod`; read for a weighted criterion only.
-        weight: Any non-negative number; shown as its share of the total. For a ranked or pairwise weighting it holds the
-            derived value, which direct entry then starts from.
+        criterion_type: `CriterionType`.
+        is_mandatory: Whether an item has to meet it. A score below `minimum_score` or a fail rules the item out; under a Text or
+            Number criterion the item is incomplete until the value is given.
+        minimum_score: The lowest score that meets a mandatory Scale criterion; empty for every other one.
+        is_weighted: Whether it adds to the total; only a Scale or Pass or Fail criterion can.
+        score_method: `ScoreMethod`; read for a Scale criterion only.
+        given_by_evaluators: For a Text or Number criterion of an independent assessment, whether each evaluator gives the value.
+            Otherwise it is entered once by whoever edits the assessment and never sealed.
+        unit: The unit of a Number criterion.
+        weight: Any non-negative number, read where `is_weighted`; shown as its share of the total. For a ranked or pairwise
+            weighting it holds the derived value, which direct entry then starts from.
         importance_rank: The place in the order of importance, for a ranked weighting; criteria may share a place.
         position: The order the criteria are listed in.
         lowest_meaning / highest_meaning: What the lowest and highest scores mean ("5 = lowest cost").
@@ -166,7 +196,12 @@ class EvaluationCriterionMixin:
 
     label: Mapped[str] = mapped_column(String(300))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    kind: Mapped[CriterionKind] = mapped_column(str_enum(CriterionKind, 20), default=CriterionKind.WEIGHTED)
+    criterion_type: Mapped[CriterionType] = mapped_column(str_enum(CriterionType, 20), default=CriterionType.SCALE)
+    is_mandatory: Mapped[bool] = mapped_column(Boolean, default=False)
+    minimum_score: Mapped[Decimal | None] = mapped_column(Numeric(8, 3), nullable=True)
+    is_weighted: Mapped[bool] = mapped_column(Boolean, default=True)
+    given_by_evaluators: Mapped[bool] = mapped_column(Boolean, default=False)
+    unit: Mapped[str | None] = mapped_column(String(40), nullable=True)
     score_method: Mapped[ScoreMethod] = mapped_column(str_enum(ScoreMethod, 20), default=ScoreMethod.SCALE)
     weight: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=Decimal(1))
     importance_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -193,8 +228,8 @@ class ValueBasisMixin:
 
 
 class CriterionImportanceMixin(ValueBasisMixin):
-    """The basis of a criterion's importance: its weight, or that it is mandatory. A weighted criterion whose weight nobody has
-    given has the basis `ENTERED` and no `recorded_at`.
+    """The basis of a criterion's importance: its weight, or that it is mandatory. A criterion whose weight nobody has
+    given and that is not mandatory has the basis `ENTERED` and no `recorded_at`.
 
     Attributes:
         importance_rationale: Why, in Markdown.
@@ -219,13 +254,17 @@ class AssessmentScoreMixin(ReassessmentMixin, ValueBasisMixin):
     for the agreed score) and makes the three unique together, with nulls treated as equal.
 
     Attributes:
-        score: The number, for a weighted criterion.
-        result: `MandatoryResult`, for a mandatory criterion.
+        score: The score, for a Scale criterion.
+        result: `AssessmentResult`, for a Pass or Fail criterion.
+        text_value: The text in Markdown, for a Text criterion.
+        number_value: The number, for a Number criterion.
         rationale: Why, in Markdown.
     """
 
     score: Mapped[Decimal | None] = mapped_column(Numeric(8, 3), nullable=True)
-    result: Mapped[MandatoryResult | None] = mapped_column(str_enum(MandatoryResult, 20), nullable=True)
+    result: Mapped[AssessmentResult | None] = mapped_column(str_enum(AssessmentResult, 20), nullable=True)
+    text_value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    number_value: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 

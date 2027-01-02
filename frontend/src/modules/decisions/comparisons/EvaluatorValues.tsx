@@ -27,10 +27,13 @@ function exception(value: EvaluatorValue): string | null {
 
 /**
  * @param values What each evaluator gave.
+ * @param unit The unit of a number.
  * @param nameOf The name of an evaluator.
  * @param projectId The comparison's project, for the links to evidence.
  */
-export function EvaluatorValues({ values, nameOf, projectId }: { values: EvaluatorValue[]; nameOf: (evaluatorId: string) => string; projectId: string }) {
+export function EvaluatorValues({ values, unit, nameOf, projectId }: {
+  values: EvaluatorValue[]; unit: string | null; nameOf: (evaluatorId: string) => string; projectId: string;
+}) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortState | null>(null);
   return (
@@ -40,16 +43,16 @@ export function EvaluatorValues({ values, nameOf, projectId }: { values: Evaluat
     >
       {(matching) => (
         <DirectoryTable
-          ariaLabel="Scores of the evaluators" rowKey={(v) => v.evaluator_id} sort={sort} onSort={(key) => setSort(cycleSort(sort, key))}
+          ariaLabel="Values of the evaluators" rowKey={(v) => v.evaluator_id} sort={sort} onSort={(key) => setSort(cycleSort(sort, key))}
           emptyState={<p className="text-muted">No evaluator gave a value.</p>}
           rows={sortRows(matching, sort, {
-            evaluator: (v) => nameOf(v.evaluator_id), value: (v) => (v.score === null ? v.result : Number(v.score)), rationale: (v) => v.rationale,
+            evaluator: (v) => nameOf(v.evaluator_id), value: (v) => { const figure = v.score ?? v.number_value; return figure === null ? evaluatorValueText(v) : Number(figure); }, rationale: (v) => v.rationale,
           })}
           columns={[
             { key: "evaluator", label: "Evaluator", sortable: true, render: (v) => <CellText lines={2}>{nameOf(v.evaluator_id)}</CellText> },
             {
-              key: "value", label: "Score", sortable: true,
-              render: (v) => <>{evaluatorValueText(v)}{exception(v) && <CellText lines={2} className="text-muted">{exception(v)}</CellText>}</>,
+              key: "value", label: "Value", sortable: true,
+              render: (v) => <>{v.text_value ? <MarkdownSummary text={v.text_value} math lines={6} /> : evaluatorValueText(v, unit)}{exception(v) && <CellText lines={2} className="text-muted">{exception(v)}</CellText>}</>,
             },
             {
               key: "rationale", label: "Rationale", sortable: true,

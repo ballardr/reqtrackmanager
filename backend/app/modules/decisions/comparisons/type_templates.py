@@ -31,15 +31,15 @@ from app.models.assessment import (
     DEFAULT_SCALE_MAX,
     DEFAULT_SCALE_MIN,
     DEFAULT_SPREAD_THRESHOLD,
-    CriterionKind,
+    CriterionType,
     ScoreMethod,
     ScoringMode,
     WeightingMethod,
 )
 from app.modules.decisions.comparisons.models import ComparisonCriterion
-from app.modules.decisions.comparisons.part_schemas import MAX_SCALE, _Meaning, _Score, _Weight
+from app.modules.decisions.comparisons.part_schemas import MAX_SCALE, _Meaning, _Score, _Unit, _Weight
 from app.schemas.names import name_of
-from app.services.assessment import weight_shares
+from app.services.assessment import criterion_problem, weight_shares
 from app.services.markdown_text import validate_markdown
 
 #: The most characters of a template criterion's description.
@@ -48,18 +48,24 @@ DESCRIPTION_LIMIT = 10_000
 
 class TemplateCriterion(BaseModel):
     """An evaluation criterion that a new comparison of the type starts with. `weight` belongs to direct weighting and
-    `importance_rank`, 1 first, to ranked weighting; each may be left out."""
+    `importance_rank`, 1 first, to ranked weighting; each may be left out. Left out, `is_weighted` is true for a `scale` only and
+    `is_mandatory` for a `pass_fail` only."""
 
     label: Annotated[str, name_of(ComparisonCriterion.label)]
     description: str | None = None
-    kind: CriterionKind = CriterionKind.WEIGHTED
+    criterion_type: CriterionType = CriterionType.SCALE
+    is_mandatory: bool | None = None
+    minimum_score: _Score | None = None
+    is_weighted: bool | None = None
+    given_by_evaluators: bool = False
+    unit: _Unit | None = None
     score_method: ScoreMethod = ScoreMethod.SCALE
     weight: _Weight | None = None
     importance_rank: int | None = Field(default=None, ge=1, le=10_000)
     lowest_meaning: _Meaning | None = None
     highest_meaning: _Meaning | None = None
 
-    @field_validator("description", "lowest_meaning", "highest_meaning")
+    @field_validator("description", "unit", "lowest_meaning", "highest_meaning")
     @classmethod
     def blank_is_none(cls, value: str | None) -> str | None:
         """Text sent empty is stored as not given."""
@@ -72,13 +78,14 @@ class TemplateCriterion(BaseModel):
         return value if value is None else validate_markdown(value, max_chars=DESCRIPTION_LIMIT, field="Description")
 
     @model_validator(mode="after")
-    def mandatory_has_no_importance(self) -> TemplateCriterion:
-        """Refuses what a mandatory criterion cannot have."""
-        if self.kind is CriterionKind.MANDATORY:
-            if self.score_method is ScoreMethod.PAIRWISE:
-                raise ValueError("A mandatory criterion is passed or failed, so options cannot be compared in pairs under it.")
-            if self.weight is not None or self.importance_rank is not None:
-                raise ValueError("A mandatory criterion has no weight and no place in the order of importance.")
+    def importance_needs_weighting(self) -> TemplateCriterion:
+        """Fills in what was left out, and refuses an importance that no total uses."""
+        if self.is_mandatory is None:
+            self.is_mandatory = self.criterion_type is CriterionType.PASS_FAIL
+        if self.is_weighted is None:
+            self.is_weighted = self.criterion_type is CriterionType.SCALE
+        if not self.is_weighted and (self.weight is not None or self.importance_rank is not None):
+            raise ValueError("A criterion that does not add to the total has no weight and no place in the order of importance.")
         return self
 
 
@@ -94,14 +101,23 @@ class TypeTemplate(BaseModel):
 
     @property
     def weighted(self) -> list[TemplateCriterion]:
-        """The weighted criteria."""
-        return [c for c in self.criteria if c.kind is CriterionKind.WEIGHTED]
+        """The criteria with a weight."""
+        return [c for c in self.criteria if c.is_weighted]
 
     @model_validator(mode="after")
     def parts_agree(self) -> TypeTemplate:
-        """Refuses a scale of one point, an importance the weighting method does not use, and weights that are all zero."""
+        """Refuses a scale of one point, settings a criterion cannot have together, an importance the weighting method does not use,
+        and weights that are all zero."""
         if self.scale_max <= self.scale_min:
             raise ValueError("The highest score must be greater than the lowest.")
+        for criterion in self.criteria:
+            problem = criterion_problem(
+                criterion.criterion_type, score_method=criterion.score_method, is_mandatory=bool(criterion.is_mandatory),
+                minimum=criterion.minimum_score, is_weighted=bool(criterion.is_weighted),
+                given_by_evaluators=criterion.given_by_evaluators, unit=criterion.unit, scale_min=self.scale_min, scale_max=self.scale_max,
+            )
+            if problem is not None:
+                raise ValueError(f"{criterion.label}: {problem}")
         if self.weighting_method is not WeightingMethod.DIRECT and any(c.weight is not None for c in self.criteria):
             raise ValueError("These weights are calculated, so a criterion cannot be given one.")
         if self.weighting_method is not WeightingMethod.RANKED and any(c.importance_rank is not None for c in self.criteria):
@@ -165,7 +181,7 @@ DEFAULT_TEMPLATES: dict[str, TypeTemplate] = {
         TemplateCriterion(
             label="Compliance with the mandatory conditions",
             description="Whether the tender meets every condition stated as mandatory in the request for tender.",
-            kind=CriterionKind.MANDATORY,
+            criterion_type=CriterionType.PASS_FAIL,
         ),
         TemplateCriterion(
             label="Value for money", description="The quality of what is offered in relation to its price.",

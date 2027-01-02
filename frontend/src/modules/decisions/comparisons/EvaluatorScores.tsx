@@ -27,7 +27,7 @@ import { CellDialog } from "./CellDialog";
 import { cellView, criterionLine, emptyCell, optionQuestion } from "./cellView";
 import { COMPARISONS_HELP } from "./help";
 import { JudgementsDialog } from "./JudgementsDialog";
-import { cellKey, scoreEntries, scoreProblem, valueText } from "./matrixModel";
+import { cellKey, cellText, isBadEdit, scoreEntries } from "./matrixModel";
 import type { Evaluator, EvaluatorScoresPage } from "./partTypes";
 import {
   getEvaluatorScores, getOptionJudgements, saveEvaluatorScores, saveOptionJudgements, submitEvaluatorScores, withdrawSubmission,
@@ -56,7 +56,7 @@ async function readAll(projectId: string, comparisonId: string, evaluatorId: str
 }
 
 const storedValues = (page: EvaluatorScoresPage) => new Map(page.items.flatMap((option) => (
-  option.cells.map((cell) => [cellKey(option.option_id, cell.criterion_id), valueText(cell.result ?? cell.score)] as const)
+  option.cells.map((cell) => [cellKey(option.option_id, cell.criterion_id), cellText(cell)] as const)
 )));
 
 /**
@@ -100,12 +100,13 @@ export function EvaluatorScores({ projectId, comparison, criteria, evaluator, on
   const criterionOf = new Map(shownCriteria.map((c) => [c.id, c]));
   const stored = useMemo(() => (page ? storedValues(page) : null), [page]);
   const editable = page?.is_editable ?? false;
-  const isBad = (key: string, value: string) => criterionOf.get(key.split(":")[1])?.kind === "weighted" && scoreProblem(value, scale) !== null;
+  const typeOf = (id: string) => criterionOf.get(id)?.criterion_type;
+  const isBad = (key: string, value: string) => isBadEdit(key, value, typeOf, scale);
   const edits = useScoreEdits({
     draftKey: editable ? `evaluator-scores-${evaluator.id}` : null, stored,
     blocked: (held) => Object.entries(held).some(([key, edit]) => isBad(key, edit.value)),
     read: async () => storedValues(await readAll(projectId, comparisonId, evaluator.id)),
-    write: (held) => saveEvaluatorScores(projectId, comparisonId, evaluator.id, scoreEntries(held, (id) => criterionOf.get(id)?.kind)),
+    write: (held) => saveEvaluatorScores(projectId, comparisonId, evaluator.id, scoreEntries(held, typeOf)),
     onSaved: changed,
   });
 
@@ -119,7 +120,7 @@ export function EvaluatorScores({ projectId, comparison, criteria, evaluator, on
   const proposed = page.items.some((option) => option.cells.some((c) => c.is_proposed));
   const close = () => { setCellOpen(null); setPairs(null); setReviewing(false); write.clear(); };
   const opened = cellOpen && criterionOf.get(cellOpen.criterionId);
-  const unready = edits.count > 0 ? "Save or discard your changes first." : missing > 0 ? `${missing} ${missing === 1 ? "score is" : "scores are"} missing.` : null;
+  const unready = edits.count > 0 ? "Save or discard your changes first." : missing > 0 ? `${missing} ${missing === 1 ? "value is" : "values are"} missing.` : null;
 
   return (
     <DetailCard
@@ -155,7 +156,7 @@ export function EvaluatorScores({ projectId, comparison, criteria, evaluator, on
         </div>
       )}
     >
-      {editable && missing > 0 && <span className="text-muted">{missing} {missing === 1 ? "score" : "scores"} missing</span>}
+      {editable && missing > 0 && <span className="text-muted">{missing} {missing === 1 ? "value" : "values"} missing</span>}
       {evaluator.submitted_at && (
         <Notice>Submitted on {new Date(evaluator.submitted_at).toLocaleString()}{evaluator.submitted_by_name && <> by {evaluator.submitted_by_name}</>}.</Notice>
       )}
@@ -171,7 +172,7 @@ export function EvaluatorScores({ projectId, comparison, criteria, evaluator, on
           label={title} turned={turned} scale={scale} options={page.items.map((option) => ({ id: option.option_id, name: option.label, line: "" }))}
           criteria={shownCriteria.map((c) => ({
             id: c.id, name: c.label, line: criterionLine(c),
-            actions: c.kind === "weighted" && c.score_method === "pairwise"
+            actions: c.score_method === "pairwise"
               ? [{ label: editable ? "Compare options in pairs…" : "Show comparisons", onSelect: () => setPairs(c) }] : undefined,
           }))}
           cell={(optionId, criterionId) => {
@@ -181,7 +182,7 @@ export function EvaluatorScores({ projectId, comparison, criteria, evaluator, on
           onChange={editable ? (optionId, criterionId, value) => edits.change(cellKey(optionId, criterionId), value) : undefined}
           onOpenCell={(optionId, criterionId) => {
             const criterion = criterionOf.get(criterionId)!;
-            if (criterion.kind === "weighted" && criterion.score_method === "pairwise") setPairs(criterion);
+            if (criterion.score_method === "pairwise") setPairs(criterion);
             else setCellOpen({ optionId, criterionId });
           }}
         />

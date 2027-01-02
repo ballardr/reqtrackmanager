@@ -38,7 +38,7 @@ export const WhyAnOptionHasNoRank: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("table", { name: "Options by rank" })).toHaveTextContent('Fails "Total cost"');
+    await expect(canvas.getByRole("table", { name: "Options by rank" })).toHaveTextContent('Does not meet "Total cost"');
     await expect(canvas.getByText("Not compared with the others yet: Shared database table.")).toBeInTheDocument();
     await expect(canvas.queryByRole("region", { name: "Sensitivity" })).not.toBeInTheDocument();
   },

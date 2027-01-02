@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 
 import { STRESS_TEXT } from "../../../testing/stressFixtures";
+import { usualSettings } from "./criterionSettings";
 import { TEMPLATE } from "./fixtures";
 import { TypeTemplateDialog } from "./TypeTemplateDialog";
 
@@ -14,7 +15,7 @@ export default meta;
 
 type Story = StoryObj<typeof TypeTemplateDialog>;
 
-/** Changing the kind or the weighting leaves out what they do not use, and the whole template is sent. */
+/** Changing the type of a criterion or the weighting leaves out what they do not use, and the whole template is sent. */
 export const EditsTheWholeTemplate: Story = {
   args: { choice: "own", follows: true },
   play: async ({ args }) => {
@@ -27,7 +28,10 @@ export const EditsTheWholeTemplate: Story = {
     await userEvent.type(first.getByRole("spinbutton", { name: "Order of importance" }), "1");
     await userEvent.click(dialog.getByRole("button", { name: "Add criterion" }));
     await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
-    await userEvent.type(within(dialog.getByRole("region", { name: "Criterion 3" })).getByRole("textbox", { name: "Name" }), "Total cost");
+    const third = within(dialog.getByRole("region", { name: "Criterion 3" }));
+    await userEvent.type(third.getByRole("textbox", { name: "Name" }), "Total cost");
+    await userEvent.selectOptions(third.getByRole("combobox", { name: "Type" }), "number");
+    await userEvent.type(third.getByRole("textbox", { name: "Unit" }), "EUR");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(args.onSave).toHaveBeenCalledWith("own", {
       ...TEMPLATE, weighting_method: "ranked",
@@ -35,7 +39,7 @@ export const EditsTheWholeTemplate: Story = {
         { ...TEMPLATE.criteria[0], weight: null, importance_rank: 1 },
         TEMPLATE.criteria[1],
         {
-          label: "Total cost", description: null, kind: "weighted", score_method: "scale", weight: null, importance_rank: null,
+          ...usualSettings("number"), unit: "EUR", label: "Total cost", description: null, weight: null, importance_rank: null,
           lowest_meaning: null, highest_meaning: null,
         },
       ],

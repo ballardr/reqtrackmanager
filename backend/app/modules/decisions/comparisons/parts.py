@@ -19,13 +19,13 @@ Design decisions:
   a score belong together.
 - A ranked or pairwise weight is stored as a percentage beside the entered ones, so changing to direct weights starts from
   the derived values, and a small weight keeps its digits.
-- A change that would leave a score with no meaning (a scale it falls outside, a kind that holds another sort of value) is
+- A change that would leave a score with no meaning (a scale it falls outside, a type that holds another sort of value) is
   refused with the cells named, or needs the person to ask for the scores to be deleted.
 - While evaluators' scores are sealed, a change is treated as if they had scored everything, so neither its refusal nor what it
   records says whether they have.
 - An option or criterion added while evaluators score returns the submissions it leaves incomplete.
-- The importance of a criterion (its weight, or that it is mandatory) carries whose judgement it is. A weight nobody gave has
-  none, so an AI client may propose one.
+- The importance of a criterion (its weight, and that it is mandatory with its minimum) carries whose judgement it is, as one
+  value. A weight nobody gave has none, so an AI client may propose one.
 - An audit event holds names, scores and weights, and never a description, a rationale or the title of a named record.
 - The ceilings are the server's (`assessment_max_items`, `assessment_max_criteria`, `pairwise_max_items`) and are read at
   each change, so raising one takes effect at once. A comparison that is over a lowered ceiling stays readable.
@@ -43,12 +43,12 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, and_, delete, exists, func, or_, select
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.code_rules import leading_code
 from app.config import get_settings
-from app.models.assessment import CriterionKind, ScoreMethod, ValueBasis, WeightingMethod
+from app.models.assessment import JUDGED_TYPES, CriterionType, ScoreMethod, ValueBasis, WeightingMethod
 from app.models.enums import ArtefactType
 from app.models.file import FileAsset
 from app.models.project import Project
@@ -83,6 +83,8 @@ from app.modules.registry import ArtefactSummary, RecordRef
 from app.services.assessment import (
     AssessmentError,
     basis_of,
+    criterion_problem,
+    has_value,
     is_provisional,
     proposal_refusal,
     rank_order_weights,
@@ -94,8 +96,8 @@ from app.services.files import delete_file
 from app.services.lifecycles import approved_states_in
 
 #: The most characters of each Markdown field of a part.
-PART_MARKDOWN = {"description": 50_000, "rationale": 50_000, "importance_rationale": 50_000}
-#: The record types whose approved records bind the project, so a criterion made from one is mandatory unless said otherwise.
+PART_MARKDOWN = {"description": 50_000, "text_value": 50_000, "rationale": 50_000, "importance_rationale": 50_000}
+#: The record types whose approved records bind the project, so a criterion made from one is a mandatory Pass or Fail unless said otherwise.
 _BINDING_TYPES = frozenset({ArtefactType.REQUIREMENT.value, DECISION_ARTEFACT_TYPE})
 #: The most cells a refusal names, and the most characters of a name an audit event keeps.
 _NAMED_CELLS = 5
@@ -323,29 +325,40 @@ def option_count(db: Session, comparison_id: uuid.UUID) -> int:
     return db.scalar(select(func.count()).select_from(ComparisonOption).where(ComparisonOption.comparison_id == comparison_id)) or 0
 
 
-def _values_of(criterion: ColumnElement[bool]) -> tuple[Any, Any]:
-    """Whether scores, and pairwise answers, exist for the criteria the condition selects, whoever gave them."""
-    ids = select(ComparisonCriterion.id).where(criterion)
-    return (
-        exists().where(
-            ComparisonScore.criterion_id.in_(ids), or_(ComparisonScore.score.is_not(None), ComparisonScore.result.is_not(None)),
-        ),
-        exists().where(ComparisonOptionJudgement.criterion_id.in_(ids)),
+def _value_count(db: Session, criterion: ComparisonCriterion, *, evaluators_only: bool) -> int:
+    """How many values and pairwise answers exist under the criterion, whoever gave them or the evaluators' only."""
+    tables: tuple[tuple[Any, list[Any]], ...] = ((ComparisonScore, [has_value(ComparisonScore)]), (ComparisonOptionJudgement, []))
+    return sum(
+        db.scalar(select(func.count()).select_from(table).where(
+            table.criterion_id == criterion.id, *conditions, *([table.evaluator_id.is_not(None)] if evaluators_only else []),
+        )) or 0
+        for table, conditions in tables
     )
 
 
 def scoring_started(db: Session, comparison: OptionsComparison) -> bool:
-    """Whether any option has been scored or judged. While evaluators' scores are sealed it is whether anyone could have
+    """Whether any option has been scored or judged. A text or number is no score. While evaluators' scores are sealed it is whether anyone could have
     scored: there is an evaluator or an agreed score."""
     if matrix.is_withheld(comparison):
         evaluated = exists().where(ComparisonEvaluator.comparison_id == comparison.id)
         return bool(db.scalar(select(evaluated))) or matrix.has_agreed_values(db, comparison.id)
-    return bool(db.scalar(select(or_(*_values_of(ComparisonCriterion.comparison_id == comparison.id)))))
+    ids = select(ComparisonCriterion.id).where(ComparisonCriterion.comparison_id == comparison.id)
+    return bool(db.scalar(select(or_(
+        exists().where(
+            ComparisonScore.criterion_id.in_(ids), or_(ComparisonScore.score.is_not(None), ComparisonScore.result.is_not(None)),
+        ),
+        exists().where(ComparisonOptionJudgement.criterion_id.in_(ids)),
+    ))))
 
 
-def note_weight_change(work: Work) -> None:
-    """Marks the comparison when scoring has started, so a reader sees that the weights changed afterwards."""
-    if scoring_started(work.db, work.comparison):
+def note_weight_change(work: Work, *, started: bool | None = None) -> None:
+    """Marks the comparison when scoring has started, so a reader sees that the weights changed afterwards.
+
+    Args:
+        work: The change.
+        started: `scoring_started` as it was before the change, where the change deletes scores.
+    """
+    if scoring_started(work.db, work.comparison) if started is None else started:
         work.comparison.weights_changed_at = datetime.now(UTC)
         work.comparison.weights_changed_by_id = work.actor.id
 
@@ -355,7 +368,7 @@ def refresh_weights(work: Work, criteria: Sequence[ComparisonCriterion]) -> None
 
     Weights whose answers do not connect every criterion keep their last values, which no result uses until they do.
     """
-    weighted = [c for c in criteria if c.kind is CriterionKind.WEIGHTED]
+    weighted = [c for c in criteria if c.is_weighted]
     method = work.comparison.weighting_method
     if not weighted or method is WeightingMethod.DIRECT:
         return
@@ -381,7 +394,7 @@ def refresh_weights(work: Work, criteria: Sequence[ComparisonCriterion]) -> None
 
 def _holds_importance(criterion: ComparisonCriterion) -> bool:
     """Whether a person has judged the criterion's importance. A weight nobody gave is not a judgement."""
-    stated = criterion.recorded_at is not None or criterion.kind is CriterionKind.MANDATORY
+    stated = criterion.recorded_at is not None or criterion.is_mandatory
     return stated and not is_provisional(criterion.basis, criterion.confirmed_at)
 
 
@@ -404,13 +417,19 @@ def standing_of(row: Any) -> dict[str, Any]:
     return {key: getattr(row, key) for key in _STANDING}
 
 
+def takes_judged_standing(criterion: ComparisonCriterion) -> bool:
+    """Whether a criterion takes the standing of weights calculated from pairwise answers. One that an AI client proposed as
+    mandatory stays proposed until a person confirms it."""
+    return criterion.is_weighted and not (criterion.is_mandatory and is_provisional(criterion.basis, criterion.confirmed_at))
+
+
 def judged_standing(db: Session, criteria: Sequence[ComparisonCriterion]) -> dict[str, Any] | None:
     """The basis columns of weights calculated from pairwise answers: those of the last answer, or of the last proposal nobody has
     confirmed when there is one, because the weights rest on it.
 
     Args:
         db: Active session (read only).
-        criteria: The weighted criteria.
+        criteria: The criteria with a weight.
 
     Returns:
         `None` when the answers do not connect the criteria, so the stored weights do not come from them.
@@ -460,7 +479,7 @@ def update_scoring(work: Work, payload: ScoringUpdate) -> None:
     Changing to ranked weights starts from the order of the present weights, and changing to direct ones from their values.
 
     Raises:
-        HTTPException: 422 for a scale without two points, one that leaves a score outside it, or more criteria than one
+        HTTPException: 422 for a scale without two points, one that leaves a score or a minimum outside it, or more criteria than one
             pairwise set may hold; 409 for a change of mode as `evaluators.change_mode`.
     """
     # `evaluators` builds on this module.
@@ -485,17 +504,27 @@ def update_scoring(work: Work, payload: ScoringUpdate) -> None:
         stranded = _stranded(work, payload.scale_min, payload.scale_max)
         if stranded is not None:
             raise unprocessable(f"The scale cannot be changed to {payload.scale_min} to {payload.scale_max}, because {stranded}.")
+        beyond = [
+            audit_name(c.label) for c in matrix.criteria_of(work.db, comparison.id)
+            if c.minimum_score is not None and not payload.scale_min <= c.minimum_score <= payload.scale_max
+        ]
+        if beyond:
+            more = f"; and {len(beyond) - _NAMED_CELLS} more" if len(beyond) > _NAMED_CELLS else ""
+            raise unprocessable(
+                f"The scale cannot be changed to {payload.scale_min} to {payload.scale_max}, because the minimum score of these "
+                f"criteria is outside it: {'; '.join(beyond[:_NAMED_CELLS])}{more}."
+            )
     comparison.scale_min, comparison.scale_max = payload.scale_min, payload.scale_max
     comparison.spread_threshold = threshold
     if mode is not comparison.scoring_mode:
         change_mode(work, mode, confirmed=payload.confirm_mode_change)
     if payload.weighting_method is not comparison.weighting_method:
         criteria = matrix.criteria_of(work.db, comparison.id)
-        weighted = [c for c in criteria if c.kind is CriterionKind.WEIGHTED]
+        weighted = [c for c in criteria if c.is_weighted]
         check_criterion_count(0, len(weighted), payload.weighting_method)
         standing = judged_standing(work.db, weighted) if comparison.weighting_method is WeightingMethod.PAIRWISE else None
         if standing is not None:
-            for criterion in weighted:
+            for criterion in filter(takes_judged_standing, weighted):
                 for key, value in standing.items():
                     setattr(criterion, key, value)
         comparison.weighting_method = payload.weighting_method
@@ -532,136 +561,235 @@ def _check_usable(criteria: Iterable[ComparisonCriterion]) -> None:
         HTTPException: 422.
     """
     try:
-        weight_shares({str(c.id): c.weight for c in criteria if c.kind is CriterionKind.WEIGHTED})
+        weight_shares({str(c.id): c.weight for c in criteria if c.is_weighted})
     except AssessmentError as exc:
         raise unprocessable(str(exc)) from exc
 
 
-def _check_method(work: Work, kind: CriterionKind, method: ScoreMethod) -> None:
-    if method is ScoreMethod.PAIRWISE:
-        if kind is CriterionKind.MANDATORY:
-            raise unprocessable("A mandatory criterion is passed or failed, so options cannot be compared in pairs under it.")
+#: What decides the result besides a criterion's type, and so whose judgement is kept.
+_IMPORTANCE = frozenset({"is_mandatory", "minimum_score", "is_weighted"})
+
+
+def _check_settings(work: Work, settings: dict[str, Any]) -> None:
+    """Refuses settings a criterion cannot have together, or that compare more options in pairs than the server allows.
+
+    Args:
+        work: The change.
+        settings: The criterion's columns, under their names.
+
+    Raises:
+        HTTPException: 422.
+    """
+    problem = criterion_problem(
+        settings["criterion_type"], score_method=settings["score_method"], is_mandatory=settings["is_mandatory"],
+        minimum=settings["minimum_score"], is_weighted=settings["is_weighted"], given_by_evaluators=settings["given_by_evaluators"],
+        unit=settings["unit"], scale_min=work.comparison.scale_min, scale_max=work.comparison.scale_max,
+    )
+    if problem is not None:
+        raise unprocessable(problem)
+    if settings["score_method"] is ScoreMethod.PAIRWISE:
         _within(pairs_problem(option_count(work.db, work.comparison.id), "options"))
+
+
+def _said_settings(settings: dict[str, Any]) -> dict[str, Any]:
+    """Settings of a criterion as an audit event holds them."""
+    return {
+        key: f"{value.normalize():f}" if isinstance(value, Decimal) else getattr(value, "value", value) for key, value in settings.items()
+    }
+
+
+def _warn_relative_minimum(work: Work, criterion: ComparisonCriterion) -> None:
+    """Tells the person what a minimum means where the scores are relative to the best option."""
+    if criterion.minimum_score is not None and matrix.scored_in_pairs(criterion):
+        work.notices.append(
+            f'The scores under "{audit_name(criterion.label)}" are relative to the best option, so adding, deleting or judging an '
+            "option can change which options reach the minimum score."
+        )
 
 
 def add_criterion(work: Work, payload: CriterionCreate) -> ComparisonCriterion:
     """Adds a criterion last.
 
     Raises:
-        HTTPException: 404 for a source the person may not view; 422 for no label and no source, weights that are all zero, a
-            method the kind cannot use, too long a text, too many criteria, or an importance proposed without a rationale.
+        HTTPException: 404 for a source the person may not view; 422 for no label and no source, weights that are all zero,
+            settings the type cannot have, too long a text, too many criteria, or an importance proposed without a rationale.
     """
     edits.check_markdown(payload.model_dump(include={"description", "importance_rationale"}), PART_MARKDOWN)
     refs = [(s.type, s.id) for s in payload.sources]
     seen = work.names.require(refs)
     if payload.label is None and not refs:
         raise unprocessable("A criterion needs a label or a source record.")
-    kind = payload.kind or (
-        CriterionKind.MANDATORY if payload.score_method is ScoreMethod.SCALE and _binding(work, seen.items()) else CriterionKind.WEIGHTED
+    plain = payload.score_method is ScoreMethod.SCALE and payload.minimum_score is None
+    criterion_type = payload.criterion_type or (
+        CriterionType.PASS_FAIL if plain and _binding(work, seen.items()) else CriterionType.SCALE
     )
-    _check_method(work, kind, payload.score_method)
+    is_weighted = criterion_type is CriterionType.SCALE if payload.is_weighted is None else payload.is_weighted
+    settings = {
+        "criterion_type": criterion_type, "score_method": payload.score_method, "minimum_score": payload.minimum_score,
+        "is_mandatory": criterion_type is CriterionType.PASS_FAIL if payload.is_mandatory is None else payload.is_mandatory,
+        "is_weighted": is_weighted, "given_by_evaluators": payload.given_by_evaluators, "unit": text_or_none(payload.unit),
+    }
+    _check_settings(work, settings)
     criteria = matrix.criteria_of(work.db, work.comparison.id)
-    weighted = sum(c.kind is CriterionKind.WEIGHTED for c in criteria) + (kind is CriterionKind.WEIGHTED)
+    weighted = sum(c.is_weighted for c in criteria) + is_weighted
     check_criterion_count(len(criteria) + 1, weighted, work.comparison.weighting_method)
-    if payload.weight is not None and work.comparison.weighting_method is not WeightingMethod.DIRECT:
-        raise unprocessable("These weights are calculated, so a criterion cannot be given one.")
+    if payload.weight is not None:
+        if not is_weighted:
+            raise unprocessable("A criterion that does not add to the total cannot be given a weight.")
+        if work.comparison.weighting_method is not WeightingMethod.DIRECT:
+            raise unprocessable("These weights are calculated, so a criterion cannot be given one.")
     criterion = ComparisonCriterion(
         id=uuid.uuid4(), comparison_id=work.comparison.id, label=payload.label or work.names.label(seen[refs[0]])[:CRITERION_LABEL_LIMIT],
-        description=text_or_none(payload.description), kind=kind, score_method=payload.score_method,
+        description=text_or_none(payload.description), **settings,
         weight=payload.weight if payload.weight is not None else Decimal(1), position=max((c.position for c in criteria), default=-1) + 1,
         lowest_meaning=text_or_none(payload.lowest_meaning), highest_meaning=text_or_none(payload.highest_meaning),
         basis=ValueBasis.ENTERED, importance_rationale=text_or_none(payload.importance_rationale),
     )
     # A person may leave the weight for later. An AI client that gives none has chosen the starting one.
-    chosen = payload.weight is not None or kind is CriterionKind.MANDATORY
+    chosen = payload.weight is not None or criterion.is_mandatory
     if chosen or (work.via_ai and matrix.importance_counts(work.comparison, criterion)):
         check_proposal(
             work, payload.basis, _importance(criterion.label), rationale=criterion.importance_rationale, holds_judgement=False,
         )
         _state_importance(work, criterion, payload.basis)
-    if kind is CriterionKind.WEIGHTED and payload.weight is not None:
+    if payload.weight is not None:
         _check_usable([*criteria, criterion])
     work.db.add(criterion)
     work.db.flush()
     refresh_weights(work, [*criteria, criterion])
     if refs:
         work.references(Role.SOURCE, {criterion.id: payload.sources})
-    note_weight_change(work)
+    if criterion.is_weighted or criterion.is_mandatory:
+        note_weight_change(work)
+    _warn_relative_minimum(work, criterion)
     work.record("criterion_added", {
-        "criterion": audit_name(criterion.label), "kind": kind.value, "score_method": payload.score_method.value,
-        "weight": _weight_text(criterion), "sources": len(refs), **said_basis(work, criterion.basis),
+        "criterion": audit_name(criterion.label), **_said_settings(settings),
+        **({"weight": _weight_text(criterion)} if criterion.is_weighted else {}), "sources": len(refs), **said_basis(work, criterion.basis),
         **submissions.reopen_submissions(work, "A criterion was added", criterion_ids={criterion.id}),
     })
     return criterion
+
+
+def _drop_values(work: Work, criterion: ComparisonCriterion, *, evaluators_only: bool, confirmed: bool) -> bool:
+    """Deletes the values that a change of the criterion cannot keep.
+
+    Args:
+        work: The change.
+        criterion: The criterion as it was.
+        evaluators_only: Only what evaluators gave.
+        confirmed: Whether the person asked for it.
+
+    Returns:
+        Whether there were any, or while they are sealed whether there may have been.
+
+    Raises:
+        HTTPException: 409 when there are any and it was not confirmed.
+    """
+    db = work.db
+    sealed = matrix.is_withheld(work.comparison) and matrix.given_by_evaluators(criterion)
+    count = 0 if sealed else _value_count(db, criterion, evaluators_only=evaluators_only)
+    valued = scoring_started(db, work.comparison) if sealed else count > 0
+    if valued and not confirmed:
+        what = "may have values that the change cannot keep" if sealed else (
+            "has 1 value that the change cannot keep" if count == 1 else f"has {count:,} values that the change cannot keep"
+        )
+        them = "it" if count == 1 else "them"
+        raise needs_confirmation(f"This criterion {what}. Ask for {them} to be deleted to change it.", "discard_scores")
+    for table in (ComparisonOptionJudgement, ComparisonScore):
+        whose = [table.evaluator_id.is_not(None)] if evaluators_only else []
+        db.execute(delete(table).where(table.criterion_id == criterion.id, *whose))
+    return valued
 
 
 def update_criterion(work: Work, criterion: ComparisonCriterion, payload: CriterionUpdate) -> None:
     """Edits a criterion.
 
     Raises:
-        HTTPException: 409 when a new kind or method cannot keep the values already given and the person did not ask for them
+        HTTPException: 409 when a new type or method cannot keep the values already given and the person did not ask for them
             to be deleted, or an AI client proposes an importance where a person has judged it; 404 for a source the person may
             not view; 422 as `add_criterion`.
     """
     edits.check_markdown(payload.model_dump(include={"description", "importance_rationale"}), PART_MARKDOWN)
     db = work.db
-    method = payload.score_method if payload.kind is CriterionKind.WEIGHTED else ScoreMethod.SCALE
-    if payload.kind is CriterionKind.MANDATORY or criterion.score_method is not payload.score_method:
-        _check_method(work, payload.kind, payload.score_method)
+    settings: dict[str, Any] = {
+        "criterion_type": payload.criterion_type, "score_method": payload.score_method, "minimum_score": payload.minimum_score,
+        "is_mandatory": payload.is_mandatory, "is_weighted": payload.is_weighted, "given_by_evaluators": payload.given_by_evaluators,
+        "unit": text_or_none(payload.unit),
+    }
     values = {
-        "label": payload.label, "description": text_or_none(payload.description), "kind": payload.kind, "score_method": method,
+        "label": payload.label, "description": text_or_none(payload.description), **settings,
         "lowest_meaning": text_or_none(payload.lowest_meaning), "highest_meaning": text_or_none(payload.highest_meaning),
     }
     if "importance_rationale" in payload.model_fields_set:
         values["importance_rationale"] = text_or_none(payload.importance_rationale)
     changed = sorted(key for key, value in values.items() if getattr(criterion, key) != value)
-    if {"kind", "importance_rationale"} & set(changed):
+    reset = set(settings) & set(changed)
+    if reset:
+        _check_settings(work, settings)
+    weighs = bool(_IMPORTANCE & reset)
+    if weighs or "importance_rationale" in changed:
         check_proposal(
             work, payload.basis, _importance(criterion.label), holds_judgement=_holds_importance(criterion),
             rationale=values.get("importance_rationale", criterion.importance_rationale),
         )
     detail: dict[str, Any] = {"criterion": audit_name(criterion.label), "fields": changed}
-    reworked = {"kind", "score_method"} & set(changed)
-    after = {"kind": payload.kind.value, "score_method": method.value}
-    if reworked:
-        if matrix.is_withheld(work.comparison):
-            valued = scoring_started(db, work.comparison)
-        else:
-            valued = bool(db.scalar(select(or_(*_values_of(ComparisonCriterion.id == criterion.id)))))
-        if valued and not payload.discard_scores:
-            raise needs_confirmation(
-                "This criterion may have scores that its new kind or scoring method cannot keep. Ask for them to be deleted to change it."
-                if matrix.is_withheld(work.comparison) else
-                "This criterion has scores that its new kind or scoring method cannot keep. Ask for them to be deleted to change it.",
-                "discard_scores",
-            )
-        db.execute(delete(ComparisonOptionJudgement).where(ComparisonOptionJudgement.criterion_id == criterion.id))
-        db.execute(delete(ComparisonScore).where(ComparisonScore.criterion_id == criterion.id))
+    reworked = bool({"criterion_type", "score_method"} & reset)
+    taken_back = criterion.given_by_evaluators and not payload.given_by_evaluators
+    decided = criterion.is_mandatory or criterion.is_weighted or payload.is_mandatory or payload.is_weighted
+    if reset:
         detail |= {
-            "before": {key: getattr(criterion, key).value for key in sorted(reworked)},
-            "after": {key: value for key, value in after.items() if key in reworked}, "scores_deleted": valued,
-            **submissions.reopen_submissions(work, "A criterion was changed", criterion_ids={criterion.id}),
+            "before": _said_settings({key: getattr(criterion, key) for key in sorted(reset)}),
+            "after": _said_settings({key: settings[key] for key in sorted(reset)}),
         }
-        note_weight_change(work)
-        if valued:
-            work.comparison.weights_changed_at = datetime.now(UTC)
-            work.comparison.weights_changed_by_id = work.actor.id
+    started = scoring_started(db, work.comparison) if (reworked or weighs) and decided else False
+    if reworked or taken_back:
+        detail["scores_deleted"] = _drop_values(work, criterion, evaluators_only=not reworked, confirmed=payload.discard_scores)
     for key in changed:
         setattr(criterion, key, values[key])
-    if "kind" in reworked and not matrix.importance_counts(work.comparison, criterion):
+    db.flush()
+    if started:
+        note_weight_change(work, started=True)
+    needed_now = "is_mandatory" in reset and payload.is_mandatory and payload.criterion_type not in JUDGED_TYPES
+    if reworked or "given_by_evaluators" in reset or needed_now:
+        detail |= _ask_evaluators(work, criterion, kept="given_by_evaluators" in reset and not reworked)
+    if weighs and not matrix.importance_counts(work.comparison, criterion):
         criterion.basis = ValueBasis.ENTERED
         criterion.recorded_by_id = criterion.recorded_at = criterion.confirmed_by_id = criterion.confirmed_at = None
-    elif "kind" in reworked or ("importance_rationale" in changed and work.proposes(payload.basis)):
+    elif weighs or ("importance_rationale" in changed and work.proposes(payload.basis)):
         _state_importance(work, criterion, payload.basis)
         detail |= said_basis(work, criterion.basis)
-    if "kind" in reworked:
+    if "is_weighted" in reset:
         criteria = matrix.criteria_of(db, work.comparison.id)
-        check_criterion_count(0, sum(c.kind is CriterionKind.WEIGHTED for c in criteria), work.comparison.weighting_method)
+        check_criterion_count(0, sum(c.is_weighted for c in criteria), work.comparison.weighting_method)
+        if work.comparison.weighting_method is WeightingMethod.DIRECT:
+            _check_usable(criteria)
         refresh_weights(work, criteria)
+    if {"minimum_score", "score_method"} & reset:
+        _warn_relative_minimum(work, criterion)
     if payload.sources is not None and work.references(Role.SOURCE, {criterion.id: payload.sources}):
         detail["fields"] = [*changed, "sources"]
     if detail["fields"]:
         work.record("criterion_updated", detail)
+
+
+def _ask_evaluators(work: Work, criterion: ComparisonCriterion, *, kept: bool) -> dict[str, Any]:
+    """Returns the submissions that lack a value the changed criterion needs, and says what becomes of values entered once.
+
+    Args:
+        work: The change.
+        criterion: The criterion as it is now.
+        kept: Whether values entered before the change are still there.
+
+    Returns:
+        The part of the audit detail that names the evaluators.
+    """
+    if not matrix.is_withheld(work.comparison) or not matrix.given_by_evaluators(criterion):
+        return {}
+    if kept and _value_count(work.db, criterion, evaluators_only=False):
+        work.notices.append("The values entered so far are kept as agreed values and withheld until the evaluators' scores are opened.")
+    if not matrix.needs_value(criterion):
+        return {}
+    return submissions.reopen_submissions(work, "A criterion was changed", criterion_ids={criterion.id})
 
 
 def remove_criterion(work: Work, criterion: ComparisonCriterion) -> None:
@@ -669,9 +797,13 @@ def remove_criterion(work: Work, criterion: ComparisonCriterion) -> None:
     rows = list(work.db.scalars(
         select(ComparisonReference).where(ComparisonReference.criterion_id == criterion.id).order_by(ComparisonReference.id)
     ))
-    note_weight_change(work)
+    if criterion.is_weighted or criterion.is_mandatory:
+        note_weight_change(work)
     work.notices += release_references(work.db, work.project, work.comparison, work.actor.id, Role.SOURCE, rows)
-    detail = {"criterion": audit_name(criterion.label), "kind": criterion.kind.value, "weight": _weight_text(criterion)}
+    detail = {
+        "criterion": audit_name(criterion.label), "criterion_type": criterion.criterion_type.value, "is_mandatory": criterion.is_mandatory,
+        **({"weight": _weight_text(criterion)} if criterion.is_weighted else {}),
+    }
     work.db.delete(criterion)
     work.db.flush()
     refresh_weights(work, matrix.criteria_of(work.db, work.comparison.id))
@@ -699,11 +831,11 @@ def reorder(work: Work, table: type[ComparisonOption] | type[ComparisonCriterion
 
 
 def update_weights(work: Work, payload: WeightsUpdate) -> None:
-    """Sets weights, or places in the order of importance, of some or all weighted criteria.
+    """Sets weights, or places in the order of importance, of some or all criteria that have one.
 
     Raises:
         HTTPException: 404 for a criterion of another comparison; 409 when the weights come from pairwise answers, or an AI client
-            proposes one where a person has given it; 422 for a mandatory criterion, one named twice, a value the weighting
+            proposes one where a person has given it; 422 for a criterion without a weight, one named twice, a value the weighting
             method does not use, a proposal without a rationale, or weights that are all zero.
 
     A weight given again as it is settles one that nobody, or only an AI client, had given.
@@ -722,8 +854,8 @@ def update_weights(work: Work, payload: WeightsUpdate) -> None:
         criterion = by_id.get(entry.criterion_id)
         if criterion is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Evaluation criterion not found.")
-        if criterion.kind is CriterionKind.MANDATORY:
-            raise unprocessable(f'"{audit_name(criterion.label)}" is mandatory and has no weight.')
+        if not criterion.is_weighted:
+            raise unprocessable(f'"{audit_name(criterion.label)}" has no weight. Edit the criterion first to let it add to the total.')
         if direct and (entry.weight is None or entry.importance_rank is not None):
             raise unprocessable("Each criterion needs a weight, because the weights are entered directly.")
         if not direct and (entry.importance_rank is None or entry.weight is not None):
@@ -766,7 +898,7 @@ def update_weights(work: Work, payload: WeightsUpdate) -> None:
 def _in_pairs(db: Session, comparison_id: uuid.UUID) -> bool:
     """Whether a criterion of the comparison compares the options in pairs."""
     return bool(db.scalar(select(exists().where(and_(
-        ComparisonCriterion.comparison_id == comparison_id, ComparisonCriterion.kind == CriterionKind.WEIGHTED,
+        ComparisonCriterion.comparison_id == comparison_id, ComparisonCriterion.criterion_type == CriterionType.SCALE,
         ComparisonCriterion.score_method == ScoreMethod.PAIRWISE,
     )))))
 

@@ -25,6 +25,7 @@ import { cycleSort, type SortState } from "../../../components/sortState";
 import { sortRows } from "../../../utils/sortRows";
 import { AddEvaluatorDialog, EvaluatorCriteriaDialog, OpenScoresDialog, ReopenScoresDialog } from "./EvaluatorDialogs";
 import { EvaluatorScores } from "./EvaluatorScores";
+import { isEnteredOnce } from "./criterionSettings";
 import { COMPARISONS_HELP } from "./help";
 import { SCORING_STAGE_LABEL } from "./partTypes";
 import type { Evaluator, Evaluators } from "./partTypes";
@@ -71,6 +72,7 @@ export function ComparisonEvaluatorsTab({ projectId, comparison, criteria, evalu
   const manages = (evaluators.may_moderate || evaluators.may_edit) && !comparison.is_locked;
   const active = evaluators.items.filter((e) => !e.withdrawn_at);
   const waiting = active.filter((e) => !e.submitted_at);
+  const scored = criteria.items.filter((c) => !isEnteredOnce(c));
   const nameOf = new Map(criteria.items.map((c) => [c.id, c.label]));
   const criteriaText = (e: Evaluator) => (e.all_criteria ? "Every criterion" : e.criterion_ids.map((id) => nameOf.get(id) ?? "").join(", ") || "None");
 
@@ -146,7 +148,7 @@ export function ComparisonEvaluatorsTab({ projectId, comparison, criteria, evalu
 
       {open?.kind === "add" && (
         <AddEvaluatorDialog
-          criteria={criteria.items} orgUsers={orgUsers} organizationId={organizationId} projectId={projectId} error={write.error} onClose={close}
+          criteria={scored} orgUsers={orgUsers} organizationId={organizationId} projectId={projectId} error={write.error} onClose={close}
           onSave={async (values) => {
             const added = await write.submit(() => addEvaluators(projectId, comparison.id, values), ({ evaluator_ids: ids }) => (
               ids.length === 1 ? "Evaluator added." : `${ids.length} evaluators added.`
@@ -157,7 +159,7 @@ export function ComparisonEvaluatorsTab({ projectId, comparison, criteria, evalu
       )}
       {open?.kind === "criteria" && (
         <EvaluatorCriteriaDialog
-          evaluator={open.evaluator} criteria={criteria.items} error={write.error} onClose={close}
+          evaluator={open.evaluator} criteria={scored} error={write.error} onClose={close}
           onSave={async (ids) => {
             if (await write.submit(() => assignEvaluator(projectId, comparison.id, open.evaluator.id, ids), "Evaluator updated.")) close();
           }}

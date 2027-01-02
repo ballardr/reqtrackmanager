@@ -28,8 +28,25 @@ MODULE_PATH = "modules/decisions"
 #: How a request of an agent client through the MCP server names itself.
 AI_CLIENT = {"X-Reqtrack-Client": "mcp-server"}
 
-#: A row of scores, one per criterion in order: a score, a mandatory result, or None for no value.
-Row = tuple[int | str | None, ...]
+#: A row of values, one per criterion in order: a score, a result, the field of a text or number, or None for no value.
+Row = tuple[int | str | dict[str, Any] | None, ...]
+
+
+def text(words: str) -> dict[str, Any]:
+    """The value of a Text criterion."""
+    return {"text_value": words}
+
+
+def number(figure: float) -> dict[str, Any]:
+    """The value of a Number criterion."""
+    return {"number_value": figure}
+
+
+def cell_value(value: int | str | dict[str, Any]) -> dict[str, Any]:
+    """The field of a request that stores one value of a row."""
+    if isinstance(value, dict):
+        return value
+    return {"result" if isinstance(value, str) else "score": value}
 
 
 def call(headers: dict, method: str, url: str, body: dict | None = None) -> Any:
@@ -87,8 +104,8 @@ class Seeded:
         self.versioned("PUT", "scoring", **{"scale_min": 1, "scale_max": 5, "weighting_method": "direct", **changes})
 
     def criterion(self, label: str, **fields: Any) -> None:
-        """Adds an evaluation criterion."""
-        self.criteria.append(self.send("POST", "criteria", {"label": label, "kind": "weighted", **fields})["criterion_id"])
+        """Adds an evaluation criterion, a weighted Scale unless `fields` says otherwise."""
+        self.criteria.append(self.send("POST", "criteria", {"label": label, **fields})["criterion_id"])
 
     def option(self, label: str | None = None, **fields: Any) -> None:
         """Adds an option."""
@@ -104,7 +121,7 @@ class Seeded:
             shared: Further fields of every cell.
         """
         self.send("PUT", path, headers=headers, body={"scores": [
-            {"option_id": option, "criterion_id": criterion, "result" if isinstance(value, str) else "score": value, **shared}
+            {"option_id": option, "criterion_id": criterion, **cell_value(value), **shared}
             for option, row in zip(self.options, rows, strict=False)
             for criterion, value in zip(self.criteria, row, strict=False) if value is not None
         ]})
@@ -124,7 +141,7 @@ class Seeded:
         ]})
 
     def rank_criteria(self, *places: int) -> None:
-        """Gives the criteria after the mandatory first one their place in the order of importance; equal places are a tie."""
+        """Gives the criteria after the first, which has no weight, their place in the order of importance; equal places are a tie."""
         self.versioned("PUT", "weights", weights=[
             {"criterion_id": criterion, "importance_rank": place} for criterion, place in zip(self.criteria[1:], places, strict=True)
         ])
@@ -163,7 +180,7 @@ def _positioning(ctx: SeedContext, types: dict[str, str]) -> None:
     )
     comparison.scoring(weighting_method="ranked")
     comparison.criterion(
-        "Position known at launch and landing", kind="mandatory", sources=[{"type": "requirement", "id": ctx.gps_req["id"]}],
+        "Position known at launch and landing", criterion_type="pass_fail", sources=[{"type": "requirement", "id": ctx.gps_req["id"]}],
         description="The aircraft has an absolute position before it takes off and until it has landed.",
     )
     comparison.criterion("Accuracy near structures", lowest_meaning="Worse than 2 m", highest_meaning="Better than 5 cm")
@@ -184,15 +201,20 @@ def _positioning(ctx: SeedContext, types: dict[str, str]) -> None:
 
 
 def _maintenance(ctx: SeedContext, types: dict[str, str]) -> None:
-    """Products that are recorded nowhere, in progress, with values an AI client proposed and one value missing."""
+    """Products that are recorded nowhere, with every type of criterion: a minimum rules one out, and one value is missing."""
     comparison = Seeded(
         ctx.h_pm, ctx.drone["id"], types["Product selection"], "Choose a fleet maintenance system",
         "Which off-the-shelf system should record the maintenance of the fleet?", due_date=(date.today() + timedelta(days=14)).isoformat(),
     )
-    comparison.criterion("Data stays in the country", kind="mandatory")
-    comparison.criterion("Fit with the maintenance process", weight=5, importance_rationale="A poor fit means a second record on paper.")
+    comparison.criterion("Data stays in the country", criterion_type="pass_fail")
+    comparison.criterion(
+        "Fit with the maintenance process", weight=5, importance_rationale="A poor fit means a second record on paper.",
+        is_mandatory=True, minimum_score=2, lowest_meaning="Most steps are recorded elsewhere", highest_meaning="Every step is covered",
+    )
     comparison.criterion("Cost over five years", weight=3, lowest_meaning="Over 200,000", highest_meaning="Under 50,000")
     comparison.criterion("Ease of use offline", weight=2)
+    comparison.criterion("Licence for the first year", criterion_type="number", unit="EUR")
+    comparison.criterion("Support offered", criterion_type="text")
     for label, supplier, reference, url in (
         ("HangarLog Cloud", "Example Aviation Software", "Quote Q-2291", "https://example.com/hangarlog"),
         ("OpenMaintain, self-hosted", None, "Version 8", "https://example.org/openmaintain"),
@@ -200,7 +222,12 @@ def _maintenance(ctx: SeedContext, types: dict[str, str]) -> None:
         ("Extend the present spreadsheet", None, None, None),
     ):
         comparison.option(label, supplier=supplier, external_reference=reference, url=url)
-    comparison.score(("pass", 4, 3, 4), ("pass", 3, 4, 2), ("pass", 5, 1, None), ("pass", 1, 5))
+    comparison.score(
+        ("pass", 4, 3, 4, number(8400), text("Telephone support on **working days**, answered within 4 hours.")),
+        ("pass", 3, 4, 2, number(0), text("Community forum. A support contract is sold by *two* local companies.")),
+        ("pass", 5, 1, None, number(31250.5), text("A named contact and one visit each year.")),
+        ("pass", 1, 5),
+    )
     comparison.score(
         (), (), (), (None, None, None, 3), headers={**ctx.h_pm, **AI_CLIENT}, basis="proposed",
         rationale="A spreadsheet opens offline, but changes made by two people have to be merged manually.",
@@ -246,10 +273,12 @@ def _tender(ctx: SeedContext, types: dict[str, str]) -> None:
         moderator={"type": "user", "id": ctx.demo_admin["user_id"]},
     )
     comparison.scoring(scoring_mode="independent", spread_threshold=2)
-    comparison.criterion("Transport certification included", kind="mandatory")
+    comparison.criterion("Transport certification included", criterion_type="pass_fail")
     comparison.criterion("Energy density", weight=3, lowest_meaning="Under 180 Wh/kg", highest_meaning="Over 260 Wh/kg")
     comparison.criterion("Price per flight hour", weight=4)
     comparison.criterion("Security of supply", weight=3)
+    comparison.criterion("Tendered price of one battery pack", criterion_type="number", unit="EUR")
+    comparison.criterion("Delivery offered", criterion_type="text")
     for name, supplier in (("Tender A", "Example Cells"), ("Tender B", "Example Power"), ("Tender C", "Example Energy")):
         comparison.option(f"{name}: {supplier}", supplier=supplier)
     given: tuple[tuple[Row, ...], ...] = (
@@ -262,7 +291,11 @@ def _tender(ctx: SeedContext, types: dict[str, str]) -> None:
         comparison.score(*rows, path=f"evaluators/{evaluator}/scores", headers=headers)
         comparison.send("POST", f"evaluators/{evaluator}/submit", {}, headers)
     comparison.versioned("POST", "scoring/open")
-    comparison.score(("pass", 4, 3), ("pass", 3, 5))
+    comparison.score(
+        ("pass", 4, 3, None, number(412.5), text("First delivery after **6 weeks**, then monthly.")),
+        ("pass", 3, 5, None, number(365), text("First delivery after **14 weeks**.")),
+        (None, None, None, None, number(540), text("From stock, within 2 weeks.")),
+    )
 
 
 def _tablet(ctx: SeedContext, types: dict[str, str]) -> None:
@@ -275,8 +308,10 @@ def _tablet(ctx: SeedContext, types: dict[str, str]) -> None:
     comparison.criterion("Readable in sunlight", weight=3)
     comparison.criterion("Usable with gloves", weight=2)
     comparison.criterion("Battery life", weight=1)
+    comparison.criterion("Mass with the case", criterion_type="number", unit="g")
     for label in ("Rugged tablet, 10 inch", "Consumer tablet in a case", "Handheld controller with a screen"):
         comparison.option(label)
+    comparison.score(*((None, None, None, number(mass)) for mass in (1180, 860, 690)))
     comparison.evaluator(ctx.demo_admin["user_id"])
     engineer = h(login("demo.engineer@example.com", ctx.password))
     evaluator = comparison.evaluator(ctx.demo_engineer["user_id"])
