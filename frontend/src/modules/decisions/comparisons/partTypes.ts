@@ -30,6 +30,12 @@ export interface PartsChanged {
   notices: string[];
 }
 
+/** What applying the enforced criteria did. */
+export interface EnforcedApplied extends PartsChanged {
+  criteria_added: number;
+  criteria_changed: number;
+}
+
 // --- settings and criteria --------------------------------------------------------------------------------------------
 
 export interface ScoringValues {

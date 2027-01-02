@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 from app.models.assessment import ScoringMode, ValueBasisMixin
 from app.models.project import Project
 from app.models.user import User
-from app.modules.decisions.comparisons import matrix, scoring
+from app.modules.decisions.comparisons import enforced, matrix, scoring
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
     ComparisonEvaluator,
@@ -228,17 +228,22 @@ def _marked_answers(
 
 def criteria_out(
     db: Session, project: Project, comparison: OptionsComparison, names: Names, grid: matrix.Matrix | None = None,
+    held: enforced.Standing | None = None,
 ) -> CriteriaOut:
     """The criteria in order, with their weights as shares and the records they come from, as the reader of `names` may see
-    them. `grid` is the comparison's matrix when the caller has read it."""
+    them. `grid` is the comparison's matrix, and `held` what its type enforces, when the caller has read them."""
     criteria = grid.criteria if grid else matrix.criteria_of(db, comparison.id)
     weights = grid.weights if grid else matrix.weights_of(db, comparison, criteria)
     sources = read(db, project, comparison, names, Role.SOURCE, [c.id for c in criteria])
     stated = {c.id for c in criteria if matrix.importance_counts(comparison, c) and (c.recorded_at or c.is_mandatory)}
     named = people(db, recorders(c for c in criteria if c.id in stated))
+    if held is None:
+        marks, gaps = enforced.marks(db, project, comparison, criteria)
+    else:
+        marks, gaps = dict.fromkeys(held.rules, held.type_name), held.gaps()
     return CriteriaOut(
         row_version=comparison.row_version, weighting_method=comparison.weighting_method, weight_problem=weights.problem,
-        unconnected_criteria=_ids(weights.unconnected),
+        unconnected_criteria=_ids(weights.unconnected), enforced_gaps=gaps,
         items=[
             CriterionOut(
                 id=c.id, label=c.label, description=c.description, criterion_type=c.criterion_type, is_mandatory=c.is_mandatory,
@@ -247,6 +252,7 @@ def criteria_out(
                 importance_rank=c.importance_rank, position=c.position, lowest_meaning=c.lowest_meaning, highest_meaning=c.highest_meaning,
                 importance_rationale=c.importance_rationale, **(standing(c, named) if c.id in stated else {}),
                 sources=sources.by_owner.get(c.id, []), hidden_sources=sources.hidden.get(c.id, 0),
+                enforced_by_type=marks.get(c.id),
             )
             for c in criteria
         ],

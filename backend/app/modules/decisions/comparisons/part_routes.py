@@ -39,6 +39,8 @@ from app.modules.decisions.comparisons.part_schemas import (
     CriterionCreate,
     CriterionSaved,
     CriterionUpdate,
+    EnforcedApplied,
+    EnforcedApply,
     JudgementsOut,
     JudgementsSaved,
     JudgementsUpdate,
@@ -154,11 +156,21 @@ def update_scoring(payload: ScoringUpdate, work: parts.Work = Depends(editing)):
 
 @router.post("/apply-template", response_model=TemplateApplied)
 def apply_template(payload: ComparisonMove, work: parts.Work = Depends(editing)):
-    """Gives a comparison without criteria the scoring settings and criteria of its type's template. Its owner or a Comparison
-    Lead may. 409 when it has criteria, its type has no template, or `row_version` is out of date."""
+    """Gives a comparison without criteria, or with only those its type enforces and no values, the scoring settings and criteria of its
+    type's template. Its owner or a Comparison Lead may. 409 when it has others, its type has no template, or `row_version` is out of
+    date."""
     edits.check_version(work.comparison, payload.row_version)
     added = template_use.apply_to(work)
     return TemplateApplied(criteria_added=added, **changed(work).model_dump())
+
+
+@router.post("/apply-enforced-criteria", response_model=EnforcedApplied)
+def apply_enforced_criteria(payload: EnforcedApply, work: parts.Work = Depends(editing)):
+    """Adds the criteria that the comparison's type enforces and the comparison lacks, and changes those that differ to what is
+    enforced. Its owner or a Comparison Lead may. 409 when a criterion cannot keep its values and `discard_scores` is not set."""
+    edits.check_version(work.comparison, payload.row_version)
+    added, updated = template_use.apply_enforced(work, discard_scores=payload.discard_scores)
+    return EnforcedApplied(criteria_added=added, criteria_changed=updated, **changed(work).model_dump())
 
 
 @router.get("/criteria", response_model=CriteriaOut)
@@ -188,14 +200,15 @@ def order_criteria(payload: PartOrder, work: parts.Work = Depends(editing)):
 
 @router.put(_CRITERION, response_model=PartsChanged)
 def update_criterion(criterion_id: UUID, payload: CriterionUpdate, work: parts.Work = Depends(editing)):
-    """Edits a criterion. 409 when a new type or scoring method cannot keep its values and `discard_scores` is not set."""
+    """Edits a criterion. 409 when a new type or scoring method cannot keep its values and `discard_scores` is not set, or the
+    comparison's type enforces what would change."""
     parts.update_criterion(work, parts.criterion_or_404(work.db, work.comparison.id, criterion_id), payload)
     return changed(work)
 
 
 @router.delete(_CRITERION, response_model=PartsChanged)
 def remove_criterion(criterion_id: UUID, work: parts.Work = Depends(editing)):
-    """Deletes a criterion with its scores."""
+    """Deletes a criterion with its scores. 409 when the comparison's type enforces it."""
     parts.remove_criterion(work, parts.criterion_or_404(work.db, work.comparison.id, criterion_id))
     return changed(work)
 

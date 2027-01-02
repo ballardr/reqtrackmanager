@@ -249,7 +249,8 @@ def stage_comparison(
 def stage_comparison_update(
     db: Session, project: Project, comparison: OptionsComparison, actor: User, changes: Mapping[str, Any],
 ) -> None:
-    """Applies `changes` and records the `updated` event with the names of the fields that differ.
+    """Applies `changes` and records the `updated` event with the names of the fields that differ. A new type brings the criteria it
+    enforces and the comparison lacks.
 
     Args:
         db: Active session.
@@ -291,3 +292,9 @@ def stage_comparison_update(
         db, entity_type=COMPARISON_ARTEFACT_TYPE, entity_id=comparison.id, action="updated", actor_id=actor.id,
         project_id=project.id, detail={"fields": changed},
     )
+    if "comparison_type_id" in changed:
+        # `template_use` builds on this module.
+        from app.modules.decisions.comparisons.parts import Work
+        from app.modules.decisions.comparisons.template_use import add_missing
+
+        add_missing(Work(db, project, comparison, actor))

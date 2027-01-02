@@ -14,7 +14,7 @@ import { api } from "../../../api/client";
 import type { FileAsset } from "../../../api/types";
 import { comparisonUrl } from "./api";
 import type {
-  CriterionValues, EvaluatorAddValues, EvaluatorScoresPage, Evaluators, Judgements, JudgementsChange, ModerationPage, ModerationShow,
+  CriterionValues, EnforcedApplied, EvaluatorAddValues, EvaluatorScoresPage, Evaluators, Judgements, JudgementsChange, ModerationPage, ModerationShow,
   OptionsAdded, OptionsPage, OptionValues, PartsChanged, ProposalsPage, ProposalsResolved, RecordRefIn, ScoreEntry, ScoreGrid,
   ScoringValues, VersionOptionsPage, WeightEntry,
 } from "./partTypes";
@@ -38,6 +38,13 @@ export function updateCriterion(projectId: string, comparisonId: string, criteri
 
 export function removeCriterion(projectId: string, comparisonId: string, criterionId: string) {
   return api.delete<PartsChanged>(`${comparisonUrl(projectId, comparisonId)}/criteria/${criterionId}`);
+}
+
+/** Adds the criteria the comparison's type enforces and sets those that differ. Refused while it would delete values, unless `discard`. */
+export function applyEnforcedCriteria(projectId: string, comparisonId: string, rowVersion: number, discard: boolean) {
+  return api.post<EnforcedApplied>(
+    `${comparisonUrl(projectId, comparisonId)}/apply-enforced-criteria`, { row_version: rowVersion, discard_scores: discard },
+  );
 }
 
 export function orderCriteria(projectId: string, comparisonId: string, rowVersion: number, ids: string[]) {

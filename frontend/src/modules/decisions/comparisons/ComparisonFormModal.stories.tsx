@@ -3,7 +3,7 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 
 import { buildUser, withAuth, withToast } from "../../../testing/storybook-helpers";
 import { ComparisonFormModal } from "./ComparisonFormModal";
-import { buildComparison, COMPARISON_TYPES, mockComparisonReads, PROJECT_ID } from "./fixtures";
+import { buildComparison, COMPARISON_TYPES, ENFORCING, mockComparisonReads, PROJECT_ID } from "./fixtures";
 
 const onUpdate = fn();
 
@@ -63,5 +63,33 @@ export const Edit: Story = {
     await userEvent.type(dialog.getByRole("textbox", { name: "Recommendation" }), "Use the queue.");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ comparison_type_id: "gone", recommendation: "Use the queue.", summary: null }));
+  },
+};
+
+const ENFORCING_TYPES = COMPARISON_TYPES.map((type) => (type.id === "ct-1" ? { ...type, template: ENFORCING } : type));
+
+/** Without the template, the criteria the type enforces are still named. */
+export const CreateNamesTheEnforcedCriteria: Story = {
+  args: { types: ENFORCING_TYPES },
+  play: async () => {
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Start with the type's template" }));
+    await expect(dialog.getByText("The comparison starts with the enforced criteria only: Meets the security policy.")).toBeInTheDocument();
+  },
+};
+
+/** A new type says which criteria it adds before it is saved. */
+export const ANewTypeNamesWhatItAdds: Story = {
+  render: (args) => (
+    <ComparisonFormModal
+      types={ENFORCING_TYPES} orgUsers={[]} organizationId="org-1" projectId={PROJECT_ID} onCancel={args.onCancel}
+      initial={buildComparison({ comparison_type_id: "ct-3", comparison_type_name: "Tool trial" })} onUpdate={onUpdate}
+    />
+  ),
+  play: async () => {
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.queryByText(/enforces are added/)).not.toBeInTheDocument();
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Comparison type" }), "Solution selection");
+    await expect(dialog.getByText("The criteria this type enforces are added where they are missing: Meets the security policy.")).toBeInTheDocument();
   },
 };

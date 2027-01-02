@@ -100,6 +100,8 @@ class TypeVocabulary:
         validate_extras: `(db, organization_id, project_id or None, extras) -> None`, raising `ValueError` for an
             `extra_columns` value that is unusable in that scope (a value another setting already holds); run by the
             endpoints before a value is stored (`check_extras`).
+        combine_extra: `(column, project's value, organisation's value) -> value in effect` where a project has a value of
+            its own for an organisation type. Left out, the project's replaces the organisation's.
     """
 
     def __init__(
@@ -109,12 +111,14 @@ class TypeVocabulary:
         inherit_from_ancestors: bool = False, extra_columns: tuple[str, ...] = (),
         clean_extra: Callable[[str, Any], Any] | None = None, subtype_of: str | None = None,
         validate_extras: Callable[[Session, uuid.UUID, uuid.UUID | None, dict[str, Any]], None] | None = None,
+        combine_extra: Callable[[str, Any, Any], Any] | None = None,
     ) -> None:
         self.subtype_of = subtype_of
         self.validate_extras = validate_extras
         self.inherit_from_ancestors = inherit_from_ancestors
         self.extra_columns = extra_columns
         self.clean_extra = clean_extra
+        self.combine_extra = combine_extra
         self.kind = kind
         self.label = label
         self.org_model = org_model
@@ -408,10 +412,7 @@ class TypeVocabulary:
                     o.id, o.name_override if o.name_override is not None else org_type.name,
                     o.display_order_override if o.display_order_override is not None else org_type.sort_order,
                     o.is_enabled, "project_override" if self._is_changed(o) else "org",
-                    {
-                        c: getattr(o, c) if getattr(o, c) is not None else getattr(org_type, c)
-                        for c in self.extra_columns
-                    },
+                    {c: self.extra_in_effect(c, getattr(o, c), getattr(org_type, c)) for c in self.extra_columns},
                     self._own_extras(o),
                 ))
         for r in rows:
@@ -422,6 +423,18 @@ class TypeVocabulary:
                 ))
         effective.sort(key=lambda e: e.display_order)
         return effective
+
+    def extra_in_effect(self, column: str, own: Any, organization_value: Any) -> Any:
+        """The value of an `extra_columns` column in a project.
+
+        Args:
+            column: The column.
+            own: The project's value, `None` to follow the organisation.
+            organization_value: The organisation type's value.
+        """
+        if own is None:
+            return organization_value
+        return own if self.combine_extra is None else self.combine_extra(column, own, organization_value)
 
     def _is_changed(self, row) -> bool:
         """Whether a project's row for an organisation type changes its name or settings; a place alone does not."""

@@ -12,6 +12,7 @@ import { LabeledSelect } from "../../../components/LabeledSelect";
 import { labelOptions } from "../../../utils/labelOptions";
 import { isJudged, minimumProblem, usualSettings } from "./criterionSettings";
 import type { CriterionSettings } from "./criterionSettings";
+import { withLock, type FieldLock } from "./enforcedText";
 import { COMPARISONS_HELP } from "./help";
 import { CRITERION_TYPE_LABEL, SCORE_METHOD_LABEL } from "./types";
 import type { CriterionType, ScoreMethod } from "./types";
@@ -27,14 +28,16 @@ const weightHelp = (type: CriterionType) => (type === "pass_fail" ? COMPARISONS_
  * @param scale The lowest and highest score.
  * @param isIndependent Whether evaluators score separately, which is when it matters who gives a text or number.
  * @param isNew Whether a chosen type brings its usual settings; a stored criterion keeps its own.
+ * @param lock Why the type, the mandatory setting and the minimum score cannot be changed; left out where they can.
  * @param fromSource The words for the choice that leaves the type to the source records; left out where there is none.
  */
-export function CriterionSettingsFields({ value, onChange, scale, isIndependent, isNew, fromSource }: {
+export function CriterionSettingsFields({ value, onChange, scale, isIndependent, isNew, lock, fromSource }: {
   value: CriterionSettings | null;
   onChange: (changed: CriterionSettings | null) => void;
   scale: { min: number; max: number };
   isIndependent: boolean;
   isNew: boolean;
+  lock?: FieldLock;
   fromSource?: string;
 }) {
   const change = (values: Partial<CriterionSettings>) => value && onChange({ ...value, ...values });
@@ -44,11 +47,12 @@ export function CriterionSettingsFields({ value, onChange, scale, isIndependent,
     else change({ criterion_type: next as CriterionType });
   };
   const type = value?.criterion_type;
+  const held = { disabled: lock !== undefined, hint: lock?.hint };
   return (
     <>
       <LabeledSelect
-        fixedWidth={SELECT_WIDTH} placeholder={fromSource ?? null} help={COMPARISONS_HELP.criterionType} label="Type" value={type ?? ""}
-        onChange={choose} options={labelOptions(CRITERION_TYPE_LABEL)}
+        fixedWidth={SELECT_WIDTH} placeholder={fromSource ?? null} help={withLock(COMPARISONS_HELP.criterionType, lock)} label="Type" value={type ?? ""}
+        onChange={choose} options={labelOptions(CRITERION_TYPE_LABEL)} {...held}
       />
       {value && type === "scale" && (
         <LabeledSelect
@@ -70,15 +74,17 @@ export function CriterionSettingsFields({ value, onChange, scale, isIndependent,
       )}
       {value && type && (
         <CheckboxField
-          heading="Mandatory" label="Every option has to meet it" help={COMPARISONS_HELP.mandatory[type]} checked={value.is_mandatory}
-          onChange={(is_mandatory) => change({ is_mandatory })}
+          heading="Mandatory" label="Every option has to meet it" help={withLock(COMPARISONS_HELP.mandatory[type], lock)} checked={value.is_mandatory}
+          onChange={(is_mandatory) => change({ is_mandatory })} {...held}
         />
       )}
       {value && type === "scale" && value.is_mandatory && (
         <TextField
           required label={`Minimum score (from ${scale.min} to ${scale.max})`} value={value.minimum_score ?? ""}
-          help={value.score_method === "pairwise" ? `${COMPARISONS_HELP.minimumScore}\n${COMPARISONS_HELP.minimumInPairs}` : COMPARISONS_HELP.minimumScore}
-          onChange={(minimum) => change({ minimum_score: minimum || null })} hint={minimumProblem(value, scale) || undefined}
+          help={withLock(
+            value.score_method === "pairwise" ? `${COMPARISONS_HELP.minimumScore}\n${COMPARISONS_HELP.minimumInPairs}` : COMPARISONS_HELP.minimumScore, lock,
+          )}
+          onChange={(minimum) => change({ minimum_score: minimum || null })} disabled={held.disabled} hint={lock?.hint ?? (minimumProblem(value, scale) || undefined)}
           inputProps={{ type: "number", min: scale.min, max: scale.max, step: "any" }}
         />
       )}

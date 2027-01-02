@@ -13,7 +13,8 @@ Responsibilities:
 Design decisions:
 - Recommending is optional, and a conclusion may recommend several options. A reason is asked for only when the set is not the
   first in the ranking; options that share a rank stand for each other.
-- A warning never stops anyone. A missing reason does, because the record would otherwise contradict its own ranking silently.
+- A warning never stops anyone. A missing reason does, because the record would otherwise contradict its own ranking silently, and
+  so does a criterion that the comparison's type enforces and the comparison lacks.
 - While evaluators' scores are sealed nothing is said about the result, because a warning would disclose what they have scored.
 - Nothing here commits. The caller holds the lock on the comparison's row.
 
@@ -28,7 +29,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.modules.decisions.comparisons import edits, matrix, parts, scoring, service, versions
+from app.models.project import Project
+from app.modules.decisions.comparisons import edits, enforced, matrix, parts, scoring, service, versions
 from app.modules.decisions.comparisons.models import OptionsComparison
 from app.modules.decisions.comparisons.parts import Work, audit_name, text_or_none
 from app.modules.decisions.comparisons.schemas import REASON_LIMIT
@@ -96,7 +98,7 @@ def warnings_of(grid: matrix.Matrix, to_reassess: int) -> list[ConclusionWarning
     ]
 
 
-def check(db: Session, comparison: OptionsComparison) -> ConclusionCheck:
+def check(db: Session, project: Project, comparison: OptionsComparison) -> ConclusionCheck:
     """What concluding, or approving, the comparison as it is now would rest on."""
     grid = matrix.load(db, comparison)
     return ConclusionCheck(
@@ -104,6 +106,7 @@ def check(db: Session, comparison: OptionsComparison) -> ConclusionCheck:
         recommended_options=[RecommendedOption(id=o.id, label=o.label) for o in grid.options if o.is_recommended],
         reason_required=None if grid.withheld else reason_required(grid),
         warnings=[] if grid.withheld else warnings_of(grid, scoring.reassessment_count(db, comparison)),
+        enforced_gaps=enforced.marks(db, project, comparison, grid.criteria)[1],
     )
 
 
@@ -164,8 +167,8 @@ def conclude(work: Work, payload: ComparisonConclude) -> tuple[int, list[Conclus
 
     Raises:
         ValueError: As `service.require_concludable`, or when the project's lifecycle settings refuse the move.
-        HTTPException: 404 for an option of another comparison; 422 for text over its limit, or when the recommended options are
-            not the highest ranked and no reason is given.
+        HTTPException: 404 for an option of another comparison; 409 while a criterion its type enforces is missing or differs; 422 for
+            text over its limit, or when the recommended options are not the highest ranked and no reason is given.
     """
     db, comparison = work.db, work.comparison
     service.require_concludable(db, comparison)
@@ -179,6 +182,8 @@ def conclude(work: Work, payload: ComparisonConclude) -> tuple[int, list[Conclus
         )
     db.flush()
     grid = matrix.load(db, comparison)
+    held = enforced.standing(db, work.project, comparison, grid.criteria)
+    enforced.require_complete(held)
     needs_reason = reason_required(grid)
     if needs_reason and not comparison.recommendation_reason:
         raise parts.unprocessable("The recommended options are not the highest ranked. Give the reason in recommendation_reason.")
@@ -191,5 +196,5 @@ def conclude(work: Work, payload: ComparisonConclude) -> tuple[int, list[Conclus
             "version": number, "recommended": _named(recommended(grid)), **({"warnings": {w.kind: w.count for w in warnings}} if warnings else {}),
         },
     )
-    versions.store(db, work.project, comparison, work.actor, grid, warnings, number, to_reassess)
+    versions.store(db, work.project, comparison, work.actor, grid, warnings, number, to_reassess, held)
     return number, warnings

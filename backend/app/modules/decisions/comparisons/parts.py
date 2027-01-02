@@ -23,6 +23,7 @@ Design decisions:
   refused with the cells named, or needs the person to ask for the scores to be deleted.
 - While evaluators' scores are sealed, a change is treated as if they had scored everything, so neither its refusal nor what it
   records says whether they have.
+- A criterion that the comparison's type enforces is not deleted, and what is enforced of it does not change, by any route.
 - An option or criterion added while evaluators score returns the submissions it leaves incomplete.
 - The importance of a criterion (its weight, and that it is mandatory with its minimum) carries whose judgement it is, as one
   value. A weight nobody gave has none, so an AI client may propose one.
@@ -53,7 +54,7 @@ from app.models.enums import ArtefactType
 from app.models.file import FileAsset
 from app.models.project import Project
 from app.models.user import User
-from app.modules.decisions.comparisons import edits, matrix, submissions
+from app.modules.decisions.comparisons import edits, enforced, matrix, submissions
 from app.modules.decisions.comparisons.ceilings import criteria_problem, pairs_problem
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
@@ -351,6 +352,14 @@ def scoring_started(db: Session, comparison: OptionsComparison) -> bool:
     ))))
 
 
+def has_values(db: Session, comparison: OptionsComparison) -> bool:
+    """Whether any cell has a value of any kind, or while evaluators' scores are sealed whether one may have."""
+    ids = select(ComparisonCriterion.id).where(ComparisonCriterion.comparison_id == comparison.id)
+    return scoring_started(db, comparison) or bool(db.scalar(select(
+        exists().where(ComparisonScore.criterion_id.in_(ids), ComparisonScore.evaluator_id.is_(None), has_value(ComparisonScore))
+    )))
+
+
 def note_weight_change(work: Work, *, started: bool | None = None) -> None:
     """Marks the comparison when scoring has started, so a reader sees that the weights changed afterwards.
 
@@ -473,6 +482,34 @@ def _stranded(work: Work, low: int, high: int) -> str | None:
     return f"these scores are outside it: {named}{more}"
 
 
+def set_scale(work: Work, low: int, high: int) -> list[dict[str, str]]:
+    """Sets the scale, and keeps each enforced minimum score at its place on it. The caller has checked the scores.
+
+    Returns:
+        The minimum scores that changed, for the audit event.
+    """
+    comparison = work.comparison
+    if (low, high) == (comparison.scale_min, comparison.scale_max):
+        return []
+    fulfilled = _enforced(work)
+    comparison.scale_min, comparison.scale_max = low, high
+    criteria = {c.id: c for c in matrix.criteria_of(work.db, comparison.id)}
+    changes = []
+    for criterion_id, rule in _enforced(work).rules.items():
+        criterion = criteria[criterion_id]
+        if criterion_id not in fulfilled.rules or criterion_id in fulfilled.differing or criterion.minimum_score == rule.minimum_score:
+            continue
+        assert criterion.minimum_score is not None and rule.minimum_score is not None
+        change = {"from": f"{criterion.minimum_score.normalize():f}", "to": f"{rule.minimum_score:f}"}
+        criterion.minimum_score = rule.minimum_score
+        changes.append({"criterion": audit_name(criterion.label), **change})
+        work.notices.append(
+            f'The enforced minimum score of "{audit_name(criterion.label)}" is now {change["to"]}, the same place on the new scale.'
+        )
+    work.db.flush()
+    return changes
+
+
 def update_scoring(work: Work, payload: ScoringUpdate) -> None:
     """Changes the scale, the weighting method, the scoring mode and the spread threshold.
 
@@ -504,9 +541,11 @@ def update_scoring(work: Work, payload: ScoringUpdate) -> None:
         stranded = _stranded(work, payload.scale_min, payload.scale_max)
         if stranded is not None:
             raise unprocessable(f"The scale cannot be changed to {payload.scale_min} to {payload.scale_max}, because {stranded}.")
+        held = _enforced(work)
+        following = held.rules.keys() - held.differing.keys()
         beyond = [
             audit_name(c.label) for c in matrix.criteria_of(work.db, comparison.id)
-            if c.minimum_score is not None and not payload.scale_min <= c.minimum_score <= payload.scale_max
+            if c.id not in following and c.minimum_score is not None and not payload.scale_min <= c.minimum_score <= payload.scale_max
         ]
         if beyond:
             more = f"; and {len(beyond) - _NAMED_CELLS} more" if len(beyond) > _NAMED_CELLS else ""
@@ -514,7 +553,7 @@ def update_scoring(work: Work, payload: ScoringUpdate) -> None:
                 f"The scale cannot be changed to {payload.scale_min} to {payload.scale_max}, because the minimum score of these "
                 f"criteria is outside it: {'; '.join(beyond[:_NAMED_CELLS])}{more}."
             )
-    comparison.scale_min, comparison.scale_max = payload.scale_min, payload.scale_max
+    minimums = set_scale(work, payload.scale_min, payload.scale_max)
     comparison.spread_threshold = threshold
     if mode is not comparison.scoring_mode:
         change_mode(work, mode, confirmed=payload.confirm_mode_change)
@@ -534,7 +573,7 @@ def update_scoring(work: Work, payload: ScoringUpdate) -> None:
                 criterion.importance_rank = places[criterion.weight]
         refresh_weights(work, criteria)
         note_weight_change(work)
-    work.record("scoring_changed", {"before": before, "after": after})
+    work.record("scoring_changed", {"before": before, "after": after, **({"minimum_scores": minimums} if minimums else {})})
 
 
 # --- criteria ---------------------------------------------------------------------------------------------------------
@@ -605,6 +644,11 @@ def _warn_relative_minimum(work: Work, criterion: ComparisonCriterion) -> None:
             f'The scores under "{audit_name(criterion.label)}" are relative to the best option, so adding, deleting or judging an '
             "option can change which options reach the minimum score."
         )
+
+
+def _enforced(work: Work) -> enforced.Standing:
+    """What the comparison's type enforces, measured against its criteria as they are."""
+    return enforced.standing(work.db, work.project, work.comparison, matrix.criteria_of(work.db, work.comparison.id))
 
 
 def add_criterion(work: Work, payload: CriterionCreate) -> ComparisonCriterion:
@@ -694,19 +738,29 @@ def _drop_values(work: Work, criterion: ComparisonCriterion, *, evaluators_only:
             "has 1 value that the change cannot keep" if count == 1 else f"has {count:,} values that the change cannot keep"
         )
         them = "it" if count == 1 else "them"
-        raise needs_confirmation(f"This criterion {what}. Ask for {them} to be deleted to change it.", "discard_scores")
+        raise needs_confirmation(
+            f'The criterion "{audit_name(criterion.label)}" {what}. Ask for {them} to be deleted to change it.', "discard_scores",
+        )
     for table in (ComparisonOptionJudgement, ComparisonScore):
         whose = [table.evaluator_id.is_not(None)] if evaluators_only else []
         db.execute(delete(table).where(table.criterion_id == criterion.id, *whose))
     return valued
 
 
-def update_criterion(work: Work, criterion: ComparisonCriterion, payload: CriterionUpdate) -> None:
+def update_criterion(work: Work, criterion: ComparisonCriterion, payload: CriterionUpdate, *, by_type: bool = False) -> None:
     """Edits a criterion.
+
+    Args:
+        work: The change.
+        criterion: The criterion.
+        payload: Its new content.
+        by_type: The change is what the comparison's type enforces, so its importance is the organisation's judgement and not that of
+            whoever, or whichever client, applies it.
 
     Raises:
         HTTPException: 409 when a new type or method cannot keep the values already given and the person did not ask for them
-            to be deleted, or an AI client proposes an importance where a person has judged it; 404 for a source the person may
+            to be deleted, an AI client proposes an importance where a person has judged it, or the comparison's type enforces what
+            would change; 404 for a source the person may
             not view; 422 as `add_criterion`.
     """
     edits.check_markdown(payload.model_dump(include={"description", "importance_rationale"}), PART_MARKDOWN)
@@ -724,10 +778,12 @@ def update_criterion(work: Work, criterion: ComparisonCriterion, payload: Criter
         values["importance_rationale"] = text_or_none(payload.importance_rationale)
     changed = sorted(key for key, value in values.items() if getattr(criterion, key) != value)
     reset = set(settings) & set(changed)
+    if not by_type and {"label", *enforced.FIXED} & set(changed):
+        enforced.require_kept(_enforced(work), criterion, values)
     if reset:
         _check_settings(work, settings)
     weighs = bool(_IMPORTANCE & reset)
-    if weighs or "importance_rationale" in changed:
+    if not by_type and (weighs or "importance_rationale" in changed):
         check_proposal(
             work, payload.basis, _importance(criterion.label), holds_judgement=_holds_importance(criterion),
             rationale=values.get("importance_rationale", criterion.importance_rationale),
@@ -755,6 +811,9 @@ def update_criterion(work: Work, criterion: ComparisonCriterion, payload: Criter
     if weighs and not matrix.importance_counts(work.comparison, criterion):
         criterion.basis = ValueBasis.ENTERED
         criterion.recorded_by_id = criterion.recorded_at = criterion.confirmed_by_id = criterion.confirmed_at = None
+    elif by_type and weighs:
+        criterion.basis, criterion.recorded_at = ValueBasis.ENTERED, datetime.now(UTC)
+        criterion.recorded_by_id = criterion.confirmed_by_id = criterion.confirmed_at = None
     elif weighs or ("importance_rationale" in changed and work.proposes(payload.basis)):
         _state_importance(work, criterion, payload.basis)
         detail |= said_basis(work, criterion.basis)
@@ -793,7 +852,12 @@ def _ask_evaluators(work: Work, criterion: ComparisonCriterion, *, kept: bool) -
 
 
 def remove_criterion(work: Work, criterion: ComparisonCriterion) -> None:
-    """Deletes a criterion with its scores and answers, and the links its sources made."""
+    """Deletes a criterion with its scores and answers, and the links its sources made.
+
+    Raises:
+        HTTPException: 409 when the comparison's type enforces it.
+    """
+    enforced.require_removable(_enforced(work), criterion)
     rows = list(work.db.scalars(
         select(ComparisonReference).where(ComparisonReference.criterion_id == criterion.id).order_by(ComparisonReference.id)
     ))

@@ -33,6 +33,7 @@ import { sortRows } from "../../../utils/sortRows";
 import { getCriteria } from "./api";
 import { CriteriaTable } from "./CriteriaTable";
 import { CriterionEditor } from "./CriterionEditor";
+import { CriterionName } from "./EnforcedCriteria";
 import { COMPARISONS_HELP } from "./help";
 import { JudgementsDialog } from "./JudgementsDialog";
 import { trialResult, valueText } from "./matrixModel";
@@ -127,9 +128,11 @@ export function ComparisonWeightsTab({ projectId, comparison, criteria, grid, ed
       render: (c) => (
         <span className="row" style={{ flexWrap: "nowrap", gap: "var(--space-1)" }}>
           {isRanked && <ReorderGrip id={c.id} />}
-          <button type="button" className="link-button" style={{ textAlign: "left", minWidth: 0 }} onClick={() => setOpened(c)}>
-            <CellText lines={2}>{c.label}</CellText>
-          </button>
+          <CriterionName criterion={c}>
+            <button type="button" className="link-button" style={{ textAlign: "left", minWidth: 0 }} onClick={() => setOpened(c)}>
+              <CellText lines={2}>{c.label}</CellText>
+            </button>
+          </CriterionName>
         </span>
       ),
     },

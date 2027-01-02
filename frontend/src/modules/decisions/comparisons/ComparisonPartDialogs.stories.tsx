@@ -149,3 +149,28 @@ export const ScoringSettings: Story = {
     await expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ confirm_mode_change: true, scale_min: 1, scale_max: 5, spread_threshold: "2" }));
   },
 };
+
+/** What the type enforces is shown and unavailable with the reason; the rest is edited and sent with it. */
+export const AnEnforcedCriterion: Story = {
+  render: () => (
+    <CriterionDialog
+      {...at} scale={SCALE} isIndependent={false} editable onSave={onSave} onClose={fn()}
+      criterion={buildCriterion({ is_mandatory: true, minimum_score: "3.000", enforced_by_type: "Tender evaluation" })}
+    />
+  ),
+  play: async () => {
+    const dialog = await dialogNamed("Edit Fit with the need");
+    const fixed = [
+      dialog.getByRole("textbox", { name: "Name" }), dialog.getByRole("combobox", { name: "Type" }),
+      dialog.getByRole("checkbox", { name: "Every option has to meet it" }), dialog.getByRole("spinbutton", { name: /^Minimum score/ }),
+    ];
+    for (const field of fixed) await expect(field).toBeDisabled();
+    // A locked text field is dimmed as a locked select is, so it does not look editable.
+    for (const field of fixed.filter((f) => f.matches(".input"))) await expect(Number(getComputedStyle(field).opacity)).toBeLessThan(1);
+    await expect(dialog.getAllByText("Enforced by Tender evaluation")).toHaveLength(fixed.length);
+    await expect(dialog.getByRole("checkbox", { name: "Adds to the total" })).toBeEnabled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Description" }), " Revised.");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ label: "Fit with the need", is_mandatory: true, minimum_score: "3" }));
+  },
+};

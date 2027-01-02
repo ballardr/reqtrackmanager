@@ -2082,6 +2082,8 @@ flowchart TD
 
 - **Switch:** `ToggleSwitch` and `ToggleField` take `unavailableReason`. The switch keeps its place in the Tab order (`aria-disabled`, not `disabled`), does nothing when pressed, and shows the reason in the shared `Tooltip`, which is also its description.
 - **The reason names the cause and who can change it,** one cause per line: "Kept on by the traceability rules: …. An organisation administrator can change it." After ten names it says how many more there are.
+- **A form field that a rule fixes** stays in its place, `disabled`, with the source of the rule in its `hint` ("Enforced by Tender evaluation") and the full reason, with who can change it, added to its `help`, which the keyboard reaches. First use: an enforced criterion (`CriterionDialog`, `TypeTemplateDialog`). Every `disabled` text field is dimmed as a select is (`theme.css`), because a browser dims only the select.
+- **A record that a rule protects** carries a padlock beside its name (`EnforcedMark`), a button whose tooltip gives the reason, in every list and matrix that shows it. The menu row that the rule blocks stays, `disabled`, with the source of the rule as its `hint`.
 - **The row stays short.** Where a list has many held rows, the row says "Kept on by 4 traceability rules" and the tooltip has the names.
 - **Settings a person may only read** keep their switches, each with the reason, because the state of the setting is what the person came to read.
 - **Only while its own request runs** a switch passes `disabled` and is marked `switch-reason-ok: <reason>`. A Save button that waits for an unfinished form follows [Pattern: required fields](#pattern-required-fields) instead.
@@ -2263,6 +2265,7 @@ flowchart LR
 - **Orientation.** Criteria in rows suit a few options; options in rows suit many (the default above eight). The switch is remembered for the person.
 - **Shape.** Fixed row and column sizes, the first column and the heading row held in view, the matrix scrolling in its own box. Only the part in view is drawn. It stays a table on a phone, where the buttons of a row stand under its name; it never stacks its cells.
 - **States in words.** "Ruled out", "Incomplete", "Proposed by AI", "Needs reassessment". A tint only repeats them.
+- **Criteria the type enforces.** They carry the padlock of [Pattern: unavailable control](#pattern-unavailable-control). While one is missing or differs, a warning on the page and in the Conclude dialog lists each and offers **Apply enforced criteria**; Conclude is unavailable until then. Nothing is added without that press.
 - **Adding.** An option is added by typing its name. "Add from records…" opens `RecordPickerDialog` (`frontend/src/components/RecordPickerDialog.tsx`): record type, that type's filters, many at once, records already present shown unavailable. Use it wherever a record is named by its type and id; records are added from inside the record that names them, never from their own lists.
 
 ## Pattern: text designer (report layout designer)

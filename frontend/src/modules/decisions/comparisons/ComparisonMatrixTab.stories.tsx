@@ -250,3 +250,17 @@ export const SealedForIndependentEvaluators: Story = {
     await expect(canvas.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   },
 };
+
+/** An enforced criterion carries its mark, and its menu says why it cannot be deleted. */
+export const AnEnforcedCriterionStays: Story = {
+  args: { criteria: buildCriteria({ items: [buildCriterion({ enforced_by_type: "Tender evaluation" }), buildCriterion({ id: "criterion-2", label: "Total cost" })] }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Enforced by Tender evaluation" })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for Fit with the need" }));
+    await expect(await screen.findByRole("menuitem", { name: /^Delete….*Enforced by Tender evaluation$/ })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for Total cost" }));
+    await expect(await screen.findByRole("menuitem", { name: "Delete…" })).toBeEnabled();
+  },
+};

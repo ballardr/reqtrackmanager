@@ -942,18 +942,25 @@ select.input[size] {
   padding: 0 1px;
 }
 
-/* See components/Tooltip.tsx: shown at once on hover/focus (the native `title`
-   delay is slow and OS-dependent). Rendered through a portal into
-   `document.body` with `top`/`left` set inline as viewport pixels computed in
-   JS (flipped and clamped to stay on screen). `position: fixed`, not
-   `absolute`, lets it escape a scrollable or clipping ancestor such as the
-   collapsed nav rail (its `overflow-y: auto` also clips horizontally). */
 /* A select that cannot be changed and says why (`ModuleAvailabilitySelect`): still focusable, so it is not `disabled`. */
 select.input[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
+/* A browser dims a disabled select and leaves a text field as it is, so the field looks editable: both get the select's dimming. */
+input.input:disabled,
+textarea.input:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* See components/Tooltip.tsx: shown at once on hover/focus (the native `title`
+   delay is slow and OS-dependent). Rendered through a portal into
+   `document.body` with `top`/`left` set inline as viewport pixels computed in
+   JS (flipped and clamped to stay on screen). `position: fixed`, not
+   `absolute`, lets it escape a scrollable or clipping ancestor such as the
+   collapsed nav rail (its `overflow-y: auto` also clips horizontally). */
 .tooltip-bubble {
   position: fixed;
   background: var(--color-header-bg);

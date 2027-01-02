@@ -3,7 +3,7 @@ import { expect, fn, screen, userEvent, within } from "storybook/test";
 
 import { STRESS_TEXT } from "../../../testing/stressFixtures";
 import { usualSettings } from "./criterionSettings";
-import { TEMPLATE } from "./fixtures";
+import { ENFORCING, TEMPLATE } from "./fixtures";
 import { TypeTemplateDialog } from "./TypeTemplateDialog";
 
 const meta: Meta<typeof TypeTemplateDialog> = {
@@ -40,7 +40,7 @@ export const EditsTheWholeTemplate: Story = {
         TEMPLATE.criteria[1],
         {
           ...usualSettings("number"), unit: "EUR", label: "Total cost", description: null, weight: null, importance_rank: null,
-          lowest_meaning: null, highest_meaning: null,
+          lowest_meaning: null, highest_meaning: null, is_enforced: false, enforced_by_organization: false,
         },
       ],
     });
@@ -81,5 +81,46 @@ export const LongText: Story = {
   play: async () => {
     const dialog = await screen.findByRole("dialog");
     for (const card of within(dialog).getAllByRole("region")) await expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+  },
+};
+
+/** A rule for every comparison of the type is set beside the criterion it applies to. */
+export const EnforcesACriterion: Story = {
+  args: { follows: false },
+  play: async ({ args }) => {
+    const dialog = within(await screen.findByRole("dialog"));
+    const [first] = dialog.getAllByRole("checkbox", { name: "Every comparison of this type has it" });
+    await userEvent.click(first);
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.onSave).toHaveBeenCalledWith("own", { ...TEMPLATE, criteria: [{ ...TEMPLATE.criteria[0], is_enforced: true }, TEMPLATE.criteria[1]] });
+  },
+};
+
+/** A project's own template keeps the organisation's rule: it is shown, cannot be changed or removed, and its minimum follows the scale. */
+export const TheOrganisationsRuleStays: Story = {
+  args: {
+    choice: "follow",
+    template: { ...ENFORCING, criteria: [ENFORCING.criteria[1], { ...TEMPLATE.criteria[0], is_mandatory: true, minimum_score: "3", is_enforced: true }, TEMPLATE.criteria[0]] },
+  },
+  play: async ({ args }) => {
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByText("A new comparison of this type starts with the organisation's enforced criteria only.")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("radio", { name: "A template of this project" }));
+    const second = within(dialog.getByRole("region", { name: "Criterion 2" }));
+    for (const field of [
+      second.getByRole("textbox", { name: "Name" }), second.getByRole("combobox", { name: "Type" }), second.getByRole("spinbutton", { name: /^Minimum score/ }),
+      second.getByRole("checkbox", { name: "Every option has to meet it" }), second.getByRole("checkbox", { name: "Every comparison of this type has it" }),
+      second.getByRole("button", { name: /^Remove/ }),
+    ]) await expect(field).toBeDisabled();
+    await expect(second.getByRole("spinbutton", { name: "Weight" })).toBeEnabled();
+    await expect(within(dialog.getByRole("region", { name: "Criterion 3" })).getByRole("textbox", { name: "Name" })).toBeEnabled();
+    const highest = dialog.getByRole("spinbutton", { name: "Highest score" });
+    await userEvent.clear(highest);
+    await userEvent.type(highest, "10");
+    await expect(second.getByRole("spinbutton", { name: /^Minimum score/ })).toHaveValue(5.5);
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.onSave).toHaveBeenCalledWith("own", expect.objectContaining({
+      scale_max: 10, criteria: [expect.objectContaining({ is_enforced: true }), expect.objectContaining({ minimum_score: "5.5" }), TEMPLATE.criteria[0]],
+    }));
   },
 };

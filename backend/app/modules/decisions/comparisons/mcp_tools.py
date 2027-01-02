@@ -4,7 +4,7 @@ Module: modules.decisions.comparisons.mcp_tools
 The MCP tools of an options comparison and how the generic record tools reach it.
 
 Responsibilities:
-- `COMPARISON_TOOLS`: one declaration per route: read, create, edit, apply the type's template, move, and the types and files.
+- `COMPARISON_TOOLS`: one declaration per route: read, create, edit, apply the type's template and enforced criteria, move, and the types and files.
 - `COMPARISON_RECORD_TYPE`, `COMPARISON_PARTS`, `COMPARISON_VOCABULARY`: the generic tools' view of them.
 
 Design decisions:
@@ -67,7 +67,8 @@ COMPARISON_TOOLS: tuple[McpToolDefinition, ...] = (
         description=(
             "Lists the types an options comparison can take in a project (e.g. Solution selection, Tender evaluation). Each "
             "entry has `is_enabled`; offer only enabled types. `template` is what a new comparison of the type starts with (scale, "
-            "weighting, scoring mode and evaluation criteria), or null."
+            "weighting, scoring mode and evaluation criteria), or null. A criterion with `is_enforced` true is a rule of the type: "
+            "every comparison of it has that criterion, and its name, type, mandatory setting and minimum score are fixed."
         ),
         method="GET", path_template=f"{_PREFIX}/comparison-types", params=[_PROJECT],
     ),
@@ -90,14 +91,15 @@ COMPARISON_TOOLS: tuple[McpToolDefinition, ...] = (
         name="create_comparison",
         description=(
             "Creates an options comparison in Draft, with the scoring settings and evaluation criteria of its type's `template` where "
-            "it has one. Needs the Comparison Lead role or the matching permission."
+            "it has one. Criteria its type enforces are always added. Needs the Comparison Lead role or the matching permission."
         ),
         method="POST", path_template=_LIST,
         params=[
             _PROJECT, *_CONTENT,
             _body(
                 "apply_template", "boolean",
-                "Whether the comparison starts with its type's template (default true). Give false only when the user wants none of it.",
+                "Whether the comparison starts with its type's template (default true). Give false only when the user wants none of it; "
+                "the criteria the type enforces are added all the same.",
             ),
         ],
     ),
@@ -105,7 +107,7 @@ COMPARISON_TOOLS: tuple[McpToolDefinition, ...] = (
         name="update_comparison",
         description=(
             "Edits an options comparison and its conclusion, keeping each field left out. Refused once it is Concluded or "
-            "Approved; reopen it first."
+            "Approved; reopen it first. A new type adds the criteria it enforces and removes none."
         ),
         method="PUT", merge=True, path_template=_ONE,
         params=[
@@ -116,14 +118,24 @@ COMPARISON_TOOLS: tuple[McpToolDefinition, ...] = (
     _move(
         "apply_comparison_template", "apply-template",
         "Gives an options comparison the scoring settings and evaluation criteria of its type's template, for example after its type "
-        "changed. Refused (409) when it has criteria already or its type has no template.",
+        "changed. Refused (409) when it has criteria other than those its type enforces, or values, or its type has no template.",
+    ),
+    _move(
+        "apply_enforced_criteria", "apply-enforced-criteria",
+        "Gives an options comparison each evaluation criterion its type enforces that is missing, and sets one that differs to what is "
+        "enforced. Use it when concluding is refused for that reason, and tell the user what it added and changed. Refused (409) when "
+        "it would delete values.",
+        _body(
+            "discard_scores", "boolean",
+            "Whether the values of a criterion that changes type are deleted. Give true only after the user agrees to lose them.",
+        ),
     ),
     _move("start_comparison", "start", "Moves a Draft options comparison to In progress."),
     _move(
         "conclude_comparison", "conclude",
         "Concludes an In progress options comparison: locks its content and stores it as a numbered version. It approves nothing and "
         "changes no Decision. The answer holds `warnings` (incomplete, out of date, unconfirmed or not agreed values): report each one "
-        "to the user. Refused (409) while independent scores are sealed.",
+        "to the user. Refused (409) while independent scores are sealed or a criterion its type enforces is missing or differs.",
         _body(
             "recommended_option_ids", "array",
             "Ids of the recommended options; `[]` recommends none. Left out, those already recommended are kept.", nullable=True,
@@ -167,6 +179,7 @@ COMPARISON_RECORD_TYPE = McpRecordType(
     moves={
         "start": "start_comparison", "conclude": "conclude_comparison", "approve": "approve_comparison",
         "return": "return_comparison", "reopen": "reopen_comparison", "apply_template": "apply_comparison_template",
+        "apply_enforced_criteria": "apply_enforced_criteria",
     },
     retire_typed_tools=True,
 )

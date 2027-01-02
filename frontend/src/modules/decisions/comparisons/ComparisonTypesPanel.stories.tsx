@@ -6,7 +6,7 @@ import { withToast } from "../../../testing/storybook-helpers";
 import { expectStressStable, stressText } from "../../../testing/stressFixtures";
 import { TextStress } from "../../../testing/TextStress";
 import { OrgComparisonTypesPanel, ProjectComparisonTypesPanel } from "./ComparisonTypesPanel";
-import { COMPARISON_TYPES, TEMPLATE } from "./fixtures";
+import { COMPARISON_TYPES, EMPTY_TEMPLATE_WITH_RULE, TEMPLATE } from "./fixtures";
 
 const meta: Meta<typeof ProjectComparisonTypesPanel> = {
   title: "Modules/Decisions/Comparisons/ComparisonTypesPanel",
@@ -37,6 +37,21 @@ export const ProjectTypes: Story = {
       "/api/v1/projects/project-1/modules/decisions/comparison-types/ct-1", { template: { criteria: [] } },
     ));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  },
+};
+
+/** A project that chose no template keeps the organisation's rule, and the choice still reads as none. */
+export const NoTemplateKeepsTheOrganisationsRule: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) => (path.endsWith("/hidden") ? [] : [
+      { ...COMPARISON_TYPES[0], own_extras: ["template"], template: EMPTY_TEMPLATE_WITH_RULE },
+    ]));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("1 criterion, 1 enforced")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Edit template of Solution selection" }));
+    await expect(within(await screen.findByRole("dialog")).getByRole("radio", { name: "No template" })).toBeChecked();
   },
 };
 

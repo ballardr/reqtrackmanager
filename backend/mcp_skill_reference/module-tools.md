@@ -637,6 +637,7 @@ Rules and gotchas:
 **Options comparisons (MCA).** An options comparison (`MCA-001`) sets out what has to be chosen, its type and its conclusion. It is evidence for a decision and never the decision: approving one changes no decision.
 - Types: `list_vocabulary_entries` for vocabulary `decisions.comparison_types`; use only entries with `is_enabled` true. A project may have Options comparisons switched off, which answers "not found".
 - Templates: a type's `template` holds a scale, a weighting method, a scoring mode and evaluation criteria. `create_record` for record type `options_comparison` copies it into the new comparison, so tell the user which criteria it started with and do not add them again; `apply_template: false` leaves it out. `transition_record` (move `apply_template`) for record type `options_comparison` copies it into a comparison that has no criteria yet. The copy is independent: a later change of the template changes no comparison, and changing a comparison's type changes none of its criteria. A template's weights are the organisation's judgement and not yours to replace.
+- Enforced criteria: a template criterion with `is_enforced` true is in every comparison of the type, with or without the template, and a change of type adds it. Its name, type, mandatory setting and minimum score cannot be changed and it cannot be deleted; its weight and description can. Enforced is not mandatory: enforced binds the comparison, mandatory rules out an option that fails. When one is missing or differs, concluding is refused: `transition_record` (move `apply_enforced_criteria`) for record type `options_comparison` adds and corrects them, so tell the user what it changed, and that the new criteria need values. Give `discard_scores: true` only after the user agrees to lose the values it names.
 - Write: `create_record` for record type `options_comparison` makes a Draft (it needs the Comparison Lead role; the owner defaults to the caller). `update_record` for record type `options_comparison` edits the question, people, due date, `summary` and `recommendation`, and keeps every field you leave out.
 - Every edit and move quotes the `row_version` from the last read. After a 409, read the comparison again, tell the user what changed and only then repeat it.
 - Moves: `transition_record` (move `start`) for record type `options_comparison` (Draft to In progress), `transition_record` (move `conclude`) for record type `options_comparison` (to Concluded, which locks the content), `transition_record` (move `reopen`) for record type `options_comparison` (back to In progress with a reason; the conclusion and approval are given again). Conclude only when the user says the comparison is finished.
@@ -651,7 +652,7 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 - part `decision.relationship`: 1 typed tool
 - part `options_comparison.file`: 1 typed tool
 - record `decision`: 10 typed tools
-- record `options_comparison`: 10 typed tools
+- record `options_comparison`: 11 typed tools
 - report `decisions.approval-ageing`: 1 typed tool
 - report `decisions.decision-log`: 1 typed tool
 - report `decisions.decision-register`: 1 typed tool

@@ -2,7 +2,7 @@
 
 A name is resolved the way Python resolves it (a reference counts as well as a call): a function defined in the
 same module, a name imported from another `app` module, an attribute of an imported `app` module, or a method of
-`self` or of a parameter annotated with an `app` class. Calls it cannot resolve (methods on other objects) are
+`self` or of a parameter annotated with an `app` class (`Work` or `parts.Work`). Calls it cannot resolve (methods on other objects) are
 ignored, so a handler is reported only when no path of resolvable calls reaches `log_event`, `log_login` or a helper that wraps them.
 """
 
@@ -24,9 +24,13 @@ def _module_name(path: Path) -> str:
 
 
 def _typed_parameters(node: ast.FunctionDef | ast.AsyncFunctionDef, owner: str | None) -> dict[str, str]:
-    """`{parameter: class name}` for `self` and each parameter annotated with a plain class name."""
+    """`{parameter: class name}` for `self` and each parameter annotated with a class name, plain or `module.Class`."""
     given = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
     typed = {a.arg: a.annotation.id for a in given if isinstance(a.annotation, ast.Name)}
+    typed |= {
+        a.arg: f"{a.annotation.value.id}.{a.annotation.attr}" for a in given
+        if isinstance(a.annotation, ast.Attribute) and isinstance(a.annotation.value, ast.Name)
+    }
     if owner is not None and given and given[0].arg == "self":
         typed["self"] = owner
     return typed
@@ -81,7 +85,8 @@ def _index() -> tuple[dict[tuple[str, str], list[tuple[str, str] | str]], set[st
                     elif isinstance(ref.value, ast.Name) and ref.value.id in aliases:
                         callees.append((aliases[ref.value.id], ref.attr))
                     elif isinstance(ref.value, ast.Name) and ref.value.id in typed:
-                        holder, name = names.get(typed[ref.value.id], (module, typed[ref.value.id]))
+                        alias, _, name = typed[ref.value.id].rpartition(".")
+                        holder, name = (aliases.get(alias, module), name) if alias else names.get(name, (module, name))
                         callees.append((holder, f"{name}.{ref.attr}"))
             functions.setdefault((module, node.name), []).extend(callees)
             if node in owners:

@@ -15,6 +15,7 @@ import { MarkdownSummary } from "../../../components/MarkdownSummary";
 import { cycleSort, type SortState } from "../../../components/sortState";
 import { sortRows } from "../../../utils/sortRows";
 import { mandatoryText } from "./criterionSettings";
+import { CriterionName } from "./EnforcedCriteria";
 import { amount, CRITERION_TYPE_LABEL } from "./types";
 import type { Criterion } from "./types";
 
@@ -40,7 +41,7 @@ export function CriteriaTable({ criteria, onOpen }: { criteria: Criterion[]; onO
             criterion: (c) => c.label, type: (c) => CRITERION_TYPE_LABEL[c.criterion_type], mandatory: mandatoryText, share: (c) => c.share, reason: (c) => c.importance_rationale,
           })}
           columns={[
-            { key: "criterion", label: "Criterion", sortable: true, render: (c) => <CellText lines={3}>{c.label}</CellText> },
+            { key: "criterion", label: "Criterion", sortable: true, render: (c) => <CriterionName criterion={c}><CellText lines={3}>{c.label}</CellText></CriterionName> },
             { key: "type", label: "Type", sortable: true, render: (c) => CRITERION_TYPE_LABEL[c.criterion_type] },
             { key: "mandatory", label: "Mandatory", sortable: true, render: mandatoryText },
             { key: "share", label: "Share of the weight", sortable: true, render: (c) => (c.share === null ? "—" : `${amount(c.share, 1)}%`) },

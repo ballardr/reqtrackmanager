@@ -93,7 +93,7 @@ export function getRanking(projectId: string, comparisonId: string) {
   return api.get<Ranking>(`${comparisonUrl(projectId, comparisonId)}/ranking`);
 }
 
-/** Gives a comparison without criteria those of its type's template. */
+/** Gives a comparison with no criteria of its own those of its type's template. */
 export function applyTemplate(projectId: string, comparison: Comparison) {
   return api.post<{ criteria_added: number; notices: string[] }>(
     `${comparisonUrl(projectId, comparison.id)}/apply-template`, { row_version: comparison.row_version },

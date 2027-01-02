@@ -29991,3 +29991,49 @@ An evaluation criterion has a type, which decides what a cell holds. Whether it 
 **Defect found and fixed.** A comparison with options and no criteria opened on the Result tab, where nothing can be added. It opens on the Matrix while it has no options or no criteria.
 
 **Database.** Migration `0261` is unreleased and was edited. A local database that has it must be reset.
+
+## Options comparison: enforced criteria (2027-01-02)
+
+A comparison type can enforce evaluation criteria. An enforced criterion is in every comparison of the type, with its name, type, mandatory setting and minimum score fixed. *Enforced* binds the comparison; *mandatory* binds the options.
+
+```mermaid
+flowchart LR
+    T["Template in effect<br/>(organisation's rules + project's)"] -- "create, import, copy,<br/>change of type: add what is missing" --> C["Comparison"]
+    T -- "change or delete a criterion:<br/>refused where fixed" --> C
+    T -- "conclude: refused while<br/>something is missing or differs" --> C
+    P["A person"] -- "applies the enforced criteria" --> C
+```
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| A project cannot drop a criterion its organisation enforces. Its own template keeps it and may add more; hiding the type stays possible | A rule each project can remove is only a suggestion | User |
+| The weight stays open, as do the description, the order and the scoring guidance | A weight means something only beside the other criteria of the comparison | User |
+| A change to an enforced criterion is treated as a missing one: a comparison in progress states it and is not concluded until a person applies it; a concluded one does not change | Nothing changes in somebody's work without their action, and no conclusion rests on a superseded rule | User |
+| A comparison sets a default scale and a criterion can use its own. Recorded as the next phase of the plan, and not built here | It changes how a total is calculated and what the database holds | User (the choice); Agent (a phase of its own) |
+| Until then an enforced minimum keeps its place on another scale: 3 of 1 to 5 is 5.5 of 1 to 10. Setting the scale moves it, names it in a notice and audits it | The comparison chooses its scale, and the same number on another scale would be another rule | Agent |
+| A criterion is recognised by its name, without regard to case. Nothing is stored on it, and there is no migration | A stored reference to a template entry would break on copy, import and a change of type. The name cannot be changed while the rule holds | Agent |
+| Of two criteria with the name, the one that fulfils the rule is the enforced one; the other can be deleted | Otherwise a duplicate could never be removed | Agent |
+| The organisation's rules are merged into a project's template when it is read (`TypeVocabulary.combine_extra`) | A rule added later reaches projects that already have their own template. Once the organisation drops a rule, what a project stored of it is an ordinary criterion | Agent |
+| A change of type adds the missing enforced criteria and changes none. A copy, and "Apply enforced criteria", also correct those that differ | An edit of the type should not alter a criterion the person wrote without showing it | Agent |
+| Applying asks first when it would delete values (a criterion that becomes another type), and then applies all or nothing | As for any change of a criterion's type | Agent |
+| The whole template can still be applied while a comparison holds only enforced criteria and no values | They are there without anybody having chosen them | Agent |
+| An AI client can apply the enforced criteria, and they do not count as proposals | They are the rule of whoever manages the types and not the client's judgement | Agent |
+| The names and marks on a locked comparison and on a kept version are those of the time it was concluded | A kept version never changes | Agent |
+| A parent project's own rules reach a child project only with its type list, as templates do | Only the organisation's rules bind every project | Agent |
+| The default types enforce nothing | An organisation decides its own rules | Agent |
+
+**Access review.** Identified: a way to change or delete an enforced criterion by another route; a member without the right to manage types changing a rule; a project removing its organisation's rule by sending its own template; a refusal that reveals whether a sealed evaluator has scored. Verified by tests in `test_comparison_enforced.py`: the API, CSV import, copy, change of type and an AI client all keep the criterion; enforcing is refused to a Comparison Lead and to a member; the server sets whether a rule is the organisation's whatever is sent; applying is refused to a reader, on an old version and on a locked comparison; while scores are sealed the question says that the criterion "may have values". A change of what is enforced is audited with the template before and after, and applying is audited with the names of the criteria. No permission or role changed.
+
+**Performance.** Concluding runs four more statements, the read of the type list with its templates, and its write ceiling rises to 57. Applying the enforced criteria and reading the result runs as many statements for 40 criteria as for two; a test holds this. Create, tag, start and approve stay within their ceilings.
+
+**Not applicable.** Decision Management has no module setup file; only Traceability & Governance has one. The template travels in the project and organisation bundles.
+
+**Defects found and fixed.** The entity diagram in `docs/solution-architecture.md` still showed two template tables that do not exist. A `disabled` text field looked editable in every form, because a browser dims a disabled select and not a text field; `theme.css` dims both (**Decided by: Agent**).
+
+| Check | Result |
+| --- | --- |
+| Backend: every decisions test, write ceilings, scaling shapes, copy, record tables, bundles, template content, MCP, module and route tests | Three failures of 1,140 and, in the run after them, one in the demonstration data; each fixed and its file passed again. `ruff` and `mypy` have no findings |
+| Storybook: options comparisons and every shared component | 3,729 passed |
+| Playwright on a temporary stack: the options comparison specs and the Decisions settings screens | 18 passed, `comparison-enforced.spec.ts` among them |
+| Seeded screens viewed at 1,440 pixels, and the notice at 390 | The count of enforced criteria broke in the middle of a phrase, and the locked Name field was not dimmed; both fixed |
+| Full suites | Not run; they belong to the local pipeline review that closes the work |

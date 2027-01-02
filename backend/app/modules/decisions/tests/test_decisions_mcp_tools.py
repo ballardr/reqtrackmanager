@@ -96,5 +96,5 @@ def test_decisions_mcp_manifest_declares_no_other_mutating_tool():
         "decisions_propose_decision", "decisions_submit_decision_for_review", "decisions_add_decision_comment",
         "decisions_create_comparison", "decisions_update_comparison", "decisions_start_comparison",
         "decisions_conclude_comparison", "decisions_approve_comparison", "decisions_return_comparison",
-        "decisions_reopen_comparison", "decisions_apply_comparison_template",
+        "decisions_reopen_comparison", "decisions_apply_comparison_template", "decisions_apply_enforced_criteria",
     }

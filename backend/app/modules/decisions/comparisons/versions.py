@@ -36,6 +36,7 @@ from app.models.file import FileAsset
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.comparisons import evaluation_reading, matrix, reading, submissions
+from app.modules.decisions.comparisons.enforced import Standing
 from app.modules.decisions.comparisons.evaluators import Reader
 from app.modules.decisions.comparisons.models import (
     ComparisonFile,
@@ -217,7 +218,7 @@ def _option_rows(
 
 def store(
     db: Session, project: Project, comparison: OptionsComparison, actor: User, grid: matrix.Matrix,
-    warnings: Sequence[ConclusionWarning], number: int, to_reassess: int,
+    warnings: Sequence[ConclusionWarning], number: int, to_reassess: int, held: Standing,
 ) -> ComparisonVersion:
     """Copies the comparison, which has just been concluded, as its version `number`.
 
@@ -229,13 +230,14 @@ def store(
         warnings: What the person was told.
         number: `version_marks.next_number`.
         to_reassess: `scoring.reassessment_count`.
+        held: What its type enforces, as it was checked for this conclusion.
     """
     names = _StoredNames(db, project, actor.id)
     independent = comparison.scoring_mode is ScoringMode.INDEPENDENT
     ranking = reading.ranking_out(db, comparison, grid, to_reassess)
     version_id = uuid.uuid4()
     options = [row for rows in _option_rows(db, project, comparison, grid, names, version_id) for row in rows]
-    criteria = reading.criteria_out(db, project, comparison, names, grid)
+    criteria = reading.criteria_out(db, project, comparison, names, grid, held)
     content = dumped(StoredContent(
         **{name: getattr(comparison, name) for name in _COPIED}, comparison_type_name=type_name_of(db, comparison),
         owner=_principal(comparison.owner_type, comparison.owner_id),

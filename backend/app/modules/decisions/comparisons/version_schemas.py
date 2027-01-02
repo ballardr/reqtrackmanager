@@ -28,6 +28,7 @@ from app.modules.decisions.comparisons.enums import VersionEnd
 from app.modules.decisions.comparisons.models import ComparisonOption
 from app.modules.decisions.comparisons.part_schemas import (
     CriteriaOut,
+    EnforcedGap,
     EvaluatorOut,
     JudgementsOut,
     ModerationCell,
@@ -91,6 +92,9 @@ class ConclusionCheck(BaseModel):
     recommended_options: list[RecommendedOption]
     reason_required: bool | None = Field(description="The recommended options are not the highest ranked; null while scores are sealed.")
     warnings: list[ConclusionWarning]
+    enforced_gaps: list[EnforcedGap] = Field(
+        default=[], description="What the comparison's type enforces and the comparison lacks. Unlike a warning, each stops the conclusion.",
+    )
 
 
 class ComparisonConcluded(ComparisonOut):

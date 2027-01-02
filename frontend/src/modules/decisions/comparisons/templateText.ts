@@ -55,7 +55,7 @@ export function templateOf(comparison: Comparison, criteria: Criteria): TypeTemp
       label: c.label, description: c.description, ...settingsOf(c),
       weight: c.is_weighted && method === "direct" && c.basis !== null ? amount(c.weight, 6) : null,
       importance_rank: c.is_weighted && method === "ranked" ? c.importance_rank : null,
-      lowest_meaning: c.lowest_meaning, highest_meaning: c.highest_meaning,
+      lowest_meaning: c.lowest_meaning, highest_meaning: c.highest_meaning, is_enforced: c.enforced_by_type !== null, enforced_by_organization: false,
     })),
   };
 }

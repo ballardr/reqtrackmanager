@@ -52,7 +52,7 @@ from app.modules.decisions.comparisons.models import (
     ProjectComparisonSettings,
     ProjectComparisonType,
 )
-from app.modules.decisions.comparisons.type_templates import DEFAULT_TEMPLATES, TypeTemplate, clean_template, stored
+from app.modules.decisions.comparisons.type_templates import DEFAULT_TEMPLATES, TypeTemplate, clean_template, combine_templates, stored
 from app.modules.decisions.comparisons.version_marks import note_approval, note_end, withdraw_approval
 from app.modules.decisions.labels import COMPARISON_STATUS_LABEL
 from app.modules.decisions.service import (
@@ -121,6 +121,7 @@ COMPARISON_TYPES = TypeVocabulary(
     default_names=DEFAULT_COMPARISON_TYPES, org_type_in_use=lambda db, type_id: False,
     project_type_in_use=_project_type_in_use, inherit_from_ancestors=True, subtype_of=COMPARISON_ARTEFACT_TYPE,
     extra_columns=("template",), clean_extra=clean_template, validate_extras=_check_template,
+    combine_extra=combine_templates,
 )
 
 
@@ -132,7 +133,8 @@ def seed_comparison_types(db: Session, organization_id: uuid.UUID) -> None:
 
 
 def template_in_effect(db: Session, project: Project, type_row_id: uuid.UUID) -> TypeTemplate | None:
-    """The template that the project's list gives the type of a comparison: the project's own, else the organisation's.
+    """The template that the project's list gives the type of a comparison: the project's own with what the organisation enforces, else
+    the organisation's.
 
     Args:
         db: Active session (read only).
@@ -142,8 +144,9 @@ def template_in_effect(db: Session, project: Project, type_row_id: uuid.UUID) ->
     Returns:
         `None` when the type has none. A type the project has since hidden keeps the template of its row.
     """
-    row = db.get_one(ProjectComparisonType, type_row_id)
+    # The list first: it reads the project's rows, so the row below costs no statement unless it is a parent project's.
     entries = {entry.id: entry for entry in COMPARISON_TYPES.resolve_effective(db, project.id, project.organization_id)}
+    row = db.get_one(ProjectComparisonType, type_row_id)
     found = entries.get(type_row_id) or (entries.get(row.org_type_id) if row.org_type_id is not None else None)
     if found is None:
         # The list may be a parent project's, whose row for the same type has another id.
@@ -153,7 +156,7 @@ def template_in_effect(db: Session, project: Project, type_row_id: uuid.UUID) ->
         value = found.extras["template"]
     else:
         organisation_type = db.get(ComparisonTypeDefinition, row.org_type_id) if row.org_type_id is not None else None
-        value = row.template if row.template is not None or organisation_type is None else organisation_type.template
+        value = COMPARISON_TYPES.extra_in_effect("template", row.template, None if organisation_type is None else organisation_type.template)
     return None if value is None else TypeTemplate.model_validate(value)
 
 

@@ -59,6 +59,8 @@ export interface MatrixHeading {
   /** An option's rating elsewhere ("Rated High"), which the matrix does not use. */
   rating?: string;
   isRecommended?: boolean;
+  /** A small mark beside the name, such as the padlock of an enforced criterion. */
+  mark?: ReactNode;
   /** The actions of its menu; none draws no menu. */
   actions?: ActionMenuItem[];
 }
@@ -299,9 +301,12 @@ function Heading({ heading, onOpen, grip, isRow = false }: {
     <div className="assessment-matrix__heading">
       {grip}
       <div className="assessment-matrix__names">
-        {onOpen
-          ? <button type="button" className="link-button" onClick={() => onOpen(heading.id)}><CellText lines={2}>{heading.name}</CellText></button>
-          : <CellText lines={2}>{heading.name}</CellText>}
+        <span className="assessment-matrix__name">
+          {onOpen
+            ? <button type="button" className="link-button" onClick={() => onOpen(heading.id)}><CellText lines={2}>{heading.name}</CellText></button>
+            : <CellText lines={2}>{heading.name}</CellText>}
+          {heading.mark}
+        </span>
         {lines.map((line) => line && <CellText key={line} className="text-muted assessment-matrix__line">{line}</CellText>)}
         {heading.isRecommended && <Badge tone="accent">Recommended</Badge>}
       </div>

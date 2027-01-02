@@ -8,6 +8,7 @@ Design decisions:
   records they name, and never its scores, pairwise answers, evaluators, files or conclusion.
 - Weights judged in pairs rest on answers that are not copied, so the copy starts with their values as direct weights.
 - A weight keeps whose judgement it is, so a weight that an AI client proposed still needs to be confirmed in the copy.
+- A copy has what its type enforces now, whether or not the source does.
 - A record the person may not view is left out, as they could not have named it.
 
 Dependencies: `matrix`, `references`, `parts` (ceilings).
@@ -20,7 +21,7 @@ import uuid
 from sqlalchemy import select
 
 from app.models.assessment import WeightingMethod
-from app.modules.decisions.comparisons import matrix
+from app.modules.decisions.comparisons import matrix, template_use
 from app.modules.decisions.comparisons.models import (
     ComparisonCriterion,
     ComparisonOption,
@@ -29,6 +30,7 @@ from app.modules.decisions.comparisons.models import (
 )
 from app.modules.decisions.comparisons.part_schemas import RecordRefIn
 from app.modules.decisions.comparisons.parts import (
+    Work,
     check_criterion_count,
     check_option_count,
     judged_standing,
@@ -97,3 +99,4 @@ def copy_comparison_parts(ctx: RecordImportContext, source: OptionsComparison, c
             if row.record_id is not None and (row.record_type, row.record_id) in seen:
                 wanted.setdefault(new_ids[getattr(row, role.value)], []).append(RecordRefIn(type=row.record_type, id=row.record_id))
         set_references(db, ctx.project, copy, ctx.user.id, names, role, wanted)
+    template_use.apply_enforced(Work(db, ctx.project, copy, ctx.user))

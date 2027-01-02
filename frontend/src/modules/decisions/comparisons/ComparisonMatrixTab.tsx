@@ -29,6 +29,8 @@ import { AssessmentMatrix } from "./AssessmentMatrix";
 import { CellDialog } from "./CellDialog";
 import { cellView, criterionLine, emptyCell, optionQuestion } from "./cellView";
 import { CriterionEditor } from "./CriterionEditor";
+import { EnforcedMark } from "./EnforcedCriteria";
+import { enforcedReason } from "./enforcedText";
 import { COMPARISONS_HELP } from "./help";
 import { JudgementsDialog } from "./JudgementsDialog";
 import { isEnteredOnce } from "./criterionSettings";
@@ -156,10 +158,14 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
     const inPairs = criterion.score_method === "pairwise" && isAgreed;
     return {
       id, name: criterion.label, line: criterionLine(criterion),
+      mark: criterion.enforced_by_type && <EnforcedMark typeName={criterion.enforced_by_type} />,
       actions: editable || inPairs ? [
         ...(editable ? [{ label: "Edit…", onSelect: () => setOpen({ kind: "criterion", criterion }) }] : []),
         ...(inPairs ? [{ label: editable ? "Compare options in pairs…" : "Show comparisons", onSelect: () => setOpen({ kind: "pairs", criterion }) }] : []),
-        ...(editable ? [{ label: "Delete…", danger: true, onSelect: () => setOpen({ kind: "delete-criterion", criterion }) }] : []),
+        ...(editable ? [{
+          label: "Delete…", danger: true, onSelect: () => setOpen({ kind: "delete-criterion", criterion }),
+          ...(criterion.enforced_by_type ? { disabled: true, hint: `Enforced by ${criterion.enforced_by_type}`, title: enforcedReason(criterion.enforced_by_type) } : {}),
+        }] : []),
       ] : undefined,
     };
   });

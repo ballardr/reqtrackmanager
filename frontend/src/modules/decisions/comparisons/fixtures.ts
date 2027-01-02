@@ -18,11 +18,12 @@ import { buildGrid, buildRecordColumns } from "../../../testing/recordTablesFixt
 import { buildEndState, buildProject } from "../../../testing/storybook-helpers";
 import { DECISION_TYPES } from "../decisionTypeFixtures";
 import { usualSettings } from "./criterionSettings";
+import { EMPTY_TEMPLATE } from "./templateText";
 import type {
   Cell, ComparisonOption, Evaluator, Evaluators, EvaluatorScoresPage, GridCriterion, Judgement, ModerationCell, ModerationPage, Proposal, ProposalsPage, ScoreGrid,
 } from "./partTypes";
 import type {
-  Comparison, ComparisonSettings, ComparisonTypeEntry, ComparisonVersion, ComparisonVersionRow, ConclusionCheck, Criteria, Criterion,
+  Comparison, ComparisonSettings, ComparisonTypeEntry, ComparisonVersion, ComparisonVersionRow, ConclusionCheck, Criteria, Criterion, EnforcedGap,
   OrgComparisonSettings, Ranking, SupportingComparison, TypeTemplate, ValueOrigin,
 } from "./types";
 
@@ -68,17 +69,23 @@ export function buildCriterion(overrides: Partial<Criterion> = {}): Criterion {
   return {
     id: "criterion-1", label: "Fit with the need", description: "How completely the option solves the problem.",
     ...usualSettings("scale"), ...ENTERED, weight: "3.000000", share: 75, importance_rank: null, lowest_meaning: "Solves little of it",
-    highest_meaning: "Solves all of it", importance_rationale: null, sources: [], hidden_sources: 0, ...overrides,
+    highest_meaning: "Solves all of it", importance_rationale: null, sources: [], hidden_sources: 0, enforced_by_type: null, ...overrides,
   };
 }
 
 export function buildCriteria(overrides: Partial<Criteria> = {}): Criteria {
   return {
-    row_version: 3, weighting_method: "direct", weight_problem: null,
+    row_version: 3, weighting_method: "direct", weight_problem: null, enforced_gaps: [],
     items: [buildCriterion(), buildCriterion({ id: "criterion-2", label: "Total cost", description: null, weight: "1.000000", share: 25 })],
     ...overrides,
   };
 }
+
+/** One enforced criterion that is missing and one that is there with another minimum. */
+export const ENFORCED_GAPS: EnforcedGap[] = [
+  { criterion_id: null, label: "Data location", text: '"Data location" (Pass or Fail, mandatory) is missing.' },
+  { criterion_id: "criterion-1", label: "Fit with the need", text: '"Fit with the need" has to be Scale, mandatory, at least 3.' },
+];
 
 const NO_GAPS = { missing_criterion_ids: [], failed_criterion_ids: [] };
 
@@ -103,7 +110,7 @@ export function buildRanking(overrides: Partial<Ranking> = {}): Ranking {
 }
 
 export function buildCheck(overrides: Partial<ConclusionCheck> = {}): ConclusionCheck {
-  return { row_version: 3, scores_withheld: false, recommended_options: [], reason_required: false, warnings: [], ...overrides };
+  return { row_version: 3, scores_withheld: false, recommended_options: [], reason_required: false, warnings: [], enforced_gaps: [], ...overrides };
 }
 
 export function buildVersionRow(overrides: Partial<ComparisonVersionRow> = {}): ComparisonVersionRow {
@@ -137,13 +144,21 @@ export const TEMPLATE: TypeTemplate = {
   criteria: [
     {
       label: "Fit with the need", description: null, ...usualSettings("scale"), weight: "3", importance_rank: null,
-      lowest_meaning: "Solves little of it", highest_meaning: "Solves all of it",
+      lowest_meaning: "Solves little of it", highest_meaning: "Solves all of it", is_enforced: false, enforced_by_organization: false,
     },
     {
       label: "Meets the security policy", description: null, ...usualSettings("pass_fail"), weight: null, importance_rank: null,
-      lowest_meaning: null, highest_meaning: null,
+      lowest_meaning: null, highest_meaning: null, is_enforced: false, enforced_by_organization: false,
     },
   ],
+};
+
+/** The template with its second criterion enforced. */
+export const ENFORCING: TypeTemplate = { ...TEMPLATE, criteria: [TEMPLATE.criteria[0], { ...TEMPLATE.criteria[1], is_enforced: true }] };
+
+/** What a project without a template of its own has in effect while its organisation enforces a criterion. */
+export const EMPTY_TEMPLATE_WITH_RULE: TypeTemplate = {
+  ...EMPTY_TEMPLATE, criteria: [{ ...TEMPLATE.criteria[1], is_enforced: true, enforced_by_organization: true }],
 };
 
 export const COMPARISON_TYPES: ComparisonTypeEntry[] = [

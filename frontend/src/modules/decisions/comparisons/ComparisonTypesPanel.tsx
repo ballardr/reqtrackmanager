@@ -15,20 +15,24 @@ import { OrgTypeVocabularyPanel, ProjectTypeVocabularyPanel } from "../../../com
 import { toErrorMessage, useToast } from "../../../context/ToastContext";
 import { orgComparisonTypeApi, projectComparisonTypeApi, setOrgTemplate, setProjectTemplate } from "./api";
 import { COMPARISONS_HELP } from "./help";
-import { hasContent } from "./templateText";
+import { enforcedCriteria } from "./enforcedText";
+import { EMPTY_TEMPLATE, hasContent } from "./templateText";
 import { TypeTemplateDialog, type TemplateChoice } from "./TypeTemplateDialog";
 import type { ComparisonTypeEntry, OrgComparisonType, TypeTemplate } from "./types";
 
 const NOUN = "Comparison";
+/** The scoring settings of a template. */
+const SETTINGS = ["scale_min", "scale_max", "weighting_method", "scoring_mode"] as const;
 /** One width for every row: the count, then the button. */
 const TEMPLATE_TRACK = "12rem";
 
 /** The template's size and the button that opens it. */
 function TemplateCell({ typeName, template, onEdit }: { typeName: string; template: TypeTemplate | null; onEdit: () => void }) {
   const count = hasContent(template) ? template.criteria.length : 0;
+  const enforced = enforcedCriteria(template).length;
   return (
     <span className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap", width: "100%" }}>
-      <span className="text-muted">{count === 0 ? "None" : count === 1 ? "1 criterion" : `${count} criteria`}</span>
+      <span className="text-muted">{count === 0 ? "None" : count === 1 ? "1 criterion" : `${count} criteria`}{enforced > 0 && `, ${enforced}\u00a0enforced`}</span>
       <button type="button" className="btn btn-sm" aria-label={`Edit template of ${typeName}`} onClick={onEdit}>Edit template</button>
     </span>
   );
@@ -108,7 +112,12 @@ export function OrgComparisonTypesPanel({ orgId }: { orgId: string }) {
 /** Where a project's type gets its template from. */
 function choiceOf(type: ComparisonTypeEntry): TemplateChoice {
   if (type.source !== "project_local" && !type.own_extras.includes("template")) return "follow";
-  return hasContent(type.template) ? "own" : "none";
+  const { template } = type;
+  if (!hasContent(template)) return "none";
+  // A project without a template of its own still shows the criteria its organisation enforces.
+  const isOwn = template.criteria.some((c) => !c.enforced_by_organization)
+    || SETTINGS.some((key) => String(template[key]) !== String(EMPTY_TEMPLATE[key]));
+  return isOwn ? "own" : "none";
 }
 
 /** @param projectId The project whose types these are. */

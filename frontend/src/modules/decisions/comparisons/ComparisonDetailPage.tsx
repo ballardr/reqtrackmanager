@@ -72,7 +72,9 @@ import { ComparisonVersionsCard } from "./ComparisonVersionsCard";
 import { ComparisonWeightsTab } from "./ComparisonWeightsTab";
 import { ConcludeComparisonDialog } from "./ConcludeComparisonDialog";
 import { CreateDecisionFromComparisonDialog } from "./CreateDecisionFromComparisonDialog";
+import { EnforcedCriteriaNotice } from "./EnforcedCriteria";
 import { COMPARISONS_HELP } from "./help";
+import { gridValues } from "./matrixModel";
 import type { Evaluators } from "./partTypes";
 import { getEvaluators } from "./partsApi";
 import { hasContent, templateOf } from "./templateText";
@@ -220,8 +222,12 @@ export function ComparisonDetailPage() {
   const approvalUsed = !lifecycle.disabled.has("approved");
   const template = types.find((t) => t.id === comparison.comparison_type_id)?.template ?? null;
   const criteria = parts?.criteria.items ?? [];
+  const gaps = parts?.criteria.enforced_gaps ?? [];
   const canEdit = mayEdit && !comparison.is_locked;
-  const canApplyTemplate = canEdit && parts !== null && criteria.length === 0 && hasContent(template);
+  const hasValues = content.grid !== null && [...gridValues(content.grid).values()].some((value) => value !== "");
+  // The template is offered while the comparison has no more than what its type enforces.
+  const isBare = criteria.length === 0 || (criteria.every((c) => c.enforced_by_type !== null) && !hasValues);
+  const canApplyTemplate = canEdit && parts !== null && isBare && hasContent(template) && template.criteria.length > criteria.length;
 
   const tabs: TabDef<View>[] = VIEWS.filter((key) => independent || !INDEPENDENT_ONLY.includes(key)).map((key) => ({ key, label: VIEW_LABEL[key] }));
   const active = tabs.find((tab) => tab.key === view)?.key ?? firstView ?? "result";
@@ -354,9 +360,12 @@ export function ComparisonDetailPage() {
         {comparison.status_reason && (
           <Notice tone="warning" title="Returned to work" label="Why the comparison is in progress again">{comparison.status_reason}</Notice>
         )}
+        <EnforcedCriteriaNotice
+          projectId={projectId} comparison={comparison} gaps={gaps} onApplied={canEdit ? changed : undefined}
+        />
         {canApplyTemplate && (
           <Notice
-            title="No evaluation criteria yet" label="Template of the comparison type"
+            title={criteria.length === 0 ? "No evaluation criteria yet" : "Only the enforced criteria so far"} label="Template of the comparison type"
             action={<button type="button" className="btn" onClick={() => void applyTemplate()}>Apply template</button>}
           >
             The type {comparison.comparison_type_name} has a template with evaluation criteria.
@@ -432,7 +441,8 @@ export function ComparisonDetailPage() {
         )}
         {dialog === "conclude" && (
           <ConcludeComparisonDialog
-            projectId={projectId} comparison={comparison} error={dialogError} onCancel={close} onConclude={(values) => void conclude(values)}
+            projectId={projectId} comparison={comparison} error={dialogError} onApplied={changed} onCancel={close}
+            onConclude={(values) => void conclude(values)}
           />
         )}
         {dialog === "decision" && (
@@ -474,7 +484,7 @@ export function ComparisonDetailPage() {
         {dialog === "save-template" && (
           <ConfirmDialog
             title="Save as the type's template?" confirmTone="primary" confirmLabel="Save as template" onCancel={close}
-            message={`The evaluation criteria and scoring settings of this comparison replace this project's template for ${comparison.comparison_type_name ?? "the type"}. Existing comparisons do not change.`}
+            message={`The evaluation criteria and scoring settings of this comparison replace this project's template for ${comparison.comparison_type_name ?? "the type"}. Existing comparisons do not change.${gaps.length > 0 ? ` The template then no longer enforces what this comparison does not have: ${gaps.map((g) => g.label).join(", ")}.` : ""}`}
             onConfirm={() => void saveAsTemplate()}
           />
         )}

@@ -45,7 +45,8 @@ _Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 class ComparisonCreate(BaseModel):
     """A new comparison, always a draft. The owner is the creator when none is named. `apply_template`: the comparison starts with
-    the scoring settings and evaluation criteria of its type, where the type has a template."""
+    the scoring settings and evaluation criteria of its type, where the type has a template; false starts with only the criteria the
+    type enforces."""
 
     title: Annotated[str, name_of(OptionsComparison.title)]
     comparison_type_id: UUID
@@ -189,7 +190,7 @@ class ComparisonTypeProjectCreate(ProjectTypeCreate):
 
 class ComparisonTypeProjectOverride(ProjectTypeOverrideUpdate):
     """Partial override of a comparison type in one project. The template is replaced as a whole, and null follows the
-    organisation's. A template without criteria gives none here."""
+    organisation's. A template without criteria gives only those the organisation enforces."""
 
     template: TemplateIn = None
 

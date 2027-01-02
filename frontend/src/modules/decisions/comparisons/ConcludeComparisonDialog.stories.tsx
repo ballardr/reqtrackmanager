@@ -1,15 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, screen, spyOn, userEvent, within } from "storybook/test";
+import { expect, fn, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../../api/client";
 import { withToast } from "../../../testing/storybook-helpers";
 import { ConcludeComparisonDialog } from "./ConcludeComparisonDialog";
-import { buildCheck, buildComparison, buildRanking, mockComparisonReads, PROJECT_ID } from "./fixtures";
+import { buildCheck, buildComparison, ENFORCED_GAPS, buildRanking, mockComparisonReads, PROJECT_ID } from "./fixtures";
 
 const meta: Meta<typeof ConcludeComparisonDialog> = {
   title: "Modules/Decisions/Comparisons/ConcludeComparisonDialog",
   component: ConcludeComparisonDialog,
-  args: { projectId: PROJECT_ID, comparison: buildComparison(), onConclude: fn(), onCancel: fn() },
+  args: { projectId: PROJECT_ID, comparison: buildComparison(), onConclude: fn(), onApplied: fn(), onCancel: fn() },
   decorators: [withToast()],
 };
 export default meta;
@@ -63,5 +63,20 @@ export const LoadFailureIsRetried: Story = {
     mockComparisonReads();
     await userEvent.click(retry);
     await expect(await dialog.findByRole("button", { name: /^Recommended options/ })).toBeInTheDocument();
+  },
+};
+
+/** The dialog names what the type enforces and applies it; only then is the comparison concluded. */
+export const EnforcedCriteriaComeFirst: Story = {
+  beforeEach: () => {
+    mockComparisonReads({ check: buildCheck({ enforced_gaps: ENFORCED_GAPS }) });
+    spyOn(api, "post").mockResolvedValue({ row_version: 4, notices: [], criteria_added: 2, criteria_changed: 0 });
+  },
+  play: async ({ args }) => {
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(await dialog.findByText(/"Data location" \(Pass or Fail, mandatory\) is missing/)).toBeInTheDocument();
+    await expect(dialog.getByRole("button", { name: "Conclude" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("button", { name: "Apply enforced criteria" }));
+    await waitFor(() => expect(args.onApplied).toHaveBeenCalled());
   },
 };

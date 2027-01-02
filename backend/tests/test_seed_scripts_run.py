@@ -107,6 +107,16 @@ def _assert_comparisons_are_demonstrated(client, password: str) -> None:
     assert read("Evaluate the battery supply tender", "evaluators")["scoring_stage"] == "moderation"
     assert read("Evaluate the battery supply tender", "moderation?show=marked")["total_count"] > 0
     assert read("Choose the ground crew tablet", "evaluators")["scoring_stage"] == "scoring"
+    enforced = {
+        title: ([c["label"] for c in found["items"] if c["enforced_by_type"]], [gap["label"] for gap in found["enforced_gaps"]])
+        for title in ("Evaluate the battery supply tender", "Choose a fleet maintenance system", "Choose the ground crew tablet")
+        for found in [read(title, "criteria")]
+    }
+    assert enforced == {
+        "Evaluate the battery supply tender": (["Compliance with the mandatory conditions"], []),
+        "Choose a fleet maintenance system": (["Data stays in the country"], []),
+        "Choose the ground crew tablet": ([], ["Data stays in the country"]),
+    }
 
 
 def _assert_product_policy_is_demonstrated(client, password: str) -> None:

@@ -6,6 +6,8 @@ What a comparison type copies into a new comparison: how it is scored and its ev
 Responsibilities:
 - `TypeTemplate`, `TemplateCriterion`: the content, with the rules a comparison's own settings and criteria follow.
 - `clean_template`: the stored form of a template, for the API, a bundle and a setup file alike.
+- `combine_templates`: a project's own template with the criteria its organisation enforces.
+- `minimum_on`: a minimum score on another scale.
 - `DEFAULT_TEMPLATES`: what the types of a new organisation start with.
 
 Design decisions:
@@ -15,6 +17,10 @@ Design decisions:
   none where the organisation has one stores a template without criteria.
 - It names no option, person, score or record, because those belong to one comparison.
 - A weight left out is one nobody has given: the comparison starts with equal weights, and an AI client may propose others.
+- An enforced criterion has to be in every comparison of the type. It is known by its name, so a comparison needs no mark of its
+  own and a criterion is free again once the type stops enforcing it. What is enforced is its type, that it is mandatory or not, and
+  its minimum score; the weight, description and order belong to the comparison.
+- What the organisation enforces is added to a project's template when it is read, so it reaches a project whatever that has stored.
 - The description is limited more tightly than a comparison's own, because every read of the type list carries it.
 
 Dependencies: `part_schemas` (value types), `services.assessment`, `services.markdown_text`.
@@ -22,10 +28,10 @@ Dependencies: `part_schemas` (value types), `services.assessment`, `services.mar
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, PlainSerializer, field_validator, model_validator
+from pydantic import BaseModel, Field, PlainSerializer, ValidationError, field_validator, model_validator
 
 from app.models.assessment import (
     DEFAULT_SCALE_MAX,
@@ -64,6 +70,20 @@ class TemplateCriterion(BaseModel):
     importance_rank: int | None = Field(default=None, ge=1, le=10_000)
     lowest_meaning: _Meaning | None = None
     highest_meaning: _Meaning | None = None
+    is_enforced: bool = Field(
+        default=False, description=(
+            "Every comparison of the type has to have this criterion, with this type, mandatory setting and minimum score. It is "
+            "about the comparison; `is_mandatory` is about the options."
+        ),
+    )
+    enforced_by_organization: bool = Field(
+        default=False, description="In a project: the organisation enforces it, so the project cannot leave it out. Decided by the server.",
+    )
+
+    @property
+    def key(self) -> str:
+        """What the criterion is known by."""
+        return criterion_key(self.label)
 
     @field_validator("description", "unit", "lowest_meaning", "highest_meaning")
     @classmethod
@@ -118,12 +138,95 @@ class TypeTemplate(BaseModel):
             )
             if problem is not None:
                 raise ValueError(f"{criterion.label}: {problem}")
+        enforced = [c.key for c in self.criteria if c.is_enforced]
+        if len(set(enforced)) < len(enforced):
+            raise ValueError("Two enforced criteria cannot have the same name.")
         if self.weighting_method is not WeightingMethod.DIRECT and any(c.weight is not None for c in self.criteria):
             raise ValueError("These weights are calculated, so a criterion cannot be given one.")
         if self.weighting_method is not WeightingMethod.RANKED and any(c.importance_rank is not None for c in self.criteria):
             raise ValueError("A place in the order of importance belongs to ranked weighting.")
         weight_shares({str(n): Decimal(1) if c.weight is None else c.weight for n, c in enumerate(self.weighted)})
         return self
+
+
+def criterion_key(label: str) -> str:
+    """The name of a criterion without its case and outer spaces, by which an enforced one is recognised."""
+    return label.strip().casefold()
+
+
+def minimum_on(minimum: Decimal | None, scale: tuple[int, int], other: tuple[int, int]) -> Decimal | None:
+    """A minimum score at the same place on another scale: 3 on 1 to 5 is 5.5 on 1 to 10.
+
+    Args:
+        minimum: The minimum score; `None` for none.
+        scale: The lowest and highest score of the scale it is given on.
+        other: Those of the other scale.
+
+    Returns:
+        The minimum with at most three decimal places, as a score is stored.
+    """
+    if minimum is None or scale == other:
+        return minimum
+    place = (minimum - scale[0]) * (other[1] - other[0]) / (scale[1] - scale[0])
+    # Formatted, because a normalised 10 would be stored as 1E+1.
+    return Decimal(f"{(other[0] + place).quantize(Decimal('0.001'), ROUND_HALF_UP).normalize():f}")
+
+
+def _usable_importance(criterion: TemplateCriterion, method: WeightingMethod) -> dict[str, Any]:
+    """The weight and place of a criterion as far as the weighting method uses them."""
+    return {
+        "weight": criterion.weight if method is WeightingMethod.DIRECT else None,
+        "importance_rank": criterion.importance_rank if method is WeightingMethod.RANKED else None,
+    }
+
+
+def combine_templates(column: str, own: dict[str, Any], organization_value: dict[str, Any] | None) -> dict[str, Any]:
+    """`TypeVocabulary.combine_extra`: a project's own template with every criterion the organisation enforces.
+
+    A criterion of the same name keeps the project's weight, description and place, and takes what is enforced from the
+    organisation. One the project does not have is added last. A criterion the organisation no longer enforces stays in the project's
+    template as an ordinary one.
+
+    Args:
+        column: The type list's column; there is one.
+        own: The project's stored template.
+        organization_value: The organisation's, or `None`.
+    """
+    both = (own, organization_value or {})
+    if not any(c.get("is_enforced") or c.get("enforced_by_organization") for value in both for c in value.get("criteria", [])):
+        return own
+    mine = TypeTemplate.model_validate(own)
+    theirs = TypeTemplate() if organization_value is None else TypeTemplate.model_validate(organization_value)
+    scale, their_scale = (mine.scale_min, mine.scale_max), (theirs.scale_min, theirs.scale_max)
+    wanted = {
+        c.key: c.model_copy(update={
+            "minimum_score": minimum_on(c.minimum_score, their_scale, scale), "enforced_by_organization": True,
+            **_usable_importance(c, mine.weighting_method),
+        })
+        for c in theirs.criteria if c.is_enforced
+    }
+    names = set(wanted)
+    criteria: list[TemplateCriterion] = []
+    for criterion in mine.criteria:
+        rule = wanted.pop(criterion.key, None)
+        if rule is None:
+            held = criterion.is_enforced and not criterion.enforced_by_organization and criterion.key not in names
+            criteria.append(criterion.model_copy(update={"is_enforced": held, "enforced_by_organization": False}))
+        elif rule.criterion_type is not criterion.criterion_type:
+            criteria.append(rule)
+        else:
+            criteria.append(criterion.model_copy(update={
+                "label": rule.label, "is_mandatory": rule.is_mandatory, "minimum_score": rule.minimum_score, "is_enforced": True,
+                "enforced_by_organization": True,
+            }))
+    combined = mine.model_copy(update={"criteria": [*criteria, *wanted.values()]}).model_dump(mode="json")
+    try:
+        TypeTemplate.model_validate(combined)
+    except ValidationError:
+        # The enforced type may have taken the only weight above zero.
+        for entry in combined["criteria"]:
+            entry["weight"] = None
+    return combined
 
 
 def stored(template: TypeTemplate | None) -> dict[str, Any] | None:

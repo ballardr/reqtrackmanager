@@ -10,6 +10,7 @@
  * - The weight is not here: a weight means something only beside the others, so all of them are set together on the Weights tab.
  * - A new criterion made from records leaves its type to the server until the person chooses one, because an approved requirement or
  *   decision makes it a mandatory Pass or Fail.
+ * - What the comparison type enforces stays visible and unavailable, with the reason under each field.
  * - Several records make one criterion, whose name is the first one's until the person gives it another.
  *
  * External dependencies: `Modal`, `PartReferences`, `CriterionSettingsFields`.
@@ -23,6 +24,7 @@ import { RecordField, RecordFieldGroup } from "../../../components/RecordDetailP
 import { CriterionSettingsFields } from "./CriterionSettingsFields";
 import { mandatoryText, minimumProblem, settingsOf, usedSettings, usualSettings } from "./criterionSettings";
 import type { CriterionSettings } from "./criterionSettings";
+import { enforcedReason, withLock, type FieldLock } from "./enforcedText";
 import { COMPARISONS_HELP } from "./help";
 import { PartReferenceList, ReferencesField } from "./PartReferences";
 import { chosenFrom } from "./partText";
@@ -62,6 +64,8 @@ export function CriterionDialog({ projectId, comparisonId, criterion, scale, isI
   const [highest, setHighest] = useStoredField(criterion?.highest_meaning ?? "");
   const [importance, setImportance] = useStoredField(criterion?.importance_rationale ?? "");
   const [sources, setSources] = useStoredField(chosenFrom(criterion?.sources ?? []));
+  const typeName = criterion?.enforced_by_type;
+  const lock: FieldLock | undefined = typeName ? { hint: `Enforced by ${typeName}`, reason: enforcedReason(typeName) } : undefined;
   const settings = own ?? (sources.length > 0 ? null : usualSettings("scale"));
 
   if (!editable && criterion) {
@@ -72,6 +76,7 @@ export function CriterionDialog({ projectId, comparisonId, criterion, scale, isI
           <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
             <RecordField label="Type" value={CRITERION_TYPE_LABEL[criterion.criterion_type]} />
             <RecordField label="Mandatory" value={mandatoryText(criterion)} />
+            {criterion.enforced_by_type && <RecordField label="Enforced by" value={criterion.enforced_by_type} />}
             {criterion.unit && <RecordField label="Unit" value={criterion.unit} />}
             {criterion.criterion_type === "scale" && <RecordField label="How options are scored" value={SCORE_METHOD_LABEL[criterion.score_method]} />}
             {criterion.share !== null && <RecordField label="Share of the weight" value={`${amount(criterion.share, 1)}%`} />}
@@ -95,12 +100,12 @@ export function CriterionDialog({ projectId, comparisonId, criterion, scale, isI
         <FormGrid minColumn="14rem">
           <FormGridFull>
             <TextField
-              required={criterion !== null || sources.length === 0} help={COMPARISONS_HELP.criterionName} label="Name" value={label}
-              onChange={setLabel} inputProps={{ maxLength: 500 }}
+              required={criterion !== null || sources.length === 0} help={withLock(COMPARISONS_HELP.criterionName, lock)} label="Name" value={label}
+              onChange={setLabel} disabled={lock !== undefined} hint={lock?.hint} inputProps={{ maxLength: 500 }}
             />
           </FormGridFull>
           <CriterionSettingsFields
-            value={settings} onChange={setSettings} scale={scale} isIndependent={isIndependent} isNew={criterion === null}
+            value={settings} onChange={setSettings} scale={scale} isIndependent={isIndependent} isNew={criterion === null} lock={lock}
             fromSource={criterion === null && sources.length > 0 ? "From the source records" : undefined}
           />
           <FormGridFull>
@@ -131,7 +136,7 @@ export function CriterionDialog({ projectId, comparisonId, criterion, scale, isI
           </FormGridFull>
         </FormGrid>
         <FormActions
-          error={error} onCancel={onClose} 
+          error={error} onCancel={onClose}
           saveDisabled={(label.trim() === "" && (criterion !== null || sources.length === 0)) || (settings !== null && minimumProblem(settings, scale) !== null)}
           onSave={() => onSave({
             label: names.store(label.trim()) || null, description: description || null, ...(settings && usedSettings(settings)),

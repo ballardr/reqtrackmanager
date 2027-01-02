@@ -9,7 +9,7 @@
 export const COMPARISONS_HELP = {
   question: "What has to be chosen, and for whom, in Markdown.",
   type: "The kind of comparison, chosen from the types defined for the project. A type can have a template with evaluation criteria and scoring settings.",
-  template: "Copies the evaluation criteria and scoring settings of the type's template into the new comparison. Later changes to the template do not change it.",
+  template: "Copies the evaluation criteria and scoring settings of the type's template into the new comparison. Later changes to the template do not change it.\nA criterion the type enforces is always added.",
   owner: "The person or group accountable for the comparison. They can edit, start, conclude and reopen it.",
   moderator: "The person or group who opens the scores of independent evaluators and records the agreed ones. Without one, the owner moderates.",
   dueDate: "The date by which the comparison should be concluded. One still being worked on after it is marked overdue.",
@@ -25,6 +25,7 @@ export const COMPARISONS_HELP = {
   typesOrganization: "The comparison types every project of this organisation sees by default, each with an optional template. A project may rename, reorder, disable, hide or add types, or use a template of its own.",
   typesProject: "The comparison types offered in this project: the organisation's with this project's own changes, and any added for this project only. A comparison that uses a hidden or disabled type keeps it.",
   templateColumn: "The evaluation criteria and scoring settings that a new comparison of the type starts with.",
+  enforced: "Every comparison of the type has an enforced criterion. Its name, type, mandatory setting and minimum score cannot be changed there and it cannot be deleted; its weight and description can.\nA comparison in progress is asked for it before it is concluded; a concluded one does not change.",
   templateUse: "Whether this project uses the organisation's template for the type, a template of its own, or none.",
   scale: "The lowest and highest score an option can be given under a Scale criterion, such as 1 and 5.",
   weightingMethod: "Where the weights come from: entered as numbers, derived from an order of importance, or derived from comparing the criteria in pairs.",

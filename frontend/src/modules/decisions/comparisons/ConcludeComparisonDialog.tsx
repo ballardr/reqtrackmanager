@@ -9,6 +9,7 @@
  * Design decisions:
  * - A warning never stops a conclusion; only a missing reason does, because the next reader has no other way to learn why a
  *   lower-ranked option was preferred.
+ * - An enforced criterion that is missing or differs stops it too, and can be applied from here.
  * - The reason appears only while the choice needs one, and its requirement is worked out as options are ticked.
  *
  * External dependencies: `Modal`, `MultiSelectDropdown`, `Notice`, `recommendation`.
@@ -25,10 +26,11 @@ import { toErrorMessage } from "../../../context/ToastContext";
 import { useLoadOnChange } from "../../../hooks/useLoadOnChange";
 import { useRecordCode } from "../../../hooks/useRecordCode";
 import { getConclusionCheck, getRanking } from "./api";
+import { EnforcedCriteriaNotice } from "./EnforcedCriteria";
 import { COMPARISONS_HELP } from "./help";
 import { needsReason } from "./recommendation";
 import { RecommendedOptionsField } from "./RecommendedOptionsField";
-import type { Comparison, ConcludeValues, ConclusionWarning, RankedOption } from "./types";
+import type { Comparison, ConcludeValues, ConclusionWarning, EnforcedGap, RankedOption } from "./types";
 
 /** The warnings of a conclusion, for the person who concludes or approves. Nothing is drawn when there are none. */
 export function ConclusionWarnings({ warnings }: { warnings: ConclusionWarning[] }) {
@@ -44,18 +46,20 @@ export function ConclusionWarnings({ warnings }: { warnings: ConclusionWarning[]
  * @param projectId The comparison's project.
  * @param comparison The comparison in progress.
  * @param error The message of the last refused attempt.
+ * @param onApplied Called after the enforced criteria were applied, to read the comparison again.
  * @param onConclude Receives the values; the page makes the request.
  * @param onCancel Closes the dialog.
  */
-export function ConcludeComparisonDialog({ projectId, comparison, error, onConclude, onCancel }: {
+export function ConcludeComparisonDialog({ projectId, comparison, error, onApplied, onConclude, onCancel }: {
   projectId: string;
   comparison: Comparison;
   error?: string | null;
+  onApplied: () => void;
   onConclude: (values: ConcludeValues) => void;
   onCancel: () => void;
 }) {
   const recordCode = useRecordCode();
-  const [loaded, setLoaded] = useState<{ options: RankedOption[]; warnings: ConclusionWarning[]; withheld: boolean } | null>(null);
+  const [loaded, setLoaded] = useState<{ options: RankedOption[]; warnings: ConclusionWarning[]; gaps: EnforcedGap[]; withheld: boolean } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string[]>(comparison.recommended_options.map((o) => o.id));
   const [reason, setReason] = useState(comparison.recommendation_reason ?? "");
@@ -65,7 +69,7 @@ export function ConcludeComparisonDialog({ projectId, comparison, error, onConcl
   const load = async () => {
     try {
       const [ranking, check] = await Promise.all([getRanking(projectId, comparison.id), getConclusionCheck(projectId, comparison.id)]);
-      setLoaded({ options: ranking.options, warnings: check.warnings, withheld: check.scores_withheld });
+      setLoaded({ options: ranking.options, warnings: check.warnings, gaps: check.enforced_gaps, withheld: check.scores_withheld });
       setFailure(null);
     } catch (err) {
       setFailure(toErrorMessage(err, "Could not load the result of this comparison."));
@@ -86,6 +90,7 @@ export function ConcludeComparisonDialog({ projectId, comparison, error, onConcl
         )}
         {loaded && !loaded.withheld && (
           <>
+            <EnforcedCriteriaNotice projectId={projectId} comparison={comparison} gaps={loaded.gaps} onApplied={onApplied} />
             <ConclusionWarnings warnings={loaded.warnings} />
             {options.length > 0 && (
               <RecommendedOptionsField options={options} chosen={chosen} onChange={setChosen} />
@@ -103,7 +108,7 @@ export function ConcludeComparisonDialog({ projectId, comparison, error, onConcl
           </>
         )}
         <FormActions
-          error={error} onCancel={onCancel} saveLabel="Conclude" saveDisabled={!loaded || loaded.withheld || (reasonNeeded && !reason.trim())}
+          error={error} onCancel={onCancel} saveLabel="Conclude" saveDisabled={!loaded || loaded.withheld || loaded.gaps.length > 0 || (reasonNeeded && !reason.trim())}
           onSave={() => onConclude({
             recommended_option_ids: chosen, recommendation_reason: reasonNeeded ? reason : null,
             summary: summary || null, recommendation: recommendation || null,

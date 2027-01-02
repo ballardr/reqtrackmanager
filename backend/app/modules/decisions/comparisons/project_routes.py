@@ -165,15 +165,16 @@ def create_comparison(
     project_id: UUID, payload: ComparisonCreate, current_user: User = Depends(require_view), db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ):
-    """Creates a draft with the scoring settings and criteria of its type's template, unless `apply_template` is false. Needs a
-    Comparison Lead, or the manage permission for the type chosen."""
+    """Creates a draft with the scoring settings and criteria of its type's template. With `apply_template` false it
+    starts with only the criteria the type enforces. Needs a Comparison Lead, or the manage permission for the type chosen."""
     project = project_or_404(db, project_id)
     comparison = edits.stage_comparison(
         db, project, current_user, title=payload.title, comparison_type_id=payload.comparison_type_id,
         question=payload.question, owner=payload.owner, moderator=payload.moderator, due_date=payload.due_date,
     )
-    if payload.apply_template:
-        template_use.fill_new(db, project, comparison, current_user, via_ai=channel == "mcp")
+    template_use.fill_new(
+        db, project, comparison, current_user, via_ai=channel == "mcp", whole=payload.apply_template,
+    )
     return _saved(db, comparison)
 
 

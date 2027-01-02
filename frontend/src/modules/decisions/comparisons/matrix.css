@@ -83,8 +83,14 @@ table.assessment-matrix {
   flex: 1 0 100%;
   order: -1;
 }
-.assessment-matrix__names > .link-button {
+.assessment-matrix__name {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.assessment-matrix__name > .link-button {
   display: block;
+  min-width: 0;
   max-width: 100%;
   text-align: left;
 }
@@ -121,4 +127,18 @@ table.assessment-matrix {
 }
 .comparison-weights__changed > td:first-child {
   box-shadow: inset 3px 0 0 var(--color-warning);
+}
+
+/* The padlock beside the name of a criterion that its comparison type enforces. */
+.enforced-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.enforced-mark button {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: help;
 }

@@ -133,6 +133,28 @@ class TemplateApplied(PartsChanged):
     criteria_added: int
 
 
+class EnforcedApply(BaseModel):
+    """Brings the criteria that the comparison's type enforces into it."""
+
+    row_version: int
+    discard_scores: bool = Field(default=False, description="Delete the values that a criterion cannot keep with the type that is enforced.")
+
+
+class EnforcedApplied(PartsChanged):
+    """How many enforced criteria were added, and how many were changed to what is enforced."""
+
+    criteria_added: int
+    criteria_changed: int
+
+
+class EnforcedGap(BaseModel):
+    """A criterion the comparison's type enforces and the comparison does not have as enforced. It stops a conclusion."""
+
+    criterion_id: UUID | None = Field(description="The criterion that differs; null for one that is missing.")
+    label: str
+    text: str
+
+
 # --- criteria ---------------------------------------------------------------------------------------------------------
 
 
@@ -221,6 +243,12 @@ class CriterionOut(BasisOut):
     importance_rationale: str | None
     sources: list[ReferenceOut] = []
     hidden_sources: int = 0
+    enforced_by_type: str | None = Field(
+        default=None, description=(
+            "The comparison type that enforces the criterion: it cannot be deleted, and its name, type, mandatory setting and minimum "
+            "score are fixed. Null for any other criterion."
+        ),
+    )
 
 
 class CriteriaOut(BaseModel):
@@ -231,6 +259,7 @@ class CriteriaOut(BaseModel):
     weight_problem: str | None = Field(description="Why the weights give no result yet; null when they do.")
     unconnected_criteria: list[UUID] = Field(description="Criteria with a weight that the pairwise judgements do not reach yet.")
     items: list[CriterionOut]
+    enforced_gaps: list[EnforcedGap] = []
 
 
 class CriterionSaved(PartsChanged):

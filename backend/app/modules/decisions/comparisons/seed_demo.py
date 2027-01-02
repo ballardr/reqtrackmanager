@@ -6,7 +6,8 @@ Seeds the options comparisons of the demonstration script (`scripts/seed_demo_da
 Responsibilities:
 - `seed_comparisons`: six comparisons, each showing another way to compare: linked architecture elements with a Decision,
   products that are recorded nowhere, a prioritisation weighted in pairs, a tender in moderation, a comparison whose scores are
-  sealed, and an approved one.
+  sealed, and an approved one. The organisation enforces a criterion for tenders, and the project one for products, which one of
+  the two product selections still lacks.
 
 Design decisions:
 - Everything goes through the HTTP API, so the real create, score and conclude paths run, and a score an AI client proposes is
@@ -79,14 +80,15 @@ class Seeded:
     """A comparison being filled: its criteria and options by name."""
 
     def __init__(self, headers: dict, project_id: str, type_id: str, title: str, question: str, **fields: Any) -> None:
-        """Creates the comparison and starts it. `fields` are further fields of the create request."""
+        """Creates the comparison and starts it. It begins with the criteria its type enforces. `fields` are further fields of the
+        create request."""
         self.headers = headers
         self.comparisons = f"projects/{project_id}/{MODULE_PATH}/comparisons"
         created = call(headers, "POST", self.comparisons, {
             "title": title, "question": question, "comparison_type_id": type_id, "apply_template": False, **fields,
         })
         self.id: str = created["id"]
-        self.criteria: list[str] = []
+        self.criteria: list[str] = [row["id"] for row in self.send("GET", "criteria")["items"]]
         self.options: list[str] = []
         self.versioned("POST", "start")
 
@@ -261,7 +263,7 @@ def _pain_points(ctx: SeedContext, types: dict[str, str]) -> None:
 
 
 def _tender(ctx: SeedContext, types: dict[str, str]) -> None:
-    """A tender that three people scored separately, opened and partly agreed."""
+    """A tender that three people scored separately, opened and partly agreed. Its first criterion is the one its type enforces."""
     people = {
         ctx.demo_admin["user_id"]: ctx.h_pm,
         ctx.demo_engineer["user_id"]: h(login("demo.engineer@example.com", ctx.password)),
@@ -273,7 +275,6 @@ def _tender(ctx: SeedContext, types: dict[str, str]) -> None:
         moderator={"type": "user", "id": ctx.demo_admin["user_id"]},
     )
     comparison.scoring(scoring_mode="independent", spread_threshold=2)
-    comparison.criterion("Transport certification included", criterion_type="pass_fail")
     comparison.criterion("Energy density", weight=3, lowest_meaning="Under 180 Wh/kg", highest_meaning="Over 260 Wh/kg")
     comparison.criterion("Price per flight hour", weight=4)
     comparison.criterion("Security of supply", weight=3)
@@ -337,6 +338,30 @@ def _landing_gear(ctx: SeedContext, types: dict[str, str]) -> None:
     comparison.versioned("POST", "approve", comment="Agreed at the design review.")
 
 
+def _enforce_for_tenders(ctx: SeedContext) -> None:
+    """The organisation enforces a criterion for every tender evaluation."""
+    types = f"orgs/{ctx.org['id']}/{MODULE_PATH}/comparison-types"
+    tender = next(row for row in call(ctx.h_pm, "GET", types) if row["name"] == "Tender evaluation")
+    first, *others = tender["template"]["criteria"]
+    call(ctx.h_pm, "PATCH", f"{types}/{tender['id']}", {"template": {
+        **tender["template"], "criteria": [{**first, "is_enforced": True}, *others],
+    }})
+
+
+def _enforce_for_products(ctx: SeedContext) -> None:
+    """The project enforces a criterion for product selections that are in progress: one has it, and one is asked for it."""
+    listed = f"projects/{ctx.drone['id']}/{MODULE_PATH}/comparison-types"
+    # By name: a type has another id in the project once a comparison uses it.
+    products = next(row for row in call(ctx.h_pm, "GET", listed) if row["name"] == "Product selection")
+    rule = {
+        "label": "Data stays in the country", "criterion_type": "pass_fail", "is_enforced": True,
+        "description": "Flight and maintenance records are stored in the country of operation.",
+    }
+    call(ctx.h_pm, "PUT", f"{listed}/{products['id']}", {
+        "template": {**products["template"], "criteria": [rule, *products["template"]["criteria"]]},
+    })
+
+
 def seed_comparisons(ctx: SeedContext) -> None:
     """Seeds the options comparisons of the demonstration organisation.
 
@@ -344,8 +369,10 @@ def seed_comparisons(ctx: SeedContext) -> None:
         ctx: The run's shared records; the steps this one needs have set their names on it.
     """
     print("Seeding Options comparisons on Falcon-3: architecture elements with a Decision, products, Pain Points weighted in"
-          " pairs, a tender in moderation, a comparison with sealed scores and an approved one...")
+          " pairs, a tender in moderation, a comparison with sealed scores and an approved one, with enforced criteria...")
+    _enforce_for_tenders(ctx)
     listed = call(ctx.h_pm, "GET", f"projects/{ctx.drone['id']}/{MODULE_PATH}/comparison-types")
     types = {row["name"]: row["id"] for row in listed}
     for seed in (_positioning, _maintenance, _pain_points, _tender, _tablet, _landing_gear):
         seed(ctx, types)
+    _enforce_for_products(ctx)

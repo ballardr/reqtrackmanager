@@ -67,15 +67,16 @@ def check_conclusion(
     project_id: UUID, comparison_id: UUID, _: User = Depends(require_view), db: Session = Depends(get_db),
 ):
     """Whether the recommended options need a reason, and what is incomplete, out of date, unconfirmed or not agreed. None of it
-    stops a conclusion or an approval except a missing reason."""
-    return conclusion.check(db, edits.comparison_or_404(db, project_id, comparison_id))
+    stops a conclusion or an approval except a missing reason and `enforced_gaps`."""
+    return conclusion.check(db, project_or_404(db, project_id), edits.comparison_or_404(db, project_id, comparison_id))
 
 
 @router.post("/conclude", response_model=ComparisonConcluded)
 def conclude_comparison(payload: ComparisonConclude, work: Work = Depends(locked)):
     """Moves a comparison in progress to Concluded, locks its content and stores it as a numbered version. Its owner or a
     Comparison Lead may. 422 when the recommended options are not the highest ranked and no reason is given; 409 while
-    independent scores are sealed. Anything incomplete is a warning in the answer."""
+    independent scores are sealed, or a criterion that the comparison's type enforces is missing or differs. Anything incomplete is
+    a warning in the answer."""
     db, comparison = work.db, work.comparison
     service.require_edit(db, work.actor, work.project, comparison)
     edits.check_version(comparison, payload.row_version)

@@ -445,9 +445,6 @@ An AI client cannot replace a person's judgement with its own view and cannot co
 erDiagram
     ORGANIZATION ||--o{ COMPARISON_TYPE_DEFINITION : defines
     COMPARISON_TYPE_DEFINITION |o--o{ PROJECT_COMPARISON_TYPE : adjusted_by
-    COMPARISON_TYPE_DEFINITION |o--o| COMPARISON_TYPE_TEMPLATE : prefilled_by
-    PROJECT_COMPARISON_TYPE |o--o| COMPARISON_TYPE_TEMPLATE : prefilled_by
-    COMPARISON_TYPE_TEMPLATE ||--o{ COMPARISON_TEMPLATE_CRITERION : has
     PROJECT ||--o{ OPTIONS_COMPARISON : has
     PROJECT_COMPARISON_TYPE ||--o{ OPTIONS_COMPARISON : typed_as
     OPTIONS_COMPARISON ||--o{ COMPARISON_OPTION : offers
@@ -464,6 +461,8 @@ erDiagram
     COMPARISON_SCORE |o--o{ COMPARISON_REFERENCE : supported_by
     OPTIONS_COMPARISON ||--o{ COMPARISON_FILE : has_attachment
 ```
+
+Each type, of the organisation and of a project, holds its template in one structured column. The evaluation criteria a template marks as enforced are not copied once and forgotten: `comparisons/enforced.py` measures a comparison against the template in effect whenever a criterion is changed or deleted, and when it is concluded. Nothing about it is stored on the criterion, so a later change of the type needs no write to any comparison.
 
 A score with no evaluator is the agreed one, which the ranking uses. Totals, ranks and sensitivity are calculated from these rows and never stored. A reference may name any record type, so its `record_id` has no foreign key and its label is kept.
 

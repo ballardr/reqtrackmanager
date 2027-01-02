@@ -204,6 +204,16 @@ export interface Criterion extends ValueOrigin, CriterionSettings {
   importance_rationale: string | null;
   sources: PartReference[];
   hidden_sources: number;
+  /** The name of the comparison type that enforces the criterion; null for an ordinary one. */
+  enforced_by_type: string | null;
+}
+
+/** An enforced criterion that is missing, or is there with other settings. It stops a conclusion. */
+export interface EnforcedGap {
+  /** The criterion that differs; null for one that is missing. */
+  criterion_id: string | null;
+  label: string;
+  text: string;
 }
 
 export interface Criteria {
@@ -211,6 +221,7 @@ export interface Criteria {
   weighting_method: WeightingMethod;
   /** Why the weights give no result yet; null when they do. */
   weight_problem: string | null;
+  enforced_gaps: EnforcedGap[];
   items: Criterion[];
 }
 
@@ -286,6 +297,7 @@ export interface ConclusionCheck {
   recommended_options: RecommendedOption[];
   reason_required: boolean | null;
   warnings: ConclusionWarning[];
+  enforced_gaps: EnforcedGap[];
 }
 
 export interface ConcludeValues {
@@ -370,6 +382,10 @@ export interface TemplateCriterion extends CriterionSettings {
   importance_rank: number | null;
   lowest_meaning: string | null;
   highest_meaning: string | null;
+  /** Whether every comparison of the type has the criterion, with its type, mandatory setting and minimum fixed. */
+  is_enforced: boolean;
+  /** Whether the rule is the organisation's, which a project's template cannot change. Decided by the server. */
+  enforced_by_organization: boolean;
 }
 
 /** What a new comparison of a type starts with. */

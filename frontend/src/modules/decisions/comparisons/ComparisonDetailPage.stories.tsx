@@ -7,7 +7,7 @@ import { buildUser, withAuth, withProjectCode, withRouter, withToast } from "../
 import { ComparisonDetailPage } from "./ComparisonDetailPage";
 import {
   buildComparison, buildComparisonLifecycle, buildConcluded, buildCriteria, buildCriterion, buildRanking, buildScores, buildVersionRow,
-  buildOption, mockComparisonReads, OPTIONS,
+  buildOption, COMPARISON_TYPES, ENFORCED_GAPS, ENFORCING, mockComparisonReads, OPTIONS,
 } from "./fixtures";
 
 const meta: Meta<typeof ComparisonDetailPage> = {
@@ -353,5 +353,31 @@ export const RecommendsOnlyFromTheLatestResult: Story = {
     await expect(canvas.getByRole("button", { name: "Recommend options…" })).toBeDisabled();
     releaseRanking();
     await waitFor(() => expect(canvas.getByRole("button", { name: "Recommend options…" })).toBeEnabled());
+  },
+};
+
+/** What the type enforces and the comparison lacks stands on the page until a person applies it. */
+export const EnforcedCriteriaMissing: Story = {
+  beforeEach: () => {
+    mockComparisonReads({ criteria: buildCriteria({ enforced_gaps: ENFORCED_GAPS }) });
+    spyOn(api, "post").mockResolvedValue({ row_version: 4, notices: [], criteria_added: 1, criteria_changed: 1 });
+  },
+  play: async ({ canvasElement }) => {
+    const notice = within(await within(canvasElement).findByRole("status", { name: "Enforced criteria" }));
+    await userEvent.click(notice.getByRole("button", { name: "Apply enforced criteria" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringMatching(/\/apply-enforced-criteria$/), { row_version: 3, discard_scores: false }));
+  },
+};
+
+/** The rest of the template can still be applied while only its enforced criteria are there. */
+export const OnlyTheEnforcedCriteria: Story = {
+  beforeEach: () => mockComparisonReads({
+    types: [{ ...COMPARISON_TYPES[0], template: ENFORCING }], scores: buildScores({ values: [[null], [null], [null]], criteria: buildScores().criteria.slice(0, 1) }),
+    criteria: buildCriteria({ items: [buildCriterion({ enforced_by_type: "Solution selection" })] }),
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Only the enforced criteria so far")).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Apply template" })).toBeInTheDocument();
   },
 };

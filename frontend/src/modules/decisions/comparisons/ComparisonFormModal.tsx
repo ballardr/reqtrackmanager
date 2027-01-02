@@ -29,6 +29,7 @@ import { PrincipalFormField } from "../../../components/PrincipalFormField";
 import { QuickLinkField } from "../../../components/QuickLinkField";
 import { TagField } from "../../../components/TagField";
 import { useRecordCode } from "../../../hooks/useRecordCode";
+import { enforcedCriteria } from "./enforcedText";
 import { COMPARISONS_HELP } from "./help";
 import { templateSummary } from "./templateText";
 import type { Comparison, ComparisonCreateValues, ComparisonTypeEntry, ComparisonUpdateValues } from "./types";
@@ -72,6 +73,11 @@ export function ComparisonFormModal({
     typeOptions.push({ value: initial.comparison_type_id, label: initial.comparison_type_name ?? "Unavailable type" });
   }
   const template = types.find((t) => t.id === chosenTypeId)?.template ?? null;
+  const enforced = enforcedCriteria(template).map((c) => c.label);
+  const withoutTemplate = enforced.length > 0
+    ? `The comparison starts with the enforced criteria only: ${enforced.join(", ")}.` : "The comparison starts without evaluation criteria.";
+  const typeHint = initial && chosenTypeId !== initial.comparison_type_id && enforced.length > 0
+    ? `The criteria this type enforces are added where they are missing: ${enforced.join(", ")}.` : undefined;
   const [applyTemplate, setApplyTemplate] = useState(true);
   const [owner, setOwner] = useState<PrincipalRef | null>(initial ? principalRef(initial.owner) : userPrincipal(currentUserId));
   const [moderator, setModerator] = useState<PrincipalRef | null>(principalRef(initial?.moderator));
@@ -101,13 +107,13 @@ export function ComparisonFormModal({
           <FormGridFull>
             <TextAreaField markdown="math" help={COMPARISONS_HELP.question} label="Question" hint={READERS_NOTE} value={question} onChange={setQuestion} />
           </FormGridFull>
-          <LabeledSelect help={COMPARISONS_HELP.type} required label="Comparison type" value={chosenTypeId} onChange={setTypeId} options={typeOptions} />
+          <LabeledSelect help={COMPARISONS_HELP.type} required label="Comparison type" value={chosenTypeId} onChange={setTypeId} options={typeOptions} hint={typeHint} />
           <DateField help={COMPARISONS_HELP.dueDate} label="Due date" value={dueDate} onChange={setDueDate} />
           {!initial && template && template.criteria.length > 0 && (
             <FormGridFull>
               <CheckboxField
                 help={COMPARISONS_HELP.template} label="Start with the type's template" checked={applyTemplate} onChange={setApplyTemplate}
-                hint={applyTemplate ? templateSummary(template) : "The comparison starts without evaluation criteria."}
+                hint={applyTemplate ? templateSummary(template) : withoutTemplate}
               />
             </FormGridFull>
           )}
