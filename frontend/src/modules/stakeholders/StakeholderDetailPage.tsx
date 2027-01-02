@@ -15,8 +15,10 @@
  *
  * Personal data: contact info is Confidential, so it sits behind the same visibility as the record. "Delete
  * permanently" is the module's one irreversible action, so it is a tier-2 `ConfirmDialog` requiring the stakeholder's
- * exact name and stating what is removed. Mutating controls always render whatever the role; the backend enforces
- * `stakeholder_owner` / `org_stakeholder_owner` and a 403 surfaces as a toast.
+ * exact name and stating what is removed.
+ *
+ * The page offers what the reader may do (`useRecordRights`): `edit` for the stakeholder, `set_in_project` for its
+ * visibility in the project, `groups` for the groups of the viewing tier.
  */
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -43,6 +45,7 @@ import { RecordDiscussion } from "../../components/RecordDiscussion";
 import { RecordHeader } from "../../components/RecordHeader";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { useLifecycleTransition, type LifecycleAction } from "../../components/useLifecycleTransition";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { RecordVisibilityControl } from "./RecordVisibilityControl";
 import { RepresentationPanel } from "./RepresentationPanel";
@@ -209,10 +212,13 @@ export function StakeholderDetailPage() {
     }
   }
 
+  const rights = useRecordRights({ projectId, organizationId }, "stakeholder", stakeholder?.id, stakeholder?.updated_at);
+  const canEdit = rights.may("edit");
+
   const eraseAction = useConfirmedAction({
     label: "Delete permanently",
     danger: true,
-    hidden: !stakeholder || readOnlyInProject,
+    hidden: !stakeholder || !canEdit,
     title: `Permanently delete ${stakeholder?.name ?? "this Stakeholder"}?`,
     message:
       "This cannot be undone. It deletes this Stakeholder's record, every version of it (including contact " +
@@ -227,6 +233,7 @@ export function StakeholderDetailPage() {
     status: stakeholder?.status ?? "draft",
     labels: STAKEHOLDER_STATUS_LABEL,
     descriptions: STAKEHOLDER_STATUS_DESCRIPTION,
+    rights,
     hidden: !stakeholder || readOnlyInProject,
     activateBody: "An Active stakeholder is part of the current stakeholder register. A comment is optional.",
     onTransition: async (action, comment) => {
@@ -271,7 +278,7 @@ export function StakeholderDetailPage() {
         }
         version={stakeholder.version_number}
         subtitle={[stakeholder.stakeholder_type_name, stakeholder.role, stakeholder.organisation_group].filter(Boolean).join(" · ") || "No type or role set"}
-        onEdit={readOnlyInProject ? undefined : () => setEditing(true)}
+        onEdit={canEdit ? () => setEditing(true) : undefined}
         endState={readOnlyInProject ? undefined : {
           artefactType: "stakeholder", recordId: stakeholder.id, projectId, organizationId,
           onChanged: () => void scopedApi.get(scopeId, stakeholder.id).then(setStakeholder),
@@ -293,7 +300,7 @@ export function StakeholderDetailPage() {
         {readOnlyInProject && (
           <RecordVisibilityControl
             record={stakeholder} noun="Stakeholder" consequence="linking needs or relationships"
-            onHide={hideFromProject} onReset={resetVisibility}
+            onHide={hideFromProject} onReset={resetVisibility} readOnly={!rights.may("set_in_project")}
           />
         )}
 
@@ -329,7 +336,7 @@ export function StakeholderDetailPage() {
           <RecordPrincipalField
             label="Owner" ariaLabel="Stakeholder owner" principal={stakeholder.owner} orgUsers={orgUsers}
             organizationId={ownerOrgId} projectId={stakeholder.scope === "project" ? projectId : undefined}
-            readOnly={readOnlyInProject}
+            readOnly={!canEdit}
             onChange={(owner) =>
               run(() => scopedApi.update(scopeId, stakeholder.id, { owner }), "Owner updated.", "Could not update this Stakeholder's owner.")
             }
@@ -338,6 +345,7 @@ export function StakeholderDetailPage() {
             current={stakeholder.groups}
             groups={groups}
             tier={projectId ? "project" : "organization"}
+            readOnly={!rights.may("groups")}
             onSave={async (groupIds) => {
               const refs = await groupApi.setStakeholderGroups(scopeId, stakeholder.id, groupIds);
               setStakeholder({ ...stakeholder, groups: refs });
@@ -361,7 +369,7 @@ export function StakeholderDetailPage() {
                 : `/orgs/${scopeId}/modules/stakeholders/personas/${persona.id}`
             }
             edit={
-              readOnlyInProject
+              !canEdit
                 ? undefined
                 : {
                     options: personaOptions,
@@ -398,8 +406,8 @@ export function StakeholderDetailPage() {
           recordId={stakeholder.id}
           noun="Stakeholder"
           currentUserId={user?.id}
-          attachmentsReadOnly={readOnlyInProject}
-          attachmentsHint="Attachments to an organisation Stakeholder are managed from the organisation view."
+          attachmentsReadOnly={!canEdit}
+          attachmentsHint={readOnlyInProject ? "Attachments to an organisation Stakeholder are managed from the organisation view." : undefined}
         />
 
       {editing && (

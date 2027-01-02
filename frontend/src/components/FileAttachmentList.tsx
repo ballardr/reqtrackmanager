@@ -5,18 +5,19 @@
  * fully prop-driven, like `ArtefactCommentsSection`: it knows neither the entity nor the API path; the caller supplies
  * `onUpload`/`onRemove`.
  *
- * `disabled` covers the requirement lock "approved, use a change request instead" (C-G-12). When `disabled` and
- * `emptyHint` are both given, the hint replaces the upload control so the reason is explained.
+ * `disabled` covers a locked record (C-G-12) and a reader who may not change the files: nothing is uploaded or removed.
+ * `emptyHint` then gives the reason in the upload control's place; without one an empty list says that it has no files.
  *
  * A picture's row also has an info button for its details (`FileDetailsToggle`) and a lock button marking it
- * confidential, which keeps it out of reports only. The list makes the call itself and remembers the answer for
- * its rows; the server decides who may change it and a refusal appears as a toast.
+ * confidential, which keeps it out of reports only. The lock button is shown to the people who may change the mark (the
+ * uploader and those who manage the project), as the server says for the pictures of the list; everybody sees the badge of
+ * a marked picture. The list makes both calls itself.
  */
 import { Lock, Paperclip, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { isPictureFile } from "../api/fileDetails";
-import { setFileConfidential } from "../api/fileConfidential";
+import { confidentialAccess, setFileConfidential } from "../api/fileConfidential";
 import { fileUrl } from "../api/client";
 import type { FileAsset } from "../api/types";
 import { toErrorMessage, useToast } from "../context/ToastContext";
@@ -32,6 +33,7 @@ export function FileAttachmentList({
   disabled = false,
   emptyHint,
   setConfidential = setFileConfidential,
+  markable = confidentialAccess,
 }: {
   files: FileAsset[];
   onUpload?: (file: File) => Promise<void>;
@@ -40,10 +42,23 @@ export function FileAttachmentList({
   emptyHint?: string;
   /** Sets or clears a file's confidential mark (the live call by default). */
   setConfidential?: (fileId: string, confidential: boolean) => Promise<FileAsset>;
+  /** Of the files given, those whose mark the person may change (the live call by default). */
+  markable?: (fileIds: readonly string[]) => Promise<string[]>;
 }) {
-  const text = useStrings().fileConfidential;
+  const strings = useStrings();
+  const text = strings.fileConfidential;
+  const noFiles = strings.fileAttachments.none;
   const { showToast } = useToast();
   const [marks, setMarks] = useState<Record<string, boolean>>({});
+  const [mayMark, setMayMark] = useState<ReadonlySet<string>>(new Set());
+  const pictures = files.filter(isPictureFile).map((f) => f.id).sort().join(",");
+  useEffect(() => {
+    if (pictures === "") return undefined;
+    let active = true;
+    // Without an answer no lock button is offered; the mark itself stays visible.
+    markable(pictures.split(",")).then((ids) => { if (active) setMayMark(new Set(ids)); }, () => undefined);
+    return () => { active = false; };
+  }, [pictures, markable]);
   const confidential = (f: FileAsset) => marks[f.id] ?? f.confidential;
 
   async function toggle(f: FileAsset) {
@@ -69,7 +84,7 @@ export function FileAttachmentList({
           </span>
           <div className="row" style={{ gap: "var(--space-1)" }}>
             <FileDetailsToggle file={f} />
-            {isPictureFile(f) && (
+            {mayMark.has(f.id) && (
               <button
                 type="button" className="btn btn-sm btn-icon" aria-pressed={confidential(f)} onClick={() => void toggle(f)}
                 aria-label={confidential(f) ? text.clear(f.filename) : text.mark(f.filename)}
@@ -91,15 +106,15 @@ export function FileAttachmentList({
           </div>
         </div>
       ))}
-      {files.some(isPictureFile) && (
+      {files.some((f) => mayMark.has(f.id)) && (
         <p className="text-muted" style={{ margin: 0, fontSize: "0.85rem" }}>
           {text.explain}
         </p>
       )}
       {disabled ? (
-        emptyHint && (
+        (emptyHint || files.length === 0) && (
           <p className="text-muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-            {emptyHint}
+            {emptyHint ?? noFiles}
           </p>
         )
       ) : (

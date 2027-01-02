@@ -75,6 +75,18 @@ class CapabilitiesOut(BaseModel):
     manage_types: bool
 
 
+class ProjectCapabilitiesOut(CapabilitiesOut):
+    """What the caller may do in a project's architecture beyond its single records.
+
+    Attributes:
+        import_file: May import an architecture file, which creates records of every type and may create types.
+        baseline_types: The architecture record types the caller may put in a baseline, in the module's own order.
+    """
+
+    import_file: bool
+    baseline_types: list[str]
+
+
 class _VocabularyCreate(BaseModel):
     """Fields every vocabulary row is created with."""
 

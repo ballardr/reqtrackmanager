@@ -529,7 +529,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         <FileAttachmentList
           files={files}
           disabled={!writable}
-          emptyHint={writable ? undefined : "No files are attached."}
           onUpload={writable ? async (file) => { await upload(file); } : undefined}
           onRemove={writable ? async (fileId) => {
             await client.removeFile(scope, workflow.id, fileId);

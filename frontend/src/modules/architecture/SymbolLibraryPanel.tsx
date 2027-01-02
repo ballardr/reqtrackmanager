@@ -80,7 +80,7 @@ export function SymbolLibraryPanel({ scope }: { scope: TypesScope }) {
     [inProject, organizationLabel, branchFolders],
   );
   const folders = useFolderListControls(
-    scope.kind === "project" ? { projectId: scope.projectId } : { organizationId: scope.organizationId }, "symbol", "symbols", reload, true, branch,
+    scope.kind === "project" ? { projectId: scope.projectId } : { organizationId: scope.organizationId }, "symbol", "symbols", reload, canManage, true, branch,
   );
   const library = useSymbolLibrary(scope, {
     search: search.trim() || undefined, source: source || undefined, used: used || undefined, file_type: fileType || undefined,

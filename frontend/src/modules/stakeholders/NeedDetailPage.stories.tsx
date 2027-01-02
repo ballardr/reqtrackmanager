@@ -11,6 +11,8 @@ import type { Need, NeedHolder, NeedRequirement } from "./types";
 import { recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { clickThatCloses } from "../../testing/clickThatCloses";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const NEED_ID = "need-1";
@@ -48,6 +50,8 @@ interface Mocks {
 
 function mockDetailApis(current: Need, { versions = [], holders = HOLDERS, requirements = REQUIREMENTS }: Mocks = {}) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path === "/api/v1/orgs/org-1/groups") return ORG_GROUPS;
     if (path === `/api/v1/projects/${PROJECT_ID}/groups`) return PROJECT_GROUPS;
@@ -245,5 +249,16 @@ export const LinksPanelShowsLinks: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("link", { name: "Reports arrive late" })).toBeInTheDocument());
+  },
+};
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockDetailApis(buildNeed({ status: "draft" }));
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: "Diagnose faults quickly", noun: "Stakeholder Need", padlockTo: "Active" });
   },
 };

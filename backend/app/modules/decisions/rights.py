@@ -28,13 +28,9 @@ from app.modules.decisions.models import Decision
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE, DECISION_ARTEFACT_TYPE, decision_type_names
 from app.modules.seams import RecordRightsProvider
 from app.services import approval_policy
+from app.services.record_rights import names
 
 EDIT, SUBMIT, APPROVE, SAVE_TEMPLATE = "edit", "submit", "approve", "save_template"
-
-
-def _names(**held: bool) -> frozenset[str]:
-    """The names of the rights that are held."""
-    return frozenset(name for name, has in held.items() if has)
 
 
 def _decision(db: Session, user: User, project: Project, record_id: uuid.UUID) -> frozenset[str]:
@@ -42,7 +38,7 @@ def _decision(db: Session, user: User, project: Project, record_id: uuid.UUID) -
     decision = db.get(Decision, record_id)
     if decision is None:
         return frozenset()
-    return _names(
+    return names(
         edit=edits.user_is_decision_owner(db, user, project),
         submit=edits.may_submit(db, user, project, decision),
         approve=approval_policy.may_approve(
@@ -57,7 +53,7 @@ def _comparison(db: Session, user: User, project: Project, record_id: uuid.UUID)
     comparison = db.get(OptionsComparison, record_id)
     if comparison is None:
         return frozenset()
-    return _names(
+    return names(
         edit=comparisons.may_edit(db, user, project, comparison),
         approve=comparisons.may_approve(db, user, project, comparison),
         save_template=comparisons.may_manage(db, user, project),

@@ -11,6 +11,8 @@ import type { Risk } from "./types";
 import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const RISKS: Risk[] = [
   buildRisk(),
@@ -350,5 +352,16 @@ export const RatingAndComponentsAreOffered: Story = {
     await expect(pair).toHaveTextContent("HighLow");
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(within(table).queryByRole("columnheader", { name: "Rating" })).not.toBeInTheDocument();
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockApis();
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, RISKS[0].title, "New risk");
   },
 };

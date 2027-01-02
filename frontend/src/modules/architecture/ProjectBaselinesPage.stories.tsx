@@ -141,3 +141,13 @@ export const TakenByIsOptionalAndOffByDefault: Story = {
     await expect(within(table).queryByRole("columnheader", { name: "Taken by" })).not.toBeInTheDocument();
   },
 };
+
+/** A person who may take no baseline reads the list and is not offered one. */
+export const AReaderIsNotOfferedABaseline: Story = {
+  beforeEach: () => { mockArchitectureReads({ baselines: BASELINES, baselineTypes: [] }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("table", { name: "Baselines" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Take baseline" })).toBeNull();
+  },
+};

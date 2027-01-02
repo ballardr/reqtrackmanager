@@ -91,6 +91,7 @@ from app.modules.stakeholders.relationships import LINK_TYPE_SEEDS
 from app.modules.stakeholders.report_fields import REPORT_FIELDS
 from app.modules.stakeholders.report_starters import REPORT_STARTER_SECTIONS
 from app.modules.stakeholders.reports import REPORT_DEFINITIONS, REPORT_ROUTERS
+from app.modules.stakeholders.rights import RECORD_RIGHTS
 from app.modules.stakeholders.rule_conditions import CONDITIONS as RULE_TARGET_CONDITIONS
 from app.modules.stakeholders.scaling_probes import SCALING_PROBES
 from app.modules.stakeholders.scoring import STAKEHOLDER_SCORING_SCHEME
@@ -967,6 +968,11 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     lifecycles=LIFECYCLES,
+    record_rights=RECORD_RIGHTS,
+    no_record_rights={
+        "stakeholder_group": "A group is managed on the list of groups, which has no page per group.",
+        "research_finding": "A finding is shown inside its engagement, whose rights state who may change findings.",
+    },
     approved_change={"persona": "new_version", "stakeholder": "new_version", "stakeholder_need": "new_version"},
     no_lifecycle={
         "stakeholder_group": "A group is a named set of stakeholders with no status.",

@@ -6,7 +6,7 @@
  *
  * Responsibilities:
  * - Download either file from the server and save it under the name the server chose, with a toast for the outcome.
- * - Open the import dialog and tell the page when an import has added records, so the list reloads.
+ * - Offer the import to a person who may create every type the file can hold, open its dialog and tell the page when an import has added records, so the list reloads.
  */
 import { useMemo, useState, type ReactNode } from "react";
 
@@ -14,6 +14,7 @@ import type { ActionMenuItem } from "../../components/ActionMenu";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { downloadBlob } from "../../utils/download";
 import { projectInterchangeApi } from "./api";
+import { useProjectCapabilities } from "./useProjectCapabilities";
 import { InterchangeImportDialog } from "./InterchangeImportDialog";
 
 /**
@@ -24,6 +25,7 @@ import { InterchangeImportDialog } from "./InterchangeImportDialog";
 export function useInterchangeActions(projectId: string, onImported: () => void): { menuItems: ActionMenuItem[]; dialog: ReactNode } {
   const { showToast } = useToast();
   const [importing, setImporting] = useState(false);
+  const mayImport = useProjectCapabilities(projectId).import_file;
 
   const menuItems = useMemo<ActionMenuItem[]>(() => {
     const calls = projectInterchangeApi(projectId);
@@ -41,10 +43,10 @@ export function useInterchangeActions(projectId: string, onImported: () => void)
       children: [
         { label: "Export JSON file", key: "export-json", onSelect: () => void download("json") },
         { label: "Export Structurizr DSL", key: "export-dsl", onSelect: () => void download("dsl") },
-        { label: "Import JSON file…", key: "import-json", onSelect: () => setImporting(true) },
+        ...(mayImport ? [{ label: "Import JSON file…", key: "import-json", onSelect: () => setImporting(true) }] : []),
       ],
     }];
-  }, [projectId, showToast]);
+  }, [projectId, showToast, mayImport]);
 
   const dialog: ReactNode = importing && (
     <InterchangeImportDialog

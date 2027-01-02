@@ -18,6 +18,8 @@ import {
 import { buildGraph, buildGraphNode } from "../testing/artefactLinksFixtures";
 import { ActionDetailPage } from "./ActionDetailPage";
 import { recordActionNames } from "../testing/recordActions";
+import { answerRecordAccess, asReader } from "../testing/recordAccessFixtures";
+import { expectReaderPage } from "../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const ACTION_ID = "action-1";
@@ -34,6 +36,8 @@ const orgUser: OrgUser = {
 
 function mockActionDetailApis(action: RequirementAction, endState: EndState = buildEndState({ state: "active", can_withdraw: true })) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path.endsWith("/end-state")) return endState;
     if (path.endsWith(`/actions/${ACTION_ID}`)) return action;
     if (path.includes("/action-types")) return actionTypes;
@@ -170,3 +174,14 @@ export const WithdrawnActionIsReadOnly: Story = {
 
 export const LightTheme: Story = { ...PendingActionWithLinkedRequirement, globals: { theme: "light" } };
 export const DarkTheme: Story = { ...PendingActionWithLinkedRequirement, globals: { theme: "dark" } };
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockActionDetailApis(buildRequirementAction({ id: ACTION_ID, title: "Review password reset flow", action_type_id: "at1" }), buildEndState({ state: "active" }));
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: /Review password reset flow/, noun: "Action", absent: ["Save"] });
+  },
+};

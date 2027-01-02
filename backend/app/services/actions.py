@@ -19,7 +19,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
-from app.models.enums import ActionResultValue, ActionStatus, ArtefactType, RequirementActionOutcome
+from app.models.enums import ActionResultValue, ActionStatus, ArtefactType, ProjectRole, RequirementActionOutcome
 from app.models.project import Project
 from app.models.requirement_action import RequirementAction, RequirementActionResult
 from app.models.user import User
@@ -30,7 +30,14 @@ from app.services.audit import log_event
 from app.services.code_prefixes import effective_prefix
 from app.services.principals import label_of, principal_columns, principal_labels, principal_ref, validate_principal
 from app.services.project_hierarchy import resolve_effective_action_types
-from app.services.rbac import lock_project_for_update
+from app.services.rbac import get_effective_project_roles, lock_project_for_update
+
+EDIT_ROLES = frozenset({ProjectRole.PROJECT_MANAGER, ProjectRole.PROJECT_ADMINISTRATOR, ProjectRole.STAKEHOLDER})
+
+
+def may_edit_actions(db: Session, user: User, project_id: UUID) -> bool:
+    """Whether the person may create the project's actions and change them, their results and their files."""
+    return bool(get_effective_project_roles(db, user.id, project_id) & EDIT_ROLES)
 
 
 def _next_sequence(project: Project) -> int:

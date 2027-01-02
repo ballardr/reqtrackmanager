@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
 import { withToast } from "../../testing/storybook-helpers";
 import { buildElement, mockArchitectureReads, ORG_ID, ORG_USERS, PROJECT_ID } from "./architectureFixtures";
 import { CollectionsPanel } from "./CollectionsPanel";
@@ -30,11 +31,27 @@ export const ShowsMembersAndWhoItIsSharedWith: Story = {
   },
 };
 
+/** A person who may not manage elements reads the collections, with no control that changes one. */
+export const AReaderHasNoControls: Story = {
+  beforeEach: () => asReader(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const card = within(await canvas.findByRole("region", { name: "Shared infrastructure" }));
+    await expect(await card.findByText("ELM-001 Gateway")).toBeInTheDocument();
+    for (const name of ["New collection", "Actions for Shared infrastructure", "Share", /^Remove /, /^Stop sharing/]) {
+      await expect(canvas.queryByRole("button", { name })).toBeNull();
+    }
+    await expect(canvas.queryByRole("combobox")).toBeNull();
+  },
+};
+
 /** Sharing with a project posts the grant, with the descendants flag only when ticked. */
 export const SharingWithAProjectPostsTheGrant: Story = {
   beforeEach: () => {
     const get = mockArchitectureReads();
     get.mockImplementation(async (path: string) => {
+      const access = answerRecordAccess(path);
+      if (access) return access as never;
       if (path.includes("/api/v1/projects?")) return [{ id: "project-2", name: "Billing", code: "BILL" }] as never;
       if (path.endsWith("/collections")) return [{ ...(await import("./architectureFixtures")).buildCollection({ grants: [], grant_count: 0 }) }] as never;
       if (path.endsWith("/members")) return [] as never;

@@ -71,7 +71,7 @@ export function DecisionDetailPage() {
   const [decision, setDecision] = useState<Decision | null>(null);
   const lifecycle = useProjectLifecycle(projectId, "decision");
   const approval = useApprovalStatus(projectId ? { projectId } : null, "decision", decision?.id, decision?.status);
-  const rights = useRecordRights(projectId, "decision", decision?.id, decision?.updated_at);
+  const rights = useRecordRights({ projectId }, "decision", decision?.id, decision?.updated_at);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [editing, setEditing] = useState(false);
@@ -266,7 +266,7 @@ export function DecisionDetailPage() {
           <FileAttachmentList
             files={files}
             disabled={!canEdit}
-            emptyHint={decision.is_locked ? "This Decision is approved or withdrawn; new attachments can no longer be added." : !canEdit && files.length === 0 ? "No files are attached." : undefined}
+            emptyHint={decision.is_locked ? "This Decision is approved or withdrawn; new attachments can no longer be added." : undefined}
             onUpload={async (file) => { await uploadAttachment(file); }}
             onRemove={async (fileId) => {
               await decisionsApi.unlinkDecisionFile(projectId, decision.id, fileId);

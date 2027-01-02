@@ -11,6 +11,8 @@ import { PeoplePage } from "./PeoplePage";
 import type { EffectivePersonaType, Persona, Stakeholder, StakeholderGroup } from "./types";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/stakeholders`;
@@ -478,5 +480,16 @@ export const LongNameStaysReadable: Story = {
   beforeEach: () => mockApis(),
   play: async ({ canvasElement }) => {
     await expectNameReadable(await within(canvasElement).findByRole("table"), "Name");
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockApis();
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, "Pat Regulator", "New");
   },
 };

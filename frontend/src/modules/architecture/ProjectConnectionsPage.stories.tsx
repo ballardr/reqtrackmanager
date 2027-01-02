@@ -6,6 +6,8 @@ import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "..
 import { buildConnection, buildElement, buildFolder, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { ProjectConnectionsPage } from "./ProjectConnectionsPage";
 import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const CONNECTIONS = [
   buildConnection(),
@@ -131,5 +133,16 @@ export const LongNameStaysReadable: Story = {
   beforeEach: () => { mockArchitectureReads({ connections: [CONNECTIONS[0]] }); },
   play: async ({ canvasElement }) => {
     await expectNameReadable(await within(canvasElement).findByRole("table", { name: "Connections" }), "Name");
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ connections: CONNECTIONS });
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, CONNECTIONS[0].name, /^New/);
   },
 };

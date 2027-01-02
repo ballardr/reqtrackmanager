@@ -15,7 +15,6 @@ from typing import Any
 import pytest
 
 from app.modules.decisions.tests.comparison_helpers import Matrix
-from app.modules.registry import get_module_registry
 from tests.conftest import auth_headers
 
 
@@ -85,8 +84,3 @@ def test_a_record_of_another_project_is_not_found(world, client, admin_token):
     path = "/api/v1/projects/{}/artefacts/options_comparison/{}/rights"
     assert client.get(path.format(other.project["id"], record), headers=other.headers).status_code == 404
     assert client.get(path.format(world.project["id"], record), headers=other.headers).status_code in (403, 404)
-
-
-def test_a_provider_is_registered_only_for_a_type_of_its_module():
-    for definition in get_module_registry().values():
-        assert set(definition.record_rights) <= set(definition.artefact_types)

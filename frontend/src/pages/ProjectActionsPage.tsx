@@ -35,6 +35,7 @@ import { t } from "../i18n/strings";
 import { useCommitQuickLinks } from "../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../hooks/useCommitTags";
 import { useCreatedToast } from "../hooks/useCreatedToast";
+import { useMayCreateRecord } from "../hooks/useMayCreateRecord";
 import { useProjectScope } from "../hooks/useProjectScope";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
 import { usePageListEmpty } from "../hooks/usePageListEmpty";
@@ -63,6 +64,7 @@ const ACTION_SORT_KEYS = ["unique_code", "title", "action_type", "outcome_status
  */
 export function ProjectActionsPage() {
   const { projectId } = useParams<{ projectId: string }>();
+  const mayCreate = useMayCreateRecord({ projectId }, "requirement_action");
   const commitQuickLinks = useCommitQuickLinks(projectId ?? "", "requirement_action");
   const commitTags = useCommitTags(projectId ?? "", "requirement_action");
   const announceCreated = useCreatedToast(projectId ?? "", "requirement_action");
@@ -223,11 +225,11 @@ export function ProjectActionsPage() {
     <div className="stack">
       <ListPageLayout
         title={strings.actions.title}
-        actions={
+        actions={mayCreate && (
           <button className="btn btn-primary" onClick={() => setShowNewForm((v) => !v)}>
             <Plus /> {strings.actions.newAction}
           </button>
-        }
+        )}
         columnChooser={shown.chooser}
         records={{ projectId: projectId ?? "", recordType: "requirement_action", filters: exportParams().toString(), onImported: reload }}
         filter={

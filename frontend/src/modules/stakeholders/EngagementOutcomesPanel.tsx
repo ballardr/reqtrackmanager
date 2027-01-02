@@ -52,6 +52,7 @@ export function EngagementOutcomesPanel({
   api,
   loadTargets,
   loadCreatableTypes,
+  readOnly = false,
   onChanged,
 }: {
   heading?: string;
@@ -65,6 +66,8 @@ export function EngagementOutcomesPanel({
   loadTargets: (targetType: OutcomeTargetType) => Promise<OutcomeTarget[]>;
   /** The target types with whether the caller may create one; a type not flagged is not offered "Create new". */
   loadCreatableTypes: () => Promise<OutcomeTargetTypeAccess[]>;
+  /** Show the outcomes without the (+) or the "x". */
+  readOnly?: boolean;
   /** Called after an outcome is added or removed, so a page's Links panel can refresh. */
   onChanged?: () => void;
 }) {
@@ -137,7 +140,7 @@ export function EngagementOutcomesPanel({
     <RecordFieldGroup helpNotNeeded
       label={heading}
       gap="0.35rem"
-      action={
+      action={!readOnly && (
         <Tooltip label={`Add to ${heading}`}>
           <button
             type="button" className="btn btn-sm btn-icon" aria-label={`Add to ${heading}`}
@@ -146,7 +149,7 @@ export function EngagementOutcomesPanel({
             <Plus aria-hidden="true" />
           </button>
         </Tooltip>
-      }
+      )}
     >
       {outcomes.length === 0 ? (
         <span className="text-muted">Nothing raised or answered yet.</span>
@@ -160,7 +163,7 @@ export function EngagementOutcomesPanel({
               removeLabel: `Remove ${o.label}`,
             };
           })}
-          onRemove={(id) => setRemoving(outcomes.find((o) => o.link_id === id) ?? null)}
+          onRemove={readOnly ? undefined : (id) => setRemoving(outcomes.find((o) => o.link_id === id) ?? null)}
           noun="outcomes"
           modalTitle={heading}
         />

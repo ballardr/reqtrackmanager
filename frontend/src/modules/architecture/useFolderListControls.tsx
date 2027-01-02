@@ -9,6 +9,7 @@
  */
 import { useState, type ReactNode } from "react";
 
+import type { ActionMenuItem } from "../../components/ActionMenu";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useUrlText } from "../../hooks/useUrlFilter";
 import { FolderPanel } from "./FolderPanel";
@@ -18,11 +19,15 @@ import { MoveToFolderDialog } from "./MoveToFolderDialog";
 import type { FolderKind } from "./types";
 import { useFolders, type FolderOwner } from "./useFolders";
 
+/** No folder rows; one array, so a page's memoised menu keeps its identity. */
+const NO_ITEMS: ActionMenuItem[] = [];
+
 /**
  * @param owner The project (or, for the organisation's own elements, the organisation) whose folders the list uses.
  * @param kind Which tree: `element`, `connection` or `diagram`.
  * @param noun The records in the plural (`elements`), for the messages.
  * @param onMoved Called after records were moved or a folder changed, so the list reads its records again.
+ * @param mayOrganise Whether the reader may change the folders and file records in them; without it the tree only filters.
  * @param inUrl Keep the chosen folder in the page address (default); false keeps it in component state, for a list shown
  *   inside a page whose own query parameters it must not touch (the organisation administration tabs).
  * @param organization A read-only branch of the organisation's folders for a project's list of records the organisation
@@ -36,7 +41,7 @@ import { useFolders, type FolderOwner } from "./useFolders";
  *   and `chosenFolderId` (the own folder the choice names, or null: where a new record is filed by default).
  */
 export function useFolderListControls(
-  owner: FolderOwner, kind: FolderKind, noun: string, onMoved: () => void, inUrl = true,
+  owner: FolderOwner, kind: FolderKind, noun: string, onMoved: () => void, mayOrganise: boolean, inUrl = true,
   organization?: { label: string; folders: { path: string; count: number }[] },
 ) {
   const { showToast } = useToast();
@@ -74,7 +79,7 @@ export function useFolderListControls(
   const panel: ReactNode = (
     <FolderPanel
       folders={folderState.folders} selectedPath={ownPath} onSelect={setFolderPath}
-      includeSub={!exactFolder} onIncludeSubChange={(on) => setExactFolder(!on)}
+      includeSub={!exactFolder} onIncludeSubChange={(on) => setExactFolder(!on)} mayOrganise={mayOrganise}
       organization={organization && {
         ...organization, selectedPath: branchPath, onSelect: (path) => { setBranchPath(path); if (ownPath !== "") setOwnPath(""); },
       }}
@@ -110,5 +115,5 @@ export function useFolderListControls(
 
   const dialog: ReactNode = <>{moveDialog}{actions.dialogs}</>;
 
-  return { matches, addParams, panel, menuItems: actions.menuItems, selected, setSelected, bar, dialog, folderPath, exactFolder, inBranch, folders: folderState.folders, chosenFolderId };
+  return { matches, addParams, panel, menuItems: mayOrganise ? actions.menuItems : NO_ITEMS, selected, setSelected, bar, dialog, folderPath, exactFolder, inBranch, folders: folderState.folders, chosenFolderId };
 }

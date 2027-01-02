@@ -36,16 +36,18 @@ export interface OrganizationBranch {
  * @param onSelect Called with a folder's path (or "" to clear the filter).
  * @param includeSub Whether the filter includes the chosen folder's sub-folders.
  * @param onIncludeSubChange Called when the Include sub-folders box changes.
+ * @param mayOrganise Whether the reader may create folders, which the text of an empty tree then points to.
  * @param organization A read-only branch of another owner's folders, or omitted.
  */
 export function FolderPanel({
-  folders, selectedPath, onSelect, includeSub, onIncludeSubChange, organization,
+  folders, selectedPath, onSelect, includeSub, onIncludeSubChange, mayOrganise, organization,
 }: {
   folders: ArchitectureFolder[];
   selectedPath: string;
   onSelect: (path: string) => void;
   includeSub: boolean;
   onIncludeSubChange: (next: boolean) => void;
+  mayOrganise: boolean;
   organization?: OrganizationBranch;
 }) {
   const chosen = folders.find((f) => f.path === selectedPath) ?? null;
@@ -96,7 +98,7 @@ export function FolderPanel({
     <FilterField label="Folders" help={ARCHITECTURE_HELP.folderFilter}>
       <div className="stack" style={{ gap: "var(--space-2)" }}>
         <TreeView
-          nodes={buildFolderTree(folders)} nodeLabel={(node) => node.folder.name} renderNode={row} emptyText="No folders yet. Use New folder in the actions menu."
+          nodes={buildFolderTree(folders)} nodeLabel={(node) => node.folder.name} renderNode={row} emptyText={mayOrganise ? "No folders yet. Use New folder in the actions menu." : "No folders yet."}
         />
         {organization && organization.folders.length > 0 && (
           <div className="stack" style={{ gap: "var(--space-1)" }} role="group" aria-label={`${organization.label} folders`}>

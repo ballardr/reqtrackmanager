@@ -4,12 +4,15 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../../api/client";
 import { buildProject, buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectCompliancePage } from "./ProjectCompliancePage";
+import { answerRecordAccess } from "../../testing/recordAccessFixtures";
 
 const PROJECT_ID = "proj-1";
 const ROUTE = "/projects/:projectId/modules/compliance";
 
 function mockApis() {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1", name: "Atlas Platform" });
     if (path.endsWith("/users")) return [];
     if (path.includes("/project-compliance") || path.endsWith("/status") || path.endsWith("/evidence")) return [];

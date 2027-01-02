@@ -123,7 +123,7 @@ export function ComparisonDetailPage() {
   const lifecycle = useProjectLifecycle(projectId, "options_comparison");
   const approval = useApprovalStatus(projectId ? { projectId } : null, "options_comparison", comparison?.id, comparison?.status);
 
-  const rights = useRecordRights(projectId, "options_comparison", comparison?.id, comparison?.row_version);
+  const rights = useRecordRights({ projectId }, "options_comparison", comparison?.id, comparison?.row_version);
   const mayEdit = rights.may("edit");
 
   const decisionsOn = useProjectSubComponentEnabled(projectId, "decisions", "decision");
@@ -410,7 +410,7 @@ export function ComparisonDetailPage() {
             <DetailCard heading="Attachments" rank="supporting">
               <FileAttachmentList
                 files={files} disabled={!canEdit}
-                emptyHint={comparison.is_locked ? "This comparison is locked; new attachments can no longer be added." : !canEdit && files.length === 0 ? "No files are attached." : undefined}
+                emptyHint={comparison.is_locked ? "This comparison is locked; new attachments can no longer be added." : undefined}
                 onUpload={async (file) => { await uploadAttachment(file); }}
                 onRemove={async (fileId) => {
                   await comparisonsApi.removeComparisonFile(projectId, comparison.id, fileId);

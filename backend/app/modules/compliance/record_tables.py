@@ -71,8 +71,9 @@ from app.modules.compliance.models import (
     ComplianceStandardVersion,
     ProjectCompliance,
 )
+from app.modules.compliance.rights import may_manage_evidence
 from app.modules.compliance.service import (
-    COMPLIANCE_EVIDENCE_MANAGE_PERMISSION,
+    COMPLIANCE_MODULE_KEY,
     ComplianceVersionCache,
     compute_evidence_validity_state,
     load_pcrs_and_applicability,
@@ -91,7 +92,6 @@ from app.services.ended_filter import live_flat
 from app.services.list_sort import instant
 from app.services.lookups import project_or_404
 from app.services.principals import principal_ref
-from app.services.rbac import get_effective_permissions, permission_satisfied, user_satisfies_module_role
 from app.services.record_tables import PrincipalCells, find_many_by_code
 from app.services.record_tables_core import (
     bool_cell,
@@ -102,8 +102,6 @@ from app.services.record_tables_core import (
     list_cell,
     text_parser,
 )
-
-COMPLIANCE_MODULE_KEY = "compliance"
 
 #: Why each export-only type is not importable (`ModuleDefinition.not_importable`).
 NOT_IMPORTABLE = {
@@ -155,13 +153,7 @@ ASSESSMENT_FILTERS = frozenset({"assignment", "standard", "version", "section", 
 
 def _may_manage_evidence(db: Session, user: User, project_id: uuid.UUID) -> bool:
     """The evidence endpoints' gate: the Compliance Officer role, or a `(compliance_evidence, manage)` grant."""
-    project = project_or_404(db, project_id)
-    if user_satisfies_module_role(
-        db, user, COMPLIANCE_MODULE_KEY, "compliance_officer", organization_id=project.organization_id, project_id=project.id,
-    ):
-        return True
-    held = get_effective_permissions(db, user.id, organization_id=project.organization_id, project_id=project.id)
-    return permission_satisfied(held, COMPLIANCE_EVIDENCE_MANAGE_PERMISSION)
+    return may_manage_evidence(db, user, project_or_404(db, project_id))
 
 
 def _hit(filters: RecordFilters, *parts: str) -> bool:

@@ -11,6 +11,8 @@ import { buildFileAsset, buildUser, withRouter, withStatefulAuth, withToast } fr
 import { EvidencePanel } from "./EvidencePanel";
 import type { ComplianceEvidence } from "./types";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const PROJECT_ID = "proj-1";
 
@@ -173,6 +175,26 @@ export const AddEvidenceWithFileAttachment: Story = {
   },
 };
 
+/** A refused file leaves the evidence created and the form closed, so a second Save cannot create it twice. */
+export const ARefusedFileDoesNotCreateTheEvidenceTwice: Story = {
+  beforeEach: () => {
+    mockApis([]);
+    spyOn(api, "postFile").mockRejectedValue(new Error("You do not have permission to do this."));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Add evidence" }));
+    const dialog = await body.findByRole("dialog", { name: "Add evidence" });
+    await userEvent.type(within(dialog).getByLabelText("Evidence title"), "IP67 Water Ingress Report");
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, new File(["data"], "certificate.pdf", { type: "application/pdf" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await expect(await body.findByText("The evidence was created without its files. You do not have permission to do this.")).toBeInTheDocument();
+    await waitFor(() => expect(body.queryByRole("dialog", { name: "Add evidence" })).toBeNull());
+    await expect(api.post).toHaveBeenCalledTimes(1);
+  },
+};
+
 /** A row is a real link to the evidence's own detail page. */
 export const RowsLinkToTheDetailPage: Story = {
   beforeEach: () => mockApis([evidence()]),
@@ -238,4 +260,15 @@ export const TitleHeaderSortsTheEvidence: Story = {
 export const TilesShowTheEvidence: Story = {
   beforeEach: () => mockApis([evidence(), evidence({ id: "ev-2", unique_code: "EVD-002", title: "Annual penetration test" })]),
   play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Compliance evidence"),
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockApis([evidence()]);
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, evidence().title, "Add evidence");
+  },
 };

@@ -7,14 +7,15 @@
  * (`CommentConfirmDialog`; the comment is optional). Withdraw, Abandon, Reinstate and Restart are the shared end-state moves
  * (`RecordHeader`'s `endState`).
  *
- * Design decisions: the moves always offer themselves whatever the role, because the backend enforces the owner role
- * and a 403 surfaces as a toast through the caller's handlers; `hidden` removes the moves for a record that cannot be
- * changed from the current page (an organisation record opened inside a project).
+ * Design decisions: Activate needs the right to edit the record (`rights`): without it the next step is a padlock with the
+ * reason. `hidden` removes the move for a record that cannot be changed from the current page (an organisation record opened
+ * inside a project).
  *
  * External dependencies: `CommentConfirmDialog`, `lifecycleSteps`.
  */
 import { useState, type ReactNode } from "react";
 
+import type { RecordRights } from "../hooks/useRecordRights";
 import { CommentConfirmDialog } from "./CommentConfirmDialog";
 import type { LifecycleTrackProps } from "./LifecycleTrack";
 import { lifecycleSteps } from "./lifecycleSteps";
@@ -29,11 +30,12 @@ export type ApprovalFreeStatus = "draft" | "active" | "withdrawn" | "abandoned";
  * @param descriptions The type's `*_STATUS_DESCRIPTION` map.
  * @param activateBody Explains what activating does.
  * @param onTransition Performs the transition with the optional comment.
+ * @param rights What the reader may do to the record (`useRecordRights`); Activate needs `edit`.
  * @param hidden True when the record cannot be changed from this page: the track shows its state with no move.
  * @returns `lifecycle` for `RecordHeader` and `dialog`, which the page renders anywhere inside its tree.
  */
 export function useLifecycleTransition({
-  noun, status, labels, descriptions, activateBody, onTransition, hidden = false,
+  noun, status, labels, descriptions, activateBody, onTransition, rights, hidden = false,
 }: {
   noun: string;
   status: ApprovalFreeStatus;
@@ -41,6 +43,7 @@ export function useLifecycleTransition({
   descriptions: Record<ApprovalFreeStatus, string>;
   activateBody: string;
   onTransition: (action: LifecycleAction, comment: string) => Promise<void>;
+  rights: RecordRights;
   hidden?: boolean;
 }): { lifecycle: LifecycleTrackProps; dialog: ReactNode } {
   const [action, setAction] = useState<LifecycleAction | null>(null);
@@ -55,7 +58,7 @@ export function useLifecycleTransition({
     offPath: status === "abandoned"
       ? { key: "abandoned", label: labels.abandoned, description: descriptions.abandoned, after: "draft" }
       : { key: "withdrawn", label: labels.withdrawn, description: descriptions.withdrawn, after: "active" },
-    promote: !hidden && status === "draft" ? { to: "active", onPromote: () => setAction("activate") } : undefined,
+    promote: !hidden && status === "draft" ? rights.promote("edit", labels.active, { to: "active", onPromote: () => setAction("activate") }) : undefined,
   };
 
   const dialog = action ? (

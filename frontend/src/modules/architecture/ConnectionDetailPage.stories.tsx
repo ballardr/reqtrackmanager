@@ -6,6 +6,8 @@ import { recordActionNames } from "../../testing/recordActions";
 import { buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { buildConnection, buildRecordDiagram, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { ConnectionDetailPage } from "./ConnectionDetailPage";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const meta: Meta<typeof ConnectionDetailPage> = {
   title: "Modules/Architecture/ConnectionDetailPage",
@@ -98,5 +100,16 @@ export const ShowsNoRealisationCardWhenThereAreNone: Story = {
     const canvas = within(canvasElement);
     await canvas.findByRole("heading", { name: /Client traffic/ });
     await expect(canvas.queryByText("Realisation")).not.toBeInTheDocument();
+  },
+};
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ connection: buildConnection({ status: "draft" }) });
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: /Client traffic/, noun: "Connection", padlockTo: "Under review" });
   },
 };

@@ -6,8 +6,7 @@
  * to ("gives rise to"), versions, attachments and comments. Built from the shared parts of `StakeholderDetailPage`;
  * the link lists are `RepresentationPanel`s. A need is project-scoped only, so there is no organisation route.
  *
- * Mutating controls always render whatever the role; the backend enforces `stakeholder_need_owner` and a 403 surfaces
- * as a toast.
+ * The page offers what the reader may do: everything that changes the need takes the one right `edit` (`useRecordRights`).
  */
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -29,6 +28,7 @@ import { RecordField, RecordPrincipalField, VersionHistoryTable } from "../../co
 import { RecordDiscussion } from "../../components/RecordDiscussion";
 import { RecordHeader } from "../../components/RecordHeader";
 import { useLifecycleTransition, type LifecycleAction } from "../../components/useLifecycleTransition";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { RepresentationPanel } from "./RepresentationPanel";
 import type { Need, NeedFieldValues, NeedHolderKind, NeedVersion } from "./types";
 import { NEED_STATUS_DESCRIPTION, NEED_STATUS_LABEL, NEED_STATUS_TONE } from "./types";
@@ -109,11 +109,14 @@ export function NeedDetailPage() {
     }
   }
 
+  const rights = useRecordRights({ projectId }, "stakeholder_need", need?.id, need?.updated_at);
+  const canEdit = rights.may("edit");
   const { lifecycle, dialog: lifecycleDialog } = useLifecycleTransition({
     noun: "Stakeholder Need",
     status: need?.status ?? "draft",
     labels: NEED_STATUS_LABEL,
     descriptions: NEED_STATUS_DESCRIPTION,
+    rights,
     hidden: !need,
     activateBody: "An Active need is part of the current set of stakeholder needs. A comment is optional.",
     onTransition: async (action, comment) => {
@@ -133,14 +136,14 @@ export function NeedDetailPage() {
       emptyText={emptyText}
       load={async () => (await projectNeedApi.listHolders(projectId, need.id)).filter((h) => h.kind === kind)}
       linkFor={(holder) => `/projects/${projectId}/modules/stakeholders/${kind === "stakeholder" ? "stakeholders" : "personas"}/${holder.id}`}
-      edit={{
+      edit={canEdit ? {
         options,
         pickerLabel,
         onAdd: async (id) => {
           await projectNeedApi.addHolder(projectId, need.id, kind, id);
         },
         onRemove: (holder) => projectNeedApi.removeHolder(projectId, need.id, kind, holder.id),
-      }}
+      } : undefined}
     />
   );
 
@@ -169,13 +172,13 @@ export function NeedDetailPage() {
           </>
         }
         version={need.version_number}
-        onEdit={() => setEditing(true)}
+        onEdit={canEdit ? () => setEditing(true) : undefined}
         endState={{
           artefactType: "stakeholder_need", recordId: need.id, projectId,
           onChanged: () => void projectNeedApi.get(projectId, need.id).then(setNeed),
           stateLabels: NEED_STATUS_LABEL, refreshKey: need.status,
         }}
-                lifecycle={lifecycle}
+        lifecycle={lifecycle}
       />
       {lifecycleDialog}
 
@@ -186,7 +189,7 @@ export function NeedDetailPage() {
           <RecordPrincipalField
             label="Owner" ariaLabel="Need owner" principal={need.owner} orgUsers={orgUsers} organizationId={organizationId}
             projectId={projectId}
-            readOnly={false}
+            readOnly={!canEdit}
             onChange={(owner) =>
               run(() => projectNeedApi.update(projectId, need.id, { owner }), "Owner updated.", "Could not update this Stakeholder Need's owner.")
             }
@@ -204,14 +207,14 @@ export function NeedDetailPage() {
               }))
             }
             linkFor={(requirement) => `/projects/${projectId}/requirements/${requirement.id}`}
-            edit={{
+            edit={canEdit ? {
               options: requirementOptions.map((o) => ({ ...o, label: recordCode.label(o.label) })),
               pickerLabel: "Requirement it gave rise to",
               onAdd: async (requirementId) => {
                 await projectNeedApi.addRequirement(projectId, need.id, requirementId);
               },
               onRemove: (requirement) => projectNeedApi.removeRequirement(projectId, need.id, requirement.id),
-            }}
+            } : undefined}
           />
         </DetailCard>
 
@@ -226,7 +229,7 @@ export function NeedDetailPage() {
           recordId={need.id}
           noun="Stakeholder Need"
           currentUserId={user?.id}
-          attachmentsReadOnly={false}
+          attachmentsReadOnly={!canEdit}
         />
 
       {editing && (

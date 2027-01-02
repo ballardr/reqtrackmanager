@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models.enums import ArtefactType, ProjectRole, RequirementActionOutcome
+from app.models.enums import ArtefactType, RequirementActionOutcome
 from app.models.file import FileAsset, RequirementActionFile
 from app.models.project import Project
 from app.models.requirement import Requirement, RequirementVersion
@@ -46,6 +46,7 @@ from app.services.actions import (
     edit_action,
     get_requirement_action_in_project,
     list_actions_filtered,
+    may_edit_actions,
 )
 from app.services.actions import (
     create_action as create_action_record,
@@ -56,21 +57,17 @@ from app.services.core_comments import ACTION_COMMENTS as COMMENTS
 from app.services.files import delete_file, upload_file
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
-from app.services.rbac import get_effective_project_roles, require_project_manage, require_project_view
+from app.services.rbac import require_project_manage, require_project_view
 from app.services.relationships import get_all_links as get_all_artefact_links
 from app.services.requirement_state import live_requirement
 from app.services.tags import TagFilter
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/actions", tags=["actions"])
 
-# Mirrors `routers.requirements.CAN_EDIT_ROLES`; routers do not import each other, so this small role
-# tuple is duplicated (the IDOR-guard helper lives in `services.actions` for the same reason).
-CAN_EDIT_ROLES = (ProjectRole.PROJECT_MANAGER, ProjectRole.PROJECT_ADMINISTRATOR, ProjectRole.STAKEHOLDER)
-
 
 def _require_edit_role(db: Session, user: User, project_id: UUID) -> None:
     """Raises 403 unless `user` holds an action-editing role on the project."""
-    if not get_effective_project_roles(db, user.id, project_id) & set(CAN_EDIT_ROLES):
+    if not may_edit_actions(db, user, project_id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only stakeholders, administrators, or managers may do this.")
 
 

@@ -78,6 +78,7 @@ from app.routers import (
     record_comments,
     record_list_report,
     record_reviews,
+    record_rights,
     record_subscriptions,
     record_tables,
     report_catalogue,
@@ -556,6 +557,8 @@ app.include_router(files.router)
 app.include_router(custom_fields.router)
 app.include_router(action_types.router)
 app.include_router(actions.router)
+app.include_router(record_rights.router)
+app.include_router(record_rights.org_router)
 app.include_router(artefact_links.router)
 app.include_router(placements.router)
 app.include_router(lifecycles.org_router)

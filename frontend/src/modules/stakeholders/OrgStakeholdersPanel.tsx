@@ -15,6 +15,7 @@ import { api } from "../../api/client";
 import type { OrgUser } from "../../api/types";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { showsEnded } from "../../utils/endedFilter";
 import { orgStakeholderApi, orgStakeholderGroupApi, orgStakeholderTypeApi } from "./api";
 import { createStakeholderWithGroups } from "./createStakeholder";
@@ -25,6 +26,7 @@ import { useStakeholderScheme } from "./useStakeholderScheme";
 export function OrgStakeholdersPanel({ orgId }: { orgId: string }) {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const mayCreate = useMayCreateRecord({ organizationId: orgId }, "stakeholder");
   const [stakeholders, setStakeholders] = useState<Stakeholder[] | null>(null);
   const [types, setTypes] = useState<PersonaTypeDefinition[]>([]);
   const [groups, setGroups] = useState<StakeholderGroup[]>([]);
@@ -87,7 +89,7 @@ export function OrgStakeholdersPanel({ orgId }: { orgId: string }) {
       onStatusFilterChange={setStatusFilter}
       exportRecords={{ organizationId: orgId, onImported: reload }}
       onOpen={(s) => navigate(`/orgs/${orgId}/modules/stakeholders/stakeholders/${s.id}`)}
-      onCreate={async (values, groupIds) => {
+      onCreate={mayCreate ? async (values, groupIds) => {
         const warning = await createStakeholderWithGroups(
           (v) => orgStakeholderApi.create(orgId, v),
           (id, ids) => orgStakeholderGroupApi.setStakeholderGroups(orgId, id, ids),
@@ -96,12 +98,12 @@ export function OrgStakeholdersPanel({ orgId }: { orgId: string }) {
         showToast("Stakeholder created.");
         if (warning) showToast(warning, "error");
         reload();
-      }}
-      onCreateFromUser={async (values) => {
+      } : undefined}
+      onCreateFromUser={mayCreate ? async (values) => {
         await orgStakeholderApi.createFromUser(orgId, values);
         showToast("Stakeholder created from user.");
         reload();
-      }}
+      } : undefined}
     />
   );
 }

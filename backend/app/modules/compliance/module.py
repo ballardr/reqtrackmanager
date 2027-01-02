@@ -95,6 +95,7 @@ from app.modules.compliance.report_fields import REPORT_FIELDS
 from app.modules.compliance.report_starters import REPORT_STARTER_SECTIONS
 from app.modules.compliance.reports_definitions import REPORT_DEFINITIONS
 from app.modules.compliance.review_adapter import COMPLIANCE_REVIEW_ADAPTER, REVIEW_ARTEFACT_TYPE
+from app.modules.compliance.rights import RECORD_RIGHTS
 from app.modules.compliance.scaling_probes import SCALING_PROBES
 from app.modules.compliance.search import SEARCH_PROVIDERS, SEARCH_SCOPES
 from app.modules.compliance.service import (
@@ -104,6 +105,7 @@ from app.modules.compliance.service import (
     COMPLIANCE_EVIDENCE_MANAGE_PERMISSION,
     COMPLIANCE_EVIDENCE_PROPOSE_CREATE_PERMISSION,
     COMPLIANCE_EVIDENCE_VIEW_PERMISSION,
+    COMPLIANCE_MODULE_KEY,
     COMPLIANCE_REQUIREMENT_APPROVE_BASELINE_PERMISSION,
     COMPLIANCE_REQUIREMENT_MANAGE_PERMISSION,
     COMPLIANCE_REQUIREMENT_PROPOSE_CREATE_PERMISSION,
@@ -139,7 +141,6 @@ if TYPE_CHECKING:
     from app.models.user import User
     from app.services.bundle_common import BundleImportWarnings, UserResolver
 
-COMPLIANCE_MODULE_KEY = "compliance"
 
 _ROUTER_PREFIX = f"/api/v1/orgs/{{organization_id}}/modules/{COMPLIANCE_MODULE_KEY}"
 _PROJECT_ROUTER_PREFIX = f"/api/v1/projects/{{project_id}}/modules/{COMPLIANCE_MODULE_KEY}"
@@ -478,6 +479,12 @@ MODULE_DEFINITION = ModuleDefinition(
     approval_gates=ASSESSMENT_APPROVAL_GATES,
     configuration_checks=CONFIGURATION_CHECKS,
     lifecycles=LIFECYCLES,
+    record_rights=RECORD_RIGHTS,
+    no_record_rights={
+        "compliance_requirement": "A standard's requirement is shown on the page of its standard, which reads the organisation's own access.",
+        "project_compliance_requirement": "An assessment is opened inside its standard's checklist, whose response states what the person may do.",
+        "compliance_required_action_assessment": "A required action's assessment is part of the assessment it belongs to.",
+    },
     not_abandonable=NOT_ABANDONABLE,
     approved_change={"project_compliance_requirement": "reassessment", ARTEFACT_TYPE_EVIDENCE: "in_place"},
     no_lifecycle={

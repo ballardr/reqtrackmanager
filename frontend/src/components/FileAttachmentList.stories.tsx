@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, within } from "storybook/test";
 
+import { api } from "../api/client";
 import type { FileAsset } from "../api/types";
+import { answerRecordAccess } from "../testing/recordAccessFixtures";
 import { buildFileAsset } from "../testing/storybook-helpers";
 import { FileAttachmentList } from "./FileAttachmentList";
 
@@ -13,6 +15,7 @@ const files: FileAsset[] = [
 const meta: Meta<typeof FileAttachmentList> = {
   title: "Components/FileAttachmentList",
   component: FileAttachmentList,
+  beforeEach: () => { spyOn(api, "get").mockImplementation(async (path: string) => answerRecordAccess(path)); },
 };
 export default meta;
 
@@ -111,6 +114,17 @@ export const AConfidentialPictureShowsItsBadge: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Confidential")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Clear the confidential mark on site.png" })).toHaveAttribute("aria-pressed", "true");
+  },
+};
+
+/** A person who may not change the mark sees it and is offered no button for it. */
+export const AReaderIsNotOfferedTheMark: Story = {
+  args: { files: [buildFileAsset({ id: "p1", filename: "site.png", content_type: "image/png", confidential: true })], markable: fn(async () => []) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("site.png")).toBeInTheDocument();
+    await expect(args.markable).toHaveBeenCalledWith(["p1"]);
+    await expect(canvas.queryByRole("button", { name: /confidential/ })).toBeNull();
   },
 };
 

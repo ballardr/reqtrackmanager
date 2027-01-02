@@ -7,6 +7,8 @@ import { buildElement, buildFolder, mockArchitectureReads, PROJECT_ID } from "./
 import { expectTilesShowTheRows } from "../../testing/tileView";
 import { ProjectElementsPage } from "./ProjectElementsPage";
 import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const ELEMENTS = [
   buildElement(),
@@ -259,5 +261,16 @@ export const LongNameStaysReadable: Story = {
   beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS }); },
   play: async ({ canvasElement }) => {
     await expectNameReadable(await within(canvasElement).findByRole("table", { name: "Elements" }), "Name");
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ elements: ELEMENTS });
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, ELEMENTS[0].name, /^New/);
   },
 };

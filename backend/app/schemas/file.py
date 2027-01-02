@@ -44,6 +44,12 @@ class FileConfidentialIn(BaseModel):
     confidential: bool
 
 
+class FileConfidentialAccessOut(BaseModel):
+    """Body of `GET /files/confidential-access`: the files of the request whose confidential mark the caller may change."""
+
+    file_ids: list[UUID]
+
+
 class LinkResourceRequest(BaseModel):
     file_id: UUID
 

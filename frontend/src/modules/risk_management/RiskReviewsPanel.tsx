@@ -7,8 +7,8 @@
  * and treatment still stand; Reassessed: the reviewer changed them), required notes, and the next review date (empty
  * means no further review is scheduled).
  *
- * The button always renders: the backend allows the risk's owner or a Risk Manager, and refuses an archived, completed or withdrawn
- * risk, a past next date, and Confirmed while a treatment still needs reassessment; those messages show in the dialog.
+ * "Record review" is offered to a person who may review a risk that has not ended (`readOnly` otherwise). The backend refuses
+ * a past next date, and Confirmed while a treatment still needs reassessment; those messages show in the dialog.
  */
 import { useEffect, useState } from "react";
 
@@ -36,14 +36,16 @@ import { useRecordCode } from "../../hooks/useRecordCode";
  * @param risk The risk being reviewed.
  * @param scheme The project's `risk` scheme, to colour the stored rating labels.
  * @param userNames Display names by user id, for the Reviewed by column.
+ * @param readOnly Show the reviews without "Record review".
  * @param onRecorded Called after a review was saved, so the page reloads the risk (its review date moves).
  */
 export function RiskReviewsPanel({
-  risk, scheme, userNames, onRecorded,
+  risk, scheme, userNames, readOnly = false, onRecorded,
 }: {
   risk: Risk;
   scheme: ScoringScheme | null;
   userNames: Record<string, string>;
+  readOnly?: boolean;
   onRecorded: () => void;
 }) {
   const { showToast } = useToast();
@@ -97,7 +99,7 @@ export function RiskReviewsPanel({
   if (reviews === null) return <Spinner />;
 
   return (
-    <DetailCard heading="Reviews" action={<button className="btn" onClick={() => setRecording(true)}>Record review</button>}>
+    <DetailCard heading="Reviews" action={!readOnly && <button className="btn" onClick={() => setRecording(true)}>Record review</button>}>
       <p className="text-muted" style={{ margin: 0 }}>
         {risk.review_date ? <>Next review: {risk.review_date}</> : "No review scheduled."}
         {risk.is_review_overdue && <> <Badge tone="danger">Overdue</Badge></>}

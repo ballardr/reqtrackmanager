@@ -51,7 +51,12 @@ function PromptEditModal({
   );
 }
 
-export function ResearchPromptsPanel({ projectId, engagementId }: { projectId: string; engagementId: string }) {
+export function ResearchPromptsPanel({ projectId, engagementId, readOnly = false }: {
+  projectId: string;
+  engagementId: string;
+  /** Show the prompts and notes without the controls. */
+  readOnly?: boolean;
+}) {
   const { showToast } = useToast();
   const [prompts, setPrompts] = useState<EngagementPrompt[] | null>(null);
   const [draft, setDraft] = useState("");
@@ -98,12 +103,12 @@ export function ResearchPromptsPanel({ projectId, engagementId }: { projectId: s
   );
 
   return (
-    <RecordFieldGroup helpNotNeeded label="Session prompts" gap="0.35rem" action={<AddPopoverButton label="Add to Session prompts">{addForm}</AddPopoverButton>}>
+    <RecordFieldGroup helpNotNeeded label="Session prompts" gap="0.35rem" action={!readOnly && <AddPopoverButton label="Add to Session prompts">{addForm}</AddPopoverButton>}>
       {prompts.length === 0 ? (
         <span className="text-muted">No session prompts yet.</span>
       ) : (
         <RowReorder
-          rows={flatRows(prompts.map((p) => p.id))} nest={false} enabled noun="prompt" labelOf={promptText}
+          rows={flatRows(prompts.map((p) => p.id))} nest={false} enabled={!readOnly} noun="prompt" labelOf={promptText}
           onMove={(move) => void mutate(
             () => projectResearchApi.movePrompt(projectId, engagementId, move.id, move.position + 1),
             strings.reorder.moved(promptText(move.id), move.position + 1), "Could not move the prompt.",
@@ -114,9 +119,9 @@ export function ResearchPromptsPanel({ projectId, engagementId }: { projectId: s
           ariaLabel="Session prompts"
           rows={prompts.map((p, index) => ({
             id: p.id,
-            lead: <span className="row-lead"><ReorderGrip id={p.id} /><span className="text-muted">{index + 1}.</span></span>,
+            lead: <span className="row-lead">{!readOnly && <ReorderGrip id={p.id} />}<span className="text-muted">{index + 1}.</span></span>,
             main: p.prompt,
-            actions: (
+            actions: readOnly ? undefined : (
               <>
                 <button className="btn btn-sm btn-icon" aria-label={`Edit ${p.prompt}`} title={`Edit ${p.prompt}`} onClick={() => setEditing(p)}><Pencil /></button>
                 <button className="btn btn-sm btn-icon" aria-label={`Delete ${p.prompt}`} title={`Delete ${p.prompt}`} onClick={() => setDeleting(p)}><Trash2 /></button>

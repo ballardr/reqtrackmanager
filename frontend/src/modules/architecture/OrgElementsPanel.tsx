@@ -25,6 +25,7 @@ import { Spinner } from "../../components/Spinner";
 import { Tabs, tabPanelProps } from "../../components/Tabs";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { addSortParams, useListSort } from "../../hooks/useListSort";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { SortField } from "../../components/SortField";
 import { sortRows } from "../../utils/sortRows";
@@ -62,7 +63,8 @@ export function OrgElementsPanel({ orgId }: { orgId: string }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const reload = useCallback(() => setRefresh((n) => n + 1), []);
-  const folders = useFolderListControls({ organizationId: orgId }, "element", "elements", reload, false);
+  const mayCreate = useMayCreateRecord({ organizationId: orgId }, "architecture_element");
+  const folders = useFolderListControls({ organizationId: orgId }, "element", "elements", reload, mayCreate, false);
 
   useEffect(() => {
     let live = true;
@@ -110,9 +112,9 @@ export function OrgElementsPanel({ orgId }: { orgId: string }) {
         </span>
       ),
     },
-    {
+    ...(mayCreate ? [{
       key: "actions", label: "Actions",
-      render: (e) => {
+      render: (e: ArchitectureElement) => {
         const items: ActionMenuItem[] = [
           { key: "edit", label: "Edit", onSelect: () => { setFormError(null); setEditing(e); } },
         ];
@@ -128,7 +130,7 @@ export function OrgElementsPanel({ orgId }: { orgId: string }) {
         }
         return <ActionMenu triggerLabel={`Actions for ${e.name}`} items={items} />;
       },
-    },
+    }] : []),
   ];
 
   const chosen = useOptionalColumns("architecture_org_elements", columns, { empty: elements?.length === 0 && !showArchived });
@@ -172,7 +174,7 @@ export function OrgElementsPanel({ orgId }: { orgId: string }) {
         {tab === "elements" ? (
           <>
             <div className="row" style={{ gap: "var(--space-3)", alignSelf: "flex-start", alignItems: "center" }}>
-              <button className="btn btn-primary" onClick={() => { setFormError(null); setEditing("new"); }}>New element</button>
+              {mayCreate && <button className="btn btn-primary" onClick={() => { setFormError(null); setEditing("new"); }}>New element</button>}
               <ListActionsMenu>
                 <ListMenuItems items={folders.menuItems} />
                 <ListActions organizationId={orgId} recordType="architecture_element" filters={exportFilters.toString()} onImported={reload} />
@@ -185,8 +187,8 @@ export function OrgElementsPanel({ orgId }: { orgId: string }) {
                 <DirectoryTable
                   ariaLabel="Organisation elements" columns={chosen.columns} rows={shown} rowKey={(e) => e.id}
                   sort={listSort.sort} onSort={listSort.onHeaderSort}
-                  selection={{ selected: folders.selected, onChange: folders.setSelected, label: (e) => `Select ${e.unique_code}`, allLabel: "Select all elements" }}
-                      emptyState={<p className="text-muted">{elements.length === 0 ? "The organisation has no elements of its own yet." : "No elements match the chosen folder."}</p>}
+                  selection={mayCreate ? { selected: folders.selected, onChange: folders.setSelected, label: (e) => `Select ${e.unique_code}`, allLabel: "Select all elements" } : undefined}
+                  emptyState={<p className="text-muted">{elements.length === 0 ? "The organisation has no elements of its own yet." : "No elements match the chosen folder."}</p>}
                 />
               </div>
               <FilterPanel sectionKey="architecture.org-elements" total={shown.length}>

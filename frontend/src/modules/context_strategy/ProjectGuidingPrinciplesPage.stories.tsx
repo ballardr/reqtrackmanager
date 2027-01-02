@@ -9,6 +9,8 @@ import { ProjectGuidingPrinciplesPage } from "./ProjectGuidingPrinciplesPage";
 import type { GuidingPrinciple } from "./types";
 import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 
@@ -123,5 +125,16 @@ export const VersionColumnIsOptionalAndOffByDefault: Story = {
     await expect(within(table).getByRole("columnheader", { name: "Version" })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(within(table).queryByRole("columnheader", { name: "Version" })).not.toBeInTheDocument();
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockPageApis([guidingPrinciple()]);
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, guidingPrinciple().name, "New Guiding Principle");
   },
 };

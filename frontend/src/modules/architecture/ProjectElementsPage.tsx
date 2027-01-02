@@ -38,6 +38,7 @@ import { useStrings } from "../../context/TerminologyContext";
 import { useAddressedViewMode } from "../../hooks/useAddressedViewMode";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
@@ -85,7 +86,8 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
   const listSort = useListSort("elements", ELEMENT_SORT_KEYS, "code");
 
   const [refreshKey, setRefreshKey] = useState(0);
-  const folders = useFolderListControls({ projectId }, "element", "elements", () => setRefreshKey((k) => k + 1));
+  const mayCreate = useMayCreateRecord({ projectId }, "architecture_element");
+  const folders = useFolderListControls({ projectId }, "element", "elements", () => setRefreshKey((k) => k + 1), mayCreate);
   const navigate = useNavigate();
   const interchange = useInterchangeActions(projectId, () => setRefreshKey((k) => k + 1));
   const menuItems = useMemo<ActionMenuItem[]>(() => [
@@ -196,7 +198,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         records={{ projectId, recordType: "architecture_element", filters: filterParams().toString(), onImported: () => setRefreshKey((k) => k + 1) }}
         menuItems={menuItems} columnChooser={view.mode === "tree" ? null : shown.chooser}
-        actions={<button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>New element</button>}
+        actions={mayCreate && <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>New element</button>}
         filter={
           <FilterPanel
             sectionKey="architecture.elements" total={filtered.length}
@@ -223,10 +225,10 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
           toolbar={folders.bar}
           view={[view.mode, chooseView]} tile={{ name: (e) => e.name, extra: (e) => <>{e.shared && <Badge tone="info">Shared</Badge>}<ProjectScopeLabel row={e} /></> }}
           ariaLabel="Elements" columns={shown.columns} rows={sorted} rowKey={(e) => e.id}
-          selection={{
+          selection={mayCreate ? {
             selected: folders.selected, onChange: folders.setSelected, label: (e) => `Select ${e.unique_code}`,
             selectable: (e) => e.project_id === projectId, notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all elements",
-          }}
+          } : undefined}
           sort={listSort.sort} onSort={listSort.onHeaderSort}
           placements={{ projectId, artefactType: "architecture_element", rowId: (e) => e.id }}
           rowHref={rowHref} emptyState={emptyState}

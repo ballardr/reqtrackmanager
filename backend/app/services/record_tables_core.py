@@ -699,8 +699,8 @@ ACTION_TABLE = RecordTableProvider(
     create=_create_action,
     update=_update_action,
     filter_params=frozenset({"include_archived", "open_only", "outcome_status", "action_type_id"}),
-    can_create=_may_edit,
-    can_update=_may_edit,
+    can_create=action_service.may_edit_actions,
+    can_update=action_service.may_edit_actions,
     count=lambda db, user, project_id: count_rows(db, RequirementAction, project_id, live=live_flat(ACTION_TYPE, RequirementAction.status)),
 )
 

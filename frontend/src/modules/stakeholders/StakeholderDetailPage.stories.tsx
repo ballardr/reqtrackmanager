@@ -11,6 +11,8 @@ import type { CadenceHint, HeldNeed, RepresentedLink, Stakeholder, StakeholderEn
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { clickThatCloses } from "../../testing/clickThatCloses";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const STAKEHOLDER_ID = "stakeholder-1";
@@ -51,6 +53,8 @@ const DETAIL_GROUPS = [
 
 function mockDetailApis(current: Stakeholder, { versions = [], represents = [], needs = [], engagements = [] }: Mocks = {}) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path === "/api/v1/orgs/org-1/groups") return ORG_GROUPS;
     if (path === `/api/v1/projects/${PROJECT_ID}/groups`) return PROJECT_GROUPS;
@@ -156,7 +160,10 @@ export const AbandonedShowsItsEndState: Story = {
 };
 
 export const OrgStakeholderInProjectIsReadOnly: Story = {
-  beforeEach: () => mockDetailApis(buildStakeholder({ scope: "organization", organization_id: "org-1", project_id: null })),
+  beforeEach: () => {
+    mockDetailApis(buildStakeholder({ scope: "organization", organization_id: "org-1", project_id: null }));
+    asReader({ rights: ["set_in_project"], mayCreate: true });
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText(/organisation-wide Stakeholder/)).toBeInTheDocument());
@@ -384,5 +391,16 @@ export const GroupsAreChangedWithOneSave: Story = {
       expect(api.put).toHaveBeenCalledWith(`${PROJECT_BASE}/stakeholders/${STAKEHOLDER_ID}/groups`, { group_ids: ["pilot"] }),
     );
     await waitFor(() => expect(canvas.getByText("Pilot users", { selector: ".badge" })).toBeInTheDocument());
+  },
+};
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockDetailApis(buildStakeholder({ status: "draft" }));
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: "Pat Regulator", noun: "Stakeholder", padlockTo: "Active", absent: ["Log contact"] });
   },
 };

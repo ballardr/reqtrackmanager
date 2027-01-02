@@ -10,10 +10,9 @@
  *    plain click; `reject` and `mark-duplicate` use a `ConfirmDialog` with a mandatory comment, matching the backend
  *    (both `project_router` endpoints return 400 without one); `accept`, `address` and `close` use one with an
  *    optional comment.
- * 3. Evidence upload is open to any project member and only removal is manager-gated, as the backend allows. Every
- *    mutating control renders whatever the caller's role (see `StrategyDetailPage.tsx`) and a 403 surfaces as a toast;
- *    `is_locked` covers only the terminal states `REJECTED`, `DUPLICATE` and `CLOSED`
- *    (`service.PAIN_POINT_LOCKED_STATUSES`), so no manager-only conditional is needed.
+ * 3. Evidence upload is open to any project member and only removal needs the right to edit, as the backend allows. Three
+ *    rights decide the rest (`useRecordRights`): edit (content, owner, scores), decide (Reject, Mark duplicate, Complete)
+ *    and accept. `is_locked` covers the terminal states (`service.PAIN_POINT_LOCKED_STATUSES`).
  *
  * The page hosts `PainPointScoringPanel` (per-persona Severity/Frequency/Confidence scoring and the chosen-when-viewing
  * roll-up) and an "Intentional" badge for deliberate limitations.
@@ -51,6 +50,7 @@ import type { LifecyclePromote } from "../../components/LifecycleTrack";
 import { Badge } from "../../components/Badge";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useProjectLifecycle } from "../../hooks/useProjectLifecycle";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { useSkipSteps } from "../../components/useSkipSteps";
 import { withLifecycleSkip } from "../../api/client";
 import { DetailCard } from "../../components/DetailCard";
@@ -167,6 +167,7 @@ export function PainPointDetailPage() {
     }
   }
 
+  const rights = useRecordRights({ projectId }, "pain_point", painPoint?.id, painPoint?.updated_at);
   const skipSteps = useSkipSteps<PainPoint>({
     lifecycle, current: painPoint?.status ?? "", labels: PAIN_POINT_STATUS_LABEL, noun: "Pain Point",
     move: (target, reason) => {
@@ -174,6 +175,7 @@ export function PainPointDetailPage() {
       return withLifecycleSkip(reason, () => projectPainPointApi[SKIP_ACTIONS[target]](projectId, painPoint.id));
     },
     onMoved: setPainPoint,
+    mayEnter: (state) => rights.may(state === "accepted" ? "accept" : "decide"),
   });
 
   async function saveEdit(values: PainPointFieldValues) {
@@ -219,10 +221,12 @@ export function PainPointDetailPage() {
   const next = lifecycle.nextOnPath(MAIN_PATH, painPoint.status);
   let promote: LifecyclePromote | undefined;
   if (next === "accepted") {
-    promote = { to: "accepted", onPromote: () => setOptionalAction("accept") };
+    promote = rights.promote("accept", PAIN_POINT_STATUS_LABEL.accepted, { to: "accepted", onPromote: () => setOptionalAction("accept") });
   } else if (next === "completed") {
-    promote = { to: "completed", onPromote: () => setOptionalAction("close") };
+    promote = rights.promote("decide", PAIN_POINT_STATUS_LABEL.completed, { to: "completed", onPromote: () => setOptionalAction("close") });
   }
+
+  const canEdit = rights.may("edit") && !painPoint.is_locked;
 
   // A rejected or abandoned Pain Point ended while under review (a duplicate is rejected with the original as its
   // successor); a withdrawn one was in work.
@@ -240,7 +244,7 @@ export function PainPointDetailPage() {
   return (
     <DetailLayout
       record={projectId ? { projectId, artefactType: "pain_point", artefactId: painPoint.id } : undefined}
-      pictures={{ files, upload: uploadAttachment }}
+      pictures={{ files, upload: canEdit ? uploadAttachment : undefined }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="pain_point" artefactId={painPoint.id} refreshToken={recordActivityKey(painPoint)} /> : undefined}
       aside={
         <ArtefactLinksPanel
@@ -270,15 +274,15 @@ export function PainPointDetailPage() {
             {painPoint.pain_point_type_name} · {PAIN_POINT_PRIORITY_LABEL[painPoint.priority]} priority · identified {painPoint.date_identified}
           </>
         }
-        onEdit={painPoint.is_locked ? undefined : () => setEditing(true)}
+        onEdit={canEdit ? () => setEditing(true) : undefined}
         endState={{
           artefactType: "pain_point", recordId: painPoint.id, projectId, onChanged: () => void reloadRecord(),
           stateLabels: PAIN_POINT_STATUS_LABEL, refreshKey: painPoint.status,
         }}
         actions={[
           skipSteps.menuRow,
-          lifecycle.canMove(painPoint.status, "rejected", painPoint.status === "under_review") && { label: "Reject", danger: true, onSelect: () => setMandatoryAction("reject") },
-          lifecycle.canMove(painPoint.status, "rejected", painPoint.status === "under_review") && { label: "Mark duplicate", onSelect: () => setMandatoryAction("mark_duplicate") },
+          rights.may("decide") && lifecycle.canMove(painPoint.status, "rejected", painPoint.status === "under_review") && { label: "Reject", danger: true, onSelect: () => setMandatoryAction("reject") },
+          rights.may("decide") && lifecycle.canMove(painPoint.status, "rejected", painPoint.status === "under_review") && { label: "Mark duplicate", onSelect: () => setMandatoryAction("mark_duplicate") },
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
@@ -304,11 +308,11 @@ export function PainPointDetailPage() {
 
           <RecordPrincipalField
             label="Owner" ariaLabel="Pain Point owner" principal={painPoint.owner} orgUsers={orgUsers}
-            organizationId={project?.organization_id} projectId={projectId} readOnly={false} onChange={assignOwner}
+            organizationId={project?.organization_id} projectId={projectId} readOnly={!canEdit} onChange={assignOwner}
           />
         </DetailCard>
 
-        <PainPointScoringPanel projectId={projectId} painPointId={painPoint.id} locked={painPoint.is_locked} />
+        <PainPointScoringPanel projectId={projectId} painPointId={painPoint.id} locked={painPoint.is_locked} readOnly={!canEdit} />
 
 
         <DetailCard heading="Evidence" rank="supporting">
@@ -317,10 +321,10 @@ export function PainPointDetailPage() {
             disabled={painPoint.is_locked}
             emptyHint={painPoint.is_locked ? "This Pain Point has reached a terminal outcome; new evidence can no longer be added." : undefined}
             onUpload={async (file) => { await uploadAttachment(file); }}
-            onRemove={async (fileId) => {
+            onRemove={canEdit ? async (fileId) => {
               await projectPainPointApi.unlinkFile(projectId, painPoint.id, fileId);
               setFiles((prev) => prev.filter((f) => f.id !== fileId));
-            }}
+            } : undefined}
           />
         </DetailCard>
 

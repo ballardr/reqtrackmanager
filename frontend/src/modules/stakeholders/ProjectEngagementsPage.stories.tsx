@@ -9,6 +9,8 @@ import { buildEngagement, buildFinding, buildPersona, buildStakeholder } from ".
 import { ProjectEngagementsPage } from "./ProjectEngagementsPage";
 import type { Engagement } from "./types";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/stakeholders`;
@@ -190,3 +192,14 @@ export const FindingLinkRedirectsToItsEngagement: Story = {
 };
 
 export const DarkTheme: Story = { ...ListsEngagementsWithLabelledChannels, globals: { theme: "dark" } };
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockPageApis(ENGAGEMENTS);
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, ENGAGEMENTS[0].title, /^New|^Log/);
+  },
+};

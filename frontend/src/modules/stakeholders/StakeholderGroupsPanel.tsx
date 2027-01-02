@@ -17,9 +17,9 @@
  * In a project the tree also shows the organisation's groups, marked "Organisation" and read-only (edited from the
  * organisation view; their Export is on the People page); a project group can be created under one. Deleting is a
  * tier-1 `ConfirmDialog` stating the member and child counts, since it removes memberships and moves child groups up
- * but never deletes a stakeholder. Mutating controls always render; the backend enforces the Stakeholder manage
- * permission and a 403 surfaces as a toast. The organisation view also offers the shared Export and Import of its
- * groups.
+ * but never deletes a stakeholder. Every control that changes a group is offered only to a person who may create groups
+ * here (`useMayCreateRecord`, the permission every group route asks for); others read the tree and the members. The
+ * organisation view also offers the shared Export and Import of its groups.
  */
 import { Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -44,6 +44,7 @@ import { cycleSort } from "../../components/sortState";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useOpenFolders } from "../../hooks/useOpenFolders";
 import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import type { FolderNode } from "../../utils/reportFolders";
@@ -152,7 +153,8 @@ export function StakeholderGroupsPanel({
   const nodes = useMemo(() => groupFolderNodes(tree), [tree]);
   const expanded = useMemo(() => new Set(parentGroupIds(tree).filter((id) => !collapsed.has(id))), [tree, collapsed]);
   const selected = groups?.find((g) => g.id === selectedId) ?? null;
-  const editable = (g: StakeholderGroup) => g.scope === tier;
+  const mayManage = useMayCreateRecord({ projectId, organizationId }, "stakeholder_group");
+  const editable = (g: StakeholderGroup) => mayManage && g.scope === tier;
 
   // A group opened from a link is shown, so the folders above it are opened once the list has loaded.
   useEffect(() => {
@@ -300,10 +302,12 @@ export function StakeholderGroupsPanel({
   return (
     <div className="stack">
       <div className="row" style={{ gap: "var(--space-3)", alignSelf: "flex-start" }}>
-        <button className="btn btn-primary" onClick={() => { setFormError(null); setForm({ parentId: null }); }}>
-          New group
-        </button>
-        <button className="btn" onClick={openProposals}>Create from Organisation / group text</button>
+        {mayManage && (
+          <button className="btn btn-primary" onClick={() => { setFormError(null); setForm({ parentId: null }); }}>
+            New group
+          </button>
+        )}
+        {mayManage && <button className="btn" onClick={openProposals}>Create from Organisation / group text</button>}
         {organizationId && <ListActions organizationId={organizationId} recordType="stakeholder_group" onImported={reload} />}
       </div>
 

@@ -5,11 +5,12 @@
  * history is the shared `RepresentationPanel` (read-only: an engagement is edited on its own page), newest first, each
  * row "date · channel · title" linking to the engagement. "Log contact" opens the compact `EngagementFormModal`,
  * records an engagement with this person (or Persona) attached, toasts, and refreshes the list. It renders nothing
- * outside a project: engagements are project-scoped.
+ * outside a project: engagements are project-scoped. "Log contact" is offered to a person who may create an engagement.
  */
 import { useState } from "react";
 
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { projectEngagementApi } from "./api";
 import { EngagementFormModal } from "./EngagementFormModal";
 import { RepresentationPanel } from "./RepresentationPanel";
@@ -37,6 +38,7 @@ export function EngagementTimelinePanel({
   const [logging, setLogging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const mayLog = useMayCreateRecord({ projectId }, "engagement");
 
   if (!projectId) return null;
 
@@ -69,9 +71,11 @@ export function EngagementTimelinePanel({
         }
         linkFor={(engagement) => `/projects/${projectId}/modules/stakeholders/engagements/${engagement.id}`}
       />
-      <div className="row">
-        <button className="btn" onClick={() => setLogging(true)}>Log contact</button>
-      </div>
+      {mayLog && (
+        <div className="row">
+          <button className="btn" onClick={() => setLogging(true)}>Log contact</button>
+        </div>
+      )}
       {logging && (
         <EngagementFormModal
           compact

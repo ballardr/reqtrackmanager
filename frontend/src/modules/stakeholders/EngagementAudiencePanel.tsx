@@ -29,6 +29,7 @@ export function EngagementAudiencePanel({
   projectId,
   engagementId,
   groups,
+  readOnly = false,
   onParticipantsChanged,
   onChanged,
 }: {
@@ -36,6 +37,8 @@ export function EngagementAudiencePanel({
   engagementId: string;
   /** Every group the project can see, flat. */
   groups: StakeholderGroup[];
+  /** Show the groups without the (+) or the "x". */
+  readOnly?: boolean;
   /** Called after members are copied in, so the participant list reloads. */
   onParticipantsChanged: () => void;
   /** Called after an audience is added or removed, so a page's Links panel can refresh. */
@@ -111,7 +114,7 @@ export function EngagementAudiencePanel({
     <RecordFieldGroup helpNotNeeded
       label="Audience groups"
       gap="0.35rem"
-      action={
+      action={!readOnly && (
         <Tooltip label="Add to Audience groups">
           <button
             type="button" className="btn btn-sm btn-icon" aria-label="Add to Audience groups"
@@ -120,7 +123,7 @@ export function EngagementAudiencePanel({
             <Plus aria-hidden="true" />
           </button>
         </Tooltip>
-      }
+      )}
     >
       {audiences.length === 0 ? (
         <span className="text-muted">Not aimed at a group.</span>
@@ -131,7 +134,7 @@ export function EngagementAudiencePanel({
             content: <span title={groupPath(groups, a.group_id)}><PeopleKindLabel kind="group" name={a.name} /></span>,
             removeLabel: `Remove audience ${a.name}`,
           }))}
-          onRemove={(id) => setRemoving(audiences.find((a) => a.link_id === id) ?? null)}
+          onRemove={readOnly ? undefined : (id) => setRemoving(audiences.find((a) => a.link_id === id) ?? null)}
           noun="groups"
           modalTitle="Audience groups"
         />

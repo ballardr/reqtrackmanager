@@ -9,8 +9,8 @@
  *
  * An engagement is project-scoped, edited in place, with no lifecycle or version history; the one irreversible action
  * is "Delete permanently", a tier-2 `ConfirmDialog` that requires typing the exact title and says what goes with it.
- * Mutating controls always render whatever the role; the backend enforces `engagement_owner` and a 403 surfaces as a
- * toast. The retain-until date only flags the engagement as due for review; nothing is deleted automatically.
+ * The page offers what the reader may do (`useRecordRights`): `edit` for the engagement and everything in it, `findings` for
+ * its research findings. The retain-until date only flags the engagement as due for review; nothing is deleted automatically.
  */
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -18,6 +18,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api/client";
 import type { OrgUser, Project } from "../../api/types";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { useUiPreference } from "../../hooks/useUiPreference";
 import { RecordActivity } from "../../components/RecordActivity";
 import { RecordTags } from "../../components/RecordTags";
@@ -166,10 +167,13 @@ export function EngagementDetailPage() {
     }
   }
 
+  const rights = useRecordRights({ projectId }, "engagement", engagement?.id, engagement?.updated_at);
+  const canEdit = rights.may("edit");
+
   const eraseAction = useConfirmedAction({
     label: "Delete permanently",
     danger: true,
-    hidden: !engagement,
+    hidden: !engagement || !canEdit,
     title: `Permanently delete ${engagement?.title ?? "this Engagement"}?`,
     message:
       "This cannot be undone. It deletes this engagement's record and notes, its participants and covered " +
@@ -205,7 +209,7 @@ export function EngagementDetailPage() {
           </>
         }
         subtitle={engagement.engagement_date}
-        onEdit={() => setEditRequested(true)}
+        onEdit={canEdit ? () => setEditRequested(true) : undefined}
         actions={[
           {
             key: "toggle-codes", label: showCodes ? "Hide codes" : "Show codes",
@@ -226,6 +230,7 @@ export function EngagementDetailPage() {
             <PrincipalListField
               label="Facilitators" ariaLabel="Engagement facilitator" values={engagement.facilitators} orgUsers={orgUsers}
               organizationId={organizationId} projectId={projectId} emptyText="Nobody is recorded as running it."
+              readOnly={!canEdit}
               onChange={(facilitators) => save({ facilitators }, "Facilitators updated.", "Could not update this Engagement's facilitators.")}
             />
 
@@ -243,7 +248,7 @@ export function EngagementDetailPage() {
             <EngagementParticipantsPanel
               projectId={projectId} engagementId={engagement.id} stakeholderOptions={stakeholderOptions}
               researchExtras={researchExtras === true} showCodes={showCodes}
-              reloadKey={participantsKey} onChanged={linksChanged}
+              reloadKey={participantsKey} readOnly={!canEdit} onChanged={linksChanged}
             />
 
             <RepresentationPanel
@@ -262,27 +267,28 @@ export function EngagementDetailPage() {
                 }))
               }
               linkFor={(persona) => personaPath(persona.id)}
-              edit={{
+              edit={canEdit ? {
                 options: personaOptions,
                 pickerLabel: "Persona covered",
                 onAdd: async (personaId) => {
                   await projectEngagementApi.addPersona(projectId, engagement.id, personaId);
                 },
                 onRemove: (persona) => projectEngagementApi.removePersona(projectId, engagement.id, persona.id),
-              }}
+              } : undefined}
             />
 
             <EngagementAudiencePanel
               projectId={projectId}
               engagementId={engagement.id}
               groups={groups}
+              readOnly={!canEdit}
               onParticipantsChanged={() => setParticipantsKey((k) => k + 1)}
               onChanged={linksChanged}
             />
 
           </FormGrid>
 
-          {researchExtras && <ResearchPromptsPanel projectId={projectId} engagementId={engagement.id} />}
+          {researchExtras && <ResearchPromptsPanel projectId={projectId} engagementId={engagement.id} readOnly={!canEdit} />}
 
           <EngagementOutcomesPanel
             projectId={projectId}
@@ -291,11 +297,12 @@ export function EngagementDetailPage() {
             api={projectEngagementApi.outcomes}
             loadCreatableTypes={() => projectEngagementApi.listOutcomeTargetTypes(projectId)}
             loadTargets={(targetType: OutcomeTargetType) => projectEngagementApi.listOutcomeTargets(projectId, targetType)}
+            readOnly={!canEdit}
             onChanged={linksChanged}
           />
         </DetailCard>
 
-        {researchExtras && <ResearchFindingsPanel projectId={projectId} engagementId={engagement.id} onChanged={linksChanged} />}
+        {researchExtras && <ResearchFindingsPanel projectId={projectId} engagementId={engagement.id} readOnly={!rights.may("findings")} onChanged={linksChanged} />}
 
         <RecordDiscussion
           api={projectEngagementApi}
@@ -303,7 +310,7 @@ export function EngagementDetailPage() {
           recordId={engagement.id}
           noun="Engagement"
           currentUserId={user?.id}
-          attachmentsReadOnly={false}
+          attachmentsReadOnly={!canEdit}
         />
 
       {editing && (

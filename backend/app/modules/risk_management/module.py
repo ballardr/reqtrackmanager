@@ -53,6 +53,7 @@ from app.modules.risk_management.report_fields import REPORT_FIELDS
 from app.modules.risk_management.report_starters import REPORT_STARTER_SECTIONS
 from app.modules.risk_management.reports import REPORT_DEFINITIONS
 from app.modules.risk_management.reviews import RISK_REVIEW_ADAPTER
+from app.modules.risk_management.rights import RECORD_RIGHTS
 from app.modules.risk_management.scaling_probes import SCALING_PROBES
 from app.modules.risk_management.scoring import RISK_SCORING_SCHEME
 from app.modules.risk_management.search import SEARCH_PROVIDERS
@@ -196,6 +197,7 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    record_rights=RECORD_RIGHTS,
     approved_change={RISK_ARTEFACT_TYPE: "reassessment"},
     seed_hooks=(
         SeedHook("demo", "records", "app.modules.risk_management.seed_demo:seed_records", 60),

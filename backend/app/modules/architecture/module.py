@@ -86,6 +86,7 @@ from app.modules.architecture.record_tables import NOT_IMPORTABLE, RECORD_TABLES
 from app.modules.architecture.report_fields import REPORT_FIELDS
 from app.modules.architecture.report_starters import REPORT_STARTER_SECTIONS
 from app.modules.architecture.reports import REPORT_DEFINITIONS
+from app.modules.architecture.rights import RECORD_RIGHTS
 from app.modules.architecture.scaling_probes import SCALING_PROBES
 from app.modules.architecture.search import SEARCH_PROVIDERS
 from app.modules.architecture.service import (
@@ -228,6 +229,10 @@ MODULE_DEFINITION = ModuleDefinition(
     # The name other modules' link types reserved for an element; a link type, rule or file may still carry it.
     retired_artefact_types={"system_element": RetiredArtefactType(into=ELEMENT_ARTEFACT_TYPE)},
     lifecycles=LIFECYCLES,
+    record_rights=RECORD_RIGHTS,
+    no_record_rights={
+        "architecture_state": "A state is drawn inside its state machine diagram, whose rights apply.",
+    },
     lifecycle_parts=LIFECYCLE_PARTS,
     approved_change={
         "architecture_element": "in_place", "architecture_connection": "in_place", "architecture_diagram": "in_place",

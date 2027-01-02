@@ -25,6 +25,8 @@ import type {
   DiagramTextFormat,
   DiagramTextPreview,
 } from "./types";
+import { BASELINE_TYPE_LABEL } from "./types";
+import { answerRecordAccess } from "../../testing/recordAccessFixtures";
 
 export const PROJECT_ID = "project-1";
 export const ORG_ID = "org-1";
@@ -412,6 +414,10 @@ export interface ArchitectureReads {
   folders?: ArchitectureFolder[];
   /** Whether the viewer may manage the project's types (shows the Add menu's setup entry). */
   canManageTypes?: boolean;
+  /** Whether the reader may import an architecture file (default true). */
+  canImport?: boolean;
+  /** The record types the reader may take a manual baseline of (default every one). */
+  baselineTypes?: string[];
   /** `{element id: places}`; when given, the project has the shared component tree and the elements' places are readable and editable. */
   placements?: Record<string, Placement[]>;
   /** The record comments the generic API answers with (a diagram's, element's or connection's); empty by default. */
@@ -473,10 +479,14 @@ export function mockArchitectureReads(reads: ArchitectureReads = {}) {
   const elements = reads.elements ?? [buildElement()];
   spyOn(api, "getForBlob").mockResolvedValue(SYMBOL_SVG);
   return spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     const base = path.split("?")[0];
     if (/\/modules\/architecture\/(domains|element-types|connection-types|symbols)\/hidden$/.test(base)) return reads.hiddenDefinitions ?? [];
     if (base.endsWith("/lifecycle-parts")) return { action: "approve", parts: reads.lifecycleParts ?? [] };
-    if (base.endsWith("/modules/architecture/capabilities")) return { manage_types: reads.canManageTypes ?? false };
+    if (base.endsWith("/modules/architecture/capabilities")) {
+      return { manage_types: reads.canManageTypes ?? false, import_file: reads.canImport ?? true, baseline_types: reads.baselineTypes ?? Object.keys(BASELINE_TYPE_LABEL) };
+    }
     if (base.endsWith("/enabled-modules")) {
       return [{ module_key: "architecture", name: "System Architecture", frontend_manifest: null, disabled_sub_components: reads.disabledSubComponents ?? [] }];
     }

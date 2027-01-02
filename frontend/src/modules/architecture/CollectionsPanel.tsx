@@ -22,6 +22,7 @@ import { Modal } from "../../components/Modal";
 import { PrincipalPicker } from "../../components/PrincipalPicker";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import { orgCollectionApi, projectCollectionApi } from "./api";
 import { ARCHITECTURE_HELP } from "./help";
@@ -54,12 +55,13 @@ function CollectionFormModal({
   );
 }
 
-/** One collection: members, grants and the controls to change them. */
+/** One collection: members and grants, with the controls to change them for a person who may (`mayManage`). */
 function CollectionCard({
-  collection, scope, elements, orgUsers, organizationId, projects, onChanged, onEdit, onDelete,
+  collection, scope, mayManage, elements, orgUsers, organizationId, projects, onChanged, onEdit, onDelete,
 }: {
   collection: ArchitectureCollection;
   scope: TypesScope;
+  mayManage: boolean;
   elements: ArchitectureElement[];
   orgUsers: OrgUser[];
   organizationId: string;
@@ -105,10 +107,10 @@ function CollectionCard({
     <section className="card stack" aria-label={collection.name}>
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
         <h2 className="detail-card__title">{collection.name}</h2>
-        <ActionMenu
+        {mayManage && <ActionMenu
           triggerLabel={`Actions for ${collection.name}`}
           items={[{ key: "edit", label: "Edit", onSelect: onEdit }, { key: "delete", label: "Delete", danger: true, onSelect: onDelete }]}
-        />
+        />}
       </div>
       {collection.description && <MarkdownView text={collection.description} />}
 
@@ -119,19 +121,19 @@ function CollectionCard({
             {members.map((m) => (
               <li key={m.element_id} className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
                 <span>{formatCode.code(m.unique_code)} {m.name}</span>
-                <button className="btn btn-sm" aria-label={`Remove ${m.name} from ${collection.name}`}
+                {mayManage && <button className="btn btn-sm" aria-label={`Remove ${m.name} from ${collection.name}`}
                   onClick={() => void run(() => calls.removeMember(collection.id, m.element_id), "Element removed from the collection.")}>
                   Remove
-                </button>
+                </button>}
               </li>
             ))}
           </ul>
         )}
-        <InlineSelect
+        {mayManage && <InlineSelect
           ariaLabel={`Add an element to ${collection.name}`} value="" placeholder="Add an element…" autoWidth
           options={addable.map((e) => ({ value: e.id, label: `${formatCode.code(e.unique_code)} ${e.name}` }))}
           onChange={(next) => next && void run(() => calls.addMembers(collection.id, [next]), "Element added to the collection.")}
-        />
+        />}
       </div>
 
       <div className="stack" style={{ gap: "var(--space-1)" }}>
@@ -143,16 +145,16 @@ function CollectionCard({
               return (
                 <li key={g.id} className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
                   <span>{name}{g.include_descendants ? " and nested projects" : ""}</span>
-                  <button className="btn btn-sm" aria-label={`Stop sharing ${collection.name} with ${name}`}
+                  {mayManage && <button className="btn btn-sm" aria-label={`Stop sharing ${collection.name} with ${name}`}
                     onClick={() => void run(() => calls.removeGrant(collection.id, g.id), "Sharing removed.")}>
                     Remove
-                  </button>
+                  </button>}
                 </li>
               );
             })}
           </ul>
         )}
-        <div className="row" style={{ gap: "var(--space-3)", alignItems: "flex-end", flexWrap: "wrap" }}>
+        {mayManage && <div className="row" style={{ gap: "var(--space-3)", alignItems: "flex-end", flexWrap: "wrap" }}>
           <LabeledSelect
             helpNotNeeded label="Share with" value={target} placeholder={null} autoWidth
             options={[{ value: "project", label: "A project" }, { value: "group", label: "A group" }]}
@@ -190,7 +192,7 @@ function CollectionCard({
           >
             Share
           </button>
-        </div>
+        </div>}
       </div>
     </section>
   );
@@ -215,6 +217,8 @@ export function CollectionsPanel({
   const [refresh, setRefresh] = useState(0);
   const reload = useCallback(() => setRefresh((n) => n + 1), []);
   const scopeId = scope.kind === "project" ? scope.projectId : scope.organizationId;
+  // Every collection route asks for the permission that creating an element of the same owner needs.
+  const mayManage = useMayCreateRecord(scope.kind === "project" ? { projectId: scopeId } : { organizationId: scopeId }, "architecture_element");
   const calls = useMemo(
     () => (scope.kind === "project" ? projectCollectionApi(scopeId) : orgCollectionApi(scopeId)),
     [scope.kind, scopeId],
@@ -250,13 +254,15 @@ export function CollectionsPanel({
 
   return (
     <div className="stack">
-      <div className="row">
-        <button className="btn btn-primary" onClick={() => { setFormError(null); setEditing("new"); }}>New collection</button>
-      </div>
-      {collections.length === 0 && <p className="text-muted">No collections yet. Create one to share elements.</p>}
+      {mayManage && (
+        <div className="row">
+          <button className="btn btn-primary" onClick={() => { setFormError(null); setEditing("new"); }}>New collection</button>
+        </div>
+      )}
+      {collections.length === 0 && <p className="text-muted">{mayManage ? "No collections yet. Create one to share elements." : "No collections yet."}</p>}
       {collections.map((c) => (
         <CollectionCard
-          key={c.id} collection={c} scope={scope} elements={elements} orgUsers={orgUsers} organizationId={organizationId}
+          key={c.id} collection={c} scope={scope} mayManage={mayManage} elements={elements} orgUsers={orgUsers} organizationId={organizationId}
           projects={projects} onChanged={reload} onEdit={() => { setFormError(null); setEditing(c); }} onDelete={() => setDeleting(c)}
         />
       ))}

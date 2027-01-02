@@ -4182,6 +4182,9 @@ class ModuleDefinition:
             another's, without stopping the approval (`get_approval_advisory_providers`, `services.approval_advisories`).
         record_rights: `{artefact type: RecordRightsProvider}`: what a person may do to one record of the type, asked by its
             page (`get_record_rights_provider`, `services.record_rights`).
+        no_record_rights: `{artefact type: reason}` for a type that states no rights: it has no record page of its own, or its
+            page reads what the person may do from the record's own response (`get_no_record_rights_types`). A test fails
+            for a registered type with neither rights nor a reason.
         rule_condition_fields: `RuleConditionField`s: record properties a traceability rule's "applies when" condition may
             test (`get_rule_condition_fields`); a module adds its own (a status, a classification) with no edit to the
             rule code.
@@ -4341,6 +4344,7 @@ class ModuleDefinition:
     record_expectation_providers: tuple[RecordExpectationProvider, ...] = field(default=())
     approval_advisories: tuple[ApprovalAdvisoryProvider, ...] = field(default=())
     record_rights: Mapping[str, RecordRightsProvider] = field(default_factory=dict, compare=False)
+    no_record_rights: Mapping[str, str] = field(default_factory=dict, compare=False)
     rule_condition_fields: tuple[RuleConditionField, ...] = field(default=())
     rule_target_conditions: tuple[RuleTargetCondition, ...] = field(default=())
     shell_reads: tuple[PageRead, ...] = field(default=())
@@ -7315,10 +7319,24 @@ def get_approval_advisory_providers() -> list[tuple[str, ApprovalAdvisoryProvide
 
 
 def get_record_rights_provider(artefact_type: str) -> RecordRightsProvider | None:
-    """The type's `record_rights` provider, or `None` for a type whose module registers none."""
+    """The type's `record_rights` provider, core's or its module's, or `None` for a type that states no rights."""
+    from app.services.record_rights_core import CORE_RECORD_RIGHTS
+
+    if artefact_type in CORE_RECORD_RIGHTS:
+        return CORE_RECORD_RIGHTS[artefact_type]
     return next(
         (d.record_rights[artefact_type] for d in get_module_registry().values() if artefact_type in d.record_rights), None,
     )
+
+
+def get_no_record_rights_types() -> dict[str, str]:
+    """`{artefact type: reason}` for every type a module or core declared states no rights."""
+    from app.services.record_rights_core import CORE_NO_RECORD_RIGHTS
+
+    reasons: dict[str, str] = dict(CORE_NO_RECORD_RIGHTS)
+    for definition in get_module_registry().values():
+        reasons.update(definition.no_record_rights)
+    return reasons
 
 
 def get_rule_condition_fields() -> dict[str, tuple[str, RuleConditionField]]:

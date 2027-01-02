@@ -6,6 +6,7 @@ import { buildEndState, buildFileAsset, buildUser, withAuth, withRouter, withToa
 import { buildPersona } from "./fixtures";
 import { PersonaDetailPage } from "./PersonaDetailPage";
 import type { Persona, PersonaComment } from "./types";
+import { answerRecordAccess } from "../../testing/recordAccessFixtures";
 
 /**
  * The organisation route of the Persona page (`/orgs/:organizationId/...`): every read and write the page makes goes to
@@ -29,6 +30,8 @@ function comment(overrides: Partial<PersonaComment> = {}): PersonaComment {
 
 function mockReads(current: Persona, comments: PersonaComment[] = [], versions: unknown[] = []) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path === `/api/v1/orgs/${ORG_ID}/users`) return [];
     if (path === `${ORG_BASE}/persona-types`) return [{ id: "type-primary", name: "Primary", display_order: 0, is_active: true }];
     if (path === `${RECORD}/stakeholders`) return [];

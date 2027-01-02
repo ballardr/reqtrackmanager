@@ -7,6 +7,7 @@ import { expectTextRows } from "../../testing/menuRows";
 import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { buildElement, buildFolder, mockArchitectureReads, ORG_ID } from "./architectureFixtures";
 import { OrgElementsPanel } from "./OrgElementsPanel";
+import { asReader } from "../../testing/recordAccessFixtures";
 
 const ORG_ELEMENT = buildElement({ id: "oel-1", project_id: null, organization_id: ORG_ID, unique_code: "ELM-001", name: "Identity service", ports: [], status: "under_review" });
 
@@ -130,5 +131,18 @@ export const ColumnChooserHidesAndRestoresAColumn: Story = {
     await expect(within(table).queryByRole("columnheader", { name: "Owner" })).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(within(table).getByRole("columnheader", { name: "Owner" })).toBeInTheDocument();
+  },
+};
+
+/** A person who may not change the organisation's elements reads them: no New element, no row actions and no selection. */
+export const AReaderSeesTheListOnly: Story = {
+  beforeEach: () => asReader(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = within(await canvas.findByRole("table", { name: "Organisation elements" }));
+    await expect(table.getByText("Identity service")).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "New element" })).toBeNull();
+    await expect(table.queryByRole("button", { name: "Actions for Identity service" })).toBeNull();
+    await expect(table.queryByRole("checkbox")).toBeNull();
   },
 };

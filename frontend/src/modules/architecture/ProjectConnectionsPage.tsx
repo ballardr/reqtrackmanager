@@ -27,6 +27,7 @@ import { toErrorMessage } from "../../context/ToastContext";
 import { useStrings } from "../../context/TerminologyContext";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
@@ -76,7 +77,8 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
   const projectScope = useProjectScope(projectId);
 
   const [refreshKey, setRefreshKey] = useState(0);
-  const folders = useFolderListControls({ projectId }, "connection", "connections", () => setRefreshKey((k) => k + 1));
+  const mayCreate = useMayCreateRecord({ projectId }, "architecture_connection");
+  const folders = useFolderListControls({ projectId }, "connection", "connections", () => setRefreshKey((k) => k + 1), mayCreate);
   const [connections, setConnections] = useState<ArchitectureConnection[] | null>(null);
   const [elements, setElements] = useState<ArchitectureElement[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -170,7 +172,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         records={{ projectId, recordType: "architecture_connection", filters: filterParams().toString(), onImported: () => setRefreshKey((k) => k + 1) }}
         menuItems={folders.menuItems} columnChooser={shown.chooser}
-        actions={<button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>New connection</button>}
+        actions={mayCreate && <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>New connection</button>}
         filter={
           <FilterPanel
             sectionKey="architecture.connections" total={filtered.length}
@@ -200,10 +202,10 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
         {folders.bar}
         <DirectoryTable
           ariaLabel="Connections" columns={shown.columns} rows={sorted} rowKey={(c) => c.id}
-          selection={{
+          selection={mayCreate ? {
             selected: folders.selected, onChange: folders.setSelected, label: (c) => `Select ${c.unique_code}`,
             selectable: (c) => c.project_id === projectId, notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all connections",
-          }}
+          } : undefined}
           sort={listSort.sort} onSort={listSort.onHeaderSort}
           placements={{ projectId, artefactType: "architecture_connection", rowId: (c) => c.id }}
           rowHref={(c) => `/projects/${rowProjectId(c, projectId)}/modules/architecture/connections/${c.id}`}

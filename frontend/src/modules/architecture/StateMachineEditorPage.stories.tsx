@@ -22,6 +22,8 @@ import { isApplePlatform } from "../../utils/platform";
 import { removeEditorDraft, writeEditorDraft } from "../../utils/editorDrafts";
 import { stateMachineDraftKey } from "./useStateMachineEditor";
 import { layoutFromModel } from "./stateMachineModel";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/architecture`;
 const MACHINE = `${BASE}/state-machine-diagrams/smd-1`;
@@ -1703,5 +1705,24 @@ export const TheSaveKeyStoresTheDrawing: Story = {
     await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
     await userEvent.keyboard(SAVE_KEYS);
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${MACHINE}/layout`, expect.objectContaining({ version: 5 })));
+  },
+};
+
+/** A person who may not edit the diagram reads it: no editing tool, no stored setting and no change in the Selection card. */
+export const AReaderSeesADrawingWithNoEditingTools: Story = {
+  beforeEach: () => { mockArchitectureReads({ elements: [buildElement()] }); asReader(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expectReaderPage(canvasElement, {
+      heading: /./, noun: "State machine diagram",
+      absent: ["Undo", "Redo", "Save diagram", "Add to diagram", "Arrange automatically", /^Note mode/],
+    });
+    await select(canvas, "Idle");
+    await expect(canvas.queryByRole("button", { name: /^Delete/ })).toBeNull();
+    await expect(canvas.queryByLabelText("Add transition to")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: /^Diagram settings/ }));
+    const body = within(document.body);
+    await expect(await body.findByRole("switch", { name: /Snap to grid/ })).toBeInTheDocument();
+    await expect(body.queryByRole("switch", { name: /Line hops/ })).toBeNull();
   },
 };

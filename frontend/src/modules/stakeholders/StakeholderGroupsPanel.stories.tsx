@@ -9,6 +9,8 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { buildStakeholderGroup } from "./fixtures";
 import { StakeholderGroupsPanel } from "./StakeholderGroupsPanel";
 import type { GroupTextProposal, StakeholderGroup, StakeholderGroupMember } from "./types";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const ORG_BASE = "/api/v1/orgs/org-1/modules/stakeholders";
 const PROJECT_BASE = "/api/v1/projects/project-1/modules/stakeholders";
@@ -29,6 +31,8 @@ const PROPOSALS: GroupTextProposal[] = [{ name: "Acme", stakeholder_count: 2, ex
 /** Mocks the reads; `groups` is what the list returns. */
 function mockReads(base: string, groups: StakeholderGroup[]) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path === `${base}/stakeholder-groups`) return groups;
     if (path === `${base}/stakeholder-groups/text-proposals`) return PROPOSALS;
     if (path.startsWith(`${base}/stakeholder-groups/`) && path.includes("/members")) return MEMBERS;
@@ -339,5 +343,16 @@ export const SearchKeepsTheParentsOfAMatch: Story = {
     await expect(await canvas.findByText("Operations")).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Acme" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Expand Client" }));
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockReads(ORG_BASE, GROUPS);
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, GROUPS[0].name, /^New group|^Create from|^Actions for/);
   },
 };

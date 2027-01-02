@@ -22,6 +22,7 @@ import { ARCHITECTURE_HELP } from "./help";
 /**
  * @param connectionDetail Whether the diagram draws connection detail.
  * @param disabled True when the settings cannot be changed (read-only diagram, or a save in progress).
+ * @param mayEdit False hides the settings stored with the diagram, for a reader who may not change it; their own stay.
  * @param unavailableReason Why the stored settings cannot be changed (a read-only diagram), or `null`.
  * @param onConnectionDetailChange Called with the new connection-detail setting.
  * @param lineHops Whether the diagram draws a small arc where a line crosses another.
@@ -42,10 +43,11 @@ import { ARCHITECTURE_HELP } from "./help";
  * @param onAttachPointsAlwaysChange Called with the new setting.
  */
 export function DiagramSettingsButton({
-  connectionDetail, disabled, unavailableReason, onConnectionDetailChange, lineHops, onLineHopsChange, showConnectionNames, onShowConnectionNamesChange, lineShape, onLineShapeChange, showNotes, onShowNotesChange, showComments, onShowCommentsChange,
+  connectionDetail, mayEdit = true, disabled, unavailableReason, onConnectionDetailChange, lineHops, onLineHopsChange, showConnectionNames, onShowConnectionNamesChange, lineShape, onLineShapeChange, showNotes, onShowNotesChange, showComments, onShowCommentsChange,
   showResolved, onShowResolvedChange, snapToGrid, onSnapToGridChange, attachPointsAlways, onAttachPointsAlwaysChange,
 }: {
   connectionDetail: boolean;
+  mayEdit?: boolean;
   disabled: boolean;
   unavailableReason?: string | null;
   onConnectionDetailChange: (next: boolean) => void;
@@ -73,6 +75,7 @@ export function DiagramSettingsButton({
       title="Diagram settings" marked={connectionDetail || lineHops || showConnectionNames || lineShape !== "straight" || !showNotes || !showComments || snapToGrid || attachPointsAlways}
     >
       <div className="stack" style={{ gap: "var(--space-2)" }}>
+        {mayEdit && <>
         <span className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
           <ToggleSwitch checked={connectionDetail} disabled={disabled} unavailableReason={unavailableReason} label="Connection detail" onChange={onConnectionDetailChange} />
           <FieldCaption label="Connection detail" help={ARCHITECTURE_HELP.diagramConnectionDetail} />
@@ -83,6 +86,7 @@ export function DiagramSettingsButton({
         </span>
         <LineHopsSetting checked={lineHops} disabled={disabled} unavailableReason={unavailableReason} onChange={onLineHopsChange} />
         <LineShapeSelect value={lineShape} disabled={disabled} onChange={(next) => { if (next) onLineShapeChange(next); }} />
+        </>}
         <span className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
           <ToggleSwitch checked={showNotes} label="Show notes" onChange={onShowNotesChange} />
           <FieldCaption label="Show notes" help={ARCHITECTURE_HELP.diagramShowNotes} />

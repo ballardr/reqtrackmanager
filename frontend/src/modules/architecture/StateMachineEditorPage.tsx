@@ -26,6 +26,10 @@
  * - The validation issues are the server's (`state_machine_checks`); the page only displays them (the toolbar's
  *   Validation list and the Selection card's one-line note) and tints the states they name.
  * - Comments are anchored to a state or a transition by its id and stored at once, never making the drawing look unsaved.
+ *
+ * The page offers what the reader may do (`useRecordRights`, right `edit`): without it the drawing is read-only and the
+ * editing tools are absent, while Export, comments, the preview and the reader's own display settings stay. An ended
+ * diagram keeps its tools, unavailable.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -78,6 +82,8 @@ import { centreOf, type ArrangeDirection } from "./diagramArrange";
 import { DiagramExportMenu } from "./DiagramExportMenu";
 import { useDiagramExport } from "./useDiagramExport";
 import { useDrawingSaving } from "./useDrawingSaving";
+import { useRecordCode } from "../../hooks/useRecordCode";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { useSaveShortcut } from "../../hooks/useSaveShortcut";
 import { ARCHITECTURE_HELP } from "./help";
 import {
@@ -133,6 +139,7 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
   const api = useMemo(() => projectStateMachineApi(projectId), [projectId]);
   const stateApi = useMemo(() => projectStateApi(projectId), [projectId]);
   const stateLabels = useStateLabel();
+  const formatCode = useRecordCode();
 
   const [tabChoice, setTabChoice] = useUrlChoice("tab", ["outline", "text", "configuration"] as const);
   const tab: EditorTab = tabChoice || "drawing";
@@ -224,7 +231,9 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
   useEscapeToLeaveMode(placingNote || commentLayer.commentMode, () => { setNoteMode(false); commentLayer.setCommentMode(false); });
 
   const diagram = model?.diagram ?? null;
-  const remove = useConfirmedAction(diagram ? {
+  const rights = useRecordRights({ projectId }, "architecture_state_machine_diagram", diagramId, undefined);
+  const mayEdit = rights.may("edit");
+  const remove = useConfirmedAction(diagram && mayEdit ? {
     label: "Delete permanently", danger: true, title: "Delete this state machine diagram permanently?",
     message: "The diagram, its states and transitions, and the links that name its states are deleted. The element it describes is not changed. This cannot be undone.",
     confirmLabel: "Delete", requireTypedText: diagram.unique_code,
@@ -252,9 +261,10 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
 
   if (!projectId || !diagramId) return null;
   if (editor.loadError) return <p className="text-muted">{editor.loadError}</p>;
-  if (model === null || diagram === null) return <Spinner />;
+  // A drawing opened before the rights are known would ignore the first drag.
+  if (model === null || diagram === null || !rights.known) return <Spinner />;
 
-  const editable = !diagram.is_ended;
+  const editable = !diagram.is_ended && mayEdit;
 
   /**
    * Adds a state of `kind` to the diagram at once, with a default name that is not in use: at `at` (the centre of a drop; a
@@ -482,7 +492,7 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
     if (await editor.setStatus(status)) showToast(`State machine diagram moved to ${ARCHITECTURE_STATUS_LABEL[status]}.`);
   }
 
-  const { lifecycle, menuRows } = architectureLifecycle(diagram.status, diagram.allowed_status_moves, moveTo);
+  const { lifecycle, menuRows } = architectureLifecycle(diagram.status, diagram.allowed_status_moves, moveTo, rights);
 
   /** Arranges the states automatically as one undo step and brings the arranged drawing into view. */
   function arrangeDiagram(direction: ArrangeDirection) {
@@ -496,6 +506,7 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
   const toolbar = (
     <div className="row" style={{ alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
       <div className="row" role="toolbar" aria-label="State machine diagram editing" style={{ alignItems: "center", gap: "var(--space-2)" }}>
+        {mayEdit && <>
         <EditHistoryButtons editable={editable} canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
         <button
           type="button" className="btn btn-primary btn-sm" disabled={!editable || !dirty || editor.saving || editor.conflict}
@@ -508,8 +519,9 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
           onAddNote={() => addNoteAt(nextFreeSpot(layout, { width: NOTE_WIDTH, height: NOTE_HEIGHT }))}
         />
         <AutoArrangeMenu disabled={!editable || editor.saving || !model} routesSet={stateRoutesSet(layout)} onArrange={arrangeDiagram} />
+        </>}
         <DiagramExportMenu disabled={exporting} onExport={(kind) => void exportDiagram(kind)} />
-        {tab === "drawing" && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
+        {tab === "drawing" && mayEdit && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
         {tab === "drawing" && <CommentModeToggle on={commentLayer.commentMode} onChange={chooseCommentMode} />}
         {model && (
           <ValidationButton
@@ -522,15 +534,15 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
           />
         )}
         <StateMachineSettingsButton
-          lineHops={diagram?.line_hops ?? false} disabled={!editable || editor.saving} unavailableReason={editable ? null : strings.graphCanvas.settingsReadOnly}
+          mayEdit={mayEdit} lineHops={diagram?.line_hops ?? false} disabled={!editable || editor.saving} unavailableReason={editable ? null : strings.graphCanvas.settingsReadOnly}
           onLineHopsChange={(next) => void editor.updateFields({ line_hops: next })}
           lineShape={diagram?.line_shape ?? "curved"} onLineShapeChange={(next) => void editor.updateFields({ line_shape: next })}
           snapToGrid={snap.on} onSnapToGridChange={snap.setOn} attachPointsAlways={attachPoints.always} onAttachPointsAlwaysChange={attachPoints.setAlways} />
       </div>
-      <AutoSaveStatus
+      {mayEdit && <AutoSaveStatus
         statusLabel="Save status" status={saving.status} problem={saving.problem}
         autosave={saving.autosave} onAutosave={saving.setAutosave} toggleLabel="Auto-save" help={ARCHITECTURE_HELP.autosave}
-      />
+      />}
     </div>
   );
 
@@ -567,7 +579,7 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
     </div>
   );
 
-  const elementLabel = [diagram.element_code, diagram.element_name].filter(Boolean).join(" ") || "an element you cannot read";
+  const elementLabel = [diagram.element_code && formatCode.code(diagram.element_code), diagram.element_name].filter(Boolean).join(" ") || "an element you cannot read";
 
   return (
     <DetailLayout
@@ -688,7 +700,7 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
       {tab === "text" && (
         <div className="stack" {...tabPanelProps("state-machine-editor", "text")}>
           <DiagramTextPanel
-            api={textApi} kind="state" editable={editable} draft={textTab.draft} onDraftChange={textTab.setDraft}
+            api={textApi} kind="state" editable={editable} mayEdit={mayEdit} draft={textTab.draft} onDraftChange={textTab.setDraft}
             onApplied={() => void editor.reload(true)}
           />
         </div>

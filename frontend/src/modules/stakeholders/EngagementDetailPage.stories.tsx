@@ -14,6 +14,8 @@ import type {
 } from "./types";
 import { chooseRecordAction } from "../../testing/recordActions";
 import { clickThatCloses } from "../../testing/clickThatCloses";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const ENGAGEMENT_ID = "engagement-1";
@@ -61,6 +63,8 @@ function mockDetailApis(
   { researchExtras = false, subcomponentsDelayMs = 0, stakeholders = [buildStakeholder(), buildStakeholder({ id: "stakeholder-2", name: "Sam Client" })] }: Mocks = {},
 ) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path === "/api/v1/orgs/org-1/groups") return ORG_GROUPS;
     if (path === `/api/v1/projects/${PROJECT_ID}/groups`) return PROJECT_GROUPS;
@@ -404,5 +408,29 @@ export const LinksPanelShowsLinks: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getAllByRole("link", { name: "Reports arrive late" }).length).toBeGreaterThan(0));
+  },
+};
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockDetailApis(buildEngagement(), { researchExtras: true });
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: "Quarterly review with the regulator", noun: "Engagement", menuRows: ["Show codes"], absent: [/^Add (?!link|comment)/, /^Remove (?!link)/] });
+  },
+};
+
+/** A person who may only record findings writes those, and changes nothing else of the Engagement. */
+export const AFindingsRecorderWritesFindingsOnly: Story = {
+  beforeEach: () => {
+    mockDetailApis(buildEngagement(), { researchExtras: true });
+    asReader({ rights: ["findings"] });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: /finding/i })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Edit" })).toBeNull();
   },
 };

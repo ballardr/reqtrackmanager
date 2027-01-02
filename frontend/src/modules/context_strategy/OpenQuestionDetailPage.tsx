@@ -10,13 +10,12 @@
  *    withdrawn or abandoned question is restarted from the same menu. `investigate` is a plain click and `resolve`
  *    uses a `ConfirmDialog` with an optional comment (confirmation tiers: `docs/ux-style-guide.md`).
  * 2. Two roles gate the lifecycle: `open_question_owner` gates `investigate`, abandon, edit and end-state changes,
- *    and a separate `open_question_resolver` gates `resolve` alone. Every action button renders whatever the
- *    caller's role (see `StrategyDetailPage.tsx`) and a 403 surfaces as a toast.
+ *    and a separate `open_question_resolver` gates `resolve` alone. The page offers what the reader may do
+ *    (`useRecordRights`: edit and resolve), with a padlock on a next step they may not make.
  *
  * Evidence upload is open to any project member and only removal is owner-gated:
  * `upload_project_open_question_file` requires `_require_open_question_view` (module enabled plus project membership),
- * not the manage role, and `is_locked` covers only the terminal states (`COMPLETED`, `WITHDRAWN`, `ABANDONED`), so
- * `FileAttachmentList`'s `disabled={openQuestion.is_locked}` is as open as the backend allows.
+ * not the manage role, and `is_locked` covers only the terminal states (`COMPLETED`, `WITHDRAWN`, `ABANDONED`).
  *
  * `owner` (a user, an organisation group or a project group) is assigned through `RecordPrincipalField`, not an
  * `OpenQuestionFormModal` field (see `types.ts` `OpenQuestionFieldValues`). The page loads the project's organisation
@@ -49,6 +48,7 @@ import type { OpenQuestion, OpenQuestionComment, OpenQuestionFieldValues } from 
 import { RecordHeader } from "../../components/RecordHeader";
 import { lifecycleSteps } from "../../components/lifecycleSteps";
 import { useProjectLifecycle } from "../../hooks/useProjectLifecycle";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { useSkipSteps } from "../../components/useSkipSteps";
 import { withLifecycleSkip } from "../../api/client";
 import type { LifecyclePromote } from "../../components/LifecycleTrack";
@@ -166,6 +166,7 @@ export function OpenQuestionDetailPage() {
     }
   }
 
+  const rights = useRecordRights({ projectId }, "open_question", openQuestion?.id, openQuestion?.updated_at);
   const skipSteps = useSkipSteps<OpenQuestion>({
     lifecycle, current: openQuestion?.status ?? "", labels: OPEN_QUESTION_STATUS_LABEL, noun: "Open Question",
     move: (target, reason) => {
@@ -174,6 +175,7 @@ export function OpenQuestionDetailPage() {
       return Promise.reject(new Error("This move is not available."));
     },
     onMoved: setOpenQuestion,
+    mayEnter: (state) => rights.may(state === "completed" ? "resolve" : "edit"),
   });
 
   if (!projectId || !openQuestionId) return null;
@@ -192,13 +194,15 @@ export function OpenQuestionDetailPage() {
   const next = lifecycle.nextOnPath(MAIN_PATH, openQuestion.status);
   let promote: LifecyclePromote | undefined;
   if (next === "investigating") {
-    promote = {
+    promote = rights.promote("edit", OPEN_QUESTION_STATUS_LABEL.investigating, {
       to: "investigating",
       onPromote: () => runTransition(() => projectOpenQuestionApi.investigate(projectId, openQuestion.id), "Open Question moved to Investigating."),
-    };
+    });
   } else if (next === "completed") {
-    promote = { to: "completed", onPromote: () => setOptionalAction("resolve") };
+    promote = rights.promote("resolve", OPEN_QUESTION_STATUS_LABEL.completed, { to: "completed", onPromote: () => setOptionalAction("resolve") });
   }
+
+  const canEdit = rights.may("edit") && !openQuestion.is_locked;
 
   // An abandoned question was dropped from Open or Investigating; it sits after Investigating when that step was reached.
   const offPath = openQuestion.status === "abandoned"
@@ -215,7 +219,7 @@ export function OpenQuestionDetailPage() {
   return (
     <DetailLayout
       record={projectId ? { projectId, artefactType: "open_question", artefactId: openQuestion.id } : undefined}
-      pictures={{ files, upload: openQuestion.is_locked ? undefined : uploadAttachment }}
+      pictures={{ files, upload: canEdit ? uploadAttachment : undefined }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="open_question" artefactId={openQuestion.id} refreshToken={recordActivityKey(openQuestion)} /> : undefined}
       aside={
         <ArtefactLinksPanel
@@ -245,14 +249,13 @@ export function OpenQuestionDetailPage() {
             {openQuestion.due_date ? ` · due ${openQuestion.due_date}` : ""}
           </>
         }
-        onEdit={openQuestion.is_locked ? undefined : () => setEditing(true)}
+        onEdit={canEdit ? () => setEditing(true) : undefined}
         endState={{
           artefactType: "open_question", recordId: openQuestion.id, projectId, onChanged: () => void reloadRecord(),
           stateLabels: OPEN_QUESTION_STATUS_LABEL, refreshKey: openQuestion.status,
         }}
         actions={[
           skipSteps.menuRow,
-
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
@@ -276,7 +279,7 @@ export function OpenQuestionDetailPage() {
 
           <RecordPrincipalField
             label="Owner" ariaLabel="Open Question owner" principal={openQuestion.owner} orgUsers={orgUsers}
-            organizationId={project?.organization_id} projectId={projectId} readOnly={false} onChange={assignOwner}
+            organizationId={project?.organization_id} projectId={projectId} readOnly={!canEdit} onChange={assignOwner}
           />
         </DetailCard>
 
@@ -287,10 +290,10 @@ export function OpenQuestionDetailPage() {
             disabled={openQuestion.is_locked}
             emptyHint={openQuestion.is_locked ? "This Open Question has reached a terminal outcome; new evidence can no longer be added." : undefined}
             onUpload={async (file) => { await uploadAttachment(file); }}
-            onRemove={async (fileId) => {
+            onRemove={canEdit ? async (fileId) => {
               await projectOpenQuestionApi.unlinkFile(projectId, openQuestion.id, fileId);
               setFiles((prev) => prev.filter((f) => f.id !== fileId));
-            }}
+            } : undefined}
           />
         </DetailCard>
 

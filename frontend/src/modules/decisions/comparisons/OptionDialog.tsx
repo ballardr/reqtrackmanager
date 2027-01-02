@@ -81,7 +81,7 @@ export function OptionDialog({ projectId, comparisonId, option, editable, filesS
     <div className="stack" style={{ gap: "var(--space-1)" }}>
       <FieldCaption label="Files" help={COMPARISONS_HELP.optionFiles} />
       <FileAttachmentList
-        files={files} disabled={!editable} emptyHint={editable || files.length > 0 ? undefined : "No files are attached."}
+        files={files} disabled={!editable}
         onUpload={async (file) => {
           const added = await uploadOptionFile(projectId, comparisonId, option.id, file);
           setFiles((now) => [...now, added]);

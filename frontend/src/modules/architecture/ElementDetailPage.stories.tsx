@@ -9,6 +9,8 @@ import { recordActionNames } from "../../testing/recordActions";
 import { buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { buildConnection, buildDiagram, buildDiagramView, buildElement, buildRecordDiagram, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { ElementDetailPage } from "./ElementDetailPage";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const PARENT = buildElement({ id: "el-0", unique_code: "ELM-000", name: "Platform", ports: [] });
 const ELEMENT = buildElement({ parent_id: "el-0", version: 3, display_note: "Public entry point." });
@@ -237,5 +239,16 @@ export const DescriptionIsFormattedAndTheDisplayNoteIsPlain: Story = {
     await expect(canvasElement.querySelector(".markdown-view strong")).toHaveTextContent("all");
     await expect(canvasElement.querySelectorAll(".markdown-view li")).toHaveLength(2);
     await expect(canvas.getByText("Use **as is**")).toBeInTheDocument();
+  },
+};
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ elements: [PARENT, ELEMENT, CHILD], element: { ...ELEMENT, status: "draft", allowed_status_moves: ["under_review"] }, connections: [buildConnection()] });
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: /Gateway/, noun: "Element", padlockTo: "Under review", absent: ["Add child", "New connection", "New state machine diagram", /^Remove/] });
   },
 };

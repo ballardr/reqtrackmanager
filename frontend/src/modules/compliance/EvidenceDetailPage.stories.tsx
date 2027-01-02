@@ -7,6 +7,8 @@ import { chooseRecordAction } from "../../testing/recordActions";
 import { buildFileAsset, buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { EvidenceDetailPage } from "./EvidenceDetailPage";
 import type { ComplianceEvidence, ComplianceEvidenceRevalidation } from "./types";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const PROJECT_ID = "proj-1";
 const EVIDENCE_ID = "ev-1";
@@ -31,6 +33,8 @@ const REVALIDATION: ComplianceEvidenceRevalidation = {
 /** Mocks the reads the page makes; `current` is returned for the evidence itself. */
 function mockApis(current: ComplianceEvidence, revalidations: ComplianceEvidenceRevalidation[] = []) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path === BASE) return current;
     if (path === `${BASE}/files`) return [buildFileAsset({ id: "f-1", filename: "certificate.pdf" })];
     if (path === `${BASE}/revalidations`) return revalidations;
@@ -116,3 +120,14 @@ export const EditSavesTheChangedFields: Story = {
 
 export const LightTheme: Story = { ...ShowsFieldsFilesLinksAndHistory };
 export const DarkTheme: Story = { ...ShowsFieldsFilesLinksAndHistory, globals: { theme: "dark" } };
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockApis(evidence());
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: "IPX6 Test Certificate", noun: "Evidence", absent: [/revalidat/i, /^Remove (?!link)/] });
+  },
+};

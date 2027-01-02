@@ -31,6 +31,7 @@ import { rowProjectId } from "../../api/projectScope";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useProjectEnabledModules } from "../../hooks/useProjectEnabledModules";
 import { useUrlText } from "../../hooks/useUrlFilter";
 import { showsEnded } from "../../utils/endedFilter";
@@ -99,6 +100,9 @@ export function PeoplePage() {
   const projectScope = useProjectScope(projectId);
   const tagFilterProp = { projectId: projectId ?? "", filter: tagFilter };
   const [creating, setCreating] = useState<Creating>(null);
+  const mayPersona = useMayCreateRecord({ projectId }, "persona");
+  const mayStakeholder = useMayCreateRecord({ projectId }, "stakeholder");
+  const mayGroup = useMayCreateRecord({ projectId }, "stakeholder_group");
   const [createError, setCreateError] = useState<string | null>(null);
   const scheme = useStakeholderScheme({ projectId: projectId ?? "" });
 
@@ -227,19 +231,19 @@ export function PeoplePage() {
 
   const cancelCreate = () => { setCreating(null); setCreateError(null); };
   const newItems = [
-    ...(enabled.includes("persona") ? [{ label: "Persona", onSelect: () => setCreating("persona") }] : []),
-    ...(enabled.includes("stakeholder")
+    ...(mayPersona && enabled.includes("persona") ? [{ label: "Persona", onSelect: () => setCreating("persona") }] : []),
+    ...(mayStakeholder && enabled.includes("stakeholder")
       ? [
           { label: "Stakeholder", onSelect: () => setCreating("stakeholder") },
           { label: "Stakeholder from organisation user", onSelect: () => setCreating("stakeholder_from_user") },
         ]
       : []),
-    ...(enabled.includes("group") ? [{ label: "Stakeholder Group", onSelect: () => setCreating("group") }] : []),
+    ...(mayGroup && enabled.includes("group") ? [{ label: "Stakeholder Group", onSelect: () => setCreating("group") }] : []),
   ];
 
   const hiddenControls = enabled.includes("persona") || enabled.includes("stakeholder");
 
-  const newMenu = <MenuButton label="New" primary items={newItems} menuLabel="New person or group" />;
+  const newMenu = newItems.length > 0 && <MenuButton label="New" primary items={newItems} menuLabel="New person or group" />;
   const tabsStrip = <PeopleTabs projectId={projectId} active="people" hasPeople hasNeeds={hasNeeds} />;
   const kindChips = enabled.length > 1 ? (
       <ToggleChips<PeopleKind>
@@ -279,7 +283,7 @@ export function PeoplePage() {
           onIncludeArchivedChange={setIncludeArchived}
           includeHidden={includeHidden}
           onIncludeHiddenChange={setIncludeHidden}
-          onShowHidden={(p) => showHidden(p, "persona")}
+          onShowHidden={mayPersona ? (p) => showHidden(p, "persona") : undefined}
           onOpen={(p) => openRow(personaRow(p))}
           tagFilter={tagFilterProp}
           projectScope={projectScope}
@@ -306,7 +310,7 @@ export function PeoplePage() {
           onIncludeArchivedChange={setIncludeArchived}
           includeHidden={includeHidden}
           onIncludeHiddenChange={setIncludeHidden}
-          onShowHidden={(s) => showHidden(s, "stakeholder")}
+          onShowHidden={mayStakeholder ? (s) => showHidden(s, "stakeholder") : undefined}
           onOpen={(s) => openRow(stakeholderRow(s))}
           tagFilter={tagFilterProp}
           projectScope={projectScope}

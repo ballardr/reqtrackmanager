@@ -10,6 +10,8 @@ import type { GuidingPrinciple } from "./types";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { clickThatCloses } from "../../testing/clickThatCloses";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const GUIDING_PRINCIPLE_ID = "gp-1";
@@ -47,6 +49,8 @@ const LINKED_DECISION = buildGraphNode({ type: "decision", id: "dec-1", type_lab
 
 function mockDetailApis(current: GuidingPrinciple, versions: unknown[] = []) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path.endsWith("/end-state")) {
       return buildEndState({
         state: current.status, kind: current.status === "withdrawn" ? "withdrawn" : "approved",
@@ -299,5 +303,16 @@ export const LinksPanelShowsLinks: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("link", { name: "DEC-001 Use Postgres" })).toBeInTheDocument());
     await expect(canvas.getByRole("button", { name: "Supersede another Guiding Principle" })).toBeInTheDocument();
+  },
+};
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockDetailApis(guidingPrinciple());
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: "Field data is captured once", noun: "Guiding Principle", padlockTo: "Active", absent: [/^Supersede/] });
   },
 };

@@ -2590,6 +2590,9 @@ const en = {
       "Choices the person makes when running the report. They narrow what the report shows; they do not limit what the person may read.",
     noVariables: "This layout has no variables.",
   },
+  fileAttachments: {
+    none: "No files are attached.",
+  },
   fileConfidential: {
     badge: "Confidential",
     mark: (name: string) => `Mark ${name} confidential`,
@@ -5987,6 +5990,7 @@ const en = {
       "Diagram default: the line follows the shape chosen for the diagram.\nStraight: segments through the line's vertices.\nCurved: leaves each box straight out and bends only as much as the boxes need; through its vertices when it has any.\nSpline: a curve through the line's vertices (straight when it has none).",
     lineShapeNames: { straight: "Straight", curved: "Curved", spline: "Spline" },
     lineShapeFollowing: (shape: string) => `Diagram default (${shape})`,
+    connectionNotPermitted: "You do not have permission to create connections in this project.",
     settingsReadOnly: "This diagram has ended, so its settings cannot be changed.",
     lineHopsLabel: "Line hops",
     lineHopsHelp:

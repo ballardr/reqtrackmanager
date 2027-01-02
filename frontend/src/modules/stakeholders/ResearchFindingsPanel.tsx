@@ -29,10 +29,12 @@ import { MarkdownView } from "../../components/MarkdownView";
 const HIDE_ENGAGEMENT = ["engagement"] as const;
 
 export function ResearchFindingsPanel({
-  projectId, engagementId, onChanged,
+  projectId, engagementId, readOnly = false, onChanged,
 }: {
   projectId: string;
   engagementId: string;
+  /** Show the findings without Add, Edit or Delete. */
+  readOnly?: boolean;
   /** Called after a finding is added, edited or deleted, so a page's Links panel can refresh. */
   onChanged?: () => void;
 }) {
@@ -98,11 +100,11 @@ export function ResearchFindingsPanel({
     <div className="stack" style={{ gap: "var(--space-3)" }}>
       <span className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
         <span className="text-muted" style={{ fontSize: "0.8rem", fontWeight: 600 }}>Findings</span>
-        <Tooltip label="Add finding">
+        {!readOnly && <Tooltip label="Add finding">
           <button type="button" className="btn btn-sm btn-icon" aria-label="Add finding" aria-haspopup="dialog" onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" />
           </button>
-        </Tooltip>
+        </Tooltip>}
       </span>
       {findings.length === 0 && <span className="text-muted">No findings recorded for this engagement.</span>}
       {findings.map((f) => (
@@ -112,10 +114,10 @@ export function ResearchFindingsPanel({
               <span className="text-muted" style={{ fontSize: "0.85rem" }}><RecordCode code={f.unique_code} /></span>
               <strong>{f.title}</strong>
             </span>
-            <span className="row" style={{ gap: "var(--space-2)" }}>
+            {!readOnly && <span className="row" style={{ gap: "var(--space-2)" }}>
               <button className="btn btn-sm btn-icon" aria-label={`Edit ${f.title}`} title={`Edit ${f.title}`} onClick={() => { setFormError(null); setEditing(f); }}><Pencil /></button>
               <button className="btn btn-sm btn-icon" aria-label={`Delete ${f.title}`} title={`Delete ${f.title}`} onClick={() => setDeleting(f)}><Trash2 /></button>
-            </span>
+            </span>}
           </div>
           {f.description && <MarkdownView text={f.description} />}
           <ArtefactLinksPanel projectId={projectId} artefactType="research_finding" artefactId={f.id} compact hideLinkedTypes={HIDE_ENGAGEMENT} />

@@ -39,7 +39,7 @@ function Harness({ folders = FOLDERS, calls = makeCalls(), onChanged = fn() }: {
       <ActionMenu triggerLabel="List actions" items={actions.menuItems} />
       {actions.dialogs}
       <FilterPanel sectionKey="folders.story" total={0} search="" onSearchChange={() => undefined} searchPlaceholder="Search" searchAriaLabel="Search">
-        <FolderPanel folders={folders} selectedPath={path} onSelect={setPath} includeSub={include} onIncludeSubChange={setInclude} />
+        <FolderPanel folders={folders} selectedPath={path} onSelect={setPath} includeSub={include} onIncludeSubChange={setInclude} mayOrganise />
         <output aria-label="Chosen folder">{path || "none"}</output>
         <output aria-label="Include sub-folders state">{include ? "on" : "off"}</output>
       </FilterPanel>
@@ -83,6 +83,14 @@ export const WithNoFoldersTheMenuOnlyOffersNewFolder: Story = {
     await expect(await body(canvasElement).findByRole("menuitem", { name: "New folder" })).toBeVisible();
     await expect(body(canvasElement).queryByRole("menuitem", { name: "Edit folder" })).toBeNull();
     await expect(body(canvasElement).queryByRole("menuitem", { name: "Delete folder" })).toBeNull();
+  },
+};
+
+/** A reader who may not create folders is not pointed to an action they do not have. */
+export const AReaderIsNotPointedToNewFolder: Story = {
+  render: () => <FolderPanel folders={[]} selectedPath="" onSelect={() => undefined} includeSub onIncludeSubChange={() => undefined} mayOrganise={false} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("No folders yet.")).toBeVisible();
   },
 };
 

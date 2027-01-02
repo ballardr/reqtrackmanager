@@ -1151,11 +1151,14 @@ class RecordRightsProvider:
         rights: Every name `held` may return: a short verb such as `edit` or `approve`.
         held: `held(db, user, project, record_id)`, the rights the person holds. It calls the checks the type's own routes
             enforce, and answers for the person alone: what the record's state allows is the page's to decide. The caller has
-            checked that the person may read the record.
+            checked that the person may read the record, which the organisation may own where the type allows it.
+        held_in_organization: `held_in_organization(db, user, organization_id, record_id)`, the same for a record the
+            organisation owns, opened from the organisation's own page. `None` for a type with no such page.
     """
 
     rights: frozenset[str]
     held: Callable[[Session, User, Project, uuid.UUID], frozenset[str]]
+    held_in_organization: Callable[[Session, User, uuid.UUID, uuid.UUID], frozenset[str]] | None = None
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { MemoryRouter } from "react-router-dom";
 
 import { api } from "../../api/client";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
 import { withToast } from "../../testing/storybook-helpers";
 import { buildEngagement } from "./fixtures";
 import { EngagementTimelinePanel } from "./EngagementTimelinePanel";
@@ -29,6 +30,7 @@ const meta: Meta<typeof EngagementTimelinePanel> = {
     subject: { kind: "stakeholder", id: "stakeholder-1", name: "Pat Regulator" },
     load: fn(async () => TIMELINE),
   },
+  beforeEach: () => { spyOn(api, "get").mockImplementation(async (path: string) => answerRecordAccess(path)); },
 };
 export default meta;
 
@@ -56,6 +58,16 @@ export const RendersNothingOutsideAProject: Story = {
   args: { projectId: undefined },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).queryByRole("button", { name: "Log contact" })).not.toBeInTheDocument();
+  },
+};
+
+/** A person who may not create engagements reads the timeline and is offered no contact to log. */
+export const AReaderCannotLogContact: Story = {
+  beforeEach: () => asReader(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("link", { name: "2026-03-12 · Meeting · Quarterly review" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Log contact" })).toBeNull();
   },
 };
 

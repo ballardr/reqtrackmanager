@@ -51,7 +51,7 @@ A record with states (a requirement, change request, Decision, Risk, Persona and
 - A state outside the main path (Rejected, Withdrawn, Abandoned) appears as one extra step at the end while the record is in it.
 - The **next step** is a button. Press it and choose **Promote to \<step\>**; the same **Promote to \<step\>** is the first item of the **⋮ "\{Record\} actions"** menu. A move that needs an approval or a comment opens a dialog.
 - Every other move (Reject, Send back, Withdraw, Reinstate, Restart, Reopen) is an item of the actions menu.
-- A padlock on the next step means you do not have permission to promote the record; the server checks the permission in every case.
+- A padlock on the next step means you do not have permission to promote the record; the server checks the permission in every case. Other actions that you may not perform (edit, attach a file, an item of the actions menu) are not shown, and a list shows its **New** button only if you may create a record there.
 - On a narrow screen the track shows the current step and its position ("Step 2 of 4"); press it to see the whole track.
 
 | A Decision with its lifecycle track and the Promote popover on the next step |

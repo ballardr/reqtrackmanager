@@ -6,6 +6,8 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { buildStakeholder, buildStakeholderScheme } from "./fixtures";
 import { OrgStakeholdersPanel } from "./OrgStakeholdersPanel";
 import type { PersonaTypeDefinition, Stakeholder } from "./types";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const ORG_ID = "org-1";
 const BASE = `/api/v1/orgs/${ORG_ID}/modules/stakeholders`;
@@ -21,6 +23,8 @@ function orgStakeholder(overrides: Partial<Stakeholder> = {}): Stakeholder {
 
 function mockPanelApis(stakeholders: Stakeholder[]) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path.startsWith(`${BASE}/stakeholders`)) return stakeholders;
     if (path === `${BASE}/stakeholder-types`) return TYPES;
     if (path === `/api/v1/orgs/${ORG_ID}/scoring-schemes/stakeholder`) return buildStakeholderScheme();
@@ -87,3 +91,14 @@ export const CreateStakeholder: Story = {
 };
 
 export const DarkTheme: Story = { ...ListsOrgStakeholdersWithoutScopeColumn, globals: { theme: "dark" } };
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockPanelApis([orgStakeholder()]);
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, orgStakeholder().name, "New Stakeholder");
+  },
+};

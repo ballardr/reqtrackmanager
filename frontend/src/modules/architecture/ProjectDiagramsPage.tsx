@@ -39,6 +39,7 @@ import { toErrorMessage } from "../../context/ToastContext";
 import { useStrings } from "../../context/TerminologyContext";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
@@ -87,7 +88,10 @@ export function ProjectDiagramsPage({ chrome }: { chrome?: ArchitectureListChrom
   const projectScope = useProjectScope(projectId);
 
   const [refreshKey, setRefreshKey] = useState(0);
-  const folders = useFolderListControls({ projectId }, "diagram", "diagrams", () => setRefreshKey((k) => k + 1));
+  const mayCreateBlock = useMayCreateRecord({ projectId }, "architecture_diagram");
+  const mayCreateMachine = useMayCreateRecord({ projectId }, "architecture_state_machine_diagram");
+  const mayCreate = mayCreateBlock || mayCreateMachine;
+  const folders = useFolderListControls({ projectId }, "diagram", "diagrams", () => setRefreshKey((k) => k + 1), mayCreate);
   const [blocks, setBlocks] = useState<ArchitectureDiagram[] | null>(null);
   const [machines, setMachines] = useState<StateMachineDiagram[] | null>(null);
   const [elements, setElements] = useState<ArchitectureElement[]>([]);
@@ -214,7 +218,7 @@ export function ProjectDiagramsPage({ chrome }: { chrome?: ArchitectureListChrom
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         records={records} columnChooser={shown.chooser}
         menuItems={folders.menuItems}
-        actions={<button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>New diagram</button>}
+        actions={mayCreate && <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>New diagram</button>}
         filter={
           <FilterPanel
             sectionKey="architecture.diagrams" total={filtered.length}
@@ -243,10 +247,10 @@ export function ProjectDiagramsPage({ chrome }: { chrome?: ArchitectureListChrom
           toolbar={folders.bar}
           view={viewMode} tile={{ name: (r) => r.source.name, extra: (r) => <ProjectScopeLabel row={r.source} /> }}
           ariaLabel="Diagrams" columns={shown.columns} rows={sorted} rowKey={(r) => r.id}
-          selection={{
+          selection={mayCreate ? {
             selected: folders.selected, onChange: folders.setSelected, label: (r) => `Select ${r.source.unique_code}`,
-            selectable: (r) => r.source.project_id === projectId, notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all diagrams",
-          }}
+            selectable: (r) => r.source.project_id === projectId && (r.kind === "block" ? mayCreateBlock : mayCreateMachine), notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all diagrams",
+          } : undefined}
           sort={listSort.sort} onSort={listSort.onHeaderSort}
           placements={{ projectId, artefactType: (r) => DIAGRAM_KIND_ARTEFACT_TYPE[r.kind], rowId: (r) => r.id }}
           rowHref={(r) => diagramEditorPath(rowProjectId(r.source, projectId), r.kind, r.id)}
@@ -264,7 +268,7 @@ export function ProjectDiagramsPage({ chrome }: { chrome?: ArchitectureListChrom
       {creating && (
         <DiagramFormModal
           elements={elements} projectId={projectId} error={createForm.error}
-          kinds={offered.length > 0 ? offered : ["block"]}
+          kinds={offered.filter((k) => (k === "block" ? mayCreateBlock : mayCreateMachine))}
           onCancel={() => { setCreating(false); createForm.clearError(); }} onSave={createForm.create}
         />
       )}

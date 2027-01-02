@@ -7,8 +7,7 @@
  * "Needs reassessment" (the artefact behind it changed) shows why. Treatment links are made in the Links panel; this
  * panel assesses them.
  *
- * Every Assess button always renders: the backend allows the risk's owner or a Risk Manager and a 403 surfaces as a
- * toast. A rationale is required for Effective and Ineffective (409 otherwise, shown in the dialog).
+ * Assess is offered to a person who may assess (`readOnly` otherwise). A rationale is required for Effective and Ineffective (409 otherwise, shown in the dialog).
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -37,14 +36,16 @@ const ASSESSABLE: TreatmentAssessmentStatus[] = ["effective", "ineffective", "pr
  * @param projectId The risk's project.
  * @param riskId The risk whose treatments are listed.
  * @param refreshToken Change to reload (e.g. after a link is added in the Links panel).
+ * @param readOnly Show the verdicts without Assess.
  * @param onChanged Called after a verdict was saved, so the page can reload the risk's derived fields.
  */
 export function RiskTreatmentsPanel({
-  projectId, riskId, refreshToken = 0, onChanged,
+  projectId, riskId, refreshToken = 0, readOnly = false, onChanged,
 }: {
   projectId: string;
   riskId: string;
   refreshToken?: number;
+  readOnly?: boolean;
   onChanged?: () => void;
 }) {
   const { showToast } = useToast();
@@ -107,7 +108,7 @@ export function RiskTreatmentsPanel({
       {list.items.length > 0 && (
         <table className="table" aria-label="Treatment links">
           <thead>
-            <tr><th>Treatment</th><th>Relationship</th><th>Verdict</th><th>Rationale</th><th><span className="sr-only">Actions</span></th></tr>
+            <tr><th>Treatment</th><th>Relationship</th><th>Verdict</th><th>Rationale</th>{!readOnly && <th><span className="sr-only">Actions</span></th>}</tr>
           </thead>
           <tbody>
             {list.items.map((t) => {
@@ -132,9 +133,11 @@ export function RiskTreatmentsPanel({
                       <MarkdownView className="text-muted" text={t.reassessment_reason} />
                     )}
                   </td>
-                  <td>
-                    <button className="btn" aria-label={`Assess ${t.label}`} onClick={() => open(t)}>Assess</button>
-                  </td>
+                  {!readOnly && (
+                    <td>
+                      <button className="btn" aria-label={`Assess ${t.label}`} onClick={() => open(t)}>Assess</button>
+                    </td>
+                  )}
                 </tr>
               );
             })}

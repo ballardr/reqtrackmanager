@@ -16,8 +16,8 @@
  * "Pattern: scoring and inherited settings"); the organisation route shows only the persona's own weight.
  *
  * Personas have no approval gate, so lifecycle is Activate and the shared Withdraw / Reinstate moves, each behind a tier-1 `ConfirmDialog`
- * with an optional comment (`useLifecycleTransition`). Mutating controls always render whatever the role; the backend
- * enforces `persona_owner` / `org_persona_owner` and a 403 surfaces as a toast. Owner and champion use
+ * with an optional comment (`useLifecycleTransition`). The page offers what the reader may do (`useRecordRights`): `edit`
+ * for the persona, `set_in_project` for its weight and visibility in the project. Owner and champion use
  * `RecordPrincipalField` (a user or a group; a project group only on a project persona) and assigning sends a partial
  * update with only that field. Attachments and comments are `RecordDiscussion`, versions are `VersionHistoryTable` and
  * the Stakeholders representing this persona are `RepresentedByPanel`.
@@ -46,6 +46,7 @@ import { RecordDiscussion } from "../../components/RecordDiscussion";
 import { RecordHeader } from "../../components/RecordHeader";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { useLifecycleTransition, type LifecycleAction } from "../../components/useLifecycleTransition";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { RecordVisibilityControl } from "./RecordVisibilityControl";
 import { RepresentationPanel } from "./RepresentationPanel";
 import type { Persona, PersonaFieldValues, PersonaVersion } from "./types";
@@ -170,11 +171,15 @@ export function PersonaDetailPage() {
     }
   }
 
+  const rights = useRecordRights({ projectId, organizationId }, "persona", persona?.id, persona?.updated_at);
+  const canEdit = rights.may("edit");
+  const canSetInProject = rights.may("set_in_project");
   const { lifecycle, dialog: lifecycleDialog } = useLifecycleTransition({
     noun: "Persona",
     status: persona?.status ?? "draft",
     labels: PERSONA_STATUS_LABEL,
     descriptions: PERSONA_STATUS_DESCRIPTION,
+    rights,
     hidden: !persona || readOnlyInProject,
     activateBody: "An Active persona is offered as a target when scoring. A comment is optional.",
     onTransition: async (action, comment) => {
@@ -222,28 +227,28 @@ export function PersonaDetailPage() {
         }
         version={persona.version_number}
         subtitle={[persona.persona_type_name, persona.role_title].filter(Boolean).join(" · ") || "No type or role set"}
-        onEdit={readOnlyInProject ? undefined : () => setEditing(true)}
+        onEdit={canEdit ? () => setEditing(true) : undefined}
         endState={readOnlyInProject ? undefined : {
           artefactType: "persona", recordId: persona.id, projectId, organizationId,
           onChanged: () => void scopedApi.get(scopeId, persona.id).then(setPersona),
           stateLabels: PERSONA_STATUS_LABEL, refreshKey: persona.status,
         }}
-                lifecycle={lifecycle}
+        lifecycle={lifecycle}
       />
       {lifecycleDialog}
 
         {readOnlyInProject && (
           <p className="text-muted" style={{ margin: 0 }}>
             This is an organisation-wide Persona shared by every project. Edit it from the{" "}
-            <Link to={`/orgs/${persona.organization_id}/modules/stakeholders/personas/${persona.id}`}>organisation view</Link>;
-            you can still set this project's weight below.
+            <Link to={`/orgs/${persona.organization_id}/modules/stakeholders/personas/${persona.id}`}>organisation view</Link>
+            {canSetInProject ? "; you can still set this project's weight below." : "."}
           </p>
         )}
 
         {readOnlyInProject && (
           <RecordVisibilityControl
             record={persona} noun="Persona" consequence="scoring or linking needs and relationships"
-            onHide={hideFromProject} onReset={resetVisibility}
+            onHide={hideFromProject} onReset={resetVisibility} readOnly={!canSetInProject}
           />
         )}
 
@@ -268,12 +273,12 @@ export function PersonaDetailPage() {
                     custom={overridden}
                     defaultLabel={PERSONA_WEIGHT_SOURCE_LABEL[weightSource]}
                     resetLabel="Use inherited value"
-                    onReset={() =>
+                    onReset={canSetInProject ? () =>
                       run(() => projectPersonaApi.clearWeightOverride(projectId, persona.id), "Weight override removed.", "Could not remove the weight override.")
-                    }
+                      : undefined}
                   />
                 </div>
-                <div className="row" style={{ gap: "var(--space-3)", alignItems: "center" }}>
+                {canSetInProject && <div className="row" style={{ gap: "var(--space-3)", alignItems: "center" }}>
                   <input
                     className="input"
                     type="number"
@@ -295,7 +300,7 @@ export function PersonaDetailPage() {
                   >
                     Set override
                   </button>
-                </div>
+                </div>}
                 <span className="text-muted" style={{ fontSize: "0.8rem" }}>
                   The persona's own weight is {persona.weight === null ? "not set" : persona.weight}. An override applies to this project and any child project without its own.
                 </span>
@@ -307,7 +312,7 @@ export function PersonaDetailPage() {
 
           <RecordPrincipalField
             label="Owner" ariaLabel="Persona owner" principal={persona.owner} orgUsers={orgUsers}
-            organizationId={ownerOrgId} projectId={persona.scope === "project" ? projectId : undefined} readOnly={readOnlyInProject}
+            organizationId={ownerOrgId} projectId={persona.scope === "project" ? projectId : undefined} readOnly={!canEdit}
             onChange={(owner) =>
               run(() => scopedApi.update(scopeId, persona.id, { owner }), "Owner updated.", "Could not update this Persona's owner.")
             }
@@ -315,7 +320,7 @@ export function PersonaDetailPage() {
           <RecordPrincipalField
             label="Champion (keeps this persona accurate)" ariaLabel="Persona champion" principal={persona.champion}
             orgUsers={orgUsers} organizationId={ownerOrgId} projectId={persona.scope === "project" ? projectId : undefined}
-            readOnly={readOnlyInProject}
+            readOnly={!canEdit}
             onChange={(champion) =>
               run(() => scopedApi.update(scopeId, persona.id, { champion }), "Champion updated.", "Could not update this Persona's champion.")
             }
@@ -354,8 +359,8 @@ export function PersonaDetailPage() {
           recordId={persona.id}
           noun="Persona"
           currentUserId={user?.id}
-          attachmentsReadOnly={readOnlyInProject}
-          attachmentsHint="Attachments to an organisation Persona are managed from the organisation view."
+          attachmentsReadOnly={!canEdit}
+          attachmentsHint={readOnlyInProject ? "Attachments to an organisation Persona are managed from the organisation view." : undefined}
         />
 
       {editing && (

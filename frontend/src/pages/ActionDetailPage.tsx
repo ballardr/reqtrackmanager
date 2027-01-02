@@ -1,3 +1,14 @@
+/**
+ * Module: pages/ActionDetailPage
+ *
+ * One requirement action as a routed page: its fields, the result recorded for each requirement it serves, its
+ * attachments, comments, links and activity.
+ *
+ * Design decisions: the page offers what the reader may do (`useRecordRights`, right `edit`). Without it, and for a
+ * withdrawn action, the fields, results and attachments are read-only; comments stay open to every member.
+ *
+ * External dependencies: the actions API, `RecordHeader`, `ActionFields`, `ActionResultsCard`, `FileAttachmentList`.
+ */
 import { useMutation } from "../hooks/useMutation";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -30,6 +41,7 @@ import { lifecycleSteps } from "../components/lifecycleSteps";
 import { ActionFields } from "../components/ActionFields";
 import { ActionResultsCard } from "../components/ActionResultsCard";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+import { useRecordRights } from "../hooks/useRecordRights";
 import { DetailCard } from "../components/DetailCard";
 import { SettingsForm } from "../components/SettingsForm";
 import { anyChanged } from "../utils/anyChanged";
@@ -47,8 +59,7 @@ function storedForm(action: RequirementAction): ActionForm {
 
 /**
  * Detail view for a single requirement action: its fields, the result recorded for each requirement it serves
- * (`ActionResultsCard`; an action has no outcome state of its own), its file attachments (`FileAttachmentList`,
- * always enabled: actions have no lock concept) and the shared `ArtefactCommentsSection`.
+ * (`ActionResultsCard`; an action has no outcome state of its own), its file attachments (`FileAttachmentList`) and the shared `ArtefactCommentsSection`.
  */
 export function ActionDetailPage() {
   const run = useMutation();
@@ -179,14 +190,16 @@ export function ActionDetailPage() {
     reload();
   }
 
+  const rights = useRecordRights({ projectId }, "requirement_action", action?.id, action?.updated_at);
+
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (!action) return <Spinner />;
-  const isWithdrawn = action.status === "withdrawn";
+  const readOnly = action.status === "withdrawn" || !rights.may("edit");
 
   return (
     <DetailLayout
       record={projectId && actionId ? { projectId, artefactType: "requirement_action", artefactId: actionId } : undefined}
-      pictures={{ files, upload: attachPicture }}
+      pictures={{ files, upload: readOnly ? undefined : attachPicture }}
       activity={projectId && actionId ? <RecordActivity projectId={projectId} artefactType="requirement_action" artefactId={actionId} refreshToken={recordActivityKey(action)} /> : undefined}
       contained={false}
       aside={
@@ -215,7 +228,7 @@ export function ActionDetailPage() {
 
           <DetailCard>
             <SettingsForm
-              dirty={anyChanged([[form, storedForm(action)]])} onSave={save} readOnly={isWithdrawn}
+              dirty={anyChanged([[form, storedForm(action)]])} onSave={save} readOnly={readOnly}
               successMessage={strings.mutation.success("action", strings.mutation.past.save)}
             >
               <ActionFields
@@ -225,7 +238,7 @@ export function ActionDetailPage() {
                 orgUsers={orgUsers}
                 organizationId={organizationId}
                 projectId={projectId}
-                disabled={isWithdrawn}
+                disabled={readOnly}
                 assigneeDisplay={savedPrincipalDisplay(form.assignee, action.assignee)}
                 archivedAssignee={<PrincipalBadge principal={action.assignee} placeholder={strings.reviews.unassigned} />}
               />
@@ -233,11 +246,11 @@ export function ActionDetailPage() {
           </DetailCard>
 
           {projectId && (
-            <ActionResultsCard projectId={projectId} action={action} disabled={isWithdrawn} onChanged={setAction} />
+            <ActionResultsCard projectId={projectId} action={action} disabled={readOnly} onChanged={setAction} />
           )}
 
           <DetailCard heading={strings.requirements.attachments} rank="supporting">
-            <FileAttachmentList files={files} onUpload={uploadFile} onRemove={removeFile} />
+            <FileAttachmentList files={files} onUpload={uploadFile} onRemove={removeFile} disabled={readOnly} />
           </DetailCard>
 
           <ArtefactCommentsSection

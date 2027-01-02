@@ -10,6 +10,8 @@ import type { OpenQuestion } from "./types";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { clickThatCloses } from "../../testing/clickThatCloses";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const OPEN_QUESTION_ID = "open-question-1";
@@ -47,6 +49,8 @@ const LINKED_DECISION = buildGraphNode({ type: "decision", id: "dec-1", type_lab
 
 function mockDetailApis(current: OpenQuestion) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path === `/api/v1/orgs/org-1/users`) return ORG_USERS;
     if (path.startsWith("/api/v1/orgs/org-1/users/search")) {
@@ -229,5 +233,16 @@ export const LinksPanelShowsLinks: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("link", { name: "DEC-001 Use Postgres" })).toBeInTheDocument());
+  },
+};
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockDetailApis(openQuestion({ status: "open" }));
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: "Should we standardise on a single battery vendor?", noun: "Open Question", padlockTo: "Investigating", mayAttach: true });
   },
 };

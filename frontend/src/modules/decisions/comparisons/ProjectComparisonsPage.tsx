@@ -70,7 +70,7 @@ export function ProjectComparisonsPage() {
   const commitQuickLinks = useCommitQuickLinks(projectId, "options_comparison");
   const commitTags = useCommitTags(projectId, "options_comparison");
   const announceCreated = useCreatedToast(projectId, "options_comparison");
-  const mayCreate = useMayCreateRecord(projectId, "options_comparison");
+  const mayCreate = useMayCreateRecord({ projectId }, "options_comparison");
   const initial = useInitialSearchParams();
   const [types, setTypes] = useState<ComparisonTypeEntry[]>([]);
   const [comparisons, setComparisons] = useState<Comparison[] | null>(null);

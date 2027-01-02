@@ -60,6 +60,7 @@ import { sortRows, TIME_SORT_VALUES, type SortValue } from "../../utils/sortRows
 import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
 import { useCreatedToast } from "../../hooks/useCreatedToast";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { rowProjectId } from "../../api/projectScope";
 import { ProjectScopeFilter } from "../../components/ProjectScopeFilter";
 import { ProjectScopeLabel } from "../../components/ProjectScopeLabel";
@@ -160,6 +161,7 @@ export function ProjectRisksPage() {
   const projectScope = useProjectScope(projectId);
 
   const [creating, setCreating] = useState(false);
+  const mayCreate = useMayCreateRecord({ projectId }, "risk");
   const [createError, setCreateError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -276,11 +278,11 @@ export function ProjectRisksPage() {
         title="Risks"
         columnChooser={view.mode === "matrix" ? null : shown.chooser}
         records={{ projectId, recordType: "risk", filters: filterParams().toString(), onImported: () => setRefreshKey((k) => k + 1) }}
-        actions={
+        actions={mayCreate && (
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>
             New risk
           </button>
-        }
+        )}
         filter={
           <FilterPanel
             sectionKey="risks.list" total={filtered.length}

@@ -36,6 +36,7 @@ import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
 import { useCreatedToast } from "../../hooks/useCreatedToast";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { addSortParams, useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
@@ -83,6 +84,7 @@ export function ProjectStrategiesPage() {
   const projectScope = useProjectScope(projectId);
 
   const [creating, setCreating] = useState(false);
+  const mayCreate = useMayCreateRecord({ projectId }, "strategy");
   const [createError, setCreateError] = useState<string | null>(null);
 
   async function reloadStrategies() {
@@ -158,11 +160,11 @@ export function ProjectStrategiesPage() {
         tabs={groupTabs.tabs}
         contentProps={groupTabs.contentProps}
         records={{ projectId, recordType: "strategy", filters: filterParams().toString(), onImported: reloadStrategies }}
-        actions={
+        actions={mayCreate && (
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>
             New Strategy
           </button>
-        }
+        )}
         filter={
           <FilterPanel
             sectionKey="context_strategy.strategies.list" total={filtered.length}

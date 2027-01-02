@@ -49,7 +49,7 @@ class ImportReportOut(BaseModel):
     warnings: list[str]
 
 
-def _require_importer(db: Session, user: User, project_id: uuid.UUID):
+def require_importer(db: Session, user: User, project_id: uuid.UUID):
     """The project, after checking the caller may import (Architect for every record type, and Architecture Admin)."""
     project = project_or_404(db, project_id)
     for permission in (sh.ELEMENT_MANAGE_PERMISSION, sh.CONNECTION_MANAGE_PERMISSION, sh.DIAGRAM_MANAGE_PERMISSION):
@@ -86,7 +86,7 @@ def add_interchange_routes(router: APIRouter) -> None:
         )
 
     def run(db: Session, user: User, project_id: uuid.UUID, raw: bytes, *, apply: bool) -> ImportReportOut:
-        project = _require_importer(db, user, project_id)
+        project = require_importer(db, user, project_id)
         heavy_work.begin(project.organization_id, "import")
         try:
             document = interchange.parse_document(raw)

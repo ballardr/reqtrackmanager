@@ -9,6 +9,8 @@ import type { Strategy } from "./types";
 import { buildStrategy, effectiveStrategyTypes } from "./strategyFixtures";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const STRATEGY_ID = "strategy-1";
@@ -25,6 +27,8 @@ const LINKED_DECISION = buildGraphNode({ type: "decision", id: "dec-1", type_lab
 
 function mockDetailApis(current: Strategy) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path.endsWith("/end-state")) {
       return buildEndState({
         state: current.status, kind: current.status === "withdrawn" ? "withdrawn" : "approved",
@@ -187,5 +191,16 @@ export const ShowsItsTextFieldsFormatted: Story = {
     await expect(canvasElement.querySelectorAll(".markdown-view li")).toHaveLength(2);
     await expect(canvasElement.querySelector(".markdown-view code")).toHaveTextContent("data");
     await expect(canvasElement).not.toHaveTextContent("**top**");
+  },
+};
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockDetailApis(strategy());
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: "Lead the regional market", noun: "Strategy", padlockTo: "Active", absent: [/^Supersede/] });
   },
 };

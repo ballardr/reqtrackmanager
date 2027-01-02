@@ -4,7 +4,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { ActionMenu } from "../../components/ActionMenu";
 import { api } from "../../api/client";
 import { withToast } from "../../testing/storybook-helpers";
-import { PROJECT_ID } from "./architectureFixtures";
+import { mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { useInterchangeActions } from "./useInterchangeActions";
 
 /** The hook's rows in an actions menu, as the Elements page draws them. */
@@ -18,6 +18,7 @@ const meta: Meta<typeof Host> = {
   component: Host,
   args: { onImported: fn() },
   decorators: [withToast()],
+  beforeEach: () => { mockArchitectureReads(); },
 };
 export default meta;
 
@@ -66,5 +67,15 @@ export const ImportOpensTheDialog: Story = {
     await openInterchange(canvasElement);
     await userEvent.click(await body().findByRole("menuitem", { name: "Import JSON file…" }));
     await expect(await body().findByRole("dialog", { name: "Import JSON file" })).toBeInTheDocument();
+  },
+};
+
+/** A person who may not create every type the file can hold is offered the two exports only. */
+export const AReaderIsOfferedTheExportsOnly: Story = {
+  beforeEach: () => { mockArchitectureReads({ canImport: false }); },
+  play: async ({ canvasElement }) => {
+    await openInterchange(canvasElement);
+    await expect(await body().findByRole("menuitem", { name: "Export JSON file" })).toBeInTheDocument();
+    await expect(body().queryByRole("menuitem", { name: "Import JSON file…" })).toBeNull();
   },
 };

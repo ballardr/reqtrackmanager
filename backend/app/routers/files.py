@@ -2,7 +2,8 @@
 Module: routers.files
 
 The generic download endpoint for uploaded files (I-M-10) and `GET /{file_id}/details` (a picture's size and
-EXIF), which follows the same read rule. Upload and delete are context-specific endpoints elsewhere (each has its
+EXIF), which follows the same read rule. The confidential mark has its own rule (`_may_mark_confidential`), which
+`GET /confidential-access` states for the files of a list. Upload and delete are context-specific endpoints elsewhere (each has its
 own payload and validation); downloading needs only the file id, so authorisation is context-sensitive here:
 - Organisation/platform logos and login-page backgrounds are public: they render on the pre-login pages.
 - Avatars are viewable by any authenticated user (shared UI chrome), not anonymously.
@@ -19,7 +20,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -33,7 +34,7 @@ from app.models.requirement import Requirement
 from app.models.requirement_action import RequirementAction
 from app.models.user import User
 from app.modules.registry import resolve_module_file_project_id
-from app.schemas.file import FileAssetOut, FileConfidentialIn, FileDetailsOut
+from app.schemas.file import FileAssetOut, FileConfidentialAccessOut, FileConfidentialIn, FileDetailsOut
 from app.services.audit import log_event
 from app.services.downloads import content_disposition
 from app.services.files import read_file
@@ -50,6 +51,8 @@ from app.services.rbac import (
 )
 
 router = APIRouter(prefix="/api/v1/files", tags=["files"])
+
+_MAX_ACCESS_FILES = 200
 
 # Content types safe to render inline in a browser tab; everything else is forced to download. `content_type`
 # is whatever the uploader's client claimed (never validated against the bytes), so serving an arbitrary
@@ -147,6 +150,44 @@ def _authorise_read(request: Request, db: Session, file_asset: FileAsset, curren
     return project_id
 
 
+def _may_mark_confidential(db: Session, file_asset: FileAsset, project_id: UUID | None, user: User) -> bool:
+    """Whether the person may set or clear a file's confidential mark: its uploader, those who manage its project, and for an
+    organisation resource the organisation's administrators. The caller has checked that they may read the file.
+
+    Args:
+        db: Active session.
+        file_asset: The file.
+        project_id: The project that owns it, as `_authorise_read` resolves it.
+        user: The person.
+    """
+    if file_asset.uploaded_by == user.id:
+        return True
+    project = db.get(Project, project_id) if project_id is not None else None
+    if project is not None and can_manage_project_settings(db, user, project):
+        return True
+    return file_asset.is_org_resource and file_asset.organization_id is not None and is_org_admin(db, user.id, file_asset.organization_id)
+
+
+@router.get("/confidential-access", response_model=FileConfidentialAccessOut)
+def confidential_access(
+    request: Request,
+    file_id: list[UUID] = Query(min_length=1, max_length=_MAX_ACCESS_FILES, description="The files asked about."),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> FileConfidentialAccessOut:
+    """Which of the files the caller may mark confidential, so that a list offers the switch only on those. A file that does not
+    exist or that the caller cannot open is left out, without saying which. `PATCH /files/{id}/confidential` checks again."""
+    allowed: list[UUID] = []
+    for file_asset in db.scalars(select(FileAsset).where(FileAsset.id.in_(file_id)).order_by(FileAsset.id)).all():
+        try:
+            project_id = _authorise_read(request, db, file_asset, current_user)
+        except HTTPException:
+            continue
+        if _may_mark_confidential(db, file_asset, project_id, current_user):
+            allowed.append(file_asset.id)
+    return FileConfidentialAccessOut(file_ids=allowed)
+
+
 @router.get("/{file_id}")
 def download_file(
     file_id: UUID,
@@ -217,13 +258,7 @@ def set_file_confidential(
     if file_asset is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "File not found.")
     project_id = _authorise_read(request, db, file_asset, current_user)
-    project = db.get(Project, project_id) if project_id is not None else None
-    allowed = file_asset.uploaded_by == current_user.id
-    if not allowed and project is not None:
-        allowed = can_manage_project_settings(db, current_user, project)
-    if not allowed and file_asset.is_org_resource and file_asset.organization_id is not None:
-        allowed = is_org_admin(db, current_user.id, file_asset.organization_id)
-    if not allowed:
+    if not _may_mark_confidential(db, file_asset, project_id, current_user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the uploader or a project manager can change this.")
     if file_asset.confidential != body.confidential:
         file_asset.confidential = body.confidential

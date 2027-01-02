@@ -38,10 +38,11 @@ type Removal = { kind: "stakeholder"; participant: EngagementParticipant } | { k
  * @param researchExtras Whether anonymous participants are available.
  * @param showCodes Whether each Stakeholder is preceded by its record code.
  * @param reloadKey Change to force a reload from outside (an audience group copied members in).
+ * @param readOnly Show the participants without the (+) or the "x".
  * @param onChanged Called after any change, so the Links panel can refresh.
  */
 export function EngagementParticipantsPanel({
-  projectId, engagementId, stakeholderOptions, researchExtras, showCodes, reloadKey, onChanged,
+  projectId, engagementId, stakeholderOptions, researchExtras, showCodes, reloadKey, readOnly = false, onChanged,
 }: {
   projectId: string;
   engagementId: string;
@@ -49,6 +50,7 @@ export function EngagementParticipantsPanel({
   researchExtras: boolean;
   showCodes: boolean;
   reloadKey: number;
+  readOnly?: boolean;
   onChanged: () => void;
 }) {
   const { showToast } = useToast();
@@ -121,7 +123,7 @@ export function EngagementParticipantsPanel({
       helpNotNeeded
       label="Participants"
       gap="0.35rem"
-      action={
+      action={!readOnly && (
         <MultiSelectDropdown
           triggerLabel="Add to Participants"
           icon={<Plus size={14} aria-hidden="true" />}
@@ -137,14 +139,14 @@ export function EngagementParticipantsPanel({
             onAdd: (label) => void mutate(() => projectResearchApi.addAnonymousParticipant(projectId, engagementId, { label }), "Participant added.", "Could not add the participant."),
           } : undefined}
         />
-      }
+      )}
     >
       {items.length === 0 ? (
         <span className="text-muted">Nobody is recorded as taking part.</span>
       ) : (
         <RemovableItemList
           items={items}
-          onRemove={(id) => {
+          onRemove={readOnly ? undefined : (id) => {
             const [kind, key] = id.split(":");
             if (kind === "stakeholder") {
               const participant = stakeholders.find((p) => p.link_id === key);
@@ -158,7 +160,7 @@ export function EngagementParticipantsPanel({
           modalTitle="Participants"
         />
       )}
-      {noStakeholders && !researchExtras && (
+      {noStakeholders && !researchExtras && !readOnly && (
         <span className="text-muted">
           No Stakeholders exist in this project yet. <Link to={`/projects/${projectId}/modules/stakeholders/stakeholders`}>Add a Stakeholder</Link> to record who took part.
         </span>

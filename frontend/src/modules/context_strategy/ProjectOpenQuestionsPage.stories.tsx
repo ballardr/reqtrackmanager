@@ -11,6 +11,8 @@ import { groupedModules } from "../../testing/navGroupFixtures";
 import type { OpenQuestion } from "./types";
 import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
@@ -223,5 +225,16 @@ export const ShowsTheDecisionsGroupTabs: Story = {
     await expect(tabs.map((tab) => tab.textContent)).toEqual(["Decisions", "Open questions"]);
     await expect(canvas.getByRole("tab", { name: "Open questions" })).toHaveAttribute("aria-selected", "true");
     await expect(canvas.getByRole("heading", { level: 1, name: "Open questions" })).toBeInTheDocument();
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockPageApis(QUESTIONS);
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, QUESTIONS[0].question, "New Open Question");
   },
 };

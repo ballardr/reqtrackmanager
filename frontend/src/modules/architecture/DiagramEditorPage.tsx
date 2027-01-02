@@ -27,6 +27,10 @@
  * Lines, bridging and roll-up are computed in the browser from the diagram's model data (`GET .../model`) by
  * `diagramLines`, so an added box or a flipped switch redraws at once; the server's resolved view (`GET .../view`) gives
  * the boxes, notes and switches on load and stays the authority for the SVG and documents.
+ *
+ * The page offers what the reader may do (`useRecordRights`, right `edit`): without it the drawing is read-only and the
+ * editing tools are absent, while Export, comments, the preview and the reader's own display settings stay. An ended
+ * diagram keeps its tools, unavailable.
  */
 import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
 import { Workflow } from "lucide-react";
@@ -72,7 +76,7 @@ import { DiagramSwitcher } from "./DiagramSwitcher";
 import { ARCHITECTURE_HELP } from "./help";
 import { DiagramTextPanel } from "./DiagramTextPanel";
 import { useDiagramTextTab } from "./useDiagramTextTab";
-import { capabilitiesApi, projectConnectionApi, projectDiagramApi, projectElementApi, projectSymbolUrl } from "./api";
+import { projectConnectionApi, projectDiagramApi, projectElementApi, projectSymbolUrl } from "./api";
 import {
   blankConnectionValues, defaultElementName, diffConnectionFields, diffDiagramFields, valuesFromConnection, valuesFromDiagram,
 } from "./architectureFields";
@@ -90,6 +94,8 @@ import { toggleStates } from "./diagramExport";
 import { DiagramExportMenu } from "./DiagramExportMenu";
 import { useDiagramExport } from "./useDiagramExport";
 import { useDrawingSaving } from "./useDrawingSaving";
+import { useCreateAccess, useMayCreateRecord } from "../../hooks/useMayCreateRecord";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { useSaveShortcut } from "../../hooks/useSaveShortcut";
 import { DiagramCommentsPanel } from "./DiagramCommentsPanel";
 import { blockPinDescriber, pinAnchorOf, pinPlaceOf } from "./diagramComments";
@@ -108,6 +114,7 @@ import { PALETTE_TYPE_PREFIX, toggleValues } from "./diagramToggles";
 import { ToggleFormModal } from "./ToggleFormModal";
 import { useArchitectureReference } from "./useArchitectureReference";
 import { useCreateConnection } from "./useCreateConnection";
+import { useProjectCapabilities } from "./useProjectCapabilities";
 import { useDiagramEditor } from "./useDiagramEditor";
 import { useSymbolSvgs } from "./useSymbolSvgs";
 import { markdownPlainText } from "../../utils/markdownPlain";
@@ -193,7 +200,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
   /** The address of a state machine diagram waiting for the person to confirm leaving unsaved changes. */
   const [leaveForPath, setLeaveForPath] = useState<string | null>(null);
   const formatCode = useRecordCode();
-  const [canManageTypes, setCanManageTypes] = useState(false);
+  const canManageTypes = useProjectCapabilities(projectId).manage_types;
   const [leaveForSetup, setLeaveForSetup] = useState(false);
   const [peek, setPeek] = useState<PeekState | null>(null);
   /** Where the view centres after an automatic arrangement (a new `key` each time, so the same place is centred again). */
@@ -219,12 +226,6 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
     ]);
   }, [projectId, reloadConnections]);
   useEffect(() => { reloadModelLists(); }, [reloadModelLists]);
-  useEffect(() => {
-    if (!projectId) return;
-    let live = true;
-    capabilitiesApi.get(projectId).then((c) => { if (live) setCanManageTypes(c.manage_types); }).catch(() => { if (live) setCanManageTypes(false); });
-    return () => { live = false; };
-  }, [projectId]);
 
   /**
    * Stores changed fields of an element from the Selection card, then reads the lists and the diagram again (the pending layout
@@ -489,7 +490,14 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
   const chooseNoteMode = (on: boolean) => { if (on) commentLayer.setCommentMode(false); setNoteMode(on); };
   useEscapeToLeaveMode(placingNote || commentLayer.commentMode, () => { setNoteMode(false); commentLayer.setCommentMode(false); });
 
-  const remove = useConfirmedAction(diagram ? {
+  const rights = useRecordRights({ projectId }, "architecture_diagram", diagramId, undefined);
+  const mayEdit = rights.may("edit");
+  const elementAccess = useCreateAccess({ projectId }, "architecture_element");
+  const mayEditElements = elementAccess ?? false;
+  const connectionAccess = useCreateAccess({ projectId }, "architecture_connection");
+  const mayEditConnections = connectionAccess ?? false;
+  const mayCreateDiagrams = useMayCreateRecord({ projectId }, "architecture_diagram");
+  const remove = useConfirmedAction(diagram && mayEdit ? {
     label: "Delete permanently", danger: true, title: "Delete this diagram permanently?",
     message: "The diagram, its boxes, notes and switches are deleted. The model's elements and connections are not changed. This cannot be undone.",
     confirmLabel: "Delete", requireTypedText: diagram.unique_code,
@@ -523,8 +531,12 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
   if (!projectId || !diagramId) return null;
   if (editor.loadError) return <p className="text-muted">{editor.loadError}</p>;
   if (diagram === null || view === null || model === null || !reference.loaded) return <Spinner />;
+  // A drawing opened before these are known would ignore or refuse the first drag.
+  if (!rights.known || elementAccess === undefined || connectionAccess === undefined) return <Spinner />;
 
-  const editable = !diagram.is_ended;
+  const editable = !diagram.is_ended && mayEdit;
+  /** Whether an element's inside can be opened: it has a diagram to open, or the reader may create one. */
+  const mayOpenInside = (elementId: string) => mayCreateDiagrams || (peekableById.get(elementId)?.choices.some((c) => c.kind === "diagram") ?? false);
   const elementTypes = reference.elementTypes;
   const mermaidTypes = { elements: elementTypes.map((t) => t.name), connections: reference.connectionTypes.map((t) => t.name) };
 
@@ -534,6 +546,10 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
   }
 
   async function startConnection(source: string, target: string, drawn?: DrawnEnds) {
+    if (!mayEditConnections) {
+      showToast(strings.graphCanvas.connectionNotPermitted, "error");
+      return;
+    }
     const boundaryId = [source, target].find((id) => id.startsWith(BOUNDARY_NODE_PREFIX));
     if (boundaryId !== undefined) {
       const element = boundaryId === source ? target : source;
@@ -827,7 +843,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
     }
   }
 
-  const { lifecycle, menuRows } = architectureLifecycle(diagram.status, diagram.allowed_status_moves, moveTo);
+  const { lifecycle, menuRows } = architectureLifecycle(diagram.status, diagram.allowed_status_moves, moveTo, rights);
 
   const elementEditor: ElementEditorReference | null = reference.project ? {
     elementTypes, symbols: reference.symbols, symbolUrl: (id) => projectSymbolUrl(projectId, id), orgUsers: reference.orgUsers,
@@ -841,7 +857,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
     : `System context\n${ARCHITECTURE_HELP.systemContext}`;
   const openBoxInside = (nodeId: string) => {
     const box = layout.boxes.find((b) => b.elementId === nodeId);
-    if (!box || box.locked) return;
+    if (!box || box.locked || !mayOpenInside(box.elementId)) return;
     if (dirty) setLeaveFor(box.elementId);
     else void openInside(box.elementId);
   };
@@ -859,6 +875,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
   const toolbar = (
     <div className="row" style={{ alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
       <div className="row" role="toolbar" aria-label="Diagram editing" style={{ alignItems: "center", gap: "var(--space-2)" }}>
+        {mayEdit && <>
         <EditHistoryButtons editable={editable} canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
         <button
           type="button" className="btn btn-primary btn-sm" disabled={!editable || !dirty || editor.saving || editor.conflict}
@@ -867,19 +884,20 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
           Save
         </button>
         <DiagramAddMenu
-          elementTypes={elementTypes} domains={reference.domains} disabled={!editable}
+          elementTypes={mayEditElements ? elementTypes : []} domains={reference.domains} disabled={!editable}
           onAddType={(typeId) => void addElementAt(typeId, nextFreePosition(layout))}
           onAddExisting={() => setAdding(true)} onAddNote={addNewNote}
-          outerConnections={outerChoices.map((c) => ({ id: c.connection.id, label: `${c.connection.unique_code} · ${boundaryOutsideName(c.box)}` }))}
+          outerConnections={outerChoices.map((c) => ({ id: c.connection.id, label: `${formatCode.code(c.connection.unique_code)} · ${boundaryOutsideName(c.box)}` }))}
           onAddOuter={addOuter}
           onSetup={canManageTypes ? () => (dirty ? setLeaveForSetup(true) : navigate(SETUP_PATH(projectId))) : undefined}
         />
         <AutoArrangeMenu disabled={!editable || editor.saving} routesSet={blockRoutesSet(layout)} onArrange={arrangeDiagram} />
+        </>}
         <DiagramExportMenu disabled={exporting} onExport={(kind) => void exportDiagram(kind)} />
-        {tab === "drawing" && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
+        {tab === "drawing" && mayEdit && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
         {tab === "drawing" && <CommentModeToggle on={commentLayer.commentMode} onChange={chooseCommentMode} />}
         <DiagramSettingsButton
-          connectionDetail={diagram.connection_detail} disabled={!editable || editor.saving} unavailableReason={editable ? null : strings.graphCanvas.settingsReadOnly}
+          mayEdit={mayEdit} connectionDetail={diagram.connection_detail} disabled={!editable || editor.saving} unavailableReason={editable ? null : strings.graphCanvas.settingsReadOnly}
           onConnectionDetailChange={(next) => void editor.updateFields({ connection_detail: next })}
           lineHops={diagram.line_hops} onLineHopsChange={(next) => void editor.updateFields({ line_hops: next })}
           showConnectionNames={diagram.show_connection_names} onShowConnectionNamesChange={(next) => void editor.updateFields({ show_connection_names: next })}
@@ -891,10 +909,10 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
           attachPointsAlways={attachPoints.always} onAttachPointsAlwaysChange={attachPoints.setAlways}
         />
       </div>
-      <AutoSaveStatus
+      {mayEdit && <AutoSaveStatus
         statusLabel="Save status" status={saving.status} problem={saving.problem}
         autosave={saving.autosave} onAutosave={saving.setAutosave} toggleLabel="Auto-save" help={ARCHITECTURE_HELP.autosave}
-      />
+      />}
     </div>
   );
   const selectionColumn = (
@@ -902,6 +920,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
       <DiagramSelectionPanel
         maxHeight={canvasHeight}
         projectId={projectId} selection={selection} boxes={layout.boxes} notes={layout.notes} edges={resolved.edges} anchors={layout.anchors} lineEnds={lineEnds} defaultShape={diagram.line_shape} hidden={resolved.hidden} editable={editable}
+        mayEditElements={mayEditElements} mayEditConnections={mayEditConnections} mayOpenInside={mayOpenInside}
         boundaries={layout.boundaries} connectionsById={connectionsById} realisedBy={realisedBy}
         onRemoveBoundary={(box) => { editor.edit((l) => removeBoundary(l, box.connectionId)); setSelection(null); }}
         onConnectBoundary={(box, elementId) => void startBoundaryConnection(box.connectionId, elementId)}
@@ -1049,7 +1068,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
               }}
               onDelete={removeSelected} deleteKeyScope="page" onNodeOpen={openBoxInside}
               onDropItem={(payload, at) => {
-                if (payload.startsWith(PALETTE_TYPE_PREFIX)) void addElementAt(payload.slice(PALETTE_TYPE_PREFIX.length), at);
+                if (mayEditElements && payload.startsWith(PALETTE_TYPE_PREFIX)) void addElementAt(payload.slice(PALETTE_TYPE_PREFIX.length), at);
               }}
             />
             </div>
@@ -1076,7 +1095,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
       {tab === "text" && (
         <div className="stack" {...tabPanelProps("diagram-editor", "text")}>
           <DiagramTextPanel
-            api={textApi} kind="block" mermaidTypes={mermaidTypes} editable={editable} draft={textTab.draft} onDraftChange={textTab.setDraft}
+            api={textApi} kind="block" mermaidTypes={mermaidTypes} editable={editable} mayEdit={mayEdit} draft={textTab.draft} onDraftChange={textTab.setDraft}
             onApplied={() => { void editor.reload(true); void reloadModelLists(); }}
           />
         </div>

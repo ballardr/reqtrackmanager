@@ -751,7 +751,7 @@ test.describe("System Architecture: diagram editor", () => {
     await test.step("the Add menu lists the connection crossing the boundary and draws it as a box that is not covered yet", async () => {
       await expect(box).toHaveCount(0);
       await page.getByRole("button", { name: "Add to diagram" }).click();
-      await clickMenuRow(page, new RegExp(`^${outer.unique_code} · ELM-\\d+ ${cloud}$`));
+      await clickMenuRow(page, new RegExp(`^\\S*${outer.unique_code} · \\S*ELM-\\d+ ${cloud}$`));
       await expect(box).toBeVisible();
       await expect(box).toContainText("Not covered");
       await page.getByRole("button", { name: "Save diagram", exact: true }).click();

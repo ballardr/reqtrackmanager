@@ -6,7 +6,8 @@
  * until chosen). A row opens the
  * baseline (`BaselineDetailPage`); "Take baseline" records the architecture as it stands. A baseline is not a record type, so
  * the list has no export or import; it filters by search and kind, sorts on a header click (the sort in the address) and keeps its
- * place like every list. Taking one is refused by the server for a person without the Architect role, shown in the dialog.
+ * place like every list. "Take baseline" is offered for the record types the reader may take one of
+ * (`useProjectCapabilities`), and the baseline holds those.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -28,7 +29,8 @@ import { BASELINE_SORT_KEYS, BASELINE_SORT_VALUES, baselineRecordCount } from ".
 import { ARCHITECTURE_PAGE_TITLE, type ArchitectureListChrome } from "./architectureTabs";
 import { ARCHITECTURE_HELP } from "./help";
 import { TakeBaselineModal } from "./TakeBaselineModal";
-import { BASELINE_KIND_LABEL, BASELINE_TYPE_LABEL, type BaselineKind, type ProjectBaseline } from "./types";
+import { useProjectCapabilities } from "./useProjectCapabilities";
+import { BASELINE_KIND_LABEL, type BaselineKind, type ProjectBaseline } from "./types";
 
 const KINDS = Object.keys(BASELINE_KIND_LABEL) as BaselineKind[];
 
@@ -68,17 +70,18 @@ export function ProjectBaselinesPage({ chrome }: { chrome?: ArchitectureListChro
   }, [baselines, kindFilter, search]);
   const sorted = useMemo(() => sortRows(filtered, sort, BASELINE_SORT_VALUES), [filtered, sort]);
 
+  const { baseline_types: baselineTypes } = useProjectCapabilities(projectId);
   const take = useCallback(async (label: string) => {
     setTakeError(null);
     try {
-      await projectBaselineApi(projectId).take(label, Object.keys(BASELINE_TYPE_LABEL));
+      await projectBaselineApi(projectId).take(label, baselineTypes);
       showToast("Baseline taken.");
       setTaking(false);
       setRefreshKey((k) => k + 1);
     } catch (err) {
       setTakeError(toErrorMessage(err, "Could not take the baseline."));
     }
-  }, [projectId, showToast]);
+  }, [projectId, showToast, baselineTypes]);
 
   const columns: DirectoryColumn<ProjectBaseline>[] = [
     { key: "name", label: "Name", sortable: true, render: (b) => b.label },
@@ -100,7 +103,7 @@ export function ProjectBaselinesPage({ chrome }: { chrome?: ArchitectureListChro
       <ListPageLayout
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         columnChooser={shown.chooser}
-        actions={<button type="button" className="btn btn-primary" onClick={() => { setTakeError(null); setTaking(true); }}>Take baseline</button>}
+        actions={baselineTypes.length > 0 && <button type="button" className="btn btn-primary" onClick={() => { setTakeError(null); setTaking(true); }}>Take baseline</button>}
         filter={
           <FilterPanel
             sectionKey="architecture.baselines" total={filtered.length}

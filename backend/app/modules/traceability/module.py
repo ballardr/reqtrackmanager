@@ -482,6 +482,9 @@ MODULE_DEFINITION = ModuleDefinition(
     },
     perf_policy=PerfPolicy(prepare=perf_policy.prepare, apply=perf_policy.apply),
     lifecycles=exception_governance.LIFECYCLES,
+    no_record_rights={
+        EXCEPTION_ARTEFACT_TYPE: "Its page reads what the person may do from the exception's own response.",
+    },
     approved_change={"traceability_exception": "in_place"},
     review_adapters=exception_governance.REVIEW_ADAPTERS,
     health_providers=(*exception_governance.HEALTH_PROVIDERS, link_review_health.PROVIDER, configuration_health.PROVIDER),

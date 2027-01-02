@@ -8,8 +8,8 @@
  *
  * An element another owner shares with the project is read-only here (no Edit, status, ports or delete); the server also
  * refuses a change to it. Edits send only the changed fields with the version they were based on, and a stale version
- * (409) is shown in the dialog. Every mutating control renders for any member; the server enforces the Architect role and a
- * refusal appears as a message.
+ * (409) is shown in the dialog. The page offers what the reader may do: `useRecordRights` (`edit`) for the element, its
+ * ports, status and collections, and `useMayCreateRecord` for a child, a connection and a diagram.
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -30,7 +30,9 @@ import { Spinner } from "../../components/Spinner";
 import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { architectureTabPath } from "./architectureTabs";
 import { projectConnectionApi, projectElementApi, projectSymbolUrl } from "./api";
 import { diffElementFields, elementCodeRecord, valuesFromElement } from "./architectureFields";
@@ -92,7 +94,11 @@ export function ElementDetailPage() {
     return () => { live = false; };
   }, [projectId, elementId, refreshKey]);
 
-  const remove = useConfirmedAction(element && !element.shared ? {
+  const rights = useRecordRights({ projectId }, "architecture_element", element?.id, element?.updated_at);
+  const mayCreateElement = useMayCreateRecord({ projectId }, "architecture_element");
+  const mayCreateConnection = useMayCreateRecord({ projectId }, "architecture_connection");
+  const mayCreateDiagram = useMayCreateRecord({ projectId }, "architecture_diagram");
+  const remove = useConfirmedAction(element && !element.shared && rights.may("edit") ? {
     label: "Delete permanently", danger: true, title: "Delete this element permanently?",
     message: "The element, its ports and its place in diagrams are removed. This cannot be undone. An element that other records use cannot be deleted; retire it instead.",
     confirmLabel: "Delete", requireTypedText: element.name,
@@ -111,7 +117,8 @@ export function ElementDetailPage() {
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (element === null || !reference.loaded || reference.project === null) return <Spinner />;
   const project = reference.project;
-  const readOnly = element.shared || element.project_id !== projectId;
+  const foreign = element.shared || element.project_id !== projectId;
+  const canEdit = !foreign && rights.may("edit");
   const children = owned.filter((e) => e.parent_id === element.id);
   const parent = [...owned, ...shared].find((e) => e.id === element.parent_id);
   const typeIcon = element.effective_symbol_id;
@@ -145,7 +152,7 @@ export function ElementDetailPage() {
     }
   }
 
-  const { lifecycle, menuRows } = architectureLifecycle(element.status, element.allowed_status_moves, moveTo, readOnly);
+  const { lifecycle, menuRows } = architectureLifecycle(element.status, element.allowed_status_moves, moveTo, rights, foreign);
 
   const portsApi = {
     add: async (values: Parameters<typeof elementApi.addPort>[1]) => { await elementApi.addPort(element.id, values); reload(); },
@@ -177,8 +184,8 @@ export function ElementDetailPage() {
         subtitle={
           <>{element.element_type_name} · Owner: <PrincipalBadge principal={element.owner} placeholder="None" /></>
         }
-        onEdit={readOnly || element.is_ended ? undefined : () => setEditing(true)}
-        endState={readOnly ? undefined : {
+        onEdit={canEdit && !element.is_ended ? () => setEditing(true) : undefined}
+        endState={foreign ? undefined : {
           artefactType: "architecture_element", recordId: element.id, projectId, onChanged: reload,
           stateLabels: ARCHITECTURE_STATUS_LABEL, refreshKey: element.status,
         }}
@@ -203,22 +210,22 @@ export function ElementDetailPage() {
         </DetailCard>
 
         <RecordDiagramsCard
-          projectId={projectId} record={{ kind: "element", id: element.id }} removable={!element.is_ended} reloadKey={diagramsKey}
+          projectId={projectId} record={{ kind: "element", id: element.id }} removable={mayCreateDiagram && !element.is_ended} reloadKey={diagramsKey}
           action={element.is_ended ? undefined : (
             <ElementDiagramActions
-              projectId={projectId} element={element} candidates={[...owned, ...shared]} onChanged={() => setDiagramsKey((k) => k + 1)}
+              mayEditDiagrams={mayCreateDiagram} projectId={projectId} element={element} candidates={[...owned, ...shared]} onChanged={() => setDiagramsKey((k) => k + 1)}
             />
           )}
         />
 
         <DetailCard heading="Ports" help={ARCHITECTURE_HELP.elementPorts}>
           <PortList
-            ports={element.ports} connectionTypes={reference.connectionTypes} readOnly={readOnly || element.is_ended}
+            ports={element.ports} connectionTypes={reference.connectionTypes} readOnly={!canEdit || element.is_ended}
             onAdd={portsApi.add} onChange={portsApi.change} onRemove={portsApi.remove}
           />
         </DetailCard>
 
-        <DetailCard heading="Child elements" action={readOnly ? undefined : <button className="btn" onClick={() => { childForm.clearError(); setAddingChild(true); }}>Add child</button>}>
+        <DetailCard heading="Child elements" action={foreign || !mayCreateElement ? undefined : <button className="btn" onClick={() => { childForm.clearError(); setAddingChild(true); }}>Add child</button>}>
           {children.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>No child elements.</p> : (
             <ul style={{ margin: 0, paddingLeft: 0, listStyle: "none" }} className="stack">
               {children.map((c) => (
@@ -234,7 +241,7 @@ export function ElementDetailPage() {
           )}
         </DetailCard>
 
-        <DetailCard heading="Connections" action={<button className="btn" onClick={() => { connectionForm.clearError(); setConnecting(true); }}>New connection</button>}>
+        <DetailCard heading="Connections" action={mayCreateConnection && <button className="btn" onClick={() => { connectionForm.clearError(); setConnecting(true); }}>New connection</button>}>
           {connections.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>No connections.</p> : (
             <ConnectionSummaryList
               connections={connections} label="Connections of this element" showName
@@ -246,7 +253,7 @@ export function ElementDetailPage() {
 
         <AllocationPanel projectId={projectId} perspective={{ kind: "element", elementId: element.id }} />
 
-        <ElementSharingCard projectId={projectId} element={element} />
+        <ElementSharingCard projectId={projectId} element={element} readOnly={!canEdit} />
 
         <RecordCommentsCards projectId={projectId} artefactType="architecture_element" recordId={element.id} currentUserId={user?.id} />
 

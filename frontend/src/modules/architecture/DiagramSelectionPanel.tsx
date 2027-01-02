@@ -112,6 +112,9 @@ function stateMachineActions(
  * @param lineEnds The attach points a line's ends use and would use if left automatic (`lineEndsOf`).
  * @param hidden The boxes a view switch hides (not offered as the other end of a connection).
  * @param editable False hides every action that changes the diagram or the model.
+ * @param mayEditElements False hides what changes an element itself (its fields, ports and deletion).
+ * @param mayEditConnections False hides what creates or changes a connection.
+ * @param mayOpenInside Whether an element's inside can be opened: it has a diagram, or the reader may create one.
  * @param elements The elements the editor knows (their ports are listed for a selected box).
  * @param connectionTypes The connection types a port may name.
  * @param elementEditor What the element's in-place fields need; without it a box is shown as text.
@@ -154,7 +157,7 @@ function stateMachineActions(
  * @param comments The diagram's thread, shown on the card's Comments tab; absent, the card has no tabs.
  */
 export function DiagramSelectionPanel({
-  projectId, selection, boxes, notes, edges, anchors, lineEnds, defaultShape, hidden, editable, onRemoveBox, onConnect, onOpenInside, onDeleteElement,
+  projectId, selection, boxes, notes, edges, anchors, lineEnds, defaultShape, hidden, editable, mayEditElements = true, mayEditConnections = true, mayOpenInside = () => true, onRemoveBox, onConnect, onOpenInside, onDeleteElement,
   onAnchorChange, onJoinLine, drawnEdgeIds, onNoteChange, onAddLeader, onSelectLeader, onSelectNote, onLeaderTarget, onLeaderChange, onRemoveLeader, onRemoveNote, elements, connectionTypes, elementEditor, elementTypes, domains, onSaveElement, onSaveConnection, focusNew, onFocused, chosenConnectionId, onChooseConnection, onEditConnection, onAddPort, onChangePort, onRemovePort, maxHeight,
   boundaries, connectionsById, realisedBy, onRemoveBoundary, onConnectBoundary, onSetRealises, onComment, comments, stateMachinesOf, onOpenMachine, canPeek, onPeek,
 }: {
@@ -181,6 +184,9 @@ export function DiagramSelectionPanel({
   defaultShape: LineShape;
   hidden: ReadonlySet<string>;
   editable: boolean;
+  mayEditElements?: boolean;
+  mayEditConnections?: boolean;
+  mayOpenInside?: (elementId: string) => boolean;
   onRemoveBox: (box: EditorBox) => void;
   onConnect: (box: EditorBox, targetId: string) => void;
   onOpenInside: (box: EditorBox) => void;
@@ -220,6 +226,8 @@ export function DiagramSelectionPanel({
   /** The connection whose row takes the focus after Back, so the keyboard returns to where it was. */
   const [returnedTo, setReturnedTo] = useState<string | null>(null);
   const base = `/projects/${projectId}/modules/architecture`;
+  const elementsEditable = editable && mayEditElements;
+  const connectionsEditable = editable && mayEditConnections;
 
   const noteKey = selection?.kind === "node" && selection.id.startsWith(NOTE_NODE_PREFIX) ? selection.id.slice(NOTE_NODE_PREFIX.length) : null;
   const note = noteKey === null ? null : notes.find((n) => n.key === noteKey) ?? null;
@@ -232,9 +240,9 @@ export function DiagramSelectionPanel({
   const edge = selection?.kind === "edge" ? edges.find((e) => e.id === selection.id) ?? null : null;
 
   const element = box ? elements.find((e) => e.id === box.elementId) ?? null : null;
-  const editorFields = box && editable && !box.locked && !box.shared ? elementEditor : null;
+  const editorFields = box && elementsEditable && !box.locked && !box.shared ? elementEditor : null;
   // A line that stands for one connection of this project edits it in place; a rolled-up or merged line lists its connections.
-  const ownConnection = edge && editable && edge.connections.length === 1 && edge.connections[0].project_id === projectId
+  const ownConnection = edge && connectionsEditable && edge.connections.length === 1 && edge.connections[0].project_id === projectId
     ? edge.connections[0] : null;
   // A line that stands for several connections is a second level of selection: one of them may be chosen, which shows its
   // fields instead of the list. The choice belongs to the page; it is ignored when the selected line has no such connection.
@@ -268,12 +276,12 @@ export function DiagramSelectionPanel({
         <SelectionActions
           actions={[
             !box.locked && selectionAction.open("Open element", `${base}/elements/${box.elementId}`),
-            !box.locked && { ...selectionAction.inside("Open inside as diagram", () => onOpenInside(box)), help: ARCHITECTURE_HELP.openInside },
+            !box.locked && mayOpenInside(box.elementId) && { ...selectionAction.inside("Open inside as diagram", () => onOpenInside(box)), help: ARCHITECTURE_HELP.openInside },
             !box.locked && canPeek?.(box.elementId) && { ...selectionAction.peek("Preview inside", () => onPeek?.(box.elementId)), help: ARCHITECTURE_HELP.peekInside },
             ...(box.locked ? [] : stateMachineActions(stateMachinesOf(box.elementId), onOpenMachine, formatCode.code)),
             onComment && !box.locked && selectionAction.comment(commentText.commentOnBox, () => onComment({ kind: "node", id: box.elementId })),
             editable && selectionAction.remove("Remove from diagram", () => onRemoveBox(box)),
-            editable && !box.locked && !box.shared && selectionAction.delete("Delete element…", () => setDeleting(box)),
+            elementsEditable && !box.locked && !box.shared && selectionAction.delete("Delete element…", () => setDeleting(box)),
           ]}
         />
         {editorFields && element && (
@@ -288,7 +296,7 @@ export function DiagramSelectionPanel({
           <div className="stack" style={{ gap: "var(--space-1)" }}>
             <FieldCaption label="Ports" help={ARCHITECTURE_HELP.elementPorts} />
             <PortList
-              ports={element.ports} connectionTypes={connectionTypes} readOnly={!editable || box.shared || element.is_ended}
+              ports={element.ports} connectionTypes={connectionTypes} readOnly={!elementsEditable || box.shared || element.is_ended}
               onAdd={(values) => onAddPort(element.id, values)} onChange={(id, change) => onChangePort(element.id, id, change)}
               onRemove={(id) => onRemovePort(element.id, id)}
             />
@@ -297,7 +305,7 @@ export function DiagramSelectionPanel({
         {!box.locked && !box.shared && (
           <RecordTags key={`tags-${box.elementId}`} projectId={projectId} artefactType="architecture_element" artefactId={box.elementId} />
         )}
-        {editable && !box.locked && (
+        {connectionsEditable && !box.locked && (
           <LabeledSelect
             label="Connect to" help={ARCHITECTURE_HELP.diagramConnectTo} value="" placeholder="Choose an element…"
             options={boxes.filter((b) => b.elementId !== box.elementId && !b.locked && !hidden.has(b.elementId))
@@ -333,7 +341,7 @@ export function DiagramSelectionPanel({
             editable && selectionAction.remove("Remove from diagram", () => onRemoveBoundary(boundary)),
           ]}
         />
-        {editable && !boundary.locked && (
+        {connectionsEditable && !boundary.locked && (
           <LabeledSelect
             label="Connect to" help={ARCHITECTURE_HELP.diagramBoundaryConnectTo} value="" placeholder="Choose an element…"
             options={boxes.filter((b) => !b.locked && !hidden.has(b.elementId)).map((b) => ({ value: b.elementId, label: boxName(b) }))}
@@ -395,7 +403,7 @@ export function DiagramSelectionPanel({
     const open = (c: ArchitectureConnection) => (
       <IconAction label={`Open ${formatCode.code(c.unique_code, c.from_project_code)}`} to={`${base}/connections/${c.id}`}><ExternalLink /></IconAction>
     );
-    const chosenFields = chosen && editable && chosen.project_id === projectId ? chosen : null;
+    const chosenFields = chosen && connectionsEditable && chosen.project_id === projectId ? chosen : null;
     const named = (c: ArchitectureConnection) => `${formatCode.code(c.unique_code, c.from_project_code)}${c.name ? ` ${c.name}` : ""}`;
     const endName = (id: string, boundaryEnd: boolean) => boundaryEnd ? "Boundary" : boxes.find((b) => b.elementId === id)?.name ?? "Element";
     title = chosen ? named(chosen)
@@ -431,8 +439,8 @@ export function DiagramSelectionPanel({
             actionsOf={(c) => (
               <>
                 {open(c)}
-                {editable && ownConnection === null && c.project_id === projectId && (
-                  <IconAction label={`Edit ${c.unique_code}`} onClick={() => onEditConnection(c)}><Pencil /></IconAction>
+                {connectionsEditable && ownConnection === null && c.project_id === projectId && (
+                  <IconAction label={`Edit ${formatCode.code(c.unique_code)}`} onClick={() => onEditConnection(c)}><Pencil /></IconAction>
                 )}
               </>
             )}
@@ -462,7 +470,7 @@ export function DiagramSelectionPanel({
         {editable && (edge.source_is_boundary || edge.target_is_boundary) && (
           <p className="text-muted">A line to a boundary box is placed automatically, so it has no attach points or vertices to set.</p>
         )}
-        {editable && edge.connections.length === 1 && boundaries.length > 0 && (
+        {connectionsEditable && edge.connections.length === 1 && boundaries.length > 0 && (
           <RealisesControl connection={edge.connections[0]} boundaries={boundaries} onSet={onSetRealises} />
         )}
       </>
@@ -556,6 +564,7 @@ function RealisesControl({
   boundaries: EditorBoundary[];
   onSet: (connection: ArchitectureConnection, outerIds: string[]) => Promise<void>;
 }) {
+  const formatCode = useRecordCode();
   const [error, setError] = useState<string | null>(null);
   const current: ConnectionRef[] = connection.realises;
   const change = async (ids: string[]) => {
@@ -574,8 +583,8 @@ function RealisesControl({
         <ul style={{ margin: 0, paddingLeft: 0, listStyle: "none" }}>
           {current.map((c) => (
             <li key={c.id} className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
-              <span>{c.unique_code}{c.name ? ` ${c.name}` : ""}</span>
-              <IconAction label={`Stop realising ${c.unique_code}`} onClick={() => void change(current.filter((x) => x.id !== c.id).map((x) => x.id))}>
+              <span>{formatCode.code(c.unique_code)}{c.name ? ` ${c.name}` : ""}</span>
+              <IconAction label={`Stop realising ${formatCode.code(c.unique_code)}`} onClick={() => void change(current.filter((x) => x.id !== c.id).map((x) => x.id))}>
                 <X />
               </IconAction>
             </li>
@@ -585,7 +594,7 @@ function RealisesControl({
       {offered.length > 0 && (
         <LabeledSelect
           label="Add outer connection" helpNotNeeded value="" placeholder="Choose a connection…"
-          options={offered.map((b) => ({ value: b.connectionId, label: `${b.connection_code} · ${boundaryOutsideName(b)}` }))}
+          options={offered.map((b) => ({ value: b.connectionId, label: `${formatCode.code(b.connection_code)} · ${boundaryOutsideName(b)}` }))}
           onChange={(id) => { if (id) void change([...current.map((c) => c.id), id]); }}
         />
       )}

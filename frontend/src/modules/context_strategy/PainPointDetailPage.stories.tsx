@@ -13,6 +13,8 @@ import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import type { ProjectLifecycle } from "../../api/lifecycles";
 import { buildProjectLifecycles } from "../../testing/lifecycleFixtures";
 import { clickThatCloses } from "../../testing/clickThatCloses";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const PAIN_POINT_ID = "pain-point-1";
@@ -54,6 +56,8 @@ const LINKED_DECISION = buildGraphNode({ type: "decision", id: "dec-1", type_lab
 
 function mockDetailApis(current: PainPoint, lifecycle?: ProjectLifecycle) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (lifecycle && path === `/api/v1/projects/${PROJECT_ID}/lifecycles`) return buildProjectLifecycles([lifecycle]);
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path === `/api/v1/orgs/org-1/users`) return ORG_USERS;
@@ -298,5 +302,29 @@ export const LinksPanelShowsLinks: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("link", { name: "DEC-001 Use Postgres" })).toBeInTheDocument());
+  },
+};
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockDetailApis(painPoint({ status: "under_review" }));
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: "Report delays under poor connectivity", noun: "Pain Point", padlockTo: "Accepted", mayAttach: true });
+  },
+};
+
+/** A person who may only accept a Pain Point is offered that step and no edit. */
+export const AnAccepterAcceptsAndEditsNothing: Story = {
+  beforeEach: () => {
+    mockDetailApis(painPoint({ status: "under_review" }));
+    asReader({ rights: ["accept"] });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Next step: Accepted" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Edit" })).toBeNull();
   },
 };

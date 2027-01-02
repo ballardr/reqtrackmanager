@@ -6,6 +6,8 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { buildPersona } from "./fixtures";
 import { OrgPersonasPanel } from "./OrgPersonasPanel";
 import type { Persona, PersonaTypeDefinition } from "./types";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const ORG_ID = "org-1";
 const BASE = `/api/v1/orgs/${ORG_ID}/modules/stakeholders`;
@@ -21,6 +23,8 @@ function orgPersona(overrides: Partial<Persona> = {}): Persona {
 
 function mockPanelApis(personas: Persona[] | ((path: string) => Persona[])) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path.startsWith(`${BASE}/personas`)) return typeof personas === "function" ? personas(path) : personas;
     if (path === `${BASE}/persona-types`) return TYPES;
     throw new Error(`Unmocked GET: ${path}`);
@@ -96,5 +100,16 @@ export const TheWithdrawnStatusFindsWithdrawnPersonas: Story = {
     await userEvent.selectOptions(canvas.getByLabelText("Status"), "withdrawn");
     await expect(await canvas.findByText("Former Dispatcher")).toBeInTheDocument();
     await expect(canvas.queryByText("Field Technician")).not.toBeInTheDocument();
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockPanelApis([orgPersona()]);
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, orgPersona().name, "New Persona");
   },
 };

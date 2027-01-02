@@ -23,6 +23,7 @@ export function RecordVisibilityControl({
   consequence,
   onHide,
   onReset,
+  readOnly = false,
 }: {
   record: { name: string; hidden_override: boolean | null };
   /** "Stakeholder" or "Persona", for the labels. */
@@ -33,6 +34,8 @@ export function RecordVisibilityControl({
   onHide: () => void;
   /** Removes the project's own "shown" override, reverting to what a parent project decides. */
   onReset: () => void;
+  /** State the visibility without the controls, for a reader who may not change it. */
+  readOnly?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const shownDespiteParent = record.hidden_override === false;
@@ -47,15 +50,19 @@ export function RecordVisibilityControl({
           custom={shownDespiteParent}
           defaultLabel="Shared by the organisation"
           resetLabel="Use inherited value"
-          onReset={onReset}
+          onReset={readOnly ? undefined : onReset}
         />
-        <button className="btn" onClick={() => setConfirming(true)}>
-          Hide from this project
-        </button>
+        {!readOnly && (
+          <button className="btn" onClick={() => setConfirming(true)}>
+            Hide from this project
+          </button>
+        )}
       </div>
-      <span className="text-muted" style={{ fontSize: "0.8rem" }}>
-        Hiding applies to this project and any child project without its own setting. Other projects are unaffected.
-      </span>
+      {!readOnly && (
+        <span className="text-muted" style={{ fontSize: "0.8rem" }}>
+          Hiding applies to this project and any child project without its own setting. Other projects are unaffected.
+        </span>
+      )}
 
       {confirming && (
         <ConfirmDialog

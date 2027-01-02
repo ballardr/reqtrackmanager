@@ -10,7 +10,7 @@
  * module; without them only General scores are offered. A row whose persona is unavailable stays editable as "Persona
  * unavailable" so it can be removed.
  *
- * Controls always render and the backend's RBAC surfaces as a toast; they are disabled once the Pain Point is locked.
+ * The scores are read-only for a reader without the right to edit the Pain Point, and once it is locked, which it says.
  */
 import { useCallback, useEffect, useState } from "react";
 
@@ -32,14 +32,16 @@ const SCHEME_KEY = "pain_point";
 /**
  * @param projectId The Pain Point's project.
  * @param painPointId The Pain Point being scored.
- * @param locked True once the Pain Point reached a terminal outcome; disables editing.
+ * @param locked True once the Pain Point reached a terminal outcome: the reason the scores cannot be edited is shown.
+ * @param readOnly True when the scores cannot be edited, for that or for want of the right.
  */
 export function PainPointScoringPanel({
-  projectId, painPointId, locked,
+  projectId, painPointId, locked, readOnly,
 }: {
   projectId: string;
   painPointId: string;
   locked: boolean;
+  readOnly: boolean;
 }) {
   const { showToast } = useToast();
   const [scheme, setScheme] = useState<ScoringScheme | null>(null);
@@ -125,11 +127,11 @@ export function PainPointScoringPanel({
 
       <SettingsForm
         dirty={anyChanged([[scoreInputsFromDraft(draft), scoreInputsFromDraft(draftFromEntries(scores.entries))]])}
-        onSave={save} successMessage="Scores saved." saveName="Save scores" readOnly={locked}
+        onSave={save} successMessage="Scores saved." saveName="Save scores" readOnly={readOnly}
       >
         <PainPointScoreFields
           axes={scheme.axes} personaRows={personaRows} draft={draft} onDraftChange={setDraft}
-          disabled={locked} saved={savedByKey}
+          disabled={readOnly} saved={savedByKey}
         />
       </SettingsForm>
       {locked && <p className="text-muted" style={{ margin: 0 }}>This Pain Point has reached a terminal outcome; its scores can no longer be edited.</p>}

@@ -8,8 +8,9 @@
  * panel"): header with Edit and an actions menu (Revalidate, Archive), the evidence's fields, §15's append-only
  * revalidation history, its files, and the shared Links, Activity and tags.
  *
- * Fetches its own data. Edit and Revalidate are `Modal` layers (`EvidenceFormModals.tsx`); every
- * mutating control always renders and the backend's compliance-officer check surfaces as a toast.
+ * Fetches its own data. Edit and Revalidate are `Modal` layers (`EvidenceFormModals.tsx`). The page
+ * offers what the reader may do (`useRecordRights`): `edit` for the content, `officer` for
+ * revalidation and files.
  * Evidence has no comment thread, so there is no discussion section.
  */
 import { FolderOpen } from "lucide-react";
@@ -32,6 +33,7 @@ import { ResourcePickerModal } from "../../components/ResourcePickerModal";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import * as complianceApi from "./api";
 import { EvidenceFormModal, RevalidateModal } from "./EvidenceFormModals";
 import { projectCompliancePath } from "./paths";
@@ -73,6 +75,9 @@ export function EvidenceDetailPage() {
     }
   }, [projectId, evidenceId]);
 
+  const rights = useRecordRights({ projectId }, "compliance_evidence", evidence?.id, evidence?.updated_at);
+  const isOfficer = rights.may("officer");
+
   if (!projectId || !evidenceId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (evidence === null || project === null) return <Spinner />;
@@ -87,7 +92,7 @@ export function EvidenceDetailPage() {
   return (
     <DetailLayout
       record={{ projectId, artefactType: "compliance_evidence", artefactId: evidence.id }}
-      pictures={{ files, upload: uploadAttachment }}
+      pictures={{ files, upload: isOfficer ? uploadAttachment : undefined }}
       activity={<RecordActivity projectId={projectId} artefactType="compliance_evidence" artefactId={evidence.id} refreshToken={recordActivityKey(evidence)} />}
       aside={<ArtefactLinksPanel projectId={projectId} artefactType="compliance_evidence" artefactId={evidence.id} />}
     >
@@ -106,12 +111,12 @@ export function EvidenceDetailPage() {
           </>
         }
         subtitle={evidence.expiry_date ? `Expires ${evidence.expiry_date}` : undefined}
-        onEdit={evidence.is_ended ? undefined : () => setEditing(true)}
+        onEdit={rights.may("edit") && !evidence.is_ended ? () => setEditing(true) : undefined}
         endState={{
           artefactType: "compliance_evidence", recordId: evidence.id, projectId,
           onChanged: () => void complianceApi.getEvidence(projectId, evidence.id).then(setEvidence), stateLabels: EVIDENCE_STATUS_LABEL, refreshKey: evidence.status,
         }}
-        actions={[{ label: "Revalidate", onSelect: () => setRevalidating(true) }]}
+        actions={[isOfficer && { label: "Revalidate", onSelect: () => setRevalidating(true) }]}
       />
         <DetailCard>
           {evidence.description ? <MarkdownView text={evidence.description} /> : <p style={{ margin: 0 }}><span className="text-muted">No description.</span></p>}
@@ -136,14 +141,15 @@ export function EvidenceDetailPage() {
         <DetailCard
           heading="Files"
           rank="supporting"
-          action={
+          action={isOfficer && (
             <button className="btn" onClick={() => setShowResourcePicker(true)}>
               <FolderOpen /> Link from shared resources
             </button>
-          }
+          )}
         >
           <FileAttachmentList
             files={files}
+            disabled={!isOfficer}
             onUpload={async (file) => { await uploadAttachment(file); }}
             onRemove={async (fileId) => {
               await complianceApi.unlinkEvidenceFile(projectId, evidence.id, fileId);

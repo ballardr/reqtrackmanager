@@ -31,6 +31,7 @@ import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
 import { useCreatedToast } from "../../hooks/useCreatedToast";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { addSortParams, useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
@@ -73,6 +74,7 @@ export function ProjectGuidingPrinciplesPage() {
   const projectScope = useProjectScope(projectId);
 
   const [creating, setCreating] = useState(false);
+  const mayCreate = useMayCreateRecord({ projectId }, "guiding_principle");
   const [createError, setCreateError] = useState<string | null>(null);
 
   async function reloadGuidingPrinciples() {
@@ -136,11 +138,11 @@ export function ProjectGuidingPrinciplesPage() {
         tabs={groupTabs.tabs}
         contentProps={groupTabs.contentProps}
         records={{ projectId, recordType: "guiding_principle", filters: filterParams().toString(), onImported: reloadGuidingPrinciples }}
-        actions={
+        actions={mayCreate && (
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>
             New Guiding Principle
           </button>
-        }
+        )}
         filter={
           <FilterPanel
             sectionKey="context_strategy.guidingPrinciples.list" total={filtered.length}

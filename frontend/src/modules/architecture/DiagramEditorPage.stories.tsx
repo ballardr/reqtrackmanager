@@ -25,6 +25,8 @@ import { isApplePlatform } from "../../utils/platform";
 import { removeEditorDraft, writeEditorDraft } from "../../utils/editorDrafts";
 import { diagramDraftKey } from "./useDiagramEditor";
 import { layoutFromView } from "./diagramEditorModel";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/architecture`;
 const ELEMENTS = [
@@ -2676,5 +2678,57 @@ export const TheSaveKeyStoresTheLayout: Story = {
     await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
     await userEvent.keyboard(SAVE_KEYS);
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${BASE}/diagrams/dgm-1/layout`, expect.objectContaining({ version: 3 })));
+  },
+};
+
+/**
+ * A person who may not edit the diagram reads it: no editing tool, no field in the Selection card, no stored setting, and a
+ * padlock on the next step; Export, Comment mode and their own display settings stay.
+ */
+export const AReaderSeesADrawingWithNoEditingTools: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ status: "draft", allowed_status_moves: ["under_review"] }) }) });
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expectReaderPage(canvasElement, {
+      heading: /./, noun: "Diagram", padlockTo: "Under review", absent: ["Undo", "Redo", "Save diagram", "Add to diagram", "Arrange automatically", /^Note mode/],
+    });
+    await expect(canvas.queryByRole("status", { name: "Save status" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: /^Export/ })).toBeEnabled();
+    await select(canvas, "Gateway");
+    await expect(await canvas.findByRole("link", { name: "Open element" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Remove from diagram" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Delete element…" })).toBeNull();
+    await expect(canvas.queryByLabelText("Connect to")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: /^Diagram settings/ }));
+    const body = within(document.body);
+    await expect(await body.findByRole("switch", { name: /Snap to grid/ })).toBeInTheDocument();
+    await expect(body.queryByRole("switch", { name: "Connection detail" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await openTab(canvas, "Text");
+    await expect(await canvas.findByRole("textbox", { name: "Diagram text" })).toHaveAttribute("readonly");
+    for (const name of ["Preview changes", "Apply", "Revert changes"]) await expect(canvas.queryByRole("button", { name })).toBeNull();
+  },
+};
+
+/** A person who may edit diagrams and not elements or connections arranges the drawing, and changes no element or connection. */
+export const ADiagramEditorWithoutTheElementRightArrangesOnly: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ elements: ELEMENTS });
+    asReader({ rights: ["edit"], mayCreate: (type) => type === "architecture_diagram" });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Save diagram" })).toBeInTheDocument();
+    await select(canvas, "Gateway");
+    await expect(await canvas.findByRole("button", { name: "Remove from diagram" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Delete element…" })).toBeNull();
+    await expect(canvas.queryByLabelText("Connect to")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Add to diagram" }));
+    const menu = within(await within(document.body).findByRole("menu"));
+    await expect(menu.getByRole("menuitem", { name: "Add existing elements" })).toBeInTheDocument();
+    await expect(menu.queryByRole("menuitem", { name: "New element" })).toBeNull();
   },
 };

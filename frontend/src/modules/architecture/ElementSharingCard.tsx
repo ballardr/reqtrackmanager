@@ -2,7 +2,7 @@
  * Module: modules/architecture/ElementSharingCard
  *
  * The "Sharing" card of an element's page: for an element this project owns, the collections it is a member of (and so who
- * can use it) with controls to add it to another collection or take it out of one; for an element another owner shares
+ * can use it) with controls, for a person who may edit it, to add it to another collection or take it out of one; for an element another owner shares
  * with the project, a plain statement that it is read-only here. A collection's grants are managed on the Sharing page, so
  * the card only names each collection and links to it. Only collections the element is a direct member of are listed: an
  * element also reaches people through a collection holding one of its ancestors, which the tree on the Elements page
@@ -26,8 +26,11 @@ interface Membership {
 /**
  * @param projectId The project whose collections are read.
  * @param element The element shown.
+ * @param readOnly True when the reader may not edit the element: its collections are listed without controls.
  */
-export function ElementSharingCard({ projectId, element }: { projectId: string; element: ArchitectureElement }) {
+export function ElementSharingCard({
+  projectId, element, readOnly = false,
+}: { projectId: string; element: ArchitectureElement; readOnly?: boolean }) {
   const { showToast } = useToast();
   const calls = useMemo(() => projectCollectionApi(projectId), [projectId]);
   const [memberships, setMemberships] = useState<Membership[] | null>(null);
@@ -80,17 +83,17 @@ export function ElementSharingCard({ projectId, element }: { projectId: string; 
           {inCollections.map(({ collection }) => (
             <li key={collection.id} className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
               <span>{collection.name} · {collection.grant_count} {collection.grant_count === 1 ? "grant" : "grants"}</span>
-              <button
+              {!readOnly && <button
                 className="btn btn-sm" aria-label={`Remove from ${collection.name}`}
                 onClick={() => void change(() => calls.removeMember(collection.id, element.id), "Element removed from the collection.")}
               >
                 Remove
-              </button>
+              </button>}
             </li>
           ))}
         </ul>
       )}
-      {others.length > 0 && (
+      {!readOnly && others.length > 0 && (
         <InlineSelect
           ariaLabel="Add to a collection" value="" placeholder="Add to a collection…" autoWidth
           options={others.map(({ collection }) => ({ value: collection.id, label: collection.name }))}

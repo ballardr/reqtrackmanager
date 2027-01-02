@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   chooseRecordAction, expectCanPromote, expectCurrentStep, expectMayNotPromote, expectRecordLocked, installCleanupHook, loginAs, logout, promoteTo,
 } from "../../e2e-workflows/helpers";
+import { recordFileControls } from "../recordRights";
 import { setUpOrg } from "../stakeholders/helpers";
 import { addMember, send, type Setup } from "./comparisonHelpers";
 
@@ -205,7 +206,7 @@ test.describe("Decisions: options comparisons", () => {
       await expectCurrentStep(page, "Concluded");
       await expectMayNotPromote(page, "Approved");
       await expectActions(page, ["Create Decision…"]);
-      await expect(page.getByRole("button", { name: "Attach a file" })).toHaveCount(0);
+      await expect(recordFileControls(page)).toHaveCount(0);
     });
 
     await test.step("the approver is offered the approval and the return, and not the editor's moves", async () => {

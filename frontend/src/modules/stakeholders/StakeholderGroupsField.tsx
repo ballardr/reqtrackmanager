@@ -5,7 +5,8 @@
  * change them, applied with an explicit Save so a multi-group change lands in one request (an `exclusive_children`
  * conflict rejects the whole set, not half of it). Only the groups of the viewing tier are editable (organisation
  * groups from an organisation page, a project's own from a project page); the other tier's nodes are shown disabled.
- * Group membership is classification, not part of the stakeholder's version history.
+ * Group membership is classification, not part of the stakeholder's version history. A reader who may not manage groups
+ * sees the badges alone (`readOnly`).
  */
 import { useState } from "react";
 
@@ -22,6 +23,7 @@ export function StakeholderGroupsField({
   current,
   groups,
   tier,
+  readOnly = false,
   onSave,
 }: {
   /** The stakeholder's direct groups. */
@@ -29,6 +31,8 @@ export function StakeholderGroupsField({
   /** Every group this view can see, flat. */
   groups: StakeholderGroup[];
   tier: "organization" | "project";
+  /** Show the groups without the picker. */
+  readOnly?: boolean;
   /** Sets the tier's groups to exactly these ids; resolves to the stakeholder's resulting groups. */
   onSave: (groupIds: string[]) => Promise<StakeholderGroupRef[]>;
 }) {
@@ -64,7 +68,7 @@ export function StakeholderGroupsField({
           ))}
         </span>
       )}
-      <div className="row" style={{ gap: "var(--space-3)", alignItems: "center" }}>
+      {!readOnly && <div className="row" style={{ gap: "var(--space-3)", alignItems: "center" }}>
         <TreeSelect
           triggerLabel={tier === "project" ? "Project groups" : "Organisation groups"}
           nodes={groupSelectNodes(
@@ -76,7 +80,7 @@ export function StakeholderGroupsField({
           emptyLabel="No groups"
         />
         <button className="btn" disabled={!dirty} onClick={save}>Save groups</button>
-      </div>
+      </div>}
     </RecordFieldGroup>
   );
 }

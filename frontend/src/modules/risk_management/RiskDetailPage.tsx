@@ -9,8 +9,8 @@
  * The page fetches its own data. Edit is a Modal layer that sends only changed fields (a new version). The matrix
  * shows where the risk sits, inherent and residual, on the project's configured grid. The Links panel makes the
  * relationships (Mitigated by, Treated by, Verified by, ...); `RiskTreatmentsPanel` records whether each treatment
- * works. Every mutating control renders whatever the role; the backend enforces Risk Manager / Risk Acceptor and a 403
- * surfaces as a toast or in the dialog.
+ * works. The page offers what the reader may do (`useRecordRights`): `edit` for the risk and every move but acceptance,
+ * `accept` for that one, `assess` for the treatment verdicts and `review` for recording a review.
  */
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -50,6 +50,7 @@ import type { ActionMenuItem } from "../../components/ActionMenu";
 import { lifecycleSteps } from "../../components/lifecycleSteps";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
 import { useProjectLifecycle } from "../../hooks/useProjectLifecycle";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { useSkipSteps } from "../../components/useSkipSteps";
 import { withLifecycleSkip } from "../../api/client";
 
@@ -150,6 +151,8 @@ export function RiskDetailPage() {
     }
   }
 
+  const rights = useRecordRights({ projectId }, "risk", risk?.id, risk?.updated_at);
+  const rightFor = (target: string) => (target === "accepted" ? "accept" : "edit");
   const skipSteps = useSkipSteps<Risk>({
     lifecycle, current: risk?.status ?? "", labels: RISK_STATUS_LABEL, noun: "Risk",
     move: (target, reason) => {
@@ -157,6 +160,7 @@ export function RiskDetailPage() {
       return withLifecycleSkip(reason, () => riskApi.transition(projectId, risk.id, target as RiskStatus, ""));
     },
     onMoved: setRisk,
+    mayEnter: (state) => rights.may(rightFor(state)),
     hidden: !risk || risk.status === "completed" || risk.status === "withdrawn" || risk.status === "abandoned",
   });
 
@@ -165,16 +169,17 @@ export function RiskDetailPage() {
   if (risk === null || project === null) return <Spinner />;
 
   const isEnded = risk.status === "completed" || risk.status === "withdrawn" || risk.status === "abandoned";
+  const canEdit = rights.may("edit") && !isEnded;
 
   // The next forward move, when the backend allows it; every other allowed move is a row of the actions menu.
   const nextOnPath = lifecycle.nextOnPath(RISK_MAIN_PATH, risk.status) as RiskStatus | undefined;
   const promoteTo: RiskStatus | undefined = OUTCOME_STATUSES.includes(risk.status) && risk.status !== "withdrawn" && risk.status !== "abandoned" ? "completed"
     : nextOnPath;
   const promote = promoteTo && risk.allowed_next_statuses.includes(promoteTo)
-    ? { to: promoteTo, onPromote: () => setMoveTarget(promoteTo) }
+    ? rights.promote(rightFor(promoteTo), RISK_STATUS_LABEL[promoteTo], { to: promoteTo, onPromote: () => setMoveTarget(promoteTo) })
     : undefined;
   const moveRows: ActionMenuItem[] = risk.allowed_next_statuses
-    .filter((s) => s !== promote?.to && s !== "withdrawn" && s !== "abandoned" && risk.status !== "completed" && risk.status !== "withdrawn" && risk.status !== "abandoned")
+    .filter((s) => rights.may(rightFor(s)) && s !== promoteTo && s !== "withdrawn" && s !== "abandoned" && risk.status !== "completed" && risk.status !== "withdrawn" && risk.status !== "abandoned")
     .map((s) => ({ label: moveLabel(s), onSelect: () => setMoveTarget(s), danger: s === "rejected" }));
   const offPathStep = OUTCOME_STATUSES.includes(risk.status) ? {
     key: risk.status,
@@ -223,7 +228,7 @@ export function RiskDetailPage() {
             {risk.treatment_strategy ? `Strategy: ${TREATMENT_STRATEGY_LABEL[risk.treatment_strategy]}` : "No treatment strategy"}
           </>
         }
-        onEdit={isEnded ? undefined : () => setEditing(true)}
+        onEdit={canEdit ? () => setEditing(true) : undefined}
         endState={{
           artefactType: "risk", recordId: risk.id, projectId, onChanged: () => void reloadRisk(),
           stateLabels: RISK_STATUS_LABEL, refreshKey: risk.status,
@@ -281,8 +286,8 @@ export function RiskDetailPage() {
           <RiskMatrix scheme={scheme} risks={[risk]} basis="both" />
         </DetailCard>
 
-        <RiskTreatmentsPanel projectId={projectId} riskId={risk.id} refreshToken={treatmentsRefresh} onChanged={reloadRisk} />
-        <RiskReviewsPanel risk={risk} scheme={scheme} userNames={userNames} onRecorded={reloadRisk} />
+        <RiskTreatmentsPanel projectId={projectId} riskId={risk.id} refreshToken={treatmentsRefresh} readOnly={isEnded || !rights.may("assess")} onChanged={reloadRisk} />
+        <RiskReviewsPanel risk={risk} scheme={scheme} userNames={userNames} readOnly={isEnded || !rights.may("review")} onRecorded={reloadRisk} />
 
         <VersionHistoryTable<RiskVersion>
           versions={versions}
@@ -300,8 +305,8 @@ export function RiskDetailPage() {
           recordId={risk.id}
           noun="Risk"
           currentUserId={user?.id}
-          attachmentsReadOnly={isEnded}
-          attachmentsHint="This Risk has ended; new attachments can no longer be added."
+          attachmentsReadOnly={!canEdit}
+          attachmentsHint={isEnded ? "This Risk has ended; new attachments can no longer be added." : undefined}
         />
 
       {editing && (

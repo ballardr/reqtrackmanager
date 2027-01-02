@@ -13,6 +13,7 @@ import { useNavigate } from "react-router-dom";
 
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { showsEnded } from "../../utils/endedFilter";
 import { orgPersonaApi, orgPersonaTypeApi } from "./api";
 import { PersonaListView } from "./PersonaListView";
@@ -21,6 +22,7 @@ import type { Persona, PersonaTypeDefinition } from "./types";
 export function OrgPersonasPanel({ orgId }: { orgId: string }) {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const mayCreate = useMayCreateRecord({ organizationId: orgId }, "persona");
   const [personas, setPersonas] = useState<Persona[] | null>(null);
   const [types, setTypes] = useState<PersonaTypeDefinition[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -67,11 +69,11 @@ export function OrgPersonasPanel({ orgId }: { orgId: string }) {
       onStatusFilterChange={setStatusFilter}
       exportRecords={{ organizationId: orgId, onImported: reload }}
       onOpen={(p) => navigate(`/orgs/${orgId}/modules/stakeholders/personas/${p.id}`)}
-      onCreate={async (values) => {
+      onCreate={mayCreate ? async (values) => {
         await orgPersonaApi.create(orgId, values);
         showToast("Persona created.");
         reload();
-      }}
+      } : undefined}
     />
   );
 }

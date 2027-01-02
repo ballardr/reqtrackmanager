@@ -11,6 +11,8 @@ import { ProjectActionsPage } from "./ProjectActionsPage";
 import { expectOneLine, expectTableOnPage } from "../testing/listTable";
 import { expectTilesShowTheRows } from "../testing/tileView";
 import { openListMenu, chooseExport } from "../testing/listActionsMenu";
+import { asReader } from "../testing/recordAccessFixtures";
+import { expectReaderList } from "../testing/readerView";
 
 const PROJECT_ID = "project-1";
 
@@ -261,5 +263,16 @@ export const LongText: Story = {
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(within(canvasElement).getAllByRole("table", { name: "Actions" })).toHaveLength(2));
     await expectStressStable(canvasElement);
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockProjectActionsApis();
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, actions[0].title, /^New/);
   },
 };

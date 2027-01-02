@@ -55,6 +55,7 @@ from app.modules.context_strategy.record_tables import RECORD_TABLES
 from app.modules.context_strategy.report_fields import REPORT_FIELDS
 from app.modules.context_strategy.report_starters import REPORT_STARTER_SECTIONS
 from app.modules.context_strategy.reports import REPORT_DEFINITIONS
+from app.modules.context_strategy.rights import RECORD_RIGHTS
 from app.modules.context_strategy.scaling_probes import SCALING_PROBES
 from app.modules.context_strategy.scoring import PAIN_POINT_SCORING_SCHEME
 from app.modules.context_strategy.search import SEARCH_PROVIDERS
@@ -740,6 +741,7 @@ MODULE_DEFINITION = ModuleDefinition(
     record_ratings={PAIN_POINT_ARTEFACT_TYPE: pain_point_ratings},
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    record_rights=RECORD_RIGHTS,
     approved_change={
         "strategy": "new_version", "guiding_principle": "new_version",
         "pain_point": "in_place", "open_question": "in_place",

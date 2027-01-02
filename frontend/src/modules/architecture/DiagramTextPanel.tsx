@@ -57,16 +57,18 @@ interface CheckedPreview {
  * @param mermaidTypes The element and connection type names a pasted flowchart can become (a block diagram); omitted for a state machine diagram.
  * @param editable False for an archived diagram: the text is shown read-only.
  * @param draft The text being edited, or null before it is read.
+ * @param mayEdit False when the reader may not change the diagram: the text is shown with no Preview, Apply or Revert.
  * @param onDraftChange Sets the draft (the page keeps it across tabs); null clears it.
  * @param onApplied Called after an apply is stored, so the page reads the diagram again.
  */
 export function DiagramTextPanel({
-  api, kind, mermaidTypes, editable, draft, onDraftChange, onApplied,
+  api, kind, mermaidTypes, editable, mayEdit = true, draft, onDraftChange, onApplied,
 }: {
   api: DiagramTextApi;
   kind: "block" | "state";
   mermaidTypes?: MermaidTypeChoices;
   editable: boolean;
+  mayEdit?: boolean;
   draft: DiagramTextDraft | null;
   onDraftChange: (draft: DiagramTextDraft | null) => void;
   onApplied: () => void;
@@ -171,7 +173,7 @@ export function DiagramTextPanel({
 
   return (
     <div className="stack">
-      <div className="row" style={{ gap: "var(--space-2)", flexWrap: "wrap" }}>
+      {mayEdit && <div className="row" style={{ gap: "var(--space-2)", flexWrap: "wrap" }}>
         <button type="button" className="btn" disabled={!editable || busy !== null} onClick={() => void runPreview()}>
           {busy === "preview" ? "Checking…" : "Preview changes"}
         </button>
@@ -188,7 +190,7 @@ export function DiagramTextPanel({
             items={[{ label: "Import from Mermaid…", onSelect: () => setImporting(true) }]}
           />
         )}
-      </div>
+      </div>}
 
       {stale && (
         <div role="alert" className="card stack">

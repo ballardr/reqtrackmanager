@@ -17,6 +17,8 @@
  */
 import { useState } from "react";
 
+import { ApiError } from "../api/client";
+import { recordOwner } from "../api/recordTables";
 import { recordRightsApi, type RecordRightsApi } from "../api/recordRights";
 import type { LifecyclePromote } from "../components/LifecycleTrack";
 import { useStrings } from "../context/TerminologyContext";
@@ -25,6 +27,9 @@ import { useLoadOnChange } from "./useLoadOnChange";
 
 /** What a record page reads from the rights. */
 export interface RecordRights {
+  /** Whether the answer has arrived or could not be read. An editor whose whole drawing depends on a right waits for it, so
+   * that it never opens read-only for a moment and ignores the first gesture. */
+  known: boolean;
   /** Whether the reader holds the right; false while it is unknown. */
   may(right: string): boolean;
   /** `move` when the reader holds `right` or it is already blocked for a reason of its own, the padlock with its reason when
@@ -33,34 +38,39 @@ export interface RecordRights {
 }
 
 /**
- * @param projectId The record's project.
+ * @param owner The project the page is in, or the organisation for a record it owns opened from its own page.
  * @param artefactType The registered record type.
  * @param recordId The record, or `undefined` while it loads; no request is made then.
  * @param version A value that changes with the record (its row version or the time of its last change).
  * @param rightsApi The call (the live one by default); injectable for stories.
  */
 export function useRecordRights(
-  projectId: string | undefined, artefactType: string, recordId: string | undefined, version: string | number | undefined,
+  owner: { projectId?: string; organizationId?: string }, artefactType: string, recordId: string | undefined, version: string | number | undefined,
   rightsApi: RecordRightsApi = recordRightsApi,
 ): RecordRights {
   const strings = useStrings();
   const { showToast } = useToast();
-  const [loaded, setLoaded] = useState<{ recordId: string; rights: ReadonlySet<string> } | null>(null);
+  const { projectId, organizationId } = owner;
+  const [loaded, setLoaded] = useState<{ recordId: string; rights: ReadonlySet<string> | null } | null>(null);
 
   useLoadOnChange(async () => {
-    if (!projectId || !recordId) return;
+    if (!(projectId || organizationId) || !recordId) return;
     try {
-      const { rights } = await rightsApi.rights(projectId, artefactType, recordId);
+      const { rights } = await rightsApi.rights(recordOwner({ projectId, organizationId }), artefactType, recordId);
       setLoaded({ recordId, rights: new Set(rights) });
     } catch (err) {
-      setLoaded(null);
+      setLoaded({ recordId, rights: null });
+      // A record that is missing or may not be opened is reported by the page's own load.
+      if (err instanceof ApiError && err.status === 404) return;
       showToast(toErrorMessage(err, strings.recordRights.loadFailed), "error");
     }
-  }, [projectId, artefactType, recordId, version]);
+  }, [projectId, organizationId, artefactType, recordId, version]);
 
   // Rights read for another record never answer for this one.
-  const held = loaded !== null && loaded.recordId === recordId ? loaded.rights : null;
+  const current = loaded !== null && loaded.recordId === recordId ? loaded : null;
+  const held = current?.rights ?? null;
   return {
+    known: current !== null,
     may: (right) => held?.has(right) ?? false,
     promote: (right, label, move) => {
       if (held === null) return undefined;

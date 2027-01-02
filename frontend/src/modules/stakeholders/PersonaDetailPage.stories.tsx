@@ -11,6 +11,8 @@ import type { Persona } from "./types";
 import { recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { clickThatCloses } from "../../testing/clickThatCloses";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 const PERSONA_ID = "persona-1";
@@ -36,6 +38,8 @@ const LINKED_PAIN_POINT = buildGraphNode({ type: "pain_point", id: "pp-1", type_
 
 function mockDetailApis(current: Persona, versions: unknown[] = [], represented: unknown[] = [], engagements: unknown[] = [], endState = buildEndState()) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path.endsWith("/end-state")) return endState;
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path === "/api/v1/orgs/org-1/groups") return ORG_GROUPS;
@@ -188,8 +192,10 @@ export const OverrideCanBeResetToInherited: Story = {
 };
 
 export const OrgPersonaInProjectIsReadOnlyApartFromWeight: Story = {
-  beforeEach: () =>
-    mockDetailApis(buildPersona({ scope: "organization", organization_id: "org-1", project_id: null })),
+  beforeEach: () => {
+    mockDetailApis(buildPersona({ scope: "organization", organization_id: "org-1", project_id: null }));
+    asReader({ rights: ["set_in_project"], mayCreate: true });
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText(/organisation-wide Persona/)).toBeInTheDocument());
@@ -370,5 +376,16 @@ export const LinksPanelShowsLinks: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("link", { name: "Reports arrive late" })).toBeInTheDocument());
+  },
+};
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockDetailApis(buildPersona({ status: "draft" }));
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: "Field Technician", noun: "Persona", padlockTo: "Active", absent: ["Log contact"] });
   },
 };

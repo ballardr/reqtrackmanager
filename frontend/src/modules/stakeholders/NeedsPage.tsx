@@ -17,6 +17,7 @@ import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
 import { useCreatedToast } from "../../hooks/useCreatedToast";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useProjectEnabledModules } from "../../hooks/useProjectEnabledModules";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
@@ -54,6 +55,7 @@ export function NeedsPage() {
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
   const [creating, setCreating] = useState(false);
+  const mayCreate = useMayCreateRecord({ projectId }, "stakeholder_need");
   const [createError, setCreateError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   /** Counts loads so a slow, superseded response never replaces a newer one. */
@@ -113,7 +115,7 @@ export function NeedsPage() {
         projectScope={projectScope}
         page={{
           title: hasPeople ? "People" : "Needs",
-          actions: (
+          actions: mayCreate && (
             <button type="button" className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>
               New Stakeholder Need
             </button>

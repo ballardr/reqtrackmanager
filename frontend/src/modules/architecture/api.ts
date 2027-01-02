@@ -149,9 +149,16 @@ export const domainApi = vocabulary<ArchitectureDomain, ArchitectureDomainValues
 export const elementTypeApi = vocabulary<ElementType, ElementTypeValues>("element-types");
 export const connectionTypeApi = vocabulary<ConnectionType, ConnectionTypeValues>("connection-types");
 
+/** What the caller may do in a project beyond its records: manage types, import an architecture file, and the record types a manual baseline may hold. */
+export interface ProjectCapabilities {
+  manage_types: boolean;
+  import_file: boolean;
+  baseline_types: string[];
+}
+
 /** What the caller may change in a project or an organisation (`GET .../capabilities`), so a screen offers only actions that will be accepted. */
 export const capabilitiesApi = {
-  get: (projectId: string) => api.get<{ manage_types: boolean }>(`${projectBase(projectId)}/capabilities`),
+  get: (projectId: string) => api.get<ProjectCapabilities>(`${projectBase(projectId)}/capabilities`),
   orgGet: (organizationId: string) => api.get<{ manage_types: boolean }>(`${orgBase(organizationId)}/capabilities`),
 };
 

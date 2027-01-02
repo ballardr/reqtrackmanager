@@ -252,6 +252,10 @@ MODULE_DEFINITION = ModuleDefinition(
         STEP_ARTEFACT_TYPE: "A step exists only inside a workflow, so it is created in it.",
     },
     lifecycles=LIFECYCLES,
+    no_record_rights={
+        WORKFLOW_ARTEFACT_TYPE: "Its page reads what the person may do from the workflow's own response (`capabilities`).",
+        STEP_ARTEFACT_TYPE: "Its page reads what the person may do from the workflow's own response (`capabilities`).",
+    },
     approved_change={"workflow": "revision_draft"},
     no_lifecycle={STEP_ARTEFACT_TYPE: "A step has no status of its own; it follows its workflow."},
     status_follows={STEP_ARTEFACT_TYPE: WORKFLOW_ARTEFACT_TYPE},

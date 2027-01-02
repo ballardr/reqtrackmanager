@@ -27,6 +27,7 @@ import { useCommitTags } from "../../hooks/useCommitTags";
 import { useCreatedToast } from "../../hooks/useCreatedToast";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
@@ -67,6 +68,7 @@ export function EvidencePanel({ projectId, frame }: { projectId: string; frame: 
   const [search, setSearch] = useUrlText("q");
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const [creating, setCreating] = useState(false);
+  const mayCreate = useMayCreateRecord({ projectId }, "compliance_evidence");
   const tagFilter = useTagFilter();
   const viewMode = useViewMode("compliance.evidence", "list");
 
@@ -88,6 +90,17 @@ export function EvidencePanel({ projectId, frame }: { projectId: string; frame: 
     if (includeArchived) params.set("include_archived", "true");
     addSharedListFilters(params, tagFilter);
     return addSortParams(params, listSort.sort);
+  }
+
+  /** Attaches the form's files to the evidence just created. A refusal leaves the evidence and says which part failed. */
+  async function attachFiles(created: ComplianceEvidence, files: File[]) {
+    try {
+      for (const file of files) await complianceApi.uploadEvidenceAttachment(projectId, created.id, file);
+      announceCreated("Evidence", created, files.length > 0 ? "created and file(s) attached" : "created");
+    } catch (err) {
+      announceCreated("Evidence", created, "created");
+      showToast(`The evidence was created without its files. ${toErrorMessage(err, "They could not be attached.")}`, "error");
+    }
   }
 
   const listSort = useListSort("compliance_evidence", EVIDENCE_SORT_KEYS, "code");
@@ -119,7 +132,7 @@ export function EvidencePanel({ projectId, frame }: { projectId: string; frame: 
         {...frame}
         columnChooser={shown.chooser}
         records={{ projectId, recordType: "compliance_evidence", filters: filterParams().toString(), onImported: reload }}
-        actions={<button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>Add evidence</button>}
+        actions={mayCreate && <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>Add evidence</button>}
         filter={
           <FilterPanel
             sectionKey="compliance.evidence" total={evidence.length} matching={filtered.length}
@@ -156,11 +169,8 @@ export function EvidencePanel({ projectId, frame }: { projectId: string; frame: 
           onSave={async (values, files, quickLinks, tags) => {
             try {
               const created = await complianceApi.createEvidence(projectId, values);
-              for (const file of files) {
-                await complianceApi.uploadEvidenceAttachment(projectId, created.id, file);
-              }
-              announceCreated("Evidence", created, files.length > 0 ? "created and file(s) attached" : "created");
               setCreating(false);
+              await attachFiles(created, files);
               await commitQuickLinks(created.id, quickLinks);
               await commitTags(created.id, tags);
               await reload();

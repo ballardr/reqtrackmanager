@@ -182,16 +182,24 @@ def test_a_project_member_reads_and_the_admin_role_changes(client, admin_token):
     assert client.post(base, json={"name": "Yes"}, headers=auth_headers(member)).status_code == 201
 
 
-def test_capabilities_say_whether_the_caller_may_manage_types(client, admin_token):
+def test_capabilities_say_what_the_caller_may_do_in_the_project(client, admin_token):
+    """The types, a file import and a baseline each follow the check of their own route, step by step as roles are granted."""
     org, project, token = setup(client, admin_token, "Arch capabilities")
     user_id, member = add_member(client, token, org["id"], project["id"], "arch-capable@example.com")
     url = f"{project_base(project['id'])}/capabilities"
-    assert client.get(url, headers=auth_headers(member)).json() == {"manage_types": False}
+    baselines = f"/api/v1/projects/{project['id']}/baselines"
+    types = ["architecture_element", "architecture_connection", "architecture_diagram", "architecture_state_machine_diagram"]
+    body = {"label": "Mine", "item_types": types}
+    h = auth_headers(member)
+    assert client.get(url, headers=h).json() == {"manage_types": False, "import_file": False, "baseline_types": []}
+    assert client.post(baselines, json=body, headers=h).status_code == 403
     grant_project_role(client, token, project["id"], user_id, "architect")
-    assert client.get(url, headers=auth_headers(member)).json() == {"manage_types": False}
+    assert client.get(url, headers=h).json() == {"manage_types": False, "import_file": False, "baseline_types": types}
+    assert client.post(baselines, json=body, headers=h).status_code == 201
     grant_project_role(client, token, project["id"], user_id, "architecture_admin")
-    assert client.get(url, headers=auth_headers(member)).json() == {"manage_types": True}
-    assert client.get(url, headers=auth_headers(token)).json() == {"manage_types": True}
+    everything = {"manage_types": True, "import_file": True, "baseline_types": types}
+    assert client.get(url, headers=h).json() == everything
+    assert client.get(url, headers=auth_headers(token)).json() == everything
 
 
 def test_organisation_capabilities_say_whether_the_caller_may_manage_the_defaults(client, admin_token):

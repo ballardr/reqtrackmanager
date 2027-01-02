@@ -467,6 +467,28 @@ def test_a_plain_member_who_did_not_upload_the_file_cannot_change_the_mark(clien
     assert mark_confidential(world, created["id"], token=token).status_code == 403
 
 
+def test_the_access_answer_is_what_the_mark_then_allows(client, admin_token, world):
+    project = world.project("Alpha")
+    created = attach(world, project, world.pain_point(project), "a.png", png())
+    other = World(client, admin_token, f"Other {uuid.uuid4().hex[:6]}")
+    people = {"uploader": (world.token, True), "stranger": (other.token, False)}
+    for label, role, expected in (("member", ProjectRole.MEMBER, False), ("manager", ProjectRole.PROJECT_MANAGER, True)):
+        email = f"{label}-{uuid.uuid4().hex[:6]}@example.com"
+        user_id = create_org_user(client, world.token, world.org["id"], email)
+        with SessionLocal() as session:
+            session.add(UserProjectRole(user_id=uuid.UUID(user_id), project_id=uuid.UUID(project["id"]), role=role))
+            session.commit()
+        people[label] = (login(client, email, "Password123!"), expected)
+    for label, (token, expected) in people.items():
+        asked = client.get(
+            "/api/v1/files/confidential-access", params={"file_id": [created["id"], str(uuid.uuid4())]}, headers=auth_headers(token),
+        )
+        assert asked.status_code == 200, asked.text
+        assert asked.json()["file_ids"] == ([created["id"]] if expected else []), label
+        assert (mark_confidential(world, created["id"], token=token).status_code == 200) is expected, label
+    assert client.get("/api/v1/files/confidential-access", params={"file_id": created["id"]}).status_code == 401
+
+
 def test_the_run_counts_record_pictures_and_digests_their_ids_never_bytes(world, db):
     project, _ = photographed(world)
     h = auth_headers(world.token)

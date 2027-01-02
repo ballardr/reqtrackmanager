@@ -7,6 +7,8 @@ import { buildDiagram, buildElement, buildFolder, buildStateMachine, mockArchite
 import { ProjectDiagramsPage } from "./ProjectDiagramsPage";
 import { expectTilesShowTheRows } from "../../testing/tileView";
 import { clickThatCloses } from "../../testing/clickThatCloses";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const DIAGRAMS = [
   buildDiagram(),
@@ -233,5 +235,16 @@ export const BothTypesAreFiledSelectedAndMovedTogether: Story = {
       `/api/v1/projects/${PROJECT_ID}/modules/architecture/diagram-folders/move-records`,
       { record_ids: ["dgm-1", "smd-1"], folder_id: null },
     ));
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ diagrams: DIAGRAMS });
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, DIAGRAMS[0].name, /^New/);
   },
 };

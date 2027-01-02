@@ -26,6 +26,7 @@ import type { GuidingPrinciple, GuidingPrincipleFieldValues, GuidingPrinciplePri
 import { Badge } from "../../components/Badge";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useListSort } from "../../hooks/useListSort";
 import { SortField } from "../../components/SortField";
 import { sortRows } from "../../utils/sortRows";
@@ -48,6 +49,7 @@ export function OrgGuidingPrinciplesPanel({ orgId }: { orgId: string }) {
   const listEnded = showsEnded(includeArchived, statusFilter);
 
   const [creating, setCreating] = useState(false);
+  const mayCreate = useMayCreateRecord({ organizationId: orgId }, "guiding_principle");
   const [createError, setCreateError] = useState<string | null>(null);
 
   async function reloadGuidingPrinciples() {
@@ -90,9 +92,11 @@ export function OrgGuidingPrinciplesPanel({ orgId }: { orgId: string }) {
   return (
     <div className="stack">
       <div className="row" style={{ gap: "var(--space-3)", alignSelf: "flex-start" }}>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}>
-          New Guiding Principle
-        </button>
+        {mayCreate && (
+          <button className="btn btn-primary" onClick={() => setCreating(true)}>
+            New Guiding Principle
+          </button>
+        )}
         <ListActions
           organizationId={orgId} recordType="guiding_principle" filters={filterStringWithSort({ status: statusFilter, priority: priorityFilter, search, include_archived: includeArchived }, listSort.sort)} onImported={reloadGuidingPrinciples}
         />

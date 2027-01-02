@@ -41,6 +41,7 @@ import { Badge } from "../../components/Badge";
 import { MarkdownSummary } from "../../components/MarkdownSummary";
 import { RecordCode } from "../../components/RecordCode";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { addSortParams, useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
@@ -91,6 +92,7 @@ export function ProjectOpenQuestionsPage() {
   const [unownedOnly, setUnownedOnly] = useUrlFlag("unowned");
 
   const [creating, setCreating] = useState(false);
+  const mayCreate = useMayCreateRecord({ projectId }, "open_question");
   const [createError, setCreateError] = useState<string | null>(null);
 
   async function reloadOpenQuestions() {
@@ -164,11 +166,11 @@ export function ProjectOpenQuestionsPage() {
         tabs={groupTabs.tabs}
         contentProps={groupTabs.contentProps}
         records={{ projectId, recordType: "open_question", filters: filterParams().toString(), onImported: reloadOpenQuestions }}
-        actions={
+        actions={mayCreate && (
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>
             New Open Question
           </button>
-        }
+        )}
         filter={
           <FilterPanel
             sectionKey="context_strategy.open_questions.list" total={filtered.length}

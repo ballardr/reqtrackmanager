@@ -29931,3 +29931,32 @@ Options, criteria, weights and scores are entered on the record page, by one per
 - A sortable column heading of two lines was centred over left-aligned values, in every table.
 
 **Access review.** Identified: sealed scores shown or calculated in the browser; comments readable by a person who may not open the record. Verified: the server withholds sealed scores and the screens draw only what it sends, and a browser test has two evaluators score without seeing each other's values; an outsider can neither read nor post a comment. No permission or role changed, and no audit event holds rationale text.
+
+## What a reader may do to a record: every record type (2027-01-02)
+
+Strategies, Guiding Principles, Pain Points, Open Questions, Risks, Personas, Stakeholders, Engagements, Needs, Compliance evidence, Elements, Connections, diagrams, state machine diagrams and Actions offer only what the reader may do, as Decisions and options comparisons do. The mechanism is in `docs/modules.md`, section 4l54.
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| The other record types follow the padlock pattern | One behaviour on every record page | User |
+| A record of the organisation has its own rights route, `GET /orgs/{organization_id}/artefacts/{type}/{id}/rights` | It has no project to read rights from | Agent |
+| In a project, no right to edit is stated for a record the organisation owns. A Persona or Stakeholder has `set_in_project` for what the project itself decides about it | The routes change its content only in the organisation | Agent |
+| A registered type declares its rights or a reason (`no_record_rights`), and a test fails for neither | A new type would otherwise bring the defect back | Agent |
+| Requirements, Change Requests, Enhancement Requests, Exceptions and Workflows keep what they have, with that reason | Their own response already states what the reader may do | Agent |
+| "New ..." and Copy follow the right to create, not the right to edit | Any member may propose a Strategy, a Guiding Principle, an Open Question or a Risk | Agent |
+| The file control of a Pain Point and an Open Question stays for every member | Their routes accept evidence from any member; only removal needs the right to edit | Agent |
+| Evidence has two rights: `edit`, and `officer` for files, links and revalidation | Its routes have two gates | Agent |
+| The confidential mark of a picture is offered where the server says so (`GET /files/confidential-access`) | It was shown to every reader and allowed to the uploader and project managers | Agent |
+| Architecture's import, its baselines and its type settings read `GET .../architecture/capabilities` | They belong to the project and not to one record | Agent |
+
+**Defects found and fixed**
+
+- **Evidence created twice.** When the evidence was stored and its file was then refused, the form stayed open and a second Save created it again. The form closes and the message states that the evidence was created without its files.
+- **Record codes without the project code** in connection references, "Realises", outer connection labels and the "Describes" label of a state machine diagram. They follow the record code rule.
+- **A drawing that ignored the first drag.** While the rights loaded, the diagram and state machine editors were drawn read-only, so a drag made at once was lost and the canvas was measured without its toolbar. They ask for the rights together with the diagram and open when they are known (`useRecordRights().known`, `useCreateAccess`). The existing browser tests found it.
+- **An empty folder tree pointed a reader to "New folder"**, which they do not have. The text names it only to a person who may create one.
+- **A check that could not fail.** "No Attach button" passed on every page, the comparison page included, because the file control is a label around its input and not a button. The shared checks look for the input. The pages were right.
+
+**Open.** The boxes, outline and selection titles of a diagram show element codes without the project code. The browser is not told who owns an element there, and a box's caption sets its size, which the server's drawing has to match, so it is a change of its own.
+
+**Access review.** Identified: a right stated more widely than the route's check shows a control that is refused, and one stated more narrowly hides a control from a person who may use it; the organisation route could tell a person about a record of another organisation; the confidential access read could reveal that a file exists. Verified: each type's test compares every stated right with the response of the operations it stands for, for a holder, an owner and a plain member; both rights routes answer 404 for a record the caller may not open; the confidential access read leaves out a file the caller cannot open and does not say which. Nothing was authorised, widened or narrowed: every route keeps its own check, and no permission, role or audit event changed.

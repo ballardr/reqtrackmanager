@@ -8,6 +8,8 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { OrgStrategiesPanel } from "./OrgStrategiesPanel";
 import type { Strategy } from "./types";
 import { buildStrategy, strategyTypeDefinitions } from "./strategyFixtures";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const ORG_ID = "org-1";
 
@@ -113,5 +115,16 @@ export const TitleHeaderSortsTheStrategies: Story = {
   play: async ({ canvasElement }) => {
     const table = await within(canvasElement).findByRole("table");
     await expectHeaderOrdersText(table, "Title");
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockPanelApis([strategy()]);
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, strategy().title, "New Strategy");
   },
 };

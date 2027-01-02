@@ -1,7 +1,7 @@
 """
 Module: schemas.record_rights
 
-Response model of `GET /projects/{project_id}/artefacts/{artefact_type}/{artefact_id}/rights`.
+Response model of `GET .../artefacts/{artefact_type}/{artefact_id}/rights`, in a project and in an organisation.
 
 Responsibilities:
 - Carry what the caller may do to one record (`services.record_rights`).

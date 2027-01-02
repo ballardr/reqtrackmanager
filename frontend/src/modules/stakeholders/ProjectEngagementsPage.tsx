@@ -27,6 +27,7 @@ import { Badge } from "../../components/Badge";
 import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
 import { useCreatedToast } from "../../hooks/useCreatedToast";
+import { useMayCreateRecord } from "../../hooks/useMayCreateRecord";
 import { rowProjectId } from "../../api/projectScope";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
@@ -45,6 +46,7 @@ export function ProjectEngagementsPage() {
   const navigate = useNavigate();
   const commitQuickLinks = useCommitQuickLinks(projectId ?? "", "engagement");
   const commitTags = useCommitTags(projectId ?? "", "engagement");
+  const mayCreate = useMayCreateRecord({ projectId }, "engagement");
   const announceCreated = useCreatedToast(projectId ?? "", "engagement");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
@@ -157,7 +159,7 @@ export function ProjectEngagementsPage() {
         tagFilter={{ projectId, filter: tagFilter }}
         placementType="engagement"
         projectScope={projectScope}
-        onCreate={async (values, quickLinks, tags) => {
+        onCreate={mayCreate ? async (values, quickLinks, tags) => {
           const created = await projectEngagementApi.create(projectId, values);
           announceCreated("Engagement", created, "logged");
           // Read the list after the links, tags and places exist, so its extra columns include them.
@@ -167,7 +169,7 @@ export function ProjectEngagementsPage() {
           } finally {
             reload();
           }
-        }}
+        } : undefined}
         renderCreateModal={(props) => (
           <EngagementFormModal projectId={projectId} error={props.error} onCancel={props.onCancel} onSave={props.onSave} />
         )}

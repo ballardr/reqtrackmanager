@@ -12,9 +12,9 @@
  * not gated by a project's enabled modules). Exactly one of the `projectId`/`organizationId` route parameters is
  * present, mirroring the backend's scope discriminator.
  *
- * Mutating controls always render whatever the caller's role (as `DecisionDetailPage.tsx`); the backend enforces
- * `strategy_owner` / `strategy_approver` (or the organisation equivalents) and a 403 surfaces as a toast. Content edit,
- * archive and file-attach controls are hidden once `strategy.is_locked`.
+ * The page offers what the reader may do (`useRecordRights`, in the project or the organisation): a control they may not use
+ * is absent, and a next step they may not make carries a padlock with the reason. Superseding another Strategy needs the
+ * approver's right, as its endpoint does. Content edit and file controls are also absent once `strategy.is_locked`.
  */
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -42,6 +42,7 @@ import { RecordHeader } from "../../components/RecordHeader";
 import { lifecycleSteps } from "../../components/lifecycleSteps";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
 import { useProjectLifecycle } from "../../hooks/useProjectLifecycle";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { useSkipSteps } from "../../components/useSkipSteps";
 import { withLifecycleSkip } from "../../api/client";
 import type { LifecyclePromote } from "../../components/LifecycleTrack";
@@ -159,6 +160,7 @@ export function StrategyDetailPage() {
   }
 
   const codeOwner = useRecordOwnerCode(strategy ?? {});
+  const rights = useRecordRights({ projectId, organizationId }, "strategy", strategy?.id, strategy?.updated_at);
   const skipSteps = useSkipSteps<Strategy>({
     lifecycle, current: strategy?.status ?? "", labels: STRATEGY_STATUS_LABEL, noun: "Strategy",
     move: (target, reason) => {
@@ -168,6 +170,7 @@ export function StrategyDetailPage() {
       return Promise.reject(new Error("This move is not available."));
     },
     onMoved: setStrategy,
+    mayEnter: (state) => rights.may(state === "active" ? "approve" : "submit"),
   });
 
   if (!scopeId || !strategyId) return null;
@@ -186,10 +189,12 @@ export function StrategyDetailPage() {
   const next = lifecycle.nextOnPath(MAIN_PATH, strategy.status);
   let promote: LifecyclePromote | undefined;
   if (next === "under_review") {
-    promote = { to: "under_review", onPromote: () => runTransition(() => scopedApi.submitForReview(scopeId, strategy.id), "Strategy submitted for review.") };
+    promote = rights.promote("submit", STRATEGY_STATUS_LABEL.under_review, { to: "under_review", onPromote: () => runTransition(() => scopedApi.submitForReview(scopeId, strategy.id), "Strategy submitted for review.") });
   } else if (next === "active") {
-    promote = approval.approve("active", () => setTransitionAction("approve"));
+    promote = rights.promote("approve", STRATEGY_STATUS_LABEL.active, approval.approve("active", () => setTransitionAction("approve")));
   }
+
+  const canEdit = rights.may("edit") && !strategy.is_locked;
 
   // A withdrawn Strategy was in force, so it sits after Active; an abandoned one was dropped before approval, after Draft.
   const offPath = strategy.status === "withdrawn" || strategy.status === "abandoned"
@@ -207,14 +212,14 @@ export function StrategyDetailPage() {
     <DetailLayout
       record={projectId ? { projectId, artefactType: "strategy", artefactId: strategy.id } : undefined}
       organizationRecord={!projectId && organizationId ? { organizationId, artefactType: "strategy", artefactId: strategy.id } : undefined}
-      pictures={{ files, upload: strategy.is_locked ? undefined : uploadAttachment }}
+      pictures={{ files, upload: canEdit ? uploadAttachment : undefined }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="strategy" artefactId={strategy.id} refreshToken={recordActivityKey(strategy)} /> : undefined}
       aside={
         <ArtefactLinksPanel
           projectId={projectId}
           artefactType="strategy"
           artefactId={strategy.id}
-          actions={({ reload }) => (
+          actions={rights.may("approve") ? ({ reload }) => (
             <SupersedeAction
               artefactLabel="Strategy"
               onDone={reload}
@@ -227,7 +232,7 @@ export function StrategyDetailPage() {
                 await scopedApi.createSupersessionLink(scopeId, strategy.id, oldId);
               }}
             />
-          )}
+          ) : undefined}
         />
       }
     >
@@ -254,14 +259,14 @@ export function StrategyDetailPage() {
           STRATEGY_TIME_HORIZON_LABEL[strategy.time_horizon],
           ...(strategy.target_date ? [`Target date ${strategy.target_date}`] : []),
         ].join(" · ")}
-        onEdit={strategy.is_locked ? undefined : () => setEditing(true)}
+        onEdit={canEdit ? () => setEditing(true) : undefined}
         endState={{
           artefactType: "strategy", recordId: strategy.id, projectId, organizationId, onChanged: () => void reloadRecord(),
           stateLabels: STRATEGY_STATUS_LABEL, refreshKey: strategy.status,
         }}
         actions={[
           skipSteps.menuRow,
-          lifecycle.canMove(strategy.status, "draft", strategy.status === "under_review") && { label: "Send back", onSelect: () => setSendingBack(true) },
+          rights.may("approve") && lifecycle.canMove(strategy.status, "draft", strategy.status === "under_review") && { label: "Send back", onSelect: () => setSendingBack(true) },
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
@@ -312,7 +317,7 @@ export function StrategyDetailPage() {
         <DetailCard heading="Attachments" rank="supporting">
           <FileAttachmentList
             files={files}
-            disabled={strategy.is_locked}
+            disabled={!canEdit}
             emptyHint={strategy.is_locked ? "This Strategy is past review; new attachments can no longer be added." : undefined}
             onUpload={async (file) => { await uploadAttachment(file); }}
             onRemove={async (fileId) => {

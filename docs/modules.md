@@ -5330,7 +5330,7 @@ A record page offers only what its reader may do. The type states the rights on 
 
 ```mermaid
 flowchart LR
-    R["ModuleDefinition.record_rights<br/>type: RecordRightsProvider"] --> G["GET .../artefacts/{type}/{id}/rights"]
+    R["ModuleDefinition.record_rights<br/>type: RecordRightsProvider"] --> G["GET /projects/{id}/artefacts/{type}/{id}/rights<br/>GET /orgs/{id}/artefacts/{type}/{id}/rights"]
     C["The check a route makes"] --> R
     C --> W["The route itself"]
     G --> H["useRecordRights"]
@@ -5339,10 +5339,14 @@ flowchart LR
 ```
 
 - **Each right calls the check its routes call**, never a second statement of the rule (`modules/decisions/rights.py` is the example). A test compares the answer with what each route then allows.
-- `RecordRightsProvider(rights, held)`: `rights` names every right of the type, `held(db, user, project, record_id)` returns those the person holds. A type without a provider answers 404, as does a record the reader may not open.
-- **On the page:** `useRecordRights(projectId, type, recordId, version)` gives `may(right)` and `promote(right, label, move)`; `useSkipSteps` takes `mayEnter`. A list offers "New ..." where `useMayCreateRecord` answers true. The answer travels in the combined page read (4l48).
+- `RecordRightsProvider(rights, held, held_in_organization=None)`: `rights` names every right of the type, `held(db, user, project, record_id)` returns those the person holds. `services.record_rights` has `is_allowed(check, ...)` (a check that raises, as a yes or no) and `names(edit=..., approve=...)`.
+- **A record the organisation owns** is asked about at the organisation's address, answered by `held_in_organization(db, user, organization_id, record_id)`. Opened from a project it is changed only in the organisation, so its provider states no `edit` there.
+- **Every registered type declares a provider or a reason** (`ModuleDefinition.no_record_rights`: it has no page of its own, or its response already states what the reader may do); core types are in `services/record_rights_core.py`. `tests/test_record_rights_core.py` fails for a type with neither. A type with a reason answers 404, as does a record the reader may not open.
+- **On the page:** `useRecordRights({ projectId } | { organizationId }, type, recordId, version)` gives `may(right)` and `promote(right, label, move)`; `useSkipSteps` takes `mayEnter`. A list offers "New ..." where `useMayCreateRecord` answers true. The answer travels in the combined page read (4l48).
+- **An editor whose whole drawing depends on a right waits for it** (`known`, and `useCreateAccess` for the right to create), so that it never opens read-only for a moment. It passes the record id of the address, so the rights load beside the record.
+- **Creating is a question of its own.** Any member may propose some records (a Strategy, a Risk) that only a role holder may edit, so "New ..." and Copy follow `useMayCreateRecord`, never `edit`.
 - **It authorises nothing.** The route checks again when the action is made.
-- Adopted by Decisions and options comparisons.
+- **Stories and browser tests** use one statement of what a reader sees: `testing/readerView.ts` (`expectReaderPage`, `expectReaderList`) and `tests/playwright/tests/modules/recordRights.ts` (`expectReadOnlyRecord`).
 
 ## Where to go next
 

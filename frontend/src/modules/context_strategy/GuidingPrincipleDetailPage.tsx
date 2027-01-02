@@ -16,10 +16,9 @@
  * organisation-scoped principle uses `organizationId` directly for the owner picker; a project-scoped one fetches its
  * project to obtain `organization_id`.
  *
- * Mutating controls always render whatever the caller's role; the backend enforces `guiding_principle_owner` /
- * `guiding_principle_approver` (or the organisation equivalents) and a 403 surfaces as a toast. Content edit, archive
- * and file-attach controls are hidden once `guidingPrinciple.is_locked` (from `APPROVED`, one state earlier than
- * Strategy; `service.GUIDING_PRINCIPLE_LOCKED_STATUSES`).
+ * The page offers what the reader may do (`useRecordRights`, in the project or the organisation), as
+ * `StrategyDetailPage.tsx`. Content edit, owner and file controls are also absent once `guidingPrinciple.is_locked`
+ * (`service.GUIDING_PRINCIPLE_LOCKED_STATUSES`).
  */
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -55,6 +54,7 @@ import { RecordHeader } from "../../components/RecordHeader";
 import { lifecycleSteps } from "../../components/lifecycleSteps";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
 import { useProjectLifecycle } from "../../hooks/useProjectLifecycle";
+import { useRecordRights } from "../../hooks/useRecordRights";
 import { useSkipSteps } from "../../components/useSkipSteps";
 import { withLifecycleSkip } from "../../api/client";
 import type { LifecyclePromote } from "../../components/LifecycleTrack";
@@ -197,6 +197,7 @@ export function GuidingPrincipleDetailPage() {
   }
 
   const codeOwner = useRecordOwnerCode(guidingPrinciple ?? {});
+  const rights = useRecordRights({ projectId, organizationId }, "guiding_principle", guidingPrinciple?.id, guidingPrinciple?.updated_at);
   const skipSteps = useSkipSteps<GuidingPrinciple>({
     lifecycle, current: guidingPrinciple?.status ?? "", labels: GUIDING_PRINCIPLE_STATUS_LABEL, noun: "Guiding Principle",
     move: (target, reason) => {
@@ -205,6 +206,7 @@ export function GuidingPrincipleDetailPage() {
       return Promise.reject(new Error("This move is not available."));
     },
     onMoved: setGuidingPrinciple,
+    mayEnter: (state) => rights.may(state === "active" ? "approve" : "submit"),
   });
 
   if (!scopeId || !guidingPrincipleId) return null;
@@ -223,10 +225,12 @@ export function GuidingPrincipleDetailPage() {
   const next = lifecycle.nextOnPath(MAIN_PATH, guidingPrinciple.status);
   let promote: LifecyclePromote | undefined;
   if (next === "under_review") {
-    promote = { to: "under_review", onPromote: () => runTransition(() => scopedApi.propose(scopeId, guidingPrinciple.id), "Guiding Principle submitted for review.") };
+    promote = rights.promote("submit", GUIDING_PRINCIPLE_STATUS_LABEL.under_review, { to: "under_review", onPromote: () => runTransition(() => scopedApi.propose(scopeId, guidingPrinciple.id), "Guiding Principle submitted for review.") });
   } else if (next === "active") {
-    promote = approval.approve("active", () => setTransitionAction("approve"));
+    promote = rights.promote("approve", GUIDING_PRINCIPLE_STATUS_LABEL.active, approval.approve("active", () => setTransitionAction("approve")));
   }
+
+  const canEdit = rights.may("edit") && !guidingPrinciple.is_locked;
 
   // A withdrawn Guiding Principle was in force, so it sits after Active; an abandoned one was dropped before approval, after Draft.
   const offPath = guidingPrinciple.status === "withdrawn" || guidingPrinciple.status === "abandoned"
@@ -244,14 +248,14 @@ export function GuidingPrincipleDetailPage() {
     <DetailLayout
       record={projectId ? { projectId, artefactType: "guiding_principle", artefactId: guidingPrinciple.id } : undefined}
       organizationRecord={!projectId && organizationId ? { organizationId, artefactType: "guiding_principle", artefactId: guidingPrinciple.id } : undefined}
-      pictures={{ files, upload: guidingPrinciple.is_locked ? undefined : uploadAttachment }}
+      pictures={{ files, upload: canEdit ? uploadAttachment : undefined }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="guiding_principle" artefactId={guidingPrinciple.id} refreshToken={recordActivityKey(guidingPrinciple)} /> : undefined}
       aside={
         <ArtefactLinksPanel
           projectId={projectId}
           artefactType="guiding_principle"
           artefactId={guidingPrinciple.id}
-          actions={({ reload }) => (
+          actions={rights.may("approve") ? ({ reload }) => (
             <SupersedeAction
               artefactLabel="Guiding Principle"
               onDone={reload}
@@ -264,7 +268,7 @@ export function GuidingPrincipleDetailPage() {
                 await scopedApi.createSupersessionLink(scopeId, guidingPrinciple.id, oldId);
               }}
             />
-          )}
+          ) : undefined}
         />
       }
     >
@@ -286,14 +290,14 @@ export function GuidingPrincipleDetailPage() {
         }
         version={guidingPrinciple.version_number}
         subtitle={`${GUIDING_PRINCIPLE_PRIORITY_LABEL[guidingPrinciple.priority]} priority`}
-        onEdit={guidingPrinciple.is_locked ? undefined : () => setEditing(true)}
+        onEdit={canEdit ? () => setEditing(true) : undefined}
         endState={{
           artefactType: "guiding_principle", recordId: guidingPrinciple.id, projectId, organizationId, onChanged: () => void reloadRecord(),
           stateLabels: GUIDING_PRINCIPLE_STATUS_LABEL, refreshKey: guidingPrinciple.status,
         }}
         actions={[
           skipSteps.menuRow,
-          lifecycle.canMove(guidingPrinciple.status, "draft", guidingPrinciple.status === "under_review") && { label: "Send back", onSelect: () => setSendingBack(true) },
+          rights.may("approve") && lifecycle.canMove(guidingPrinciple.status, "draft", guidingPrinciple.status === "under_review") && { label: "Send back", onSelect: () => setSendingBack(true) },
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
@@ -317,7 +321,7 @@ export function GuidingPrincipleDetailPage() {
 
           <RecordPrincipalField
             label="Owner" ariaLabel="Guiding Principle owner" principal={guidingPrinciple.owner} orgUsers={orgUsers}
-            organizationId={ownerOrgId} projectId={projectId} readOnly={false} onChange={assignOwner}
+            organizationId={ownerOrgId} projectId={projectId} readOnly={!canEdit} onChange={assignOwner}
           />
         </DetailCard>
 
@@ -333,7 +337,7 @@ export function GuidingPrincipleDetailPage() {
         <DetailCard heading="Attachments" rank="supporting">
           <FileAttachmentList
             files={files}
-            disabled={guidingPrinciple.is_locked}
+            disabled={!canEdit}
             emptyHint={guidingPrinciple.is_locked ? "This Guiding Principle is past review; new attachments can no longer be added." : undefined}
             onUpload={async (file) => { await uploadAttachment(file); }}
             onRemove={async (fileId) => {

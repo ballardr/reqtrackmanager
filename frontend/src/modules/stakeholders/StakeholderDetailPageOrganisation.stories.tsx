@@ -6,6 +6,7 @@ import { buildEndState, buildFileAsset, buildUser, withAuth, withRouter, withToa
 import { buildStakeholder, buildStakeholderGroup, buildStakeholderScheme } from "./fixtures";
 import { StakeholderDetailPage } from "./StakeholderDetailPage";
 import type { Stakeholder, StakeholderComment } from "./types";
+import { answerRecordAccess } from "../../testing/recordAccessFixtures";
 
 /**
  * The organisation route of the Stakeholder page (`/orgs/:organizationId/...`): every read and write the page makes
@@ -30,6 +31,8 @@ function comment(overrides: Partial<StakeholderComment> = {}): StakeholderCommen
 
 function mockReads(current: Stakeholder, comments: StakeholderComment[] = [], versions: unknown[] = []) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path === `/api/v1/orgs/${ORG_ID}/users`) return [];
     if (path === `/api/v1/orgs/${ORG_ID}/scoring-schemes/stakeholder`) return buildStakeholderScheme();
     if (path === `${ORG_BASE}/stakeholder-groups`) return GROUPS;

@@ -8,6 +8,8 @@ import { buildReview, buildRisk, buildRiskScheme, buildTreatment, ORG_USERS, PRO
 import { RiskDetailPage } from "./RiskDetailPage";
 import type { Risk, RiskVersion } from "./types";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderPage } from "../../testing/readerView";
 
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/risk_management/risks/${RISK_ID}`;
 
@@ -27,6 +29,8 @@ function version(n: number, overrides: Partial<RiskVersion> = {}): RiskVersion {
 
 function mockApis(current: Risk) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path === BASE) return current;
     if (path.endsWith("/versions")) return [version(1, { status: "identified", change_note: "Initial" }), version(2)];
     if (path.endsWith("/treatments")) return { items: [buildTreatment()], hidden_count: 0, effective_count: 0, needs_reassessment_count: 0 };
@@ -111,7 +115,7 @@ export const OtherMovesAreMenuRows: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Supplier firmware may be late" })).toBeInTheDocument());
     await expect(await recordActionNames(canvas, "Risk")).toEqual([
-      "Promote to Treatment in progress", "Return to Assessed", "Mark as Accepted", "Mark as Rejected",
+      "Promote to Treatment in progress", "Copy", "Return to Assessed", "Mark as Accepted", "Mark as Rejected",
     ]);
     await chooseRecordAction(canvas, "Risk", "Mark as Rejected");
     const dialog = within(within(document.body).getByRole("dialog", { name: "Move RSK-001 to Rejected" }));
@@ -208,5 +212,30 @@ export const ShowsItsTextFieldsFormatted: Story = {
     await expect(canvas.getByRole("cell", { name: "3 weeks" })).toBeInTheDocument();
     await expect(canvasElement.querySelector(".markdown-view ol")).toHaveTextContent("buffer held");
     await expect(canvasElement).not.toHaveTextContent("**supplier**");
+  },
+};
+
+/** A person who may only read sees the record with no control they may not use, and a padlock on a next step. */
+export const AReaderSeesNoControls: Story = {
+  beforeEach: () => {
+    mockApis(buildRisk());
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderPage(canvasElement, { heading: "Supplier firmware may be late", noun: "Risk", padlockTo: "Treatment planned", absent: [/review/i] });
+  },
+};
+
+/** A person who may only accept a Risk is offered that move; the next step carries the padlock. */
+export const AnAccepterIsOfferedAcceptanceOnly: Story = {
+  beforeEach: () => {
+    mockApis(buildRisk({ status: "treatment_planned", allowed_next_statuses: ["assessed", "treatment_in_progress", "accepted", "rejected"] }));
+    asReader({ rights: ["accept"] });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("img", { name: /You do not have permission to promote this record to Treatment in progress/ })).toBeInTheDocument();
+    await expect(await recordActionNames(canvas, "Risk")).toEqual(["Mark as Accepted"]);
+    await expect(canvas.queryByRole("button", { name: "Edit" })).toBeNull();
   },
 };

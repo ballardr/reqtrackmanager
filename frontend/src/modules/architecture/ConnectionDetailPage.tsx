@@ -6,7 +6,8 @@
  * description, and (when it has any) the connections it realises and the connections that realise it. The Links panel and the
  * activity timeline sit in the aside and tags in the header. An end the viewer cannot
  * read shows only its code. Edits send only the changed fields with the version they were based on (a stale
- * version, 409, is shown in the dialog); the server enforces the Architect role and a refusal appears as a message.
+ * version, 409, is shown in the dialog). Edit, the status moves and Delete are offered to a person who may edit the
+ * connection (`useRecordRights`).
  */
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -25,6 +26,8 @@ import { Spinner } from "../../components/Spinner";
 import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useRecordRights } from "../../hooks/useRecordRights";
+import { useRecordCode } from "../../hooks/useRecordCode";
 import { architectureTabPath } from "./architectureTabs";
 import { projectConnectionApi, projectElementApi } from "./api";
 import { diffConnectionFields, valuesFromConnection } from "./architectureFields";
@@ -41,11 +44,12 @@ import {
 
 /** A list of connections as links (code and name), or a dash when there are none. */
 function ConnectionRefs({ refs, base }: { refs: ConnectionRef[]; base: string }) {
+  const formatCode = useRecordCode();
   if (refs.length === 0) return <span>—</span>;
   return (
     <ul style={{ margin: 0, paddingLeft: 0, listStyle: "none" }}>
       {refs.map((c) => (
-        <li key={c.id}><Link to={`${base}/${c.id}`}>{c.unique_code}</Link>{c.name ? ` ${c.name}` : ""}</li>
+        <li key={c.id}><Link to={`${base}/${c.id}`}>{formatCode.code(c.unique_code)}</Link>{c.name ? ` ${c.name}` : ""}</li>
       ))}
     </ul>
   );
@@ -80,7 +84,8 @@ export function ConnectionDetailPage() {
     return () => { live = false; };
   }, [projectId, connectionId, refreshKey]);
 
-  const remove = useConfirmedAction(connection ? {
+  const rights = useRecordRights({ projectId }, "architecture_connection", connection?.id, connection?.updated_at);
+  const remove = useConfirmedAction(connection && rights.may("edit") ? {
     label: "Delete permanently", danger: true, title: "Delete this connection permanently?",
     message: "The connection is removed from the model and from diagrams. This cannot be undone. A connection that other records use cannot be deleted; retire it instead.",
     confirmLabel: "Delete", requireTypedText: connection.unique_code,
@@ -128,7 +133,7 @@ export function ConnectionDetailPage() {
     }
   }
 
-  const { lifecycle, menuRows } = architectureLifecycle(connection.status, connection.allowed_status_moves, moveTo);
+  const { lifecycle, menuRows } = architectureLifecycle(connection.status, connection.allowed_status_moves, moveTo, rights);
 
   const endLink = (id: string, locked: boolean) => (locked ? null : `/projects/${projectId}/modules/architecture/elements/${id}`);
   const sourceHref = endLink(connection.source_element_id, connection.source_locked);
@@ -154,7 +159,7 @@ export function ConnectionDetailPage() {
         }
         version={connection.version}
         subtitle={<>{connection.connection_type_name}{connection.protocol ? ` · ${connection.protocol}` : ""}</>}
-        onEdit={connection.is_ended ? undefined : () => setEditing(true)}
+        onEdit={rights.may("edit") && !connection.is_ended ? () => setEditing(true) : undefined}
         endState={{
           artefactType: "architecture_connection", recordId: connection.id, projectId, onChanged: reload,
           stateLabels: ARCHITECTURE_STATUS_LABEL, refreshKey: connection.status,

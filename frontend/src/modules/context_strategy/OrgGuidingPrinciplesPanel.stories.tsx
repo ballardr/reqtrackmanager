@@ -6,6 +6,8 @@ import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { OrgGuidingPrinciplesPanel } from "./OrgGuidingPrinciplesPanel";
 import type { GuidingPrinciple } from "./types";
+import { answerRecordAccess, asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const ORG_ID = "org-1";
 
@@ -22,6 +24,8 @@ function guidingPrinciple(overrides: Partial<GuidingPrinciple> = {}): GuidingPri
 
 function mockPanelApis(guidingPrinciples: GuidingPrinciple[]) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    const access = answerRecordAccess(path);
+    if (access) return access;
     if (path.startsWith(`/api/v1/orgs/${ORG_ID}/modules/context_strategy/guiding-principles`)) return guidingPrinciples;
     throw new Error(`Unmocked GET: ${path}`);
   });
@@ -95,5 +99,16 @@ export const NameHeaderSortsTheGuidingPrinciples: Story = {
   play: async ({ canvasElement }) => {
     const table = await within(canvasElement).findByRole("table");
     await expectHeaderOrdersText(table, "Name");
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockPanelApis([guidingPrinciple()]);
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, guidingPrinciple().name, "New Guiding Principle");
   },
 };

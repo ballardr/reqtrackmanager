@@ -12,6 +12,8 @@ import type { Strategy } from "./types";
 import { buildStrategy, effectiveStrategyTypes } from "./strategyFixtures";
 import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
+import { asReader } from "../../testing/recordAccessFixtures";
+import { expectReaderList } from "../../testing/readerView";
 
 const PROJECT_ID = "project-1";
 
@@ -160,5 +162,16 @@ export const TheWithdrawnStatusFindsWithdrawnRecords: Story = {
     await expect(await canvas.findByText("Enter the retail market")).toBeInTheDocument();
     await expect(canvas.queryByText("Lead the regional market")).not.toBeInTheDocument();
     await expect(canvas.getByRole("checkbox", { name: /Show ended/ })).not.toBeChecked();
+  },
+};
+
+/** A person who may not create records sees the list and is not offered a new one. */
+export const AReaderIsNotOfferedANewRecord: Story = {
+  beforeEach: () => {
+    mockPageApis([strategy()]);
+    asReader();
+  },
+  play: async ({ canvasElement }) => {
+    await expectReaderList(canvasElement, strategy().title, "New Strategy");
   },
 };
