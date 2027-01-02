@@ -33,8 +33,8 @@ import { EnforcedMark } from "./EnforcedCriteria";
 import { enforcedReason } from "./enforcedText";
 import { COMPARISONS_HELP } from "./help";
 import { JudgementsDialog } from "./JudgementsDialog";
-import { isEnteredOnce } from "./criterionSettings";
-import { cellKey, gridValues, isBadEdit, resultLine, scoreEntries, trialResult } from "./matrixModel";
+import { isEnteredOnce, scaleOf } from "./criterionSettings";
+import { cellKey, gridValues, isBadEdit, numberPoints, resultLine, scoreEntries, trialResult, type RuleOf } from "./matrixModel";
 import { OptionDialog } from "./OptionDialog";
 import type { ComparisonOption } from "./partTypes";
 import {
@@ -96,15 +96,19 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
 
   const stored = useMemo(() => (grid ? gridValues(grid) : null), [grid]);
   const criterionOf = new Map(criteria.items.map((c) => [c.id, c]));
-  const typeOf = (id: string) => criterionOf.get(id)?.criterion_type;
+  const ruleOf: RuleOf = (id) => {
+    const criterion = criterionOf.get(id);
+    return criterion && { type: criterion.criterion_type, scale: scaleOf(criterion, scale) };
+  };
   const edits = useScoreEdits({
     draftKey: scores ? `comparison-scores-${comparisonId}` : null, stored,
-    blocked: (held) => Object.entries(held).some(([key, edit]) => isBadEdit(key, edit.value, typeOf, scale)),
+    blocked: (held) => Object.entries(held).some(([key, edit]) => isBadEdit(key, edit.value, ruleOf)),
     read: async () => gridValues(await getScores(projectId, comparisonId)),
-    write: (held) => saveScores(projectId, comparisonId, scoreEntries(held, typeOf)),
+    write: (held) => saveScores(projectId, comparisonId, scoreEntries(held, ruleOf)),
     onSaved: onChanged,
   });
   const results = useMemo(() => grid && trialResult(grid, edits.edits), [grid, edits.edits]);
+  const points = useMemo(() => grid && numberPoints(grid, edits.edits), [grid, edits.edits]);
   const before = useMemo(() => grid && trialResult(grid), [grid]);
 
   if (!grid) return <Spinner />;
@@ -117,7 +121,7 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
   const optionIds = placedBy("options", grid.option_ids);
   const criterionIds = placedBy("criteria", criteria.items.map((c) => c.id));
   const cellOf = (optionId: string, criterionId: string) => options.get(optionId)?.cells.find((c) => c.criterion_id === criterionId);
-  const problems = Object.entries(edits.edits).some(([key, edit]) => isBadEdit(key, edit.value, typeOf, scale));
+  const problems = Object.entries(edits.edits).some(([key, edit]) => isBadEdit(key, edit.value, ruleOf));
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -145,7 +149,8 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
     const was = edits.count > 0 ? before?.get(id)?.rank ?? null : undefined;
     const rating = options.get(id)?.record_rating;
     return {
-      id, name: labelOf.get(id) ?? "", line: grid.scores_withheld ? "" : resultLine(result, was), isRecommended: grid.recommended_option_ids.includes(id),
+      id, name: labelOf.get(id) ?? "", line: grid.scores_withheld || result?.state === "ruled_out" ? "" : resultLine(result, scale, was),
+      isRuledOut: !grid.scores_withheld && result?.state === "ruled_out", isRecommended: grid.recommended_option_ids.includes(id),
       rating: rating ? `Rated ${rating}` : undefined,
       actions: editable ? [
         { label: "Edit…", onSelect: () => setOpen({ kind: "option", optionId: id }) },
@@ -209,12 +214,12 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
       )}
       {(optionIds.length > 0 || criterionIds.length > 0) && (
         <AssessmentMatrix
-          label="Evaluation matrix" criteria={criterionHeadings} options={optionHeadings} turned={turned} scale={scale}
+          label="Evaluation matrix" criteria={criterionHeadings} options={optionHeadings} turned={turned}
           cell={(optionId, criterionId) => {
             const key = cellKey(optionId, criterionId);
             const criterion = criterionOf.get(criterionId)!;
             return {
-              ...cellView(criterion, stored?.get(key) ?? "", cellOf(optionId, criterionId), edits.edits[key], enters(criterion), scale),
+              ...cellView(criterion, stored?.get(key) ?? "", cellOf(optionId, criterionId), edits.edits[key], enters(criterion), scaleOf(criterion, scale), points?.get(criterionId)?.get(optionId) ?? null),
               isSealed: grid.scores_withheld && !isEnteredOnce(criterion),
             };
           }}
@@ -229,7 +234,7 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
         <CellDialog
           projectId={projectId} comparisonId={comparisonId} option={{ id: open.optionId, label: labelOf.get(open.optionId) ?? "" }}
           criterion={openedCriterion} cell={cellOf(open.optionId, open.criterionId) ?? emptyCell(open.criterionId)}
-          unsaved={edits.edits[cellKey(open.optionId, open.criterionId)]?.value} scale={scale} editable={enters(openedCriterion)} error={write.error} onClose={close}
+          unsaved={edits.edits[cellKey(open.optionId, open.criterionId)]?.value} scale={scaleOf(openedCriterion, scale)} editable={enters(openedCriterion)} error={write.error} onClose={close}
           onSave={async (entry) => {
             if (!await write.submit(() => saveScores(projectId, comparisonId, [entry]), "Value saved.")) return;
             edits.forget(cellKey(entry.option_id, entry.criterion_id));
@@ -243,7 +248,7 @@ export function ComparisonMatrixTab({ projectId, comparison, criteria, content, 
       )}
       {openedOption && (
         <OptionDialog
-          projectId={projectId} comparisonId={comparisonId} option={openedOption} editable={editable} error={write.error} onClose={close}
+          projectId={projectId} comparisonId={comparisonId} option={openedOption} scale={scale} editable={editable} error={write.error} onClose={close}
           onFilesChanged={onChanged}
           onSave={async (values) => {
             if (await write.submit(() => updateOption(projectId, comparisonId, openedOption.id, values), "Option updated.")) close();

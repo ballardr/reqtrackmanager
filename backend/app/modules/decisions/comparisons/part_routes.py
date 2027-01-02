@@ -167,9 +167,10 @@ def apply_template(payload: ComparisonMove, work: parts.Work = Depends(editing))
 @router.post("/apply-enforced-criteria", response_model=EnforcedApplied)
 def apply_enforced_criteria(payload: EnforcedApply, work: parts.Work = Depends(editing)):
     """Adds the criteria that the comparison's type enforces and the comparison lacks, and changes those that differ to what is
-    enforced. Its owner or a Comparison Lead may. 409 when a criterion cannot keep its values and `discard_scores` is not set."""
+    enforced. Its owner or a Comparison Lead may. 409 when a criterion cannot keep its values and `discard_scores` is not set, or
+    its scale changes and `existing_scores` is not set."""
     edits.check_version(work.comparison, payload.row_version)
-    added, updated = template_use.apply_enforced(work, discard_scores=payload.discard_scores)
+    added, updated = template_use.apply_enforced(work, discard_scores=payload.discard_scores, existing_scores=payload.existing_scores)
     return EnforcedApplied(criteria_added=added, criteria_changed=updated, **changed(work).model_dump())
 
 

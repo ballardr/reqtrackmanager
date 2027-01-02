@@ -27,7 +27,7 @@ export const proposedValue = (cell: ModerationCell): CellValue => ({
 /** The mean and range of the evaluators' scores in one line; null for other values. */
 export function spreadText(cell: ModerationCell): string | null {
   if (cell.mean === null) return null;
-  return `Mean ${amount(cell.mean)}, from ${amount(cell.lowest)} to ${amount(cell.highest)}`;
+  return `Mean ${amount(cell.mean)}, from ${amount(cell.lowest)} to ${amount(cell.highest)}, on a scale of ${cell.scale_min} to ${cell.scale_max}`;
 }
 
 /** A record chosen for a part, readable by the person who edits it. */

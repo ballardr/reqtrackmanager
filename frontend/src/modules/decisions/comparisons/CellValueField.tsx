@@ -19,7 +19,7 @@ const VALUE_WIDTH = "14rem";
 
 /**
  * @param type / unit The criterion's type and, for a Number, its unit.
- * @param scale The lowest and highest score.
+ * @param scale The lowest and highest score of the criterion.
  * @param value The value as text.
  * @param onChange Receives the new text.
  * @param agreed Whether it is the value a panel agrees, which has to be given.

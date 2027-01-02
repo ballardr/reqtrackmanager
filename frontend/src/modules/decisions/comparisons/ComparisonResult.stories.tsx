@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
 import { expectStressStable, stressText } from "../../../testing/stressFixtures";
 import { TextStress } from "../../../testing/TextStress";
@@ -21,7 +21,7 @@ export const RankedOptions: Story = {
     const table = within(within(canvasElement).getByRole("table", { name: "Options by rank" }));
     const rows = table.getAllByRole("row").slice(1);
     await expect(rows.map((r) => r.querySelector("td")?.textContent)).toEqual(["1", "2", "Incomplete"]);
-    await expect(rows[0]).toHaveTextContent("Managed queueRecommended4.75");
+    await expect(rows[0]).toHaveTextContent("Managed queueRecommended4.75 / 5 (95%)");
     await expect(rows[2]).toHaveTextContent('No value for "Total cost"');
     const first = within(within(canvasElement).getByRole("table", { name: "Sensitivity of the first ranked option" })).getAllByRole("row")[1];
     await expect(first).toHaveTextContent("Fit with the need75%16.7%Same total as Self-hosted brokerNever");
@@ -38,9 +38,32 @@ export const WhyAnOptionHasNoRank: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^Every option is ruled out/)).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Show ruled-out options (1)" }));
     await expect(canvas.getByRole("table", { name: "Options by rank" })).toHaveTextContent('Does not meet "Total cost"');
     await expect(canvas.getByText("Not compared with the others yet: Shared database table.")).toBeInTheDocument();
     await expect(canvas.queryByRole("region", { name: "Sensitivity" })).not.toBeInTheDocument();
+  },
+};
+
+/** A ruled-out option is left out until it is asked for, and named where the others are scored against its number. */
+export const ARuledOutOptionWithTheBestNumber: Story = {
+  args: {
+    ranking: buildRanking({
+      ruled_out_extremes: { "criterion-2": ["option-3"] },
+      options: buildRanking().options.map((o) => (o.rank ? o : { ...o, state: "ruled_out", total: "4.9", missing_criterion_ids: [], failed_criterion_ids: ["criterion-1"] })),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const names = () => within(canvas.getByRole("table", { name: "Options by rank" })).getAllByRole("row").slice(1).map((r) => r.querySelector("td")?.textContent);
+    await expect(names()).toEqual(["1", "2"]);
+    await expect(canvas.getByText(/is that of "Shared database table"/)).toBeInTheDocument();
+    const choice = canvas.getByRole("checkbox", { name: "Show ruled-out options (1)" });
+    await userEvent.click(choice);
+    await expect(names()).toEqual(["1", "2", "Ruled out"]);
+    await userEvent.click(choice);
+    await expect(names()).toEqual(["1", "2"]);
   },
 };
 

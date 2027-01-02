@@ -203,7 +203,8 @@ def _positioning(ctx: SeedContext, types: dict[str, str]) -> None:
 
 
 def _maintenance(ctx: SeedContext, types: dict[str, str]) -> None:
-    """Products that are recorded nowhere, with every type of criterion: a minimum rules one out, and one value is missing."""
+    """Products that are recorded nowhere, with every type of criterion: one has its own scale, a price counts in
+    proportion, a minimum rules one option out, and one value is missing."""
     comparison = Seeded(
         ctx.h_pm, ctx.drone["id"], types["Product selection"], "Choose a fleet maintenance system",
         "Which off-the-shelf system should record the maintenance of the fleet?", due_date=(date.today() + timedelta(days=14)).isoformat(),
@@ -211,11 +212,15 @@ def _maintenance(ctx: SeedContext, types: dict[str, str]) -> None:
     comparison.criterion("Data stays in the country", criterion_type="pass_fail")
     comparison.criterion(
         "Fit with the maintenance process", weight=5, importance_rationale="A poor fit means a second record on paper.",
-        is_mandatory=True, minimum_score=2, lowest_meaning="Most steps are recorded elsewhere", highest_meaning="Every step is covered",
+        is_mandatory=True, minimum_score=4, scale_min=1, scale_max=10,
+        lowest_meaning="Most steps are recorded elsewhere", highest_meaning="Every step is covered",
     )
     comparison.criterion("Cost over five years", weight=3, lowest_meaning="Over 200,000", highest_meaning="Under 50,000")
     comparison.criterion("Ease of use offline", weight=2)
-    comparison.criterion("Licence for the first year", criterion_type="number", unit="EUR")
+    comparison.criterion(
+        "Licence for the first year", criterion_type="number", unit="EUR", is_weighted=True, weight=2,
+        number_scoring={"method": "proportion", "lowest_at": 20000, "highest_at": 0},
+    )
     comparison.criterion("Support offered", criterion_type="text")
     for label, supplier, reference, url in (
         ("HangarLog Cloud", "Example Aviation Software", "Quote Q-2291", "https://example.com/hangarlog"),
@@ -225,10 +230,10 @@ def _maintenance(ctx: SeedContext, types: dict[str, str]) -> None:
     ):
         comparison.option(label, supplier=supplier, external_reference=reference, url=url)
     comparison.score(
-        ("pass", 4, 3, 4, number(8400), text("Telephone support on **working days**, answered within 4 hours.")),
-        ("pass", 3, 4, 2, number(0), text("Community forum. A support contract is sold by *two* local companies.")),
-        ("pass", 5, 1, None, number(31250.5), text("A named contact and one visit each year.")),
-        ("pass", 1, 5),
+        ("pass", 8, 3, 4, number(8400), text("Telephone support on **working days**, answered within 4 hours.")),
+        ("pass", 6, 4, 2, number(0), text("Community forum. A support contract is sold by *two* local companies.")),
+        ("pass", 9, 1, None, number(31250.5), text("A named contact and one visit each year.")),
+        ("pass", 2, 5),
     )
     comparison.score(
         (), (), (), (None, None, None, 3), headers={**ctx.h_pm, **AI_CLIENT}, basis="proposed",
@@ -278,7 +283,10 @@ def _tender(ctx: SeedContext, types: dict[str, str]) -> None:
     comparison.criterion("Energy density", weight=3, lowest_meaning="Under 180 Wh/kg", highest_meaning="Over 260 Wh/kg")
     comparison.criterion("Price per flight hour", weight=4)
     comparison.criterion("Security of supply", weight=3)
-    comparison.criterion("Tendered price of one battery pack", criterion_type="number", unit="EUR")
+    comparison.criterion(
+        "Tendered price of one battery pack", criterion_type="number", unit="EUR", is_weighted=True, weight=2,
+        number_scoring={"method": "order", "best": "lowest", "top": 5, "middle": 3, "bottom": 1},
+    )
     comparison.criterion("Delivery offered", criterion_type="text")
     for name, supplier in (("Tender A", "Example Cells"), ("Tender B", "Example Power"), ("Tender C", "Example Energy")):
         comparison.option(f"{name}: {supplier}", supplier=supplier)
@@ -310,13 +318,18 @@ def _tablet(ctx: SeedContext, types: dict[str, str]) -> None:
     comparison.criterion("Usable with gloves", weight=2)
     comparison.criterion("Battery life", weight=1)
     comparison.criterion("Mass with the case", criterion_type="number", unit="g")
+    comparison.criterion(
+        "Spare parts in stock", criterion_type="pass_fail", is_mandatory=False, is_weighted=True, weight=1, pass_score=4, fail_score=2,
+    )
     for label in ("Rugged tablet, 10 inch", "Consumer tablet in a case", "Handheld controller with a screen"):
         comparison.option(label)
     comparison.score(*((None, None, None, number(mass)) for mass in (1180, 860, 690)))
     comparison.evaluator(ctx.demo_admin["user_id"])
     engineer = h(login("demo.engineer@example.com", ctx.password))
     evaluator = comparison.evaluator(ctx.demo_engineer["user_id"])
-    comparison.score((5, 4, 4), (2, 2, 3), (3, 5, 5), path=f"evaluators/{evaluator}/scores", headers=engineer)
+    comparison.score(
+        (5, 4, 4, None, "pass"), (2, 2, 3, None, "pass"), (3, 5, 5, None, "fail"), path=f"evaluators/{evaluator}/scores", headers=engineer,
+    )
     comparison.send("POST", f"evaluators/{evaluator}/submit", {}, engineer)
 
 

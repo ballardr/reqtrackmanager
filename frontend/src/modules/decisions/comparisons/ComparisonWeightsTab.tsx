@@ -36,10 +36,10 @@ import { CriterionEditor } from "./CriterionEditor";
 import { CriterionName } from "./EnforcedCriteria";
 import { COMPARISONS_HELP } from "./help";
 import { JudgementsDialog } from "./JudgementsDialog";
-import { trialResult, valueText } from "./matrixModel";
+import { ruledOutExtremes, trialResult, valueText } from "./matrixModel";
 import type { ScoreGrid } from "./partTypes";
 import { getWeightJudgements, saveWeightJudgements, updateWeights } from "./partsApi";
-import { ResultTable, type ResultRow } from "./ResultTable";
+import { ResultTable, type ResultExtreme, type ResultRow } from "./ResultTable";
 import { ScoringSettingsButton } from "./ScoringSettingsButton";
 import { amount, WEIGHTING_METHOD_LABEL } from "./types";
 import type { Comparison, Criteria, Criterion, WeightingMethod } from "./types";
@@ -55,20 +55,25 @@ const storedValues = (criteria: Criteria, method: WeightingMethod) => new Map(
   criteria.items.filter((c) => c.is_weighted).map((c) => [c.id, valueText(method === "ranked" ? c.importance_rank : c.weight)] as const),
 );
 
-/** The results of a trial, the ranked ones first, as the table shows them. */
-function resultRows(grid: ScoreGrid, criteria: Criteria, weights: Record<string, number>): ResultRow[] | null {
+/** The result of a trial, the ranked options first, as the table shows it; null while the weights give none. */
+function trialRows(grid: ScoreGrid, criteria: Criteria, weights: Record<string, number>): { rows: ResultRow[]; extremes: ResultExtreme[] } | null {
   const stored = trialResult(grid);
   const trial = trialResult(grid, {}, weights);
   if (!trial) return null;
-  const nameOf = new Map(criteria.items.map((c) => [c.id, c.label]));
-  const names = (ids: string[]) => ids.map((id) => nameOf.get(id) ?? "");
-  return grid.option_ids.map((id, index): ResultRow => {
+  const criterionNames = new Map(criteria.items.map((c) => [c.id, c.label]));
+  const optionNames = new Map(grid.option_ids.map((id, index) => [id, grid.option_labels[index]]));
+  const names = (ids: string[]) => ids.map((id) => criterionNames.get(id) ?? "");
+  const rows = grid.option_ids.map((id, index): ResultRow => {
     const { state, rank, total, missing, failed } = trial.get(id)!;
     return {
       id, label: grid.option_labels[index], isRecommended: grid.recommended_option_ids.includes(id), state, rank, total, missing: names(missing),
       failed: names(failed), was: stored?.get(id)?.rank ?? null,
     };
   }).sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || 0);
+  const extremes = Object.entries(ruledOutExtremes(grid, trial)).map(([id, held]) => (
+    { criterion: criterionNames.get(id) ?? "", options: held.map((option) => optionNames.get(option) ?? "") }
+  ));
+  return { rows, extremes };
 }
 
 /**
@@ -178,7 +183,7 @@ export function ComparisonWeightsTab({ projectId, comparison, criteria, grid, ed
       emptyState={<p className="text-muted">No weighted criterion yet. Add one on the Matrix tab.</p>}
     />
   );
-  const trial = grid && !grid.scores_withheld ? resultRows(grid, criteria, weights) : null;
+  const trial = grid && !grid.scores_withheld ? trialRows(grid, criteria, weights) : null;
 
   return (
     <>
@@ -223,7 +228,7 @@ export function ComparisonWeightsTab({ projectId, comparison, criteria, grid, ed
       {grid && grid.option_ids.length > 0 && weighted.length > 0 && !grid.scores_withheld && (
         <DetailCard heading={edits.count > 0 ? "Trial result (not saved)" : "Result"} help={COMPARISONS_HELP.result}>
           {trial
-            ? <ResultTable label="Result with these weights" rows={trial} scale={{ min: grid.scale_min, max: grid.scale_max }} />
+            ? <ResultTable label="Result with these weights" rows={trial.rows} extremes={trial.extremes} scale={{ min: grid.scale_min, max: grid.scale_max }} />
             : <p className="text-muted">These weights give no result.</p>}
         </DetailCard>
       )}

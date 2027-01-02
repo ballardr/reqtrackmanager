@@ -87,7 +87,7 @@ class Matrix(Comparisons):
         now = next(c for c in self.read(comparison_id, "/criteria")["items"] if c["id"] == criterion_id)
         keep = {key: now[key] for key in (
             "label", "description", "criterion_type", "is_mandatory", "minimum_score", "is_weighted", "given_by_evaluators", "unit",
-            "score_method", "lowest_meaning", "highest_meaning",
+            "scale_min", "scale_max", "pass_score", "fail_score", "number_scoring", "score_method", "lowest_meaning", "highest_meaning",
         )}
         return self.call("PUT", comparison_id, f"/criteria/{criterion_id}", {**keep, **values}, token=token)
 

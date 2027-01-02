@@ -29,7 +29,7 @@ from typing import Any, Literal
 from sqlalchemy import ColumnElement, false, func, select
 from sqlalchemy.orm import Session
 
-from app.models.assessment import ScoringMode, ValueBasisMixin
+from app.models.assessment import CriterionType, ScoringMode, ValueBasisMixin
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.comparisons import enforced, matrix, scoring
@@ -175,14 +175,15 @@ def option_rows(
         score = scores.get((option_id, criterion.id))
         in_pairs = matrix.scored_in_pairs(criterion)
         since = marked.get((option_id, criterion.id)) if in_pairs else None
+        points = grid.points.get(key) if criterion.criterion_type is CriterionType.NUMBER else None
         if score is None:
             return CellOut(
-                criterion_id=criterion.id, score=used.score, result=used.result, number_value=used.number, is_derived=in_pairs,
+                criterion_id=criterion.id, score=used.score, result=used.result, number_value=used.number, points=points, is_derived=in_pairs,
                 is_provisional=provisional, is_proposed=key in grid.proposed_cells, needs_reassessment_since=since,
             )
         return CellOut(
             criterion_id=criterion.id, score=used.score, result=used.result, text_value=score.text_value, number_value=used.number,
-            is_provisional=provisional, rationale=score.rationale, **standing(score, named),
+            points=points, is_provisional=provisional, rationale=score.rationale, **standing(score, named),
             needs_reassessment_since=score.needs_reassessment_since or since,
             evidence=evidence.by_owner.get(score.id, []), hidden_evidence=evidence.hidden.get(score.id, 0),
         )
@@ -248,7 +249,8 @@ def criteria_out(
             CriterionOut(
                 id=c.id, label=c.label, description=c.description, criterion_type=c.criterion_type, is_mandatory=c.is_mandatory,
                 minimum_score=c.minimum_score, is_weighted=c.is_weighted, given_by_evaluators=c.given_by_evaluators, unit=c.unit,
-                score_method=c.score_method, weight=c.weight, share=weights.shares.get(str(c.id)),
+                scale_min=c.scale_min, scale_max=c.scale_max, pass_score=c.pass_score, fail_score=c.fail_score,
+                number_scoring=matrix.number_scoring_of(c), score_method=c.score_method, weight=c.weight, share=weights.shares.get(str(c.id)),
                 importance_rank=c.importance_rank, position=c.position, lowest_meaning=c.lowest_meaning, highest_meaning=c.highest_meaning,
                 importance_rationale=c.importance_rationale, **(standing(c, named) if c.id in stated else {}),
                 sources=sources.by_owner.get(c.id, []), hidden_sources=sources.hidden.get(c.id, 0),
@@ -283,6 +285,9 @@ def score_grid(db: Session, comparison: OptionsComparison) -> ScoreGrid:
             GridCriterion(
                 id=c.id, criterion_type=c.criterion_type, is_mandatory=c.is_mandatory, is_weighted=c.is_weighted,
                 minimum_score=None if c.minimum_score is None else float(c.minimum_score), weight=float(c.weight),
+                scale_min=c.scale_min, scale_max=c.scale_max, is_in_pairs=matrix.scored_in_pairs(c), number_scoring=matrix.number_scoring_of(c),
+                pass_score=None if c.pass_score is None else float(c.pass_score),
+                fail_score=None if c.fail_score is None else float(c.fail_score),
             )
             for c in grid.criteria
         ],
@@ -325,14 +330,14 @@ def judgements_out(
             .order_by(table.created_at, table.id)
         ))
     return judgement_set(
-        comparison, items, rows, people(db, recorders(rows)), about_weights=criterion is None, withheld=withheld,
+        comparison, items, rows, people(db, recorders(rows)), about=criterion, withheld=withheld,
     )
 
 
 def judgement_set(
     comparison: OptionsComparison, items: Sequence[uuid.UUID],
     rows: Sequence[ComparisonWeightJudgement] | Sequence[ComparisonOptionJudgement], named: Mapping[uuid.UUID, str], *,
-    about_weights: bool, withheld: bool = False,
+    about: ComparisonCriterion | None, withheld: bool = False,
 ) -> JudgementsOut:
     """Stored answers and what they say.
 
@@ -341,9 +346,10 @@ def judgement_set(
         items: What is compared, in order: the criteria with a weight, or the options.
         rows: The answers of one set.
         named: Display names by user, for `standing`.
-        about_weights: The items are criteria.
+        about: The criterion the options are compared under; `None` when the items are criteria.
         withheld: The evaluators' scores are sealed, so nothing is calculated from the answers.
     """
+    about_weights = about is None
     keys = [str(item) for item in items]
     # An evaluator's proposal is no answer of theirs until they confirm it, and neither is a proposal to a panel.
     provisional = about_weights or comparison.scoring_mode is not ScoringMode.INDEPENDENT
@@ -353,11 +359,11 @@ def judgement_set(
     shares: dict[uuid.UUID, float] = {}
     apart: list[str] = [] if len(keys) < 2 or withheld else keys
     if not withheld and result is not None:
-        if about_weights:
+        if about is None:
             shares = {uuid.UUID(key): weight * 100 for key, weight in (result.weights or {}).items()}
             apart = result.missing
         else:
-            scores, apart = matrix.judged_scores(keys, answers, comparison.scale_max)
+            scores, apart = matrix.judged_scores(keys, answers, matrix.scale_of(comparison, about)[1])
             shares = {uuid.UUID(key): float(score) for key, score in scores.items()}
     return JudgementsOut(
         row_version=comparison.row_version, scores_withheld=withheld, items=list(items),
@@ -410,6 +416,7 @@ def ranking_out(
         rescored_after_opening=comparison.rescored_after_opening, weight_problem=grid.weights.problem,
         unconnected_criteria=_ids(grid.weights.unconnected),
         unconnected_options={uuid.UUID(key): _ids(apart) for key, apart in grid.unconnected.items()},
+        ruled_out_extremes={uuid.UUID(key): _ids(held) for key, held in grid.ruled_out_extremes().items()},
         options=[
             RankedOption(
                 option_id=o.id, label=o.label, is_recommended=o.is_recommended,

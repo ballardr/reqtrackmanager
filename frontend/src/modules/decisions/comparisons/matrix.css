@@ -42,7 +42,7 @@ table.assessment-matrix {
   position: sticky;
   top: 0;
   z-index: 2;
-  height: 120px;
+  height: 136px;
   vertical-align: top;
   background: var(--ground);
 }
@@ -141,4 +141,9 @@ table.assessment-matrix {
   background: none;
   color: var(--color-text-muted);
   cursor: help;
+}
+
+/* The ranges of a Number criterion: two short figures and the button that removes the row. */
+.number-ranges {
+  grid-template-columns: minmax(0, 12rem) minmax(0, 12rem) 3rem;
 }

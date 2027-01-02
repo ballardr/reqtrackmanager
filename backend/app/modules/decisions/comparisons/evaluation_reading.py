@@ -116,7 +116,7 @@ def evaluator_scores(
     evidence = read(db, project, comparison, Names(db, project, user.id), Role.EVIDENCE, [s.id for s in scores.values()])
     names = people(db, recorders(scores.values()))
     keys = [str(option_id) for option_id, _ in options]
-    derived = _derived(db, comparison, reader, [evaluator.id], [c.id for c in criteria if matrix.scored_in_pairs(c)], keys)
+    derived = _derived(db, comparison, reader, [evaluator.id], [c for c in criteria if matrix.scored_in_pairs(c)], keys)
 
     def cell(option_id: uuid.UUID, criterion: ComparisonCriterion) -> CellOut:
         if matrix.scored_in_pairs(criterion):
@@ -148,16 +148,17 @@ def evaluator_scores(
 
 def _derived(
     db: Session, comparison: OptionsComparison, reader: Reader, evaluator_ids: Collection[uuid.UUID],
-    criterion_ids: Collection[uuid.UUID], options: list[str],
+    criteria: Collection[ComparisonCriterion], options: list[str],
 ) -> dict[tuple[uuid.UUID, uuid.UUID, str], Decimal]:
     """The scores that the pairwise answers the evaluators gave or confirmed come to, by evaluator, criterion and option."""
-    if not criterion_ids or not evaluator_ids:
+    if not criteria or not evaluator_ids:
         return {}
+    highest = {c.id: matrix.scale_of(comparison, c)[1] for c in criteria}
     table = ComparisonOptionJudgement
     answers: dict[tuple[uuid.UUID, uuid.UUID], list[matrix.Judgement]] = {}
     for evaluator_id, criterion_id, preferred, other, strength in db.execute(
         select(table.evaluator_id, table.criterion_id, table.preferred_id, table.other_id, table.strength).where(
-            table.criterion_id.in_(criterion_ids), table.evaluator_id.in_(evaluator_ids), not_(unconfirmed(table)),
+            table.criterion_id.in_(highest), table.evaluator_id.in_(evaluator_ids), not_(unconfirmed(table)),
             reader.readable(table),
         ).order_by(table.id)
     ).tuples():
@@ -165,7 +166,7 @@ def _derived(
             answers.setdefault((evaluator_id, criterion_id), []).append(matrix.Judgement(str(preferred), str(other), strength))
     return {
         (evaluator_id, criterion_id, option): stored_score(score) for (evaluator_id, criterion_id), given in answers.items()
-        for option, score in matrix.judged_scores(options, given, comparison.scale_max)[0].items()
+        for option, score in matrix.judged_scores(options, given, highest[criterion_id])[0].items()
     }
 
 
@@ -239,9 +240,10 @@ def moderation_cells(
         numbers = summary.scores
         held = recorded.get((option.id, criterion.id))
         proposal = held if held is not None and is_provisional(held.basis, held.confirmed_at) else None
+        scale = matrix.scale_of(comparison, criterion)
         items.append(ModerationCell(
             option_id=option.id, option_label=option.label, criterion_id=criterion.id, criterion_label=criterion.label,
-            criterion_type=criterion.criterion_type, unit=criterion.unit,
+            criterion_type=criterion.criterion_type, unit=criterion.unit, scale_min=scale[0], scale_max=scale[1],
             lowest=numbers.lowest if numbers and reader.reads_individual else None,
             highest=numbers.highest if numbers and reader.reads_individual else None, mean=numbers.mean if numbers else None,
             spread=numbers.spread if numbers else None, unanimous_result=offer.result if offer else None,
@@ -270,9 +272,9 @@ def _values(
         ))
     } if pairs else {}
     evidence = read(db, project, comparison, names, Role.EVIDENCE, [s.id for s in scores.values()])
-    in_pairs = {c.id for _, c in shown if matrix.scored_in_pairs(c)}
+    in_pairs = {c.id: c for _, c in shown if matrix.scored_in_pairs(c)}
     keys = [str(option.id) for option in grid.options]
-    derived = _derived(db, comparison, reader, [e.id for e in rows], in_pairs, keys)
+    derived = _derived(db, comparison, reader, [e.id for e in rows], in_pairs.values(), keys)
     found: dict[tuple[uuid.UUID, uuid.UUID], list[EvaluatorValueOut]] = {}
     for option, criterion in shown:
         listed = found.setdefault((option.id, criterion.id), [])

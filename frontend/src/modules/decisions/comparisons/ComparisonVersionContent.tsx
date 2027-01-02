@@ -20,6 +20,7 @@ import { CellDialog } from "./CellDialog";
 import { cellView, criterionLine, emptyCell, optionQuestion } from "./cellView";
 import { CriteriaTable } from "./CriteriaTable";
 import { CriterionDialog } from "./CriterionDialog";
+import { scaleOf } from "./criterionSettings";
 import { COMPARISONS_HELP } from "./help";
 import { JudgementsDialog } from "./JudgementsDialog";
 import { resultLine, cellText } from "./matrixModel";
@@ -94,8 +95,11 @@ export function ComparisonVersionContent({ projectId, comparisonId, version }: {
         {!failure && options === null && <Spinner />}
         {options !== null && (
           <AssessmentMatrix
-            label="Evaluation matrix" turned={turned} scale={scale}
-            options={options.map((o) => ({ id: o.id, name: o.label, line: resultLine(o.result ?? undefined), isRecommended: o.is_recommended }))}
+            label="Evaluation matrix" turned={turned}
+            options={options.map((o) => ({
+              id: o.id, name: o.label, line: o.result?.state === "ruled_out" ? "" : resultLine(o.result ?? undefined, scale),
+              isRuledOut: o.result?.state === "ruled_out", isRecommended: o.is_recommended,
+            }))}
             criteria={version.criteria.items.map((c) => ({
               id: c.id, name: c.label, line: criterionLine(c),
               actions: c.score_method === "pairwise"
@@ -103,7 +107,8 @@ export function ComparisonVersionContent({ projectId, comparisonId, version }: {
             }))}
             cell={(optionId, criterionId) => {
               const cell = cellOf(optionId, criterionId);
-              return cellView(criterionOf.get(criterionId)!, cell ? cellText(cell) : "", cell, undefined, false, scale);
+              const criterion = criterionOf.get(criterionId)!;
+              return cellView(criterion, cell ? cellText(cell) : "", cell, undefined, false, scaleOf(criterion, scale));
             }}
             onOpenCell={(optionId, criterionId) => setOpen({ kind: "cell", optionId, criterionId })}
             onOpenOption={(optionId) => setOpen({ kind: "option", optionId })}
@@ -115,16 +120,16 @@ export function ComparisonVersionContent({ projectId, comparisonId, version }: {
       {open?.kind === "cell" && openedOption && openedCriterion && (moderation ? (
         <ModerationCellDialog
           projectId={projectId} cell={moderation} nameOf={(id) => evaluatorNames.get(id) ?? "a removed evaluator"}
-          showsIndividual={version.shows_individual} scale={scale} editable={false} onSave={close} onClose={close}
+          showsIndividual={version.shows_individual} editable={false} onSave={close} onClose={close}
         />
       ) : (
         <CellDialog
           projectId={projectId} comparisonId={comparisonId} option={{ id: openedOption.id, label: openedOption.label }} criterion={openedCriterion}
-          cell={cellOf(openedOption.id, openedCriterion.id) ?? emptyCell(openedCriterion.id)} scale={scale} editable={false} onSave={close} onClose={close}
+          cell={cellOf(openedOption.id, openedCriterion.id) ?? emptyCell(openedCriterion.id)} scale={scaleOf(openedCriterion, scale)} editable={false} onSave={close} onClose={close}
         />
       ))}
       {open?.kind === "option" && openedOption && (
-        <OptionDialog projectId={projectId} comparisonId={comparisonId} option={openedOption} editable={false} filesShown={false} onSave={close} onClose={close} />
+        <OptionDialog projectId={projectId} comparisonId={comparisonId} option={openedOption} scale={scale} editable={false} filesShown={false} onSave={close} onClose={close} />
       )}
       {open?.kind === "criterion" && (
         <CriterionDialog

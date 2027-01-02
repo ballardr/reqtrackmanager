@@ -88,7 +88,9 @@ def test_a_new_criterion_takes_the_settings_usual_for_its_type(world):
 
 @pytest.mark.parametrize(("values", "said"), [
     ({"is_mandatory": True}, "minimum score"), ({"is_mandatory": True, "minimum_score": 6}, "from 1 to 5"), ({"minimum_score": 3}, "mandatory"),
-    ({**TEXT, "is_weighted": True}, "for information"), ({**TEXT, "score_method": "pairwise"}, "in pairs"), ({**TEXT, "unit": "EUR"}, "unit"),
+    ({**TEXT, "is_weighted": True}, "for information"),
+    ({**NUMBER, "is_weighted": True}, "turns the number into a score"),
+    ({**TEXT, "score_method": "pairwise"}, "in pairs"), ({**TEXT, "unit": "EUR"}, "unit"),
     ({"given_by_evaluators": True}, "Text or Number"), ({"criterion_type": "pass_fail", "minimum_score": 3}, "mandatory Scale"),
     ({**NUMBER, "weight": 3}, "weight"),
 ])
@@ -134,7 +136,8 @@ def test_a_weight_on_a_mandatory_pass_or_fail_leaves_the_order_as_it_is(world):
 def test_a_minimum_follows_the_scale_and_is_relative_for_options_compared_in_pairs(world):
     record = world.create()["id"]
     cost = world.criterion(record, "Cost", is_mandatory=True, minimum_score=4)
-    refused = world.scoring(record, scale_max=3)
+    assert world.scoring(record, scale_max=3).status_code == 409
+    refused = world.scoring(record, scale_max=3, existing_scores="keep")
     assert refused.status_code == 422 and "Cost" in refused.text
     added = world.ok(world.call("POST", record, "/criteria", {
         "label": "Look", "score_method": "pairwise", "is_mandatory": True, "minimum_score": 2,

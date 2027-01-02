@@ -227,7 +227,8 @@ def _what(kind: ProposalKind, row: Any, criteria: Mapping[uuid.UUID, ComparisonC
     if kind == "importance":
         return {
             "criterion_id": row.id, "criterion_label": row.label, "criterion_type": row.criterion_type, "is_mandatory": row.is_mandatory,
-            "minimum_score": row.minimum_score, "rationale": row.importance_rationale,
+            "minimum_score": row.minimum_score, "rationale": row.importance_rationale, "unit": row.unit,
+            "number_scoring": matrix.number_scoring_of(row),
             "weight": row.weight if row.is_weighted else None, "importance_rank": row.importance_rank if row.is_weighted else None,
         }
     found: dict[str, Any] = {"rationale": row.rationale}

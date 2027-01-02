@@ -7,6 +7,7 @@ import { removeEditorDraft, writeEditorDraft } from "../../../utils/editorDrafts
 import { ComparisonMatrixTab } from "./ComparisonMatrixTab";
 import {
   buildComparison, buildCriteria, buildCriterion, buildScores, COMPARISON_ID, EVERY_TYPE, EVERY_TYPE_OPTIONS, EVERY_TYPE_SCORES, mockComparisonReads, PROJECT_ID,
+  TWO_SCALES, TWO_SCALES_SCORES,
 } from "./fixtures";
 import type { Comparison, Criteria } from "./types";
 import { useMatrixContent } from "./useMatrixContent";
@@ -51,10 +52,10 @@ export const ATrialThenSave: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const score = await scoreOf(canvas, "Managed queue", "Fit with the need");
-    await expect(canvas.getByText("Rank 1 · 4.75")).toBeInTheDocument();
+    await expect(canvas.getByText("Rank 1 · 4.75 / 5 (95%)")).toBeInTheDocument();
     await userEvent.clear(score);
     await userEvent.type(score, "1");
-    await expect(canvas.getByText("Rank 2 (was 1) · 1.75")).toBeInTheDocument();
+    await expect(canvas.getByText("Rank 2 (was 1) · 1.75 / 5 (35%)")).toBeInTheDocument();
     await expect(canvas.getByText("Trial result (not saved)")).toBeInTheDocument();
     await expect(api.put).not.toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Save 1 change" }));
@@ -195,12 +196,67 @@ export const EveryType: Story = {
     await expect(canvas.getByRole("spinbutton", { name: "Number of Managed queue under Price" })).toHaveValue(12500.5);
     await userEvent.clear(score);
     await userEvent.type(score, "3");
-    await expect(canvas.getByText(/^Rank 2 .* 3$/)).toBeInTheDocument();
+    await expect(canvas.getByText(/^Rank 2 .* 3 \/ 5 \(60%\)$/)).toBeInTheDocument();
     await userEvent.type(canvas.getByRole("spinbutton", { name: "Number of Self-hosted broker under Price" }), "-20.5");
     await userEvent.click(canvas.getByRole("button", { name: "Save 2 changes" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${OWN}/scores`, { scores: [
       { option_id: "option-2", criterion_id: "criterion-1", score: "3" }, { option_id: "option-2", criterion_id: "criterion-number", number_value: "-20.5" },
     ] }));
+  },
+};
+
+/** Each criterion keeps to its own scale, and what every number scores follows the numbers as they are typed, a ruled-out option's included. */
+export const TwoScalesAndANumberThatCounts: Story = {
+  args: { criteria: TWO_SCALES },
+  beforeEach: () => mockComparisonReads({ criteria: TWO_SCALES, scores: TWO_SCALES_SCORES }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const fit = await scoreOf(canvas, "Managed queue", "Fit with the need");
+    // 7.75 of 1 to 10 counts as 4, and the middle price scores 3.
+    for (const line of ["Rank 1 · 3.5 / 5 (70%)", "50% of the weight · 1 to 10"]) {
+      const shown = canvas.getByText(line);
+      // The percentage and the scale stand at the end, where a cut would remove them.
+      await expect(shown.scrollHeight - shown.clientHeight).toBeLessThanOrEqual(1);
+      await expect(shown.scrollWidth - shown.clientWidth).toBeLessThanOrEqual(1);
+    }
+    const scored = () => canvas.getAllByText(/^Scores/).map((note) => note.textContent);
+    await expect(scored()).toEqual(["Scores 3", "Scores 1", "Scores 5"]);
+    await expect(canvas.getByRole("columnheader", { name: /Shared database table/ })).toHaveTextContent("Ruled out");
+    const price = canvas.getByRole("spinbutton", { name: "Number of Shared database table under Price" });
+    await userEvent.clear(price);
+    await expect(scored()).toEqual(["Scores 5", "Scores 1"]);
+    await userEvent.clear(fit);
+    await userEvent.type(fit, "11");
+    await expect(canvas.getByText("Between 1 and 10")).toBeInTheDocument();
+  },
+};
+
+/** Scores already given are kept or converted as the person says; no answer is chosen in advance. */
+export const AsksWhetherScoresAreConverted: Story = {
+  beforeEach: () => {
+    spyOn(api, "put").mockImplementation(async (_path: string, body: unknown) => {
+      if ((body as { existing_scores?: string }).existing_scores) return { row_version: 4, notices: [] };
+      throw new ApiError(409, "Scores were given on the present scale.", { message: "Scores were given on the present scale.", confirm_with: "existing_scores" });
+    });
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Total cost" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Edit Total cost" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Has a scale of its own" }));
+    const highest = dialog.getByRole("spinbutton", { name: "Highest score of the criterion" });
+    await userEvent.clear(highest);
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.type(highest, "10");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    const question = within(await screen.findByRole("dialog", { name: "Keep or convert the scores?" }));
+    await expect(question.getByText("Scores were given on the present scale.")).toBeInTheDocument();
+    await expect(question.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(question.getByRole("radio", { name: "Convert the scores" }));
+    await userEvent.click(question.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.put).toHaveBeenLastCalledWith(
+      `${OWN}/criteria/criterion-2`, expect.objectContaining({ scale_min: 1, scale_max: 10, existing_scores: "convert" }),
+    ));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   },
 };
 

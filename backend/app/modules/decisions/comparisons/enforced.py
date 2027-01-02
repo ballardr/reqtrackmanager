@@ -13,7 +13,8 @@ Design decisions:
 - A rule is read from the type's template at the moment it matters and is never stored with the comparison. A criterion is free again
   when the type stops enforcing it or the comparison gets another type, and a criterion enforced later is asked for at the next conclusion.
 - A criterion is recognised by its name. Where two have the name, the one that fulfils the rule counts, so the other may be deleted.
-- A minimum score keeps its place on the scale of the comparison, which may use another scale than the template.
+- A minimum score keeps its place on the default scale of the comparison, which may be another one than the template's. One that is
+  stated for the criterion's own scale needs no conversion.
 - A comparison that is not being worked on is never measured against the present rules: its marks come from the version it concluded with.
 
 Dependencies: `service.template_in_effect`, `type_templates`.
@@ -35,10 +36,13 @@ from app.models.project import Project
 from app.modules.decisions.comparisons import edits, service
 from app.modules.decisions.comparisons.models import ComparisonCriterion, ComparisonVersion, OptionsComparison
 from app.modules.decisions.comparisons.part_schemas import EnforcedGap
-from app.modules.decisions.comparisons.type_templates import TemplateCriterion, criterion_key, minimum_on
+from app.modules.decisions.comparisons.type_templates import TemplateCriterion, criterion_key, on_default_scale
 
 #: What an enforced criterion fixes besides its name, with its words.
-FIXED = {"criterion_type": "type", "is_mandatory": "mandatory setting", "minimum_score": "minimum score"}
+FIXED = {
+    "criterion_type": "type", "is_mandatory": "mandatory setting", "minimum_score": "minimum score", "scale_min": "scale",
+    "scale_max": "scale",
+}
 TYPE_WORDS = {
     CriterionType.SCALE: "Scale", CriterionType.PASS_FAIL: "Pass or Fail", CriterionType.TEXT: "Text", CriterionType.NUMBER: "Number",
 }
@@ -72,21 +76,27 @@ class Standing:
             *(
                 EnforcedGap(
                     criterion_id=key, label=self.rules[key].label,
-                    text=f'"{self.rules[key].label}" has to be {_wanted(self.rules[key])}.',
+                    text=f'"{self.rules[key].label}" has to be {_wanted(self.rules[key], scale="scale_min" in names or "scale_max" in names)}.',
                 )
-                for key in self.differing
+                for key, names in self.differing.items()
             ),
         ]
 
 
-def _wanted(rule: TemplateCriterion) -> str:
-    """What is enforced: "Scale, mandatory, at least 3"."""
+def _wanted(rule: TemplateCriterion, *, scale: bool = False) -> str:
+    """What is enforced: "Scale, mandatory, at least 3", with its own scale if it has one. `scale` names the default scale too."""
+    own = f", from {rule.scale_min} to {rule.scale_max}" if rule.scale_min is not None else ", on the default scale" if scale else ""
     minimum = "" if rule.minimum_score is None else f", at least {rule.minimum_score.normalize():f}"
-    return f"{TYPE_WORDS[rule.criterion_type]}, {'mandatory' if rule.is_mandatory else 'not mandatory'}{minimum}"
+    return f"{TYPE_WORDS[rule.criterion_type]}, {'mandatory' if rule.is_mandatory else 'not mandatory'}{minimum}{own}"
 
 
 def _differences(criterion: ComparisonCriterion, rule: TemplateCriterion) -> list[str]:
-    return [name for name in FIXED if getattr(criterion, name) != getattr(rule, name)]
+    return [name for name in _fixed(rule) if getattr(criterion, name) != getattr(rule, name)]
+
+
+def _fixed(rule: TemplateCriterion) -> list[str]:
+    """The names in `FIXED` that a rule fixes."""
+    return [name for name, words in FIXED.items() if words != "scale" or rule.fixes_scale]
 
 
 def standing(
@@ -107,7 +117,7 @@ def standing(
     found = Standing(type_name=service.type_name_of(db, comparison) or "")
     scales = (template.scale_min, template.scale_max), (comparison.scale_min, comparison.scale_max)
     for criterion in enforced:
-        rule = criterion.model_copy(update={"minimum_score": minimum_on(criterion.minimum_score, *scales)})
+        rule = on_default_scale(criterion, *scales)
         named = [(_differences(c, rule), c.id) for c in criteria if criterion_key(c.label) == rule.key]
         if not named:
             found.missing.append(rule)
@@ -137,7 +147,9 @@ def require_kept(held: Standing, criterion: ComparisonCriterion, values: Mapping
     rule = held.rules.get(criterion.id)
     if rule is None:
         return
-    fixed = [words for name, words in FIXED.items() if values[name] != getattr(criterion, name) and values[name] != getattr(rule, name)]
+    fixed = list(dict.fromkeys(
+        FIXED[name] for name in _fixed(rule) if values[name] != getattr(criterion, name) and values[name] != getattr(rule, name)
+    ))
     if criterion_key(values["label"]) != rule.key:
         fixed.insert(0, "name")
     if fixed:

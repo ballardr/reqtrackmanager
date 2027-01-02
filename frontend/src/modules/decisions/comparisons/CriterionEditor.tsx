@@ -3,15 +3,15 @@
  *
  * The criterion dialog with its save, for every tab that opens a criterion.
  *
- * Design decisions: a new type, scoring method or way of giving the value can leave values that the criterion can no longer hold. The server then
- * asks first, and its words are repeated in a confirmation.
+ * Design decisions: a new type, scoring method or way of giving the value can leave values that the criterion can no longer hold, and a new
+ * scale leaves scores given on the old one. The server then asks first, one question at a time, and every answer is sent with the change.
  *
- * External dependencies: `CriterionDialog`, `partsApi`.
+ * External dependencies: `CriterionDialog`, `ExistingScoresDialog`, `partsApi`.
  */
 import { useState } from "react";
 
-import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { CriterionDialog } from "./CriterionDialog";
+import { ExistingScoresDialog } from "./ExistingScoresDialog";
 import type { CriterionValues } from "./partTypes";
 import { addCriterion, updateCriterion } from "./partsApi";
 import type { Comparison, Criterion } from "./types";
@@ -53,9 +53,9 @@ export function CriterionEditor({ projectId, comparison, criterion, editable, on
         onSave={(next) => void save(next)} onClose={onClose}
       />
       {write.question && values && (
-        <ConfirmDialog
-          title="Delete the values of this criterion?" message={write.question} confirmLabel="Delete values and save" onCancel={write.clear}
-          onConfirm={() => void save({ ...values, discard_scores: true })}
+        <ExistingScoresDialog
+          key={write.question.field} question={write.question} deleteTitle="Delete the values of this criterion?" deleteLabel="Delete values and save"
+          onCancel={write.clear} onAnswer={(answer) => void save({ ...values, ...answer })}
         />
       )}
     </>

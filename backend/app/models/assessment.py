@@ -16,6 +16,10 @@ Design decisions:
 - The type of a criterion says what a cell holds. That it is mandatory, and that it has a weight, are settings of the criterion
   and not types, so one criterion can rule an item out and add to its total.
 - A cell holds one value: a score, a result, a text or a number, as the criterion's type says.
+- A criterion may have a scale of its own. Without one it follows the assessment's default scale, and it goes on following it
+  when that changes, so the two are told apart by empty columns and not by equal values.
+- How a number becomes a score is one JSON value (`schemas.assessment.NumberScoring`), because its parameters differ by method
+  and are always read and written together.
 - A value carries its basis: entered by a person, a person's answer an AI client relayed, or the AI client's own proposal.
   A proposal stays provisional until a person confirms it, so who recorded and who confirmed are kept apart.
 - `record_id` of a reference has no foreign key, because it may point at any registered record type; the label is kept
@@ -30,9 +34,10 @@ import enum
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String, Text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import str_enum
@@ -47,9 +52,10 @@ DEFAULT_SPREAD_THRESHOLD = Decimal(2)
 class CriterionType(str, enum.Enum):
     """What a cell under a criterion holds.
 
-    SCALE: a score on the assessment's scale, entered or derived from comparing the items in pairs.
-    PASS_FAIL: `AssessmentResult`. Where the criterion has a weight, a pass counts as the highest score and a fail as the lowest.
-    TEXT: a text in Markdown. NUMBER: a number with the criterion's unit. Both are information and never enter a total.
+    SCALE: a score on the criterion's scale, entered or derived from comparing the items in pairs.
+    PASS_FAIL: `AssessmentResult`. Where the criterion has a weight, a pass and a fail each count as a score.
+    TEXT: a text in Markdown, which never enters a total.
+    NUMBER: a number with the criterion's unit. Where the criterion has a weight, `NumberScoringMethod` makes it a score.
     """
 
     SCALE = "scale"
@@ -72,6 +78,15 @@ class ScoreMethod(str, enum.Enum):
 
     SCALE = "scale"
     PAIRWISE = "pairwise"
+
+
+class NumberScoringMethod(str, enum.Enum):
+    """How a number becomes a score: by the range it falls in, in proportion between two numbers, or by its place among the
+    items."""
+
+    RANGES = "ranges"
+    PROPORTION = "proportion"
+    ORDER = "order"
 
 
 class WeightingMethod(str, enum.Enum):
@@ -121,15 +136,20 @@ def assessment_settings_constraint(name: str) -> CheckConstraint:
 
 
 def criterion_constraint(name: str) -> CheckConstraint:
-    """The check of a table with `EvaluationCriterionMixin`: a weight is never negative and belongs to a judged type, and a
-    minimum score is what makes a Scale criterion mandatory.
+    """The check of a table with `EvaluationCriterionMixin`: a weight is never negative and never belongs to a text, a minimum
+    score is what makes a Scale criterion mandatory, a scale of its own has both ends, a number has a way to become a score exactly
+    where it has a weight, and the scores of a pass and a fail belong to a Pass or Fail criterion with a weight.
 
     Args:
         name: The constraint's name.
     """
     return CheckConstraint(
-        "weight >= 0 AND (NOT is_weighted OR criterion_type IN ('scale', 'pass_fail')) "
-        "AND (minimum_score IS NOT NULL) = (is_mandatory AND criterion_type = 'scale')",
+        "weight >= 0 AND (NOT is_weighted OR criterion_type <> 'text') "
+        "AND (minimum_score IS NOT NULL) = (is_mandatory AND criterion_type = 'scale') "
+        "AND num_nonnulls(scale_min, scale_max) IN (0, 2) AND (scale_min IS NULL OR (scale_min >= 0 AND scale_max > scale_min)) "
+        "AND (scale_min IS NULL OR is_weighted OR criterion_type = 'scale') "
+        "AND (number_scoring IS NOT NULL) = (is_weighted AND criterion_type = 'number') "
+        "AND (num_nonnulls(pass_score, fail_score) = 0 OR (is_weighted AND criterion_type = 'pass_fail'))",
         name=name,
     )
 
@@ -157,10 +177,11 @@ class AssessmentSettingsMixin:
     """How an assessment is scored.
 
     Attributes:
-        scale_min / scale_max: The ends of the scale of a Scale criterion. A higher score is always better.
+        scale_min / scale_max: The ends of the default scale, which the total is given on and a criterion without a scale of its own
+            uses. A higher score is always better.
         weighting_method: `WeightingMethod`.
         scoring_mode: `ScoringMode`.
-        spread_threshold: The difference between evaluators' scores, in points, from which a cell is marked.
+        spread_threshold: The difference between evaluators' scores, in points of the default scale, from which a cell is marked.
     """
 
     scale_min: Mapped[int] = mapped_column(Integer, default=DEFAULT_SCALE_MIN)
@@ -182,7 +203,11 @@ class EvaluationCriterionMixin:
         is_mandatory: Whether an item has to meet it. A score below `minimum_score` or a fail rules the item out; under a Text or
             Number criterion the item is incomplete until the value is given.
         minimum_score: The lowest score that meets a mandatory Scale criterion; empty for every other one.
-        is_weighted: Whether it adds to the total; only a Scale or Pass or Fail criterion can.
+        is_weighted: Whether it adds to the total; a Text criterion cannot.
+        scale_min / scale_max: The ends of its own scale; both empty while it follows the assessment's default scale.
+        pass_score / fail_score: What a pass and a fail count as under a Pass or Fail criterion with a weight; empty for the highest
+            and the lowest score of its scale.
+        number_scoring: How a number becomes a score, for a Number criterion with a weight (`schemas.assessment.NumberScoring`).
         score_method: `ScoreMethod`; read for a Scale criterion only.
         given_by_evaluators: For a Text or Number criterion of an independent assessment, whether each evaluator gives the value.
             Otherwise it is entered once by whoever edits the assessment and never sealed.
@@ -200,6 +225,11 @@ class EvaluationCriterionMixin:
     is_mandatory: Mapped[bool] = mapped_column(Boolean, default=False)
     minimum_score: Mapped[Decimal | None] = mapped_column(Numeric(8, 3), nullable=True)
     is_weighted: Mapped[bool] = mapped_column(Boolean, default=True)
+    scale_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    scale_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pass_score: Mapped[Decimal | None] = mapped_column(Numeric(8, 3), nullable=True)
+    fail_score: Mapped[Decimal | None] = mapped_column(Numeric(8, 3), nullable=True)
+    number_scoring: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     given_by_evaluators: Mapped[bool] = mapped_column(Boolean, default=False)
     unit: Mapped[str | None] = mapped_column(String(40), nullable=True)
     score_method: Mapped[ScoreMethod] = mapped_column(str_enum(ScoreMethod, 20), default=ScoreMethod.SCALE)

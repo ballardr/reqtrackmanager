@@ -21,7 +21,8 @@ sys.path.insert(0, str(ROOT))
 
 import app.modules  # noqa: E402, F401  (the registry and the calculations import each other, so it loads first)
 from app.models.assessment import AssessmentResult, CriterionType  # noqa: E402
-from app.services.assessment import CellInput, CriterionInput, counted_score, rank_items, weight_shares  # noqa: E402
+from app.schemas.assessment import NumberScoring  # noqa: E402
+from app.services.assessment import CellInput, CriterionInput, counted_scores, points, rank_items, weight_shares  # noqa: E402
 from app.services.sensitivity import CriterionSensitivity, sensitivity  # noqa: E402
 
 TARGET = ROOT.parent / "frontend" / "src" / "utils" / "assessmentCases.json"
@@ -30,22 +31,42 @@ TARGET = ROOT.parent / "frontend" / "src" / "utils" / "assessmentCases.json"
 Value = float | str | None
 
 
-def _scale(key: str, weight: float | None, minimum: float | None = None) -> CriterionInput:
-    """A criterion with scores, mandatory when it has a minimum."""
+def _scale(
+    key: str, weight: float | None, minimum: float | None = None, *, own: tuple[int, int] | None = None, in_pairs: bool = False,
+) -> CriterionInput:
+    """A criterion with scores, mandatory when it has a minimum, on its own scale when it has one."""
     return CriterionInput(
         key, CriterionType.SCALE, None if weight is None else Decimal(str(weight)), minimum is not None,
-        None if minimum is None else Decimal(str(minimum)),
+        None if minimum is None else Decimal(str(minimum)), own, in_pairs,
     )
 
 
-def _rule(key: str, weight: float | None = None, *, mandatory: bool = True) -> CriterionInput:
-    """A Pass or Fail criterion."""
-    return CriterionInput(key, CriterionType.PASS_FAIL, None if weight is None else Decimal(str(weight)), mandatory)
+def _rule(
+    key: str, weight: float | None = None, *, mandatory: bool = True, own: tuple[int, int] | None = None, passes: float | None = None,
+    fails: float | None = None,
+) -> CriterionInput:
+    """A Pass or Fail criterion, and what a pass and a fail count as where that is not the highest and the lowest score."""
+    return CriterionInput(
+        key, CriterionType.PASS_FAIL, None if weight is None else Decimal(str(weight)), mandatory, scale=own,
+        pass_score=None if passes is None else Decimal(str(passes)), fail_score=None if fails is None else Decimal(str(fails)),
+    )
 
 
 def _fact(key: str, criterion_type: CriterionType, *, mandatory: bool = False) -> CriterionInput:
     """A Text or Number criterion, which has no weight."""
     return CriterionInput(key, criterion_type, None, mandatory)
+
+
+def _number(key: str, weight: float, *, own: tuple[int, int] | None = None, **scoring: object) -> CriterionInput:
+    """A Number criterion whose number becomes a score, by the settings in `scoring`."""
+    return CriterionInput(
+        key, CriterionType.NUMBER, Decimal(str(weight)), scale=own, number_scoring=NumberScoring.model_validate(scoring),
+    )
+
+
+def _ranges(*limits: tuple[float | None, float]) -> list[dict]:
+    """Ranges as `(upper limit, score)`."""
+    return [{"up_to": None if limit is None else str(limit), "score": str(score)} for limit, score in limits]
 
 
 #: (name, lowest and highest score, criteria, values by item in criteria order, recommended)
@@ -92,6 +113,42 @@ CASES: list[tuple[str, tuple[int, int], list[CriterionInput], dict[str, list[Val
     ("an optional scale without a weight is for information", (1, 5), [_scale("quality", 1), _scale("look", None)],
      {"a": [4, None], "b": [3, 5]}, ["a"]),
     ("no criterion gives a result", (1, 5), [_scale("look", None), _fact("remarks", CriterionType.TEXT)], {"a": [4, "Good"]}, []),
+    ("two scales: equal places add the same", (1, 5), [_scale("cost", 1), _scale("quality", 1, own=(1, 10))],
+     {"a": [3, 10], "b": [5, 5.5], "c": [2, 1]}, ["a", "b"]),
+    ("a longer scale adds no importance", (1, 5), [_scale("cost", 1, own=(0, 100)), _scale("quality", 1, own=(0, 3))],
+     {"a": [100, 0], "b": [0, 3], "c": [40, 1]}, ["a", "b"]),
+    ("a minimum on a scale of its own", (1, 5), [_scale("cost", 1, 7, own=(1, 10)), _scale("quality", 1, 3)],
+     {"a": [6.999, 5], "b": [7, 3], "c": [10, 2.999]}, ["b"]),
+    ("a default scale of one hundred", (0, 100), [_scale("cost", 2, own=(1, 5)), _scale("quality", 1)],
+     {"a": [4.333, 20], "b": [2, 95.5]}, ["a"]),
+    ("scores from pairs count by their share of the best", (1, 5), [_scale("look", 1, in_pairs=True), _scale("quality", 1)],
+     {"a": [5, 2], "b": [2.5, 4], "c": [1.25, 5]}, ["a"]),
+    ("the same on a scale of its own", (1, 5), [_scale("look", 1, own=(0, 100), in_pairs=True), _scale("quality", 1)],
+     {"a": [100, 2], "b": [50, 4], "c": [25, 5]}, ["a"]),
+    ("a pass and a fail with scores of their own", (1, 5), [_rule("local", 1, mandatory=False, passes=4, fails=2), _scale("quality", 1)],
+     {"a": ["fail", 5], "b": ["pass", 4], "c": [None, 5]}, ["b"]),
+    ("only a fail with a score of its own", (1, 5), [_rule("local", 1, own=(0, 10), fails=5), _scale("quality", 1)],
+     {"a": ["fail", 5], "b": ["pass", 1]}, ["b"]),
+    ("numbers by range, a limit included", (1, 5),
+     [_number("users", 1, method="ranges", ranges=_ranges((10, 4), (100, 2), (None, 1))), _scale("quality", 1)],
+     {"a": [0, 2], "b": [10, 2], "c": [10.000001, 2], "d": [100, 5], "e": [5000, 5], "f": [None, 5]}, ["d"]),
+    ("numbers by range where more is better", (1, 5),
+     [_number("range", 2, own=(0, 3), method="ranges", ranges=_ranges((10, 1), (20, 2), (None, 3)))], {"a": [-5], "b": [15], "c": [21]}, ["c"]),
+    ("numbers in proportion where less is better", (1, 5),
+     [_number("price", 3, method="proportion", lowest_at="200000", highest_at="50000"), _scale("quality", 2)],
+     {"a": [50000, 2], "b": [125000, 4], "c": [30000, 1], "d": [999999, 5]}, ["a"]),
+    ("numbers in proportion on a scale of its own", (1, 5),
+     [_number("range", 1, own=(0, 10), method="proportion", lowest_at="0", highest_at="300"), _scale("quality", 1)],
+     {"a": [100, 3], "b": [200.5, 3], "c": [-1, 5]}, ["b"]),
+    ("numbers by their order", (1, 5), [_number("price", 1, method="order", best="lowest", top="3", middle="2", bottom="1"), _scale("quality", 1)],
+     {"a": [100, 3], "b": [200, 5], "c": [300, 5], "d": [200, 1]}, ["b"]),
+    ("equal best and worst numbers share their score", (1, 5), [_number("range", 1, method="order", best="highest", top="4", middle="2", bottom="1")],
+     {"a": [9], "b": [9], "c": [5], "d": [1], "e": [1]}, ["a", "b"]),
+    ("one number is the best", (1, 5), [_number("range", 1, method="order", best="highest", top="4", middle="2", bottom="1")],
+     {"a": [9], "b": [None]}, ["a"]),
+    ("an item that is ruled out holds the best number", (1, 5),
+     [_rule("licence"), _number("price", 1, method="order", best="lowest", top="5", middle="3", bottom="1")],
+     {"a": ["fail", 10], "b": ["pass", 20], "c": ["pass", 30]}, ["b"]),
     ("mandatory criteria of every type and no weight", (1, 5),
      [_scale("quality", None, 3), _rule("licence"), _fact("remarks", CriterionType.TEXT, mandatory=True)],
      {"a": [3, "pass", "Good"], "b": [2, "pass", "Good"], "c": [5, "pass", None]}, []),
@@ -129,19 +186,20 @@ def _case(
     }
     results = rank_items(list(items), criteria, cells, scale_min=scale_min, scale_max=scale_max)
     shares = {key: float(share) for key, share in weight_shares({c.key: c.weight for c in criteria if c.weight is not None}).items()}
+    counted = counted_scores(list(items), criteria, cells, default_scale=scale)
+    own = points(list(items), criteria, cells, default_scale=scale)
     scores = {
-        r.key: {
-            c.key: float(counted_score(c, cells[(r.key, c.key)], scale_min=scale_min, scale_max=scale_max) or 0)
-            for c in criteria if c.key in shares
-        }
-        for r in results if r.state == "ranked"
+        r.key: {c.key: float(counted[(r.key, c.key)]) for c in criteria if c.key in shares} for r in results if r.state == "ranked"
     }
     first = [r.key for r in results if r.rank == 1][:1]
     return {
         "name": name, "scaleMin": scale_min, "scaleMax": scale_max,
         "criteria": [
             {"key": c.key, "type": c.type.value, "weight": None if c.weight is None else float(c.weight), "isMandatory": c.is_mandatory,
-             "minimum": None if c.minimum is None else float(c.minimum)}
+             "minimum": None if c.minimum is None else float(c.minimum), "scale": None if c.scale is None else list(c.scale),
+             "inPairs": c.in_pairs, "passScore": None if c.pass_score is None else float(c.pass_score),
+             "failScore": None if c.fail_score is None else float(c.fail_score),
+             "numberScoring": None if c.number_scoring is None else c.number_scoring.model_dump(mode="json")}
             for c in criteria
         ],
         "items": [
@@ -149,6 +207,7 @@ def _case(
         ],
         "recommended": recommended,
         "expected": {
+            "points": {item: {c.key: round(float(own[(item, c.key)]), 6) for c in criteria if (item, c.key) in own} for item in items},
             "shares": {key: round(share, 6) for key, share in shares.items()},
             "results": [
                 {"key": r.key, "state": r.state, "total": None if r.total is None else float(r.total), "rank": r.rank,

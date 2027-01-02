@@ -9,6 +9,7 @@
  * with, holds numbers.
  */
 import type { Principal, PrincipalRef } from "../../../api/types";
+import type { NumberScoring } from "../../../utils/assessment";
 import type { CriterionSettings } from "./criterionSettings";
 import type {
   CriterionType, OptionResult, PartReference, ScoringMode, ValueOrigin, WeightingMethod,
@@ -38,6 +39,15 @@ export interface EnforcedApplied extends PartsChanged {
 
 // --- settings and criteria --------------------------------------------------------------------------------------------
 
+/** What happens to the scores already given when their scale changes: they stay as they are, or keep their place on the scale. */
+export type ExistingScores = "keep" | "convert";
+
+/** What a request adds once the person answered the server's question about the values already given. */
+export interface ExistingAnswers {
+  discard_scores?: boolean;
+  existing_scores?: ExistingScores;
+}
+
 export interface ScoringValues {
   scale_min: number;
   scale_max: number;
@@ -45,10 +55,11 @@ export interface ScoringValues {
   scoring_mode: ScoringMode;
   spread_threshold: string;
   confirm_mode_change?: boolean;
+  existing_scores?: ExistingScores;
 }
 
 /** What the criterion form sends. Without settings the server chooses them from the source records of a new criterion. */
-export interface CriterionValues extends Partial<CriterionSettings> {
+export interface CriterionValues extends Partial<CriterionSettings>, ExistingAnswers {
   /** Null takes the code and title of the first source; only for a new criterion. */
   label: string | null;
   description: string | null;
@@ -56,7 +67,6 @@ export interface CriterionValues extends Partial<CriterionSettings> {
   highest_meaning: string | null;
   importance_rationale: string | null;
   sources: RecordRefIn[];
-  discard_scores?: boolean;
 }
 
 /** One criterion's weight (entered weights) or place in the order (order of importance). */
@@ -86,6 +96,8 @@ export interface Cell extends ValueOrigin {
   /** Markdown. */
   text_value: string | null;
   number_value: string | null;
+  /** What a number scores on the criterion's scale, where it adds to the total. */
+  points: string | null;
   /** Calculated from pairwise answers. */
   is_derived: boolean;
   rationale: string | null;
@@ -145,6 +157,13 @@ export interface GridCriterion {
   minimum_score: number | null;
   is_weighted: boolean;
   weight: number;
+  /** Its own scale; both null for the comparison's. */
+  scale_min: number | null;
+  scale_max: number | null;
+  is_in_pairs: boolean;
+  pass_score: number | null;
+  fail_score: number | null;
+  number_scoring: NumberScoring | null;
 }
 
 /** Every score without its text: one row per option and one column per criterion. A text is only said to be given. */
@@ -202,6 +221,7 @@ export interface Proposal extends ValueOrigin {
   is_mandatory: boolean | null;
   minimum_score: string | null;
   unit: string | null;
+  number_scoring: NumberScoring | null;
   option_label: string | null;
   score: string | null;
   result: AssessmentResult | null;
@@ -304,6 +324,9 @@ export interface ModerationCell {
   criterion_id: string;
   criterion_label: string;
   criterion_type: CriterionType;
+  /** The scale its scores are given on. */
+  scale_min: number;
+  scale_max: number;
   unit: string | null;
   lowest: string | null;
   highest: string | null;

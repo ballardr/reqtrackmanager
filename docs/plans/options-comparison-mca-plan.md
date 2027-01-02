@@ -8,7 +8,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 
 ## Status / Resume Here
 
-14 / 26 phases complete. Phase 14 is next. The phases with a "Review item" in section 4 come from the user's review of the built screens.
+15 / 26 phases complete. Phase 15 is next. The phases with a "Review item" in section 4 come from the user's review of the built screens.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -26,7 +26,7 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 | 11 | Controls follow the reader's rights on the other 12 record types | [x] Complete (2027-01-02) |
 | 12 | Criterion types | [x] Complete (2027-01-02) |
 | 13 | Enforced criteria of a comparison type | [x] Complete (2027-01-02) |
-| 14 | Own scale for a criterion | [ ] |
+| 14 | Own scale for a criterion, and numbers that count | [x] Complete (2027-01-02) |
 | 15 | Comparison rounds: rules and API | [ ] |
 | 16 | Bundle round trip, reports, notifications | [ ] |
 | 17 | Consistent notices | [ ] |
@@ -147,7 +147,7 @@ flowchart LR
 | Comparison settings | `scale_min`, `scale_max` (default 1 to 5), `weighting_method` (`direct` / `ranked` / `pairwise`), `scoring_mode` (`agreed` / `independent`). |
 | Option | `label`, `description` (Markdown), `position`. All optional: `supplier`, `external_reference` (a product, quotation or tender number), `url` (`http`/`https`, stored and never fetched by the server), files, and a record reference to any registered record type. |
 | Pairwise judgements | One per pair, for the criteria weights and for each criterion scored pairwise: the two items, the judgement, the person and UTC time. See section 3.4. |
-| Evaluation criterion | `score_method` (`scale` / `pairwise`), `label`, `description` (Markdown), `criterion_type` (`scale` / `pass_fail` / `text` / `number`), `is_mandatory`, `minimum_score` (a mandatory Scale), `is_weighted` (Scale, Pass or Fail), `given_by_evaluators` (Text, Number), `unit` (Number), `weight`, `position`, scoring guidance (what the lowest and highest scores mean), any number of source record references. |
+| Evaluation criterion | `score_method` (`scale` / `pairwise`), `label`, `description` (Markdown), `criterion_type` (`scale` / `pass_fail` / `text` / `number`), `is_mandatory`, `minimum_score` (a mandatory Scale), `is_weighted` (all but Text), its own `scale_min` and `scale_max` (null follows the comparison), `pass_score` and `fail_score` (Pass or Fail), `number_scoring` and `unit` (Number), `given_by_evaluators` (Text, Number), `weight`, `position`, scoring guidance (what the lowest and highest scores mean), any number of source record references. |
 | Score | One per option and criterion: the value of the criterion's type (`score`, `result`: `pass` / `fail`, `text_value` in Markdown, or `number_value`), `rationale` (Markdown), scorer, UTC time, any number of linked records that support it (an investigation, a Finding, a test result). |
 
 - **An option stands on its own.** Only its label is required. It may be something the organisation does not own or record anywhere, such as an off-the-shelf product, a tender, a supplier, a process or "make no change", and one comparison may mix these with options that name records. No screen, API, report or template assumes that an option is a Design or any other record, and the comparison works in full with every other module unavailable. **Decided by: User** (option fields: Agent).
@@ -161,7 +161,8 @@ flowchart LR
 - **Commercial information.** Tender prices and supplier documents are readable by everyone who can read the comparison, and the create form says so. Until [participants-only access](record-level-access-plan.md) is built, a sensitive tender belongs in a project with restricted membership. The seeded Tender evaluation type suggests independent scoring and never forces it. **Decided by: Agent.**
 - **Mandatory by default for binding sources.** A criterion created from an approved requirement or an approved decision starts as a mandatory Pass or Fail; the person may change it. **Decided by: User** (default; which states count as binding: Agent).
 - **Weights** are entered directly, as any non-negative numbers shown as percentages of their total, or derived from the order of the criteria. A ranked order of *n* criteria uses rank-order centroid weights, `w(i) = (1/n) × Σ(k=i..n) 1/k`; tied criteria share the mean of their places. A third method derives them from pairwise judgements (section 3.4). Switching to direct keeps the derived weights as the starting values. **Decided by: User** (all three methods; formula: Agent).
-- **A higher score is always better.** For cost or effort the scoring guidance states it ("5 = lowest cost"), so no criterion is inverted. A measured value goes in the rationale. **Decided by: Agent.**
+- **A higher score is always better.** For cost or effort the scoring guidance states it ("5 = lowest cost"), so no Scale criterion is inverted. **Decided by: Agent.** A measured value can be a **Number** criterion, whose settings say whether the lowest or the highest number is best (**Decided by: User**).
+- **Scales.** Each score enters the total by its place on its criterion's scale, and the total is on the comparison's scale, shown as `3.8 / 5 (76%)`. A Number with a weight becomes a score by ranges, in proportion, or by its order among all options (Phase 14). **Decided by: User** (formula: Agent).
 - **Calculation.** The weighted sum is `services.scoring.compute_score` with a `ScoringModelDefinition` built in memory (`combination="weighted_sum"`, one axis per weighted criterion). A core scoring scheme is not used, because its axes belong to an organisation or project and these belong to one comparison. Totals and ranks are derived on read and never stored. **Decided by: Agent.**
 - **Option states:** `ranked`; `incomplete` (a weighted or mandatory criterion has no value; no rank and the missing cells are named); `ruled_out` (a mandatory Pass or Fail failed, or a score is below the mandatory minimum; no rank, the criterion is named). Equal totals share a rank. A comparison without a weighted criterion shows which options pass and gives no rank. **Decided by: Agent.**
 - **Sensitivity.** For each weighted criterion: the smallest change to its weight, the others keeping their proportions, that changes the first-ranked option, or "No change alters the first-ranked option". When several options are recommended, the same is stated for the recommended set. The browser recalculates while weights are edited; the server calculates the same for reports and MCP; both are tested against one shared fixture. A trial change to weights is not saved until the person saves it. **Decided by: Agent.**
@@ -323,7 +324,7 @@ flowchart LR
     GAP -- "yes: a person applies them" --> CMP
 ```
 
-- **Fixed:** name, type, mandatory setting and minimum score. **Open:** weight, description, order, scoring guidance.
+- **Fixed:** name, type and mandatory setting, and the minimum score and scale of a Scale. **Open:** weight, description, order, scoring guidance, how a number, a pass or a fail is scored.
 - **Recognised by name**, without regard to case, in the template in effect at that moment; nothing is stored on the criterion. A template cannot enforce two criteria of one name.
 - **A later change of the type** changes no comparison. One in progress shows what is missing or differs and cannot be concluded until a person applies it. A concluded one and its versions keep what applied then.
 - **On another scale** an enforced minimum keeps its place: 3 of 1 to 5 is 5.5 of 1 to 10.
@@ -460,7 +461,7 @@ flowchart LR
 - **Answers (2027-01-02, Decided by: User):**
   - A Scale criterion compared in pairs may have a mandatory minimum. Its help says that such scores are relative to the best option.
   - With independent evaluators, who gives a Text is chosen for each criterion: entered once by those who edit the comparison and never sealed (the default), or given by each evaluator, sealed and then agreed. A minimum is checked against the agreed score.
-  - A **Number** type with a unit is added now. It is for information and never enters the total; mandatory means that it has to be filled in.
+  - A **Number** type with a unit is added now. Mandatory means that it has to be filled in. It was for information only until Phase 14 let it count.
 - **Scope:** the calculation on the server and in the browser with their shared cases, sensitivity, weighting by order and in pairs, evaluators and moderation, AI proposals, versions, type templates, copies, export and import, search, the criterion form, demonstration data. The text column is declared as Markdown. Nothing is released, so the migration that creates the tables is edited and no value is converted; a local database must be reset. It stands before the reports so that they are written once. Section 3.2 and decision M6 are updated in the same change, and the gap analysis plan, which reuses the shared parts, is checked.
 - **Tests:** shared cases for each type with and without a weight, and mandatory or not; a score at, below and above the minimum; a missing score is incomplete and not ruled out; an empty text changes nothing unless it is mandatory; the order unchanged by a weight on a mandatory Pass or Fail criterion; a change of type with values; round trip of a template, a version and the bundle; Playwright for a comparison that uses all three types, with one option ruled out by a minimum.
 - **Close-out (2027-01-02):** done. Account in `docs/decisions.md`, "Options comparison: criterion types". Migration `0261` was edited, so a local database that has it must be reset. Phase 16 writes the bundle, and carries the six criterion settings and the four value columns. Phase 21 describes the types in the MCP tools.
@@ -482,20 +483,24 @@ flowchart LR
 - **Tests:** each way to create or change a comparison keeps the criterion (API, import, MCP, copy, change of type); delete and a change of a fixed field refused on every route; conclusion refused and then permitted; a criterion enforced later leaves existing comparisons as they are until conclusion; the organisation's enforced criterion under a project's own template and in a child project; Playwright for enforcing a criterion on a type and seeing it locked in a comparison.
 - **Close-out (2027-01-02):** done. Account in `docs/decisions.md`, "Options comparison: enforced criteria". No migration. Decisions has no module setup file (only Traceability & Governance has one), so nothing was added there; the template travels in both bundles. Phase 15 checks an enforced criterion in its round, Phase 18 carries the padlock and the unavailable Delete to the Setup tab, and Phase 21 adds the remaining tools (`decisions_apply_enforced_criteria` exists).
 
-### Phase 14 — Own scale for a criterion
-- **Enhancement (2027-01-02, Decided by: User):** a comparison sets the default scale, and a criterion can use its own.
-- **Cause:** the scale belongs to the comparison, so every Scale criterion is scored on the same one. A safety rating of 1 to 10 and a supplier rating of 1 to 5 cannot stand in one comparison as they were given.
-- **Why:** a score people already know in its own scale should be entered as it is. **Risk:** a total that adds scores of different scales favours the criterion with the longest one; a minimum or a spread read on the wrong scale. **Outcome:**
-  - A Scale criterion follows the comparison's default or has its own lowest and highest score. A change of the default reaches only those that follow it.
-  - Each score enters the total by its place on its own scale, so a criterion's share of the weight means the same whatever its scale is. The total is shown on the default scale.
-  - The minimum score, the ends' meanings, the scores derived from pairs and the difference to discuss are read on the criterion's scale. The difference to discuss is stated for the default scale and applies in proportion.
-  - A template can give a criterion its own scale, and an enforced criterion fixes it.
+### Phase 14 — Own scale for a criterion, and numbers that count
+- **Enhancement (2027-01-02, Decided by: User):** a comparison sets the default scale, and a criterion can use its own. While confirming it, the User added that a Number can count toward the total and that the scores of a pass and a fail are adjustable, all built in this phase.
+- **Cause:** the scale belongs to the comparison, so every Scale criterion is scored on the same one, and a price or a mass has to be turned into a score outside the product.
+- **Why:** a score people already know in its own scale, and a number they already have, should be entered as they are. **Risk:** a total that adds scores of different scales favours the criterion with the longest one; a minimum or a spread read on the wrong scale; a ruled-out option that sets the other scores without anyone noticing. **Outcome:**
+  - A criterion that gives a score follows the comparison's default or has its own lowest and highest score. A change of the default reaches only those that follow it.
+  - Each score enters the total by its place on its own scale, so a criterion's share of the weight means the same whatever its scale is.
+  - The minimum score, the meanings of the ends and the difference to discuss are read on the criterion's scale. The difference to discuss is stated for the default scale and applies in proportion.
+  - A template can carry all of it; an enforced Scale criterion fixes its scale.
   - The matrix, the criterion form, the evaluators' and moderation views show the scale where it is not the default.
-- **To confirm with the user before building:**
-  - Changing the scale of a criterion that has scores. Recommended: refused while a score lies outside the new scale, as for the comparison's scale today.
-  - Showing the total on the default scale. Alternative: as a percentage.
-- **Scope:** two columns on the criterion (the unreleased migration is edited, so a local database must be reset), the calculation on the server and in the browser with their shared cases, sensitivity, moderation, versions, templates, copies, export and import, demonstration data. It stands before the rounds because it changes how a total is calculated.
-- **Tests:** shared cases with two scales, with a minimum on each; a criterion that follows the default before and after a change of it; equal shares for equal places; the difference to discuss on both scales; an enforced own scale; round trip of a template, a version and the bundle; Playwright for a comparison with two scales.
+- **Answers (2027-01-02, Decided by: User):**
+  - Changing the scale of a criterion that has scores asks each time: **convert** (4 of 1 to 5 becomes 7.75 of 1 to 10) or **keep** (refused while a score is outside the new scale).
+  - A total reads `3.8 / 5 (76%)`: score, highest possible score, percentage.
+  - Scores from pairs count by their share of the best option; an own scale changes only how they are shown.
+  - A weighted **Number** becomes a score by **ranges**, **in proportion** between two numbers, or by **order** among the options (best, worst, all others; equal numbers get equal scores). Without a weight it stays information.
+  - Order counts every option, ruled-out ones included and clearly marked. Results hide ruled-out options by default behind **Show ruled-out options**; the matrix always shows them.
+  - A pass scores the highest and a fail the lowest unless the criterion says otherwise.
+- **Scope:** columns on the criterion (the unreleased migration is edited, so a local database must be reset), the calculation on the server and in the browser with their shared cases, sensitivity, moderation, versions, templates, copies, export and import, the Decision draft, demonstration data. It stands before the rounds because it changes how a total is calculated.
+- **Close-out (2027-01-02):** done. Account in `docs/decisions.md`, "Options comparison: scales and numbers that count". Migration `0261` was edited, so a local database that has it must be reset. Phase 16 carries the new criterion settings through the reports and the full round trip, Phase 19 keeps the ruled-out marks, and Phase 21 describes `number_scoring` and `existing_scores` in its tools.
 
 ### Phase 15 — Comparison rounds: rules and API
 - **Enhancement (2027-01-02, suggested by the User; the design below is by the Agent and needs the User's sign-off before building):** a comparison can have rounds: an initial comparison, then further ones, and in each an option can be ruled out.
@@ -621,10 +626,11 @@ flowchart LR
 | M12 | AI-assisted judging | Through MCP; proposals marked and provisional until confirmed | User (marking: Agent) |
 | M13 | Left out | Conflict-of-interest declarations, evaluator weighting, staged price disclosure | User |
 | M14 | Alternatives in Module 6 | Ordinary Designs with an Active marker, which a comparison can name like any record; no second matrix; the connection is optional | User |
-| M15 | Criterion types | A criterion has a type (Scale, Pass or Fail, Text, Number); mandatory and weight are settings, and a Scale, also one compared in pairs, can have a mandatory minimum. Who gives a Text or Number is set for each criterion. Built in Phase 12 | User (2027-01-02; Text and Number outside the total and what mandatory means for them: Agent) |
+| M15 | Criterion types | A criterion has a type (Scale, Pass or Fail, Text, Number); mandatory and weight are settings, and a Scale, also one compared in pairs, can have a mandatory minimum. Who gives a Text or Number is set for each criterion. Built in Phase 12; a Number with a weight counts since Phase 14 | User (2027-01-02; Text outside the total and what mandatory means for a Text or Number: Agent) |
 | M16 | Enforced criteria | A comparison type can enforce criteria on its comparisons. A project cannot drop its organisation's, the weight stays open, and a later change is applied by a person before the conclusion. Built in Phase 13 | User (2027-01-02; recognised by name, scales: Agent) |
 | M17 | Rounds | A comparison can have several rounds, and an option can be ruled out in each; Phases 15 and 20 | Suggested by the User (2027-01-02); design by the Agent, sign-off open |
-| M18 | Own scale | A comparison sets a default scale and a criterion can use its own; Phase 14 | User (2027-01-02; the calculation: Agent, to be confirmed) |
+| M18 | Own scale | A comparison sets a default scale and a criterion can use its own; the scores are converted or kept as the person chooses when a scale changes. Built in Phase 14 | User (2027-01-02; the calculation: Agent) |
+| M19 | Numbers, passes and ruled-out options | A Number can count by ranges, in proportion or by order; the scores of a pass and a fail are adjustable; order counts ruled-out options, which results hide by default. Built in Phase 14 | User (2027-01-02) |
 
 ## 7. Risks
 

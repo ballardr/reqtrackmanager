@@ -92,7 +92,7 @@ const NO_GAPS = { missing_criterion_ids: [], failed_criterion_ids: [] };
 export function buildRanking(overrides: Partial<Ranking> = {}): Ranking {
   return {
     scores_withheld: false, is_provisional: false, proposed_values: 0, unagreed_cells: 0, rescored_after_opening: false, weight_problem: null,
-    unconnected_options: {}, needs_reassessment: 0, weights_changed_at: null, weights_changed_by_name: null,
+    unconnected_options: {}, ruled_out_extremes: {}, needs_reassessment: 0, weights_changed_at: null, weights_changed_by_name: null,
     options: [
       { option_id: "option-1", label: "Managed queue", is_recommended: false, state: "ranked", total: "4.7500", rank: 1, ...NO_GAPS },
       { option_id: "option-2", label: "Self-hosted broker", is_recommended: false, state: "ranked", total: "3.5000", rank: 2, ...NO_GAPS },
@@ -220,7 +220,7 @@ export function buildComparisonLifecycle(overrides: Partial<ProjectLifecycle> = 
 
 export function buildCell(overrides: Partial<Cell> = {}): Cell {
   return {
-    criterion_id: "criterion-1", score: null, result: null, text_value: null, number_value: null, is_derived: false, rationale: null, needs_reassessment_since: null, is_provisional: false,
+    criterion_id: "criterion-1", score: null, result: null, text_value: null, number_value: null, points: null, is_derived: false, rationale: null, needs_reassessment_since: null, is_provisional: false,
     evidence: [], hidden_evidence: 0, ...ENTERED, ...overrides,
   };
 }
@@ -255,7 +255,9 @@ export const OPTIONS: ComparisonOption[] = [
 /** A criterion as the grid of scores gives it. */
 const gridCriterion = (c: Criterion): GridCriterion => ({
   id: c.id, criterion_type: c.criterion_type, is_mandatory: c.is_mandatory, minimum_score: c.minimum_score === null ? null : Number(c.minimum_score),
-  is_weighted: c.is_weighted, weight: Number(c.weight),
+  is_weighted: c.is_weighted, weight: Number(c.weight), scale_min: c.scale_min, scale_max: c.scale_max, is_in_pairs: c.score_method === "pairwise",
+  pass_score: c.pass_score === null ? null : Number(c.pass_score), fail_score: c.fail_score === null ? null : Number(c.fail_score),
+  number_scoring: c.number_scoring,
 });
 
 export function buildScores(overrides: Partial<ScoreGrid> = {}): ScoreGrid {
@@ -297,6 +299,21 @@ export const EVERY_TYPE_OPTIONS: ComparisonOption[] = [
   }),
 ];
 
+/** A Scale with its own scale, a Number scored by order and a Pass or Fail; the option that is ruled out has the lowest price. */
+export const TWO_SCALES: Criteria = buildCriteria({
+  items: [
+    buildCriterion({ weight: "1", share: 50, scale_min: 1, scale_max: 10 }),
+    buildCriterion({
+      ...usualSettings("number"), id: "criterion-number", label: "Price", unit: "EUR", is_weighted: true, weight: "1", share: 50,
+      number_scoring: { method: "order", best: "lowest", top: "5", middle: "3", bottom: "1" },
+    }),
+    buildCriterion({ ...usualSettings("pass_fail"), id: "criterion-pass", label: "Meets the security policy", share: null }),
+  ],
+});
+export const TWO_SCALES_SCORES: ScoreGrid = buildScores({
+  criteria: TWO_SCALES.items.map(gridCriterion), values: [[7.75, 200, "pass"], [5.5, 300, "pass"], [10, 100, "fail"]],
+});
+
 export function buildEvaluator(overrides: Partial<Evaluator> = {}): Evaluator {
   return {
     id: "evaluator-1", evaluator: ALEX, all_criteria: true, criterion_ids: ["criterion-1", "criterion-2"], is_own: false, submitted_at: null,
@@ -332,7 +349,7 @@ export function buildModerationCell(overrides: Partial<ModerationCell> = {}): Mo
   const value = { result: null, text_value: null, number_value: null, is_counted: true, is_proposed: false, is_submitted: true, evidence: [], hidden_evidence: 0 };
   return {
     option_id: "option-1", option_label: "Managed queue", criterion_id: "criterion-1", criterion_label: "Fit with the need", criterion_type: "scale",
-    unit: null, lowest: "2.000", highest: "5.000", mean: "3.500", spread: "3.000", unanimous_result: null, unanimous_number: null, is_marked: true, is_agreed: false, needs_agreement: true, agreed_score: null,
+    scale_min: 1, scale_max: 5, unit: null, lowest: "2.000", highest: "5.000", mean: "3.500", spread: "3.000", unanimous_result: null, unanimous_number: null, is_marked: true, is_agreed: false, needs_agreement: true, agreed_score: null,
     agreed_result: null, agreed_text: null, agreed_number: null, agreed_rationale: null, proposed_score: null, proposed_result: null, proposed_text: null, proposed_number: null, proposed_rationale: null,
     values: [
       { ...value, evaluator_id: "evaluator-1", score: "5.000", rationale: "Covers every need." },
@@ -355,7 +372,7 @@ export function buildModeration(overrides: Partial<ModerationPage> = {}): Modera
 
 export function buildProposal(overrides: Partial<Proposal> = {}): Proposal {
   return {
-    id: "proposal-1", kind: "score", criterion_label: "Fit with the need", criterion_type: "scale", is_mandatory: false, minimum_score: null, unit: null,
+    id: "proposal-1", kind: "score", criterion_label: "Fit with the need", criterion_type: "scale", is_mandatory: false, minimum_score: null, unit: null, number_scoring: null,
     text_value: null, number_value: null, option_label: "Self-hosted broker", score: "3.000",
     result: null, weight: null, importance_rank: null, preferred_label: null, other_label: null, strength: null, rationale: "Needs an operator.",
     ...PROPOSED, ...overrides,

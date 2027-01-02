@@ -402,11 +402,15 @@ def _full(world: Matrix) -> tuple[str, Ref]:
     cost = world.criterion(record, "Cost", description="Over *five* years.", sources=[requirement])
     rule = world.criterion(record, "Certified", criterion_type="pass_fail")
     remarks = world.criterion(record, "Remarks", criterion_type="text", is_mandatory=True)
-    price = world.criterion(record, "Price", criterion_type="number", unit="EUR per year")
+    price = world.criterion(
+        record, "Price", criterion_type="number", unit="EUR per year", is_weighted=True, scale_min=0, scale_max=100,
+        number_scoring={"method": "ranges", "ranges": [{"up_to": 0, "score": 100}, {"up_to": 2000, "score": 62.5}, {"score": 0}]},
+    )
     local = world.criterion(record, "Local", criterion_type="pass_fail", is_mandatory=False, is_weighted=True)
     world.ok(world.scoring(record, weighting_method="pairwise", scale_max=10))
     world.ok(world.change(record, cost, is_mandatory=True, minimum_score=7))
-    world.ok(world.judge(record, "/weight-judgements", (cost, local, 3), (look, local, 2)))
+    world.ok(world.change(record, local, pass_score=8, fail_score=2.5))
+    world.ok(world.judge(record, "/weight-judgements", (cost, local, 3), (look, local, 2), (cost, price, 4)))
     world.ok(world.judge(record, "/weight-judgements", (cost, look, 3)))
     world.ok(world.judge(record, f"/criteria/{look}/judgements", (a, b, 2)))
     world.ok(world.score(record, {(a, cost): 7.5, (b, cost): 9, (a, rule): "pass", (b, rule): "fail", (a, local): "pass", (b, local): "fail"}))

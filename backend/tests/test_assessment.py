@@ -10,17 +10,21 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 from sqlalchemy.dialects import postgresql
 
 from app.models.assessment import AssessmentResult, CriterionType, ScoreMethod, ScoringMode, ValueBasis
 from app.modules.decisions.comparisons.models import ComparisonScore
+from app.schemas.assessment import NumberScoring
 from app.services.assessment import (
     AssessmentError,
     CellInput,
     CriterionInput,
     basis_of,
     criterion_problem,
+    difference_on,
     is_provisional,
+    on_scale,
     pairwise_scores,
     proposal_refusal,
     rank_items,
@@ -135,15 +139,33 @@ def test_an_empty_text_or_number_matters_only_when_it_is_mandatory(mandatory):
 
 _SETTINGS: dict[str, Any] = {
     "score_method": ScoreMethod.SCALE, "is_mandatory": False, "minimum": None, "is_weighted": False, "given_by_evaluators": False,
-    "unit": None, "scale_min": 1, "scale_max": 5,
+    "unit": None, "own_scale": (None, None), "pass_score": None, "fail_score": None, "number_scoring": None, "default_scale": (1, 5),
 }
+
+
+def _order(top: int, middle: int, bottom: int) -> NumberScoring:
+    """The order method with these scores, the lowest number being the best."""
+    return NumberScoring.model_validate({"method": "order", "best": "lowest", "top": top, "middle": middle, "bottom": bottom})
 
 
 @pytest.mark.parametrize(("criterion_type", "settings", "said"), [
     ("scale", {"is_mandatory": True}, "needs the minimum"), ("scale", {"is_mandatory": True, "minimum": Decimal(6)}, "from 1 to 5"),
     ("scale", {"minimum": Decimal(3)}, "Only a mandatory Scale"),
     ("pass_fail", {"is_mandatory": True, "minimum": Decimal(3)}, "Only a mandatory Scale"),
-    ("text", {"is_weighted": True}, "for information"), ("number", {"is_weighted": True}, "for information"),
+    ("text", {"is_weighted": True}, "for information"), ("number", {"is_weighted": True}, "turns the number into a score"),
+    ("number", {"number_scoring": _order(3, 2, 1)}, "only if it has a weight"), ("scale", {"number_scoring": _order(3, 2, 1)}, "Only a Number"),
+    ("number", {"is_weighted": True, "number_scoring": _order(6, 2, 1)}, "from 1 to 5"),
+    ("number", {"is_weighted": True, "number_scoring": _order(6, 2, 1), "own_scale": (0, 6)}, None),
+    ("number", {"is_weighted": True, "number_scoring": _order(2, 2, 2)}, "more than the worst"),
+    ("scale", {"own_scale": (1, None)}, "both a lowest"), ("scale", {"own_scale": (None, 9)}, "both a lowest"),
+    ("scale", {"own_scale": (9, 9)}, "greater than the lowest"), ("number", {"own_scale": (1, 9)}, "gives a score"),
+    ("pass_fail", {"own_scale": (1, 9)}, "gives a score"), ("scale", {"own_scale": (1, 9)}, None),
+    ("scale", {"is_mandatory": True, "minimum": Decimal(7), "own_scale": (1, 9)}, None),
+    ("scale", {"is_mandatory": True, "minimum": Decimal(4), "own_scale": (0, 3)}, "from 0 to 3"),
+    ("pass_fail", {"pass_score": Decimal(4)}, "with a weight"), ("scale", {"is_weighted": True, "fail_score": Decimal(4)}, "with a weight"),
+    ("pass_fail", {"is_weighted": True, "pass_score": Decimal(1)}, "more than a fail"),
+    ("pass_fail", {"is_weighted": True, "pass_score": Decimal(4), "fail_score": Decimal(2)}, None),
+    ("pass_fail", {"is_weighted": True, "pass_score": Decimal(7)}, "from 1 to 5"),
     ("text", {"unit": "EUR"}, "unit"), ("scale", {"given_by_evaluators": True}, "Text or Number"),
     ("pass_fail", {"score_method": ScoreMethod.PAIRWISE}, "in pairs"),
     ("scale", {"is_mandatory": True, "minimum": Decimal(5), "score_method": ScoreMethod.PAIRWISE, "is_weighted": True}, None),
@@ -153,6 +175,41 @@ _SETTINGS: dict[str, Any] = {
 def test_settings_that_contradict_each_other_are_named(criterion_type, settings, said):
     problem = criterion_problem(CriterionType(criterion_type), **{**_SETTINGS, **settings})
     assert problem is None if said is None else problem is not None and said in problem
+
+
+@pytest.mark.parametrize(("settings", "said"), [
+    ({"method": "ranges", "ranges": [{"up_to": 10, "score": 4}]}, "at least 2"),
+    ({"method": "ranges", "ranges": [{"up_to": 10, "score": 4}, {"up_to": 20, "score": 1}]}, "the last has none"),
+    ({"method": "ranges", "ranges": [{"score": 4}, {"score": 1}]}, "needs an upper limit"),
+    ({"method": "ranges", "ranges": [{"up_to": 10, "score": 4}, {"up_to": 10, "score": 3}, {"score": 1}]}, "must increase"),
+    ({"method": "proportion", "lowest_at": 5}, "needs lowest_at, highest_at"),
+    ({"method": "proportion", "lowest_at": 5, "highest_at": 5}, "must be different"),
+    ({"method": "proportion", "lowest_at": 5, "highest_at": 9, "top": 3}, "uses only"),
+    ({"method": "order", "best": "lowest", "top": 1, "middle": 2, "bottom": 0}, "cannot score less"),
+])
+def test_a_way_to_score_a_number_is_complete_and_consistent(settings, said):
+    with pytest.raises(ValidationError, match=said):
+        NumberScoring.model_validate(settings)
+
+
+def test_equal_ways_to_score_a_number_are_stored_alike():
+    given: list[dict[str, Any]] = [
+        {"method": "ranges", "ranges": [{"up_to": a, "score": b}, {"up_to": None, "score": "1.0"}]} for a, b in ((10, 4), ("10.00", "4.000"))
+    ]
+    first, second = (NumberScoring.model_validate(settings) for settings in given)
+    assert first.stored() == second.stored() == {"method": "ranges", "ranges": [{"up_to": "10", "score": "4"}, {"score": "1"}]}
+    assert NumberScoring.model_validate(first.stored()) == first
+
+
+@pytest.mark.parametrize(("score", "scale", "other", "in_pairs", "expected"), [
+    (4, (1, 5), (1, 10), False, "7.75"), (1, (1, 5), (0, 100), False, "0"), (5, (1, 5), (0, 100), False, "100"),
+    (3, (1, 5), (1, 5), False, "3"), (4, (1, 5), (0, 10), True, "8"), (4, (1, 5), (1, 10), True, "8"),
+])
+def test_a_score_and_a_difference_keep_their_place_on_another_scale(score, scale, other, in_pairs, expected):
+    moved = on_scale(Decimal(score), scale, other, in_pairs=in_pairs)
+    assert moved == Decimal(expected) and on_scale(moved, other, scale, in_pairs=in_pairs) == score
+    step = difference_on(Decimal(1), scale, other, in_pairs=in_pairs)
+    assert on_scale(Decimal(score) + 1, scale, other, in_pairs=in_pairs) - moved == step
 
 
 def test_weights_that_cannot_be_used_are_refused():

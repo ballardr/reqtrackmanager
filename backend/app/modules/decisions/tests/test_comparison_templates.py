@@ -29,7 +29,7 @@ TENDER = {
     "scale_min": 0, "scale_max": 10, "weighting_method": "direct", "scoring_mode": "agreed", "spread_threshold": "3",
     "criteria": [
         {"label": "Insured", "criterion_type": "pass_fail", "description": "Holds **public liability** cover."},
-        {"label": "Price", "weight": "60", "lowest_meaning": "Highest price", "highest_meaning": "Lowest price"},
+        {"label": "Price", "weight": "60", "scale_min": 1, "scale_max": 7, "lowest_meaning": "Highest price", "highest_meaning": "Lowest price"},
         {"label": "Method", "weight": "40", "score_method": "pairwise", "is_mandatory": True, "minimum_score": "4"},
         {"label": "Warranty", "criterion_type": "number", "unit": "months", "given_by_evaluators": True},
     ],
@@ -105,6 +105,7 @@ def test_a_new_comparison_takes_the_settings_and_criteria_of_its_type(world):
     assert (insured["label"], insured["criterion_type"], insured["is_mandatory"], insured["share"]) == ("Insured", "pass_fail", True, None)
     assert insured["description"] == "Holds **public liability** cover."
     assert (price["share"], price["lowest_meaning"], price["highest_meaning"]) == (60, "Highest price", "Lowest price")
+    assert (price["scale_min"], price["scale_max"], method["scale_min"], method["scale_max"]) == (1, 7, None, None)
     assert (method["share"], method["score_method"], method["is_mandatory"], float(method["minimum_score"])) == (40, "pairwise", True, 4)
     assert (warranty["criterion_type"], warranty["unit"], warranty["given_by_evaluators"], warranty["share"]) == ("number", "months", True, None)
     [created, applied] = world.events(record["id"])
@@ -200,6 +201,9 @@ def test_independent_scoring_starts_sealed_and_can_be_changed(world):
     {"criteria": [{"label": "A", "minimum_score": "2"}]},
     {"criteria": [{"label": "A", "criterion_type": "text", "is_weighted": True}]},
     {"criteria": [{"label": "A", "unit": "EUR"}]},
+    {"criteria": [{"label": "A", "scale_min": 1}]},
+    {"criteria": [{"label": "A", "scale_min": 7, "scale_max": 1}]},
+    {"criteria": [{"label": "A", "criterion_type": "number", "is_weighted": True}]},
     {"criteria": [{"label": "A", "importance_rank": 1}]},
     {"weighting_method": "ranked", "criteria": [{"label": "A", "weight": "1"}]},
     {"weighting_method": "pairwise", "criteria": [{"label": "A", "weight": "1"}]},

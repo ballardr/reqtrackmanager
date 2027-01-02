@@ -26,6 +26,7 @@ import { RecordField, RecordFieldGroup } from "../../../components/RecordDetailP
 import { toErrorMessage, useToast } from "../../../context/ToastContext";
 import { useLoadOnChange } from "../../../hooks/useLoadOnChange";
 import { COMPARISONS_HELP } from "./help";
+import type { AssessmentScale } from "../../../utils/assessment";
 import { resultLine } from "./matrixModel";
 import { PartReferenceList, ReferencesField } from "./PartReferences";
 import { chosenFrom } from "./partText";
@@ -39,6 +40,7 @@ const SAFE_ADDRESS = /^https?:\/\//i;
 /**
  * @param projectId / comparisonId The comparison.
  * @param option The option shown or edited; null for a new one.
+ * @param scale The comparison's lowest and highest score, which its total is on.
  * @param editable Whether the person may change it.
  * @param filesShown Whether the option's files are read and shown; false for an option of a version, whose page lists the files.
  * @param error The message of the last refused save.
@@ -46,10 +48,11 @@ const SAFE_ADDRESS = /^https?:\/\//i;
  * @param onFilesChanged Called after a file was added or removed.
  * @param onClose Closes the dialog.
  */
-export function OptionDialog({ projectId, comparisonId, option, editable, filesShown = true, error, onSave, onFilesChanged, onClose }: {
+export function OptionDialog({ projectId, comparisonId, option, scale, editable, filesShown = true, error, onSave, onFilesChanged, onClose }: {
   projectId: string;
   comparisonId: string;
   option: ComparisonOption | null;
+  scale: AssessmentScale;
   editable: boolean;
   filesShown?: boolean;
   error?: string | null;
@@ -100,7 +103,7 @@ export function OptionDialog({ projectId, comparisonId, option, editable, filesS
     return (
       <Modal title={option.label} onClose={onClose} size="lg">
         <div className="stack">
-          <span>{resultLine(option.result ?? undefined)}</span>
+          <span>{resultLine(option.result ?? undefined, scale)}</span>
           {option.description && <MarkdownView math text={option.description} />}
           <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
             {option.supplier && <RecordField label="Supplier" value={option.supplier} />}

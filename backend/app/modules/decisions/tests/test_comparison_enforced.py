@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from app.modules.decisions.comparisons.type_templates import combine_templates, minimum_on
+from app.modules.decisions.comparisons.type_templates import TemplateCriterion, combine_templates, on_default_scale
 from app.modules.decisions.service import COMPARISON_ARTEFACT_TYPE as TYPE
 from app.modules.decisions.tests.comparison_helpers import statements
 from app.modules.decisions.tests.test_comparison_templates import Templates
@@ -188,13 +188,14 @@ def test_a_minimum_keeps_its_place_on_another_scale(world):
     world.rule(SECURITY)
     record = world.start(TYPE_NAME)["id"]
     own = world.criterion(record, "Own", is_mandatory=True, minimum_score=2)
-    answer = world.ok(world.scoring(record, scale_min=1, scale_max=10))
+    answer = world.ok(world.scoring(record, scale_min=1, scale_max=10, existing_scores="keep"))
     assert "is now 5.5" in answer["notices"][0]
     rows = world.rows(record)
     assert (float(rows["Security"]["minimum_score"]), float(rows["Own"]["minimum_score"])) == (5.5, 2) and world.gaps(record) == []
     assert world.events(record)[-1].detail["minimum_scores"] == [{"criterion": "Security", "from": "3", "to": "5.5"}]
     assert world.change(record, rows["Security"]["id"], minimum_score=3).status_code == 409
-    assert world.scoring(record, scale_min=3, scale_max=4).status_code == 422, "the minimum of any other criterion still binds the scale"
+    refused = world.scoring(record, scale_min=3, scale_max=4, existing_scores="keep")
+    assert refused.status_code == 422 and "Own" in refused.text and "Security" not in refused.text
     world.ok(world.call("DELETE", record, f"/criteria/{own}"))
     world.ok(world.scoring(record, scale_min=0, scale_max=1))
     assert float(world.rows(record)["Security"]["minimum_score"]) == 0.5
@@ -205,9 +206,11 @@ def test_a_minimum_keeps_its_place_on_another_scale(world):
 @pytest.mark.parametrize(("minimum", "scale", "other", "expected"), [
     ("3", (1, 5), (1, 5), "3"), ("3", (1, 5), (1, 10), "5.5"), ("5", (1, 5), (0, 10), "10"), ("2", (1, 4), (0, 1), "0.333"),
 ])
-def test_a_minimum_on_another_scale(minimum, scale, other, expected):
-    assert str(minimum_on(Decimal(minimum), scale, other)) == expected
-    assert minimum_on(None, scale, other) is None
+def test_a_minimum_where_the_default_scale_is_another_one(minimum, scale, other, expected):
+    rule = TemplateCriterion(label="Security", is_mandatory=True, minimum_score=Decimal(minimum))
+    assert str(on_default_scale(rule, scale, other).minimum_score) == expected
+    own = rule.model_copy(update={"scale_min": 1, "scale_max": 6})
+    assert on_default_scale(own, scale, other) == own
 
 
 # --- concluding -------------------------------------------------------------------------------------------------------

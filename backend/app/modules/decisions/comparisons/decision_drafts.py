@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Sequence
+from decimal import Decimal
 
 from fastapi import HTTPException, status
 
@@ -113,6 +114,11 @@ def _shown_names(work: Work) -> Callable[[str], str]:
     return shown
 
 
+def _total(total: Decimal | None, highest: int) -> str:
+    """A total with the highest possible one, as the screens write it: `3.8 / 5 (76%)`."""
+    return "-" if total is None else f"{round(total, 2).normalize():f} / {highest} ({total * 100 / highest:.0f}%)"
+
+
 def _considered(work: Work, grid: matrix.Matrix, shown: Callable[[str], str]) -> list[str]:
     """Each option with its supplier and result, in the order of the result."""
     ranked = grid.ranked_order()
@@ -121,7 +127,7 @@ def _considered(work: Work, grid: matrix.Matrix, shown: Callable[[str], str]) ->
     def line(row: matrix.OptionRow) -> str:
         option: ComparisonOption | None = options.get(row.id)
         result = grid.results[str(row.id)]
-        said = f"rank {result.rank}, total {result.total:.2f}" if result.rank is not None else _STATES[result.state]
+        said = f"rank {result.rank}, total {_total(result.total, work.comparison.scale_max)}" if result.rank is not None else _STATES[result.state]
         supplier = f" ({_plain(option.supplier)})" if option is not None and option.supplier else ""
         return f"**{_plain(shown(row.label))}**{supplier}: {said}"
 

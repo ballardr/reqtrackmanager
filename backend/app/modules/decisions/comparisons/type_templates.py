@@ -7,7 +7,7 @@ Responsibilities:
 - `TypeTemplate`, `TemplateCriterion`: the content, with the rules a comparison's own settings and criteria follow.
 - `clean_template`: the stored form of a template, for the API, a bundle and a setup file alike.
 - `combine_templates`: a project's own template with the criteria its organisation enforces.
-- `minimum_on`: a minimum score on another scale.
+- `on_default_scale`: a criterion as it is where the default scale is another one.
 - `DEFAULT_TEMPLATES`: what the types of a new organisation start with.
 
 Design decisions:
@@ -18,8 +18,9 @@ Design decisions:
 - It names no option, person, score or record, because those belong to one comparison.
 - A weight left out is one nobody has given: the comparison starts with equal weights, and an AI client may propose others.
 - An enforced criterion has to be in every comparison of the type. It is known by its name, so a comparison needs no mark of its
-  own and a criterion is free again once the type stops enforcing it. What is enforced is its type, that it is mandatory or not, and
-  its minimum score; the weight, description and order belong to the comparison.
+  own and a criterion is free again once the type stops enforcing it. What is enforced is its type, that it is mandatory or not, its
+  minimum score and, for a Scale, its scale or that it follows the default one. The weight, with how a number, a pass or a fail
+  counts, the description and the order belong to the comparison.
 - What the organisation enforces is added to a project's template when it is read, so it reaches a project whatever that has stored.
 - The description is limited more tightly than a comparison's own, because every read of the type list carries it.
 
@@ -28,7 +29,7 @@ Dependencies: `part_schemas` (value types), `services.assessment`, `services.mar
 
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, PlainSerializer, ValidationError, field_validator, model_validator
@@ -43,9 +44,10 @@ from app.models.assessment import (
     WeightingMethod,
 )
 from app.modules.decisions.comparisons.models import ComparisonCriterion
-from app.modules.decisions.comparisons.part_schemas import MAX_SCALE, _Meaning, _Score, _Unit, _Weight
+from app.modules.decisions.comparisons.part_schemas import MAX_SCALE, _Meaning, _ScaleEnd, _Score, _Unit, _Weight
+from app.schemas.assessment import NumberScoring
 from app.schemas.names import name_of
-from app.services.assessment import criterion_problem, weight_shares
+from app.services.assessment import criterion_problem, on_scale, stored_score, weight_shares
 from app.services.markdown_text import validate_markdown
 
 #: The most characters of a template criterion's description.
@@ -65,6 +67,11 @@ class TemplateCriterion(BaseModel):
     is_weighted: bool | None = None
     given_by_evaluators: bool = False
     unit: _Unit | None = None
+    scale_min: _ScaleEnd | None = None
+    scale_max: _ScaleEnd | None = None
+    pass_score: _Score | None = None
+    fail_score: _Score | None = None
+    number_scoring: NumberScoring | None = None
     score_method: ScoreMethod = ScoreMethod.SCALE
     weight: _Weight | None = None
     importance_rank: int | None = Field(default=None, ge=1, le=10_000)
@@ -72,7 +79,7 @@ class TemplateCriterion(BaseModel):
     highest_meaning: _Meaning | None = None
     is_enforced: bool = Field(
         default=False, description=(
-            "Every comparison of the type has to have this criterion, with this type, mandatory setting and minimum score. It is "
+            "Every comparison of the type has to have this criterion, with this type, mandatory setting, minimum score and scale. It is "
             "about the comparison; `is_mandatory` is about the options."
         ),
     )
@@ -84,6 +91,12 @@ class TemplateCriterion(BaseModel):
     def key(self) -> str:
         """What the criterion is known by."""
         return criterion_key(self.label)
+
+    @property
+    def fixes_scale(self) -> bool:
+        """Whether its scale is enforced with it. Under any other type than a Scale the scale says how the value counts, as the
+        weight does."""
+        return self.criterion_type is CriterionType.SCALE
 
     @field_validator("description", "unit", "lowest_meaning", "highest_meaning")
     @classmethod
@@ -134,7 +147,9 @@ class TypeTemplate(BaseModel):
             problem = criterion_problem(
                 criterion.criterion_type, score_method=criterion.score_method, is_mandatory=bool(criterion.is_mandatory),
                 minimum=criterion.minimum_score, is_weighted=bool(criterion.is_weighted),
-                given_by_evaluators=criterion.given_by_evaluators, unit=criterion.unit, scale_min=self.scale_min, scale_max=self.scale_max,
+                given_by_evaluators=criterion.given_by_evaluators, unit=criterion.unit,
+                own_scale=(criterion.scale_min, criterion.scale_max), pass_score=criterion.pass_score, fail_score=criterion.fail_score,
+                number_scoring=criterion.number_scoring, default_scale=(self.scale_min, self.scale_max),
             )
             if problem is not None:
                 raise ValueError(f"{criterion.label}: {problem}")
@@ -154,22 +169,26 @@ def criterion_key(label: str) -> str:
     return label.strip().casefold()
 
 
-def minimum_on(minimum: Decimal | None, scale: tuple[int, int], other: tuple[int, int]) -> Decimal | None:
-    """A minimum score at the same place on another scale: 3 on 1 to 5 is 5.5 on 1 to 10.
+def on_default_scale(criterion: TemplateCriterion, scale: tuple[int, int], other: tuple[int, int]) -> TemplateCriterion:
+    """A criterion where the default scale is another one: every score it names keeps its place, so a minimum of 3 on 1 to 5 is 5.5
+    on 1 to 10. A criterion with its own scale stays as it is.
 
     Args:
-        minimum: The minimum score; `None` for none.
-        scale: The lowest and highest score of the scale it is given on.
-        other: Those of the other scale.
-
-    Returns:
-        The minimum with at most three decimal places, as a score is stored.
+        criterion: The criterion.
+        scale: The default scale it was written for.
+        other: The other default scale.
     """
-    if minimum is None or scale == other:
-        return minimum
-    place = (minimum - scale[0]) * (other[1] - other[0]) / (scale[1] - scale[0])
-    # Formatted, because a normalised 10 would be stored as 1E+1.
-    return Decimal(f"{(other[0] + place).quantize(Decimal('0.001'), ROUND_HALF_UP).normalize():f}")
+    if scale == other or criterion.scale_min is not None:
+        return criterion
+
+    def moved(score: Decimal) -> Decimal:
+        # Formatted, because a normalised 10 would be stored as 1E+1.
+        return Decimal(f"{stored_score(on_scale(score, scale, other)).normalize():f}")
+
+    return criterion.model_copy(update={
+        **{name: moved(score) for name in ("minimum_score", "pass_score", "fail_score") if (score := getattr(criterion, name)) is not None},
+        **({} if criterion.number_scoring is None else {"number_scoring": criterion.number_scoring.with_scores(moved)}),
+    })
 
 
 def _usable_importance(criterion: TemplateCriterion, method: WeightingMethod) -> dict[str, Any]:
@@ -199,9 +218,8 @@ def combine_templates(column: str, own: dict[str, Any], organization_value: dict
     theirs = TypeTemplate() if organization_value is None else TypeTemplate.model_validate(organization_value)
     scale, their_scale = (mine.scale_min, mine.scale_max), (theirs.scale_min, theirs.scale_max)
     wanted = {
-        c.key: c.model_copy(update={
-            "minimum_score": minimum_on(c.minimum_score, their_scale, scale), "enforced_by_organization": True,
-            **_usable_importance(c, mine.weighting_method),
+        c.key: on_default_scale(c, their_scale, scale).model_copy(update={
+            "enforced_by_organization": True, **_usable_importance(c, mine.weighting_method),
         })
         for c in theirs.criteria if c.is_enforced
     }
@@ -217,7 +235,7 @@ def combine_templates(column: str, own: dict[str, Any], organization_value: dict
         else:
             criteria.append(criterion.model_copy(update={
                 "label": rule.label, "is_mandatory": rule.is_mandatory, "minimum_score": rule.minimum_score, "is_enforced": True,
-                "enforced_by_organization": True,
+                "enforced_by_organization": True, **({"scale_min": rule.scale_min, "scale_max": rule.scale_max} if rule.fixes_scale else {}),
             }))
     combined = mine.model_copy(update={"criteria": [*criteria, *wanted.values()]}).model_dump(mode="json")
     try:

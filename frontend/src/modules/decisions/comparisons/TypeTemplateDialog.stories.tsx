@@ -47,6 +47,35 @@ export const EditsTheWholeTemplate: Story = {
   },
 };
 
+/** A criterion of a template has its own scale and its way of scoring a number, which every new comparison starts with. */
+export const ACriterionWithItsOwnScale: Story = {
+  args: { follows: false },
+  play: async ({ args }) => {
+    const dialog = within(await screen.findByRole("dialog"));
+    const first = within(dialog.getByRole("region", { name: "Criterion 1" }));
+    await userEvent.click(first.getByRole("checkbox", { name: "Has a scale of its own" }));
+    const highest = first.getByRole("spinbutton", { name: "Highest score of the criterion" });
+    await userEvent.clear(highest);
+    await userEvent.type(highest, "10");
+    const second = within(dialog.getByRole("region", { name: "Criterion 2" }));
+    await userEvent.selectOptions(second.getByRole("combobox", { name: "Type" }), "number");
+    await userEvent.click(second.getByRole("checkbox", { name: "Adds to the total" }));
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(second.getByRole("radio", { name: "By order among the options" }));
+    await userEvent.selectOptions(second.getByRole("combobox", { name: "Best number" }), "The highest number");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(args.onSave).toHaveBeenCalledWith("own", expect.objectContaining({
+      criteria: [
+        { ...TEMPLATE.criteria[0], scale_min: 1, scale_max: 10 },
+        {
+          ...TEMPLATE.criteria[1], ...usualSettings("number"), is_weighted: true,
+          number_scoring: { method: "order", best: "highest", top: "5", middle: "3", bottom: "1" },
+        },
+      ],
+    }));
+  },
+};
+
 /** A project can follow the organisation's template, have its own, or have none. */
 export const AProjectHasThreeChoices: Story = {
   args: { choice: "follow", follows: true },

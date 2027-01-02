@@ -32,7 +32,7 @@ export const Applies: Story = {
     const notice = within(within(canvasElement).getByRole("status", { name: "Enforced criteria" }));
     await expect(notice.getAllByRole("listitem").map((item) => item.textContent)).toEqual(ENFORCED_GAPS.map((gap) => gap.text));
     await userEvent.click(notice.getByRole("button", { name: "Apply enforced criteria" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${OWN}/apply-enforced-criteria`, { row_version: 3, discard_scores: false }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${OWN}/apply-enforced-criteria`, { row_version: 3 }));
     await expect(await screen.findByText("1 criterion added, 1 criterion changed.")).toBeInTheDocument();
     await expect(args.onApplied).toHaveBeenCalled();
   },
@@ -51,6 +51,26 @@ export const AsksBeforeValuesAreDeleted: Story = {
     await expect(question.getByText(/has 2 values/)).toBeInTheDocument();
     await userEvent.click(question.getByRole("button", { name: "Delete values and apply" }));
     await waitFor(() => expect(api.post).toHaveBeenLastCalledWith(`${OWN}/apply-enforced-criteria`, { row_version: 3, discard_scores: true }));
+  },
+};
+
+/** Where values are deleted and a scale changes, each is asked in turn and both answers are sent. */
+export const AsksBothQuestions: Story = {
+  beforeEach: () => {
+    spyOn(api, "post")
+      .mockRejectedValueOnce(new ApiError(409, "Values are deleted.", { confirm_with: "discard_scores" }))
+      .mockRejectedValueOnce(new ApiError(409, "Scores were given on the present scale.", { confirm_with: "existing_scores" }))
+      .mockResolvedValueOnce(answer);
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Apply enforced criteria" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete values and apply" }));
+    const question = within(await screen.findByRole("dialog", { name: "Keep or convert the scores?" }));
+    await userEvent.click(question.getByRole("radio", { name: "Convert the scores" }));
+    await userEvent.click(question.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith(
+      `${OWN}/apply-enforced-criteria`, { row_version: 3, discard_scores: true, existing_scores: "convert" },
+    ));
   },
 };
 

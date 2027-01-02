@@ -113,6 +113,10 @@ def test_a_cell_holds_one_kind_of_value(matrix):
 @pytest.mark.parametrize("settings", [
     {"is_mandatory": True}, {"minimum_score": Decimal(3)},
     {"criterion_type": CriterionType.TEXT}, {"criterion_type": CriterionType.NUMBER},
+    {"scale_min": 1}, {"scale_max": 5}, {"scale_min": 5, "scale_max": 5}, {"scale_min": -1, "scale_max": 5},
+    {"number_scoring": {"method": "order"}}, {"pass_score": Decimal(5)}, {"fail_score": Decimal(1)},
+    {"criterion_type": CriterionType.NUMBER, "is_weighted": False, "scale_min": 1, "scale_max": 5},
+    {"criterion_type": CriterionType.PASS_FAIL, "is_weighted": False, "pass_score": Decimal(5)},
     {"criterion_type": CriterionType.PASS_FAIL, "is_mandatory": True, "minimum_score": Decimal(3)},
 ])
 def test_settings_a_criterion_cannot_have_together_are_refused(matrix, settings):

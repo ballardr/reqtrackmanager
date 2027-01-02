@@ -32,22 +32,26 @@ import { ReorderGrip, RowReorder } from "../../../components/RowReorder";
 import { useRowKeys } from "../../../hooks/useRowKeys";
 import { labelOptions } from "../../../utils/labelOptions";
 import { CriterionSettingsFields } from "./CriterionSettingsFields";
-import { minimumProblem, settingsOf, usedSettings, usualSettings } from "./criterionSettings";
+import { isScale, MAX_SCALE, SCALE_HINT, settingsOf, settingsProblem, usedSettings, usualSettings } from "./criterionSettings";
+import type { CriterionForm, CriterionSettings } from "./criterionSettings";
 import { onOtherScale, ORGANISATION_LOCK, withLock } from "./enforcedText";
 import { COMPARISONS_HELP } from "./help";
 import { EMPTY_TEMPLATE, hasContent } from "./templateText";
 import { SCORING_MODE_LABEL, WEIGHTING_METHOD_LABEL } from "./types";
 import type { ScoringMode, TemplateCriterion, TypeTemplate, WeightingMethod } from "./types";
 
-/** The highest score a scale can have. */
-const MAX_SCALE = 10_000;
 const SELECT_WIDTH = "14rem";
 
 /** Where a type's template comes from. */
 export type TemplateChoice = "follow" | "own" | "none";
 
-const NEW_CRITERION: TemplateCriterion = {
-  ...usualSettings("scale"), label: "", description: null, weight: null, importance_rank: null, lowest_meaning: null, highest_meaning: null,
+/** A criterion of the template while it is edited. */
+type CriterionDraft = Omit<TemplateCriterion, keyof CriterionSettings> & CriterionForm;
+
+const draftOf = (c: TemplateCriterion): CriterionDraft => ({ ...c, ...settingsOf(c) });
+
+const NEW_CRITERION: CriterionDraft = {
+  ...settingsOf(usualSettings("scale")), label: "", description: null, weight: null, importance_rank: null, lowest_meaning: null, highest_meaning: null,
   is_enforced: false, enforced_by_organization: false,
 };
 
@@ -55,14 +59,13 @@ const whole = (text: string, lowest: number) => /^\d+$/.test(text) && Number(tex
 const positive = (text: string) => text === "" || (/^\d+(\.\d+)?$/.test(text));
 
 /** A criterion with only what its type and the weighting method use. */
-function usable(criterion: TemplateCriterion, method: WeightingMethod): TemplateCriterion {
-  const settings = usedSettings(criterion);
+function usable(draft: CriterionDraft, method: WeightingMethod): TemplateCriterion {
+  const settings = usedSettings(draft);
   const weighted = settings.is_weighted;
   return {
-    ...criterion, ...settings,
-    label: criterion.label.trim(),
-    weight: weighted && method === "direct" ? criterion.weight : null,
-    importance_rank: weighted && method === "ranked" ? criterion.importance_rank : null,
+    ...settings, label: draft.label.trim(), description: draft.description, lowest_meaning: draft.lowest_meaning, highest_meaning: draft.highest_meaning,
+    is_enforced: draft.is_enforced, enforced_by_organization: draft.enforced_by_organization,
+    weight: weighted && method === "direct" ? draft.weight : null, importance_rank: weighted && method === "ranked" ? draft.importance_rank : null,
   };
 }
 
@@ -91,14 +94,14 @@ export function TypeTemplateDialog({ typeName, template, choice: initialChoice, 
   const [method, setMethod] = useState<WeightingMethod>(start.weighting_method);
   const [mode, setMode] = useState<ScoringMode>(start.scoring_mode);
   const [spread, setSpread] = useState(String(Number(start.spread_threshold)));
-  const [criteria, setCriteria] = useState<TemplateCriterion[]>(() => {
+  const [criteria, setCriteria] = useState<CriterionDraft[]>(() => {
     if (start.criteria.length === 0) return [NEW_CRITERION];
     // While the project follows the organisation, every rule in the template is the organisation's.
-    return initialChoice === "follow" ? start.criteria.map((c) => ({ ...c, enforced_by_organization: c.is_enforced })) : start.criteria;
+    return start.criteria.map((c) => ({ ...draftOf(c), ...(initialChoice === "follow" && { enforced_by_organization: c.is_enforced }) }));
   });
   const rowKeys = useRowKeys(criteria.length);
 
-  const change = (index: number, values: Partial<TemplateCriterion>) =>
+  const change = (index: number, values: Partial<CriterionDraft>) =>
     setCriteria((list) => list.map((c, i) => (i === index ? { ...c, ...values } : c)));
   const nameOf = (index: number) => criteria[index]?.label.trim() || `Criterion ${index + 1}`;
 
@@ -108,16 +111,16 @@ export function TypeTemplateDialog({ typeName, template, choice: initialChoice, 
     { value: "own", label: follows ? "A template of this project" : "A template" },
     { value: "none", label: "No template", description: byOrganization ? "A new comparison of this type starts with the organisation's enforced criteria only." : "A new comparison of this type starts without criteria." },
   ];
-  const scaleValid = whole(lowest, 0) && whole(highest, 1) && Number(highest) > Number(lowest) && Number(highest) <= MAX_SCALE;
+  const scaleValid = isScale(lowest, highest);
   const scale = { min: Number(lowest), max: Number(highest) };
   /** The settings of a criterion as they are stored: the minimum the organisation enforces is at the same place of this scale. */
-  const settled = (c: TemplateCriterion): TemplateCriterion => (
-    c.enforced_by_organization && c.minimum_score !== null && scaleValid
+  const settled = (c: CriterionDraft): CriterionDraft => (
+    c.enforced_by_organization && c.own_scale === null && c.minimum_score !== null && scaleValid
       ? { ...c, minimum_score: onOtherScale(c.minimum_score, { min: start.scale_min, max: start.scale_max }, scale) } : c
   );
   const valid = choice !== "own" || (
     scaleValid && spread !== "" && positive(spread) && criteria.length > 0
-    && criteria.every((c) => c.label.trim() !== "" && positive(c.weight ?? "") && minimumProblem(settled(c), scale) === null)
+    && criteria.every((c) => c.label.trim() !== "" && positive(c.weight ?? "") && settingsProblem(settled(c), scale) === null)
   );
 
   function save() {
@@ -138,13 +141,13 @@ export function TypeTemplateDialog({ typeName, template, choice: initialChoice, 
           <>
             <FormGrid minColumn="14rem">
               <TextField
-                required help={COMPARISONS_HELP.scale} label="Lowest score" value={lowest} onChange={setLowest}
+                required help={COMPARISONS_HELP.defaultScale} label="Lowest score" value={lowest} onChange={setLowest}
                 inputProps={{ type: "number", min: 0, max: MAX_SCALE, step: 1 }}
               />
               <TextField
-                required help={COMPARISONS_HELP.scale} label="Highest score" value={highest} onChange={setHighest}
+                required help={COMPARISONS_HELP.defaultScale} label="Highest score" value={highest} onChange={setHighest}
                 inputProps={{ type: "number", min: 1, max: MAX_SCALE, step: 1 }}
-                hint={scaleValid ? undefined : "The highest score is a whole number above the lowest, up to 10,000."}
+                hint={scaleValid ? undefined : SCALE_HINT}
               />
               <LabeledSelect
                 fixedWidth={SELECT_WIDTH} placeholder={null} help={COMPARISONS_HELP.weightingMethod} label="Weighting" value={method}
@@ -201,7 +204,7 @@ export function TypeTemplateDialog({ typeName, template, choice: initialChoice, 
                           />
                         </FormGridFull>
                         <CriterionSettingsFields
-                          value={settingsOf(settled(criterion))} lock={lock} onChange={(settings) => settings && change(index, settings)} scale={scale}
+                          value={settled(criterion)} lock={lock} onChange={(settings) => settings && change(index, settings)} scale={scale}
                           isIndependent={mode === "independent"} isNew
                         />
                         <CheckboxField

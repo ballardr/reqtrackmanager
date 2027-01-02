@@ -30,7 +30,7 @@ import { toErrorMessage, useToast } from "../../../context/ToastContext";
 import { useLoadOnChange } from "../../../hooks/useLoadOnChange";
 import { PAIRWISE_STRENGTH_LABEL } from "../../../utils/pairwise";
 import { sortRows } from "../../../utils/sortRows";
-import { mandatoryText } from "./criterionSettings";
+import { mandatoryText, numberScoringText } from "./criterionSettings";
 import { valueWords } from "./matrixModel";
 import type { Proposal, ProposalsPage } from "./partTypes";
 import { confirmProposals, discardProposals, listProposals } from "./partsApi";
@@ -55,7 +55,8 @@ function valueOf(p: Proposal): string {
   if (p.kind === "score") return valueWords(p, p.unit);
   const rule = p.is_mandatory ? `Mandatory: ${mandatoryText({ is_mandatory: true, minimum_score: p.minimum_score })}` : null;
   const weight = p.importance_rank !== null ? `Place ${p.importance_rank}` : p.weight !== null ? `Weight ${amount(p.weight)}` : null;
-  return [rule, weight].filter(Boolean).join("; ") || "–";
+  const scoring = p.number_scoring && numberScoringText(p.number_scoring, p.unit);
+  return [rule, weight, scoring].filter(Boolean).join("; ") || "–";
 }
 
 /**

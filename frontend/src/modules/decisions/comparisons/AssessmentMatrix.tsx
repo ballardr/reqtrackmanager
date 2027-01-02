@@ -33,12 +33,14 @@ import { flatRows } from "../../../components/reorderSlots";
 import { ReorderGrip, RowReorder } from "../../../components/RowReorder";
 import { labelOptions } from "../../../utils/labelOptions";
 import { ASSESSMENT_RESULT_LABEL } from "./partTypes";
+import { OPTION_STATE_LABEL } from "./types";
+import type { AssessmentScale } from "../../../utils/assessment";
 import "./matrix.css";
 
-/** Sizes in pixels. A row of options holds a line more than a row of criteria, and a narrow box puts the buttons under the name. */
-const CRITERION_ROW_PX = 76;
-const OPTION_ROW_PX = 100;
-const NARROW_ROW_PX = 128;
+/** Sizes in pixels. Each holds a name and its line in two lines of text. A row of options holds a line more than a row of criteria, and a narrow box puts the buttons under the name. */
+const CRITERION_ROW_PX = 92;
+const OPTION_ROW_PX = 116;
+const NARROW_ROW_PX = 144;
 const COLUMN_PX = 156;
 const NAME_PX = 248;
 const OPTION_NAME_PX = 288;
@@ -59,6 +61,8 @@ export interface MatrixHeading {
   /** An option's rating elsewhere ("Rated High"), which the matrix does not use. */
   rating?: string;
   isRecommended?: boolean;
+  /** An option that does not meet a mandatory criterion, marked in place of its rank. */
+  isRuledOut?: boolean;
   /** A small mark beside the name, such as the padlock of an enforced criterion. */
   mark?: ReactNode;
   /** The actions of its menu; none draws no menu. */
@@ -72,6 +76,8 @@ export interface MatrixCellView {
   /** `score`, `number` and `result` are edited in the cell; `text` is read. */
   control: "score" | "number" | "result" | "text";
   isChanged?: boolean;
+  /** The lowest and highest score the cell takes, which each criterion can set for itself. */
+  scale: AssessmentScale;
   /** Why the value cannot be stored ("Between 1 and 5"); null when it can. */
   problem?: string | null;
   /** A short state in words ("Proposed by AI"). */
@@ -109,7 +115,6 @@ function readText({ value, control }: MatrixCellView): string {
  * @param criteria / options The headings, in order.
  * @param turned Whether the options are the rows.
  * @param cell One option under one criterion.
- * @param scale The lowest and highest score a cell takes.
  * @param onChange Receives a new value; left out for a matrix that is read.
  * @param onOpenCell Opens a cell's rationale and evidence.
  * @param onOpenOption / onOpenCriterion Opens the option or criterion behind a heading.
@@ -117,14 +122,13 @@ function readText({ value, control }: MatrixCellView): string {
  * @param reorder Moves a row: `options` and `criteria` receive the ids in the new order; left out where the order is fixed.
  */
 export function AssessmentMatrix({
-  label, criteria, options, turned, cell, scale, onChange, onOpenCell, onOpenOption, onOpenCriterion, onVisibleOptions, reorder,
+  label, criteria, options, turned, cell, onChange, onOpenCell, onOpenOption, onOpenCriterion, onVisibleOptions, reorder,
 }: {
   label: string;
   criteria: MatrixHeading[];
   options: MatrixHeading[];
   turned: boolean;
   cell: (optionId: string, criterionId: string) => MatrixCellView;
-  scale: { min: number; max: number };
   onChange?: (optionId: string, criterionId: string, value: string) => void;
   onOpenCell?: (optionId: string, criterionId: string) => void;
   onOpenOption?: (optionId: string) => void;
@@ -256,7 +260,7 @@ export function AssessmentMatrix({
                     className={shown.isChanged ? "assessment-matrix__changed" : undefined} onKeyDown={(event) => move(event, row, column)}
                   >
                     <MatrixCell
-                      view={shown} subject={`${option.name} under ${criterion.name}`} scale={scale}
+                      view={shown} subject={`${option.name} under ${criterion.name}`}
                       onChange={onChange && ((value) => onChange(option.id, criterion.id, value))}
                       onOpen={onOpenCell && (() => onOpenCell(option.id, criterion.id))}
                     />
@@ -307,7 +311,8 @@ function Heading({ heading, onOpen, grip, isRow = false }: {
             : <CellText lines={2}>{heading.name}</CellText>}
           {heading.mark}
         </span>
-        {lines.map((line) => line && <CellText key={line} className="text-muted assessment-matrix__line">{line}</CellText>)}
+        {lines.map((line) => line && <CellText key={line} lines={2} className="text-muted assessment-matrix__line">{line}</CellText>)}
+        {heading.isRuledOut && <Badge tone="danger">{OPTION_STATE_LABEL.ruled_out}</Badge>}
         {heading.isRecommended && <Badge tone="accent">Recommended</Badge>}
       </div>
       {heading.actions && heading.actions.length > 0 && (
@@ -318,10 +323,9 @@ function Heading({ heading, onOpen, grip, isRow = false }: {
 }
 
 /** A cell's value, or the field that changes it, and the button that opens its rationale and evidence. */
-function MatrixCell({ view, subject, scale, onChange, onOpen }: {
+function MatrixCell({ view, subject, onChange, onOpen }: {
   view: MatrixCellView;
   subject: string;
-  scale: { min: number; max: number };
   onChange?: (value: string) => void;
   onOpen?: () => void;
 }) {
@@ -330,7 +334,7 @@ function MatrixCell({ view, subject, scale, onChange, onOpen }: {
     <>
       <div className="assessment-matrix__value">
         {edits && view.control === "score" && (
-          <InlineTextInput type="number" ariaLabel={`Score of ${subject}`} placeholder={`${scale.min}–${scale.max}`} value={view.value} onChange={onChange} />
+          <InlineTextInput type="number" ariaLabel={`Score of ${subject}`} placeholder={`${view.scale.min}–${view.scale.max}`} value={view.value} onChange={onChange} />
         )}
         {edits && view.control === "number" && (
           <InlineTextInput type="number" ariaLabel={`Number of ${subject}`} value={view.value} onChange={onChange} />

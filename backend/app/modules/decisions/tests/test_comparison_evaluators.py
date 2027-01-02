@@ -210,7 +210,8 @@ def test_a_refusal_while_sealed_is_the_same_whether_or_not_anyone_scored(world):
     def refusals() -> list[tuple[int, str]]:
         kind = {"label": "Criterion 0", **RULE}
         return [(r.status_code, r.text) for r in (
-            world.scoring(record, scale_max=4), world.call("PUT", record, f"/criteria/{criteria[0]}", kind),
+            world.scoring(record, scale_max=4), world.scoring(record, scale_max=4, existing_scores="keep"),
+            world.scoring(record, scale_max=10), world.call("PUT", record, f"/criteria/{criteria[0]}", kind),
             world.agree(record, {(options[0], criteria[0]): 3}), world.move(record, "conclude"),
         )]
 
@@ -218,7 +219,7 @@ def test_a_refusal_while_sealed_is_the_same_whether_or_not_anyone_scored(world):
     before = refusals()
     world.ok(world.give(record, evaluator, person[1], _grid(options, criteria, 5)))
     assert refusals() == before and {code for code, _ in before} == {409, 422}
-    world.ok(world.scoring(record, scale_max=10))
+    world.ok(world.scoring(record, scale_max=10, existing_scores="keep"))
 
 
 # --- evaluators and assignment ----------------------------------------------------------------------------------------

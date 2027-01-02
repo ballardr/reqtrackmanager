@@ -289,7 +289,7 @@ def test_a_decision_from_a_comparison_is_a_linked_draft_with_its_words(world):
     decision = world.decision(made["decision_id"])
     assert (decision["status"], decision["title"], decision["decision_statement"]) == ("draft", "Which database?", "Select B.")
     assert decision["context"] == "Which **supplier**?\n\nFrom options comparison MCA-001, version 1."
-    assert decision["options_considered"] == "- **A**: rank 1, total 5.00\n- **B**: rank 2, total 4.00\n- **C**: incomplete"
+    assert decision["options_considered"] == "- **A**: rank 1, total 5 / 5 (100%)\n- **B**: rank 2, total 4 / 5 (80%)\n- **C**: incomplete"
     assert decision["chosen_option"] == "- B" and decision["rationale"] == f"B is best.\n\nThe plan\n\nChoose B.\n\n{WHY}"
     graph = world.ok(world.client.get(
         f"/api/v1/projects/{world.project['id']}/artefacts/decision/{made['decision_id']}/link-graph", headers=world.headers,

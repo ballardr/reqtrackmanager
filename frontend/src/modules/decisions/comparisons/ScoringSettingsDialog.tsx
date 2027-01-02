@@ -5,9 +5,10 @@
  * independent evaluators.
  *
  * Design decisions: a change to independent evaluators keeps the scores entered so far, which count as the agreed ones, and withholds them until
- * the evaluators' are opened. The server refuses it until that is confirmed, and the confirmation repeats its words.
+ * the evaluators' are opened. The server refuses it until that is confirmed, and the confirmation repeats its words. It also asks what happens to
+ * the scores already given when their scale changes, so both answers are kept until the change is made.
  *
- * External dependencies: `Modal`, the shared form fields.
+ * External dependencies: `Modal`, the shared form fields, `ExistingScoresDialog`.
  */
 import { useState } from "react";
 
@@ -18,27 +19,28 @@ import { FormGrid } from "../../../components/FormGrid";
 import { LabeledSelect } from "../../../components/LabeledSelect";
 import { Modal } from "../../../components/Modal";
 import { labelOptions } from "../../../utils/labelOptions";
+import { isScale, MAX_SCALE, SCALE_HINT } from "./criterionSettings";
 import { COMPARISONS_HELP } from "./help";
+import { ExistingScoresDialog } from "./ExistingScoresDialog";
 import type { ScoringValues } from "./partTypes";
 import { SCORING_MODE_LABEL, WEIGHTING_METHOD_LABEL } from "./types";
 import type { Comparison, ScoringMode, WeightingMethod } from "./types";
+import type { PartsQuestion } from "./usePartsWrite";
 
-const MAX_SCALE = 10_000;
 const SELECT_WIDTH = "14rem";
-const isWhole = (text: string) => /^\d+$/.test(text);
 
 /**
  * @param comparison The comparison whose settings are edited.
  * @param error The message of the last refused save.
- * @param confirm The server's reason for asking first; null when it did not.
- * @param onSave Receives the settings, with `confirm_mode_change` once the person confirmed.
+ * @param question What the server asks first; null when it asks nothing.
+ * @param onSave Receives the settings, with the answers the person has given.
  * @param onDismiss Called when the person answers the question with no.
  * @param onClose Closes the dialog.
  */
-export function ScoringSettingsDialog({ comparison, error, confirm, onSave, onDismiss, onClose }: {
+export function ScoringSettingsDialog({ comparison, error, question, onSave, onDismiss, onClose }: {
   comparison: Comparison;
   error?: string | null;
-  confirm?: string | null;
+  question?: PartsQuestion | null;
   onSave: (values: ScoringValues) => void;
   onDismiss: () => void;
   onClose: () => void;
@@ -49,10 +51,17 @@ export function ScoringSettingsDialog({ comparison, error, confirm, onSave, onDi
   const [mode, setMode] = useState<ScoringMode>(comparison.scoring_mode);
   const [spread, setSpread] = useState(String(Number(comparison.spread_threshold)));
 
-  const scaleValid = isWhole(lowest) && isWhole(highest) && Number(highest) > Number(lowest) && Number(highest) <= MAX_SCALE;
+  const [answers, setAnswers] = useState<Pick<ScoringValues, "confirm_mode_change" | "existing_scores">>({});
+
+  const scaleValid = isScale(lowest, highest);
   const valid = scaleValid && /^\d+(\.\d{1,3})?$/.test(spread);
   const values: ScoringValues = {
     scale_min: Number(lowest), scale_max: Number(highest), weighting_method: method, scoring_mode: mode, spread_threshold: spread,
+  };
+
+  const answer = (given: typeof answers) => {
+    setAnswers(given);
+    onSave({ ...values, ...given });
   };
 
   return (
@@ -60,13 +69,13 @@ export function ScoringSettingsDialog({ comparison, error, confirm, onSave, onDi
       <div className="stack">
         <FormGrid minColumn="14rem">
           <TextField
-            required help={COMPARISONS_HELP.scale} label="Lowest score" value={lowest} onChange={setLowest}
+            required help={COMPARISONS_HELP.defaultScale} label="Lowest score" value={lowest} onChange={setLowest}
             inputProps={{ type: "number", min: 0, max: MAX_SCALE, step: 1 }}
           />
           <TextField
-            required help={COMPARISONS_HELP.scale} label="Highest score" value={highest} onChange={setHighest}
+            required help={COMPARISONS_HELP.defaultScale} label="Highest score" value={highest} onChange={setHighest}
             inputProps={{ type: "number", min: 1, max: MAX_SCALE, step: 1 }}
-            hint={scaleValid ? undefined : "The highest score is a whole number above the lowest, up to 10,000."}
+            hint={scaleValid ? undefined : SCALE_HINT}
           />
           <LabeledSelect
             fixedWidth={SELECT_WIDTH} placeholder={null} help={COMPARISONS_HELP.weightingMethod} label="Weighting" value={method}
@@ -83,11 +92,16 @@ export function ScoringSettingsDialog({ comparison, error, confirm, onSave, onDi
             />
           )}
         </FormGrid>
-        <FormActions error={error} onCancel={onClose} saveDisabled={!valid} onSave={() => onSave(values)} />
-        {confirm && (
+        <FormActions error={error} onCancel={onClose} saveDisabled={!valid} onSave={() => answer({})} />
+        {question?.field === "confirm_mode_change" && (
           <ConfirmDialog
-            title="Change how the comparison is scored?" message={confirm} confirmLabel="Change scoring" confirmTone="primary"
-            onCancel={onDismiss} onConfirm={() => onSave({ ...values, confirm_mode_change: true })}
+            title="Change how the comparison is scored?" message={question.text} confirmLabel="Change scoring" confirmTone="primary"
+            onCancel={onDismiss} onConfirm={() => answer({ ...answers, confirm_mode_change: true })}
+          />
+        )}
+        {question?.field === "existing_scores" && (
+          <ExistingScoresDialog
+            question={question} onCancel={onDismiss} onAnswer={({ existing_scores }) => answer({ ...answers, existing_scores })}
           />
         )}
       </div>

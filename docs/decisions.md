@@ -30037,3 +30037,48 @@ flowchart LR
 | Playwright on a temporary stack: the options comparison specs and the Decisions settings screens | 18 passed, `comparison-enforced.spec.ts` among them |
 | Seeded screens viewed at 1,440 pixels, and the notice at 390 | The count of enforced criteria broke in the middle of a phrase, and the locked Name field was not dimmed; both fixed |
 | Full suites | Not run; they belong to the local pipeline review that closes the work |
+
+## Options comparison: scales and numbers that count (2027-01-02)
+
+A criterion can have a scale of its own, a Number with a weight becomes a score, and the scores of a pass and a fail can be set. Every value reaches the total by its place on its own scale.
+
+```mermaid
+flowchart LR
+    S["Scale: a score"] --> P["Place on the<br/>criterion's scale"]
+    F["Pass or Fail:<br/>its two scores"] --> P
+    N["Number: ranges,<br/>proportion or order"] --> P
+    J["Pairs: share<br/>of the best"] --> D
+    P --> D["Points on the<br/>comparison's scale"]
+    D -- "weights" --> T["Total<br/>3.8 / 5 (76%)"]
+```
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| Changing a scale under scores already given asks each time: convert (same place on the new scale) or keep (refused while a score is outside it) | Only the person knows which scale the scores were given on | User |
+| A total reads score, highest possible score and percentage | A total alone does not say what it is out of | User |
+| Scores from pairs count by their share of the best option; an own scale changes only how they are shown | Their proportions are the result of the comparison | User |
+| A Number can count: by ranges, in proportion between two numbers, or by order (best, worst, all others). Without a weight it is information. This replaces the earlier decision that a Number never counts | A price or a mass should not be converted outside the product | User |
+| Order counts every option, ruled-out ones included; results hide ruled-out options by default, with a choice to show them | Seeing them helps a review, and they should not be mistaken for candidates | User |
+| The scores of a pass and a fail are adjustable | A fail of a criterion that is not mandatory need not be worth nothing | User |
+| A notice names a ruled-out option that alone holds the best or worst number. A recommended option stays in the result although it is ruled out | Hiding an option must not hide its effect | Agent |
+| An enforced criterion fixes its scale only for a Scale. An enforced minimum always keeps its place on the scale, whichever answer is given | The minimum is the type's rule and not a score | Agent |
+| The number settings are one flat structure, not one per method | AI clients fill a flat schema more reliably than alternatives | Agent |
+| An AI client cannot change how a value counts on a criterion a person judged | The change would replace the person's judgement without showing it | Agent |
+| Proportion is limited to the ends of the scale; conversion rounds to three decimals, half up | A number beyond a reference cannot be better than best | Agent |
+| A mandatory limit on a Number (a highest price) is not built | Not requested; a Pass or Fail criterion states it meanwhile | Agent |
+
+**Access review.** Identified: the question about existing scores, or a refusal that names cells, could disclose that a sealed evaluator has scored; an AI client could alter a person's result through the scoring settings. Verified by tests in `test_comparison_scales.py`: while scores are sealed neither says whether scores exist, and the AI client is refused. The answer and the changed minimum scores are in the audit event; score values are not. No permission or role changed.
+
+**Migration.** `0261` is not released and was edited, so a local database that has it must be reset.
+
+**Defects found and fixed.** In the seeded screens the percentage of a total and the scale of a criterion were cut off in the matrix; both lines now have two lines of text, and a story checks that neither is cut. A browser test left the page while its comment was still being sent, which cancelled the request (the trace shows it aborted after 59 ms); it waits for the answer, and 15 parallel repeats passed (**Decided by: Agent**).
+
+| Check | Result |
+| --- | --- |
+| Backend: every decisions test, write ceilings, scaling shapes, copy, record tables, long text, assessment; then the scales, conclusion, matrix and MCP reference tests after the last edits | 781 and 111 passed; `ruff` and `mypy` have no findings |
+| Seed scripts | 2 passed |
+| Storybook: options comparisons and the calculation cases | 150 passed |
+| Playwright on a temporary stack: the options comparison specs, `comparison-scales.spec.ts` among them | 20 passed, one of them after the correction above |
+| Repository checks (`scripts/check_*.py`), types and lint | No findings |
+| Seeded screens viewed at 1,440 and 390 pixels | The defect above, corrected and viewed again |
+| Full suites | Not run; they belong to the local pipeline review that closes the work |

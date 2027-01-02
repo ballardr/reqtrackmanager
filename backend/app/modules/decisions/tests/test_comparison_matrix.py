@@ -222,11 +222,11 @@ def test_a_value_the_criterion_cannot_hold_is_refused_and_nothing_is_written(wor
 
 def test_a_scale_that_would_strand_a_score_is_refused_with_the_cells_named(world):
     record, _, _ = _worked(world)
-    refused = world.scoring(record, scale_max=4)
+    refused = world.scoring(record, scale_max=4, existing_scores="keep")
     assert refused.status_code == 422
     assert "North under Cost (5)" in refused.text and "East under Quality (5)" in refused.text and "South under Speed (5)" in refused.text
     assert world.scoring(record, scale_min=5, scale_max=5).status_code == 422
-    world.ok(world.scoring(record, scale_max=10))
+    world.ok(world.scoring(record, scale_max=10, existing_scores="keep"))
     assert world.get(record)["scale_max"] == 10
 
 
@@ -413,7 +413,7 @@ def test_withheld_scores_give_no_result_and_accept_no_agreed_score(world):
     assert ranking["scores_withheld"] and ranking["options"] == [] and {value for row in grid["values"] for value in row} == {None}
     assert all(o["cells"] == [] and o["result"] is None for o in page["items"])
     assert world.score(record, {(options["North"], criteria["Cost"]): 1}).status_code == 409
-    refused = world.scoring(record, scale_max=4)
+    refused = world.scoring(record, scale_max=4, existing_scores="keep")
     assert refused.status_code == 422 and "North" not in refused.text
 
 

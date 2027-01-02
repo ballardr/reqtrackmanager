@@ -6,19 +6,19 @@
  *
  * Design decisions:
  * - The mark is a padlock whose tooltip names the type and what is fixed, so a name keeps its room in the matrix and the tables.
- * - Applying is always a person's action. Where it would delete values, the server asks first and its words are repeated.
+ * - Applying is always a person's action. Where it would delete values or change the scale of scores, the server asks first.
  *
- * External dependencies: `Notice`, `Tooltip`, `ConfirmDialog`, `partsApi`.
+ * External dependencies: `Notice`, `Tooltip`, `ExistingScoresDialog`, `partsApi`.
  */
 import { Lock } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
-import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { Notice } from "../../../components/Notice";
 import { Tooltip } from "../../../components/Tooltip";
 import { enforcedReason } from "./enforcedText";
+import { ExistingScoresDialog } from "./ExistingScoresDialog";
 import { applyEnforcedCriteria } from "./partsApi";
-import type { EnforcedApplied } from "./partTypes";
+import type { EnforcedApplied, ExistingAnswers } from "./partTypes";
 import type { Comparison, Criterion, EnforcedGap } from "./types";
 import { usePartsWrite } from "./usePartsWrite";
 import "./matrix.css";
@@ -67,24 +67,26 @@ export function EnforcedCriteriaNotice({ projectId, comparison, gaps, onApplied 
   onApplied?: () => void;
 }) {
   const write = usePartsWrite(() => onApplied?.());
+  const [answers, setAnswers] = useState<ExistingAnswers>({});
   if (gaps.length === 0) return null;
-  const apply = (discard: boolean) => void write.submit(
-    () => applyEnforcedCriteria(projectId, comparison.id, comparison.row_version, discard), appliedText,
-  );
+  const apply = (given: ExistingAnswers) => {
+    setAnswers(given);
+    void write.submit(() => applyEnforcedCriteria(projectId, comparison.id, comparison.row_version, given), appliedText);
+  };
   return (
     <>
       <Notice
         tone="warning" title="Enforced criteria are missing or differ" label="Enforced criteria"
-        action={onApplied && <button type="button" className="btn" disabled={write.busy} onClick={() => apply(false)}>Apply enforced criteria</button>}
+        action={onApplied && <button type="button" className="btn" disabled={write.busy} onClick={() => apply({})}>Apply enforced criteria</button>}
       >
         The type {comparison.comparison_type_name} enforces evaluation criteria. The comparison cannot be concluded until they are applied.
         <ul>{gaps.map((gap) => <li key={gap.label}>{gap.text}</li>)}</ul>
         {write.error && <p role="alert">{write.error}</p>}
       </Notice>
       {write.question && (
-        <ConfirmDialog
-          title="Delete the values of the changed criteria?" message={write.question} confirmLabel="Delete values and apply" onCancel={write.clear}
-          onConfirm={() => apply(true)}
+        <ExistingScoresDialog
+          key={write.question.field} question={write.question} deleteTitle="Delete the values of the changed criteria?"
+          deleteLabel="Delete values and apply" onCancel={write.clear} onAnswer={(answer) => apply({ ...answers, ...answer })}
         />
       )}
     </>

@@ -5293,6 +5293,9 @@ A module that scores items against criteria builds its own tables from core part
 - `ASSESSMENT_MAX_ITEMS`, `ASSESSMENT_MAX_CRITERIA` and `ASSESSMENT_MAX_EVALUATORS` are read at each change and each import; the message names the setting.
 - Files of a part share the record's file table: pass `only=` to `export_file_links` and `prime_file_links`, and `columns=` to `import_file_links`.
 - An item with a missing value is incomplete and has no rank; a failed mandatory criterion rules it out whatever its total.
+- **Each criterion has one scale**, its own (`scale_min`, `scale_max`) or the record's. A score enters the total by its place on that scale, and the total is on the record's scale. Read a minimum, a spread and a stored score on the criterion's scale.
+- **A number becomes a score through `NumberScoring`** (`schemas/assessment.py`): by ranges, in proportion between two numbers, or by order among all items. Order depends on every item, so a module that pages or filters its items calculates it over all of them, ruled-out ones included.
+- **A change of scale under stored scores is the person's choice** (`existing_scores`: `keep` or `convert`). The server answers 409 with the field that decides it and never assumes an answer.
 
 ### 4l53. Telling an approver something before they approve
 

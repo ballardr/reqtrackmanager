@@ -6,7 +6,10 @@ Calculations of a structured assessment (`models.assessment`): items assessed un
 Responsibilities:
 - `weight_shares`, `rank_order_weights`: criteria weights as shares of their total, and weights from an order.
 - `criterion_problem`: the one rule for which settings a criterion may have together.
-- `counted_score`, `requires_value`, `has_value`: what a cell adds to a total, and whether it has to be, and is, filled in.
+- `points`: what each value scores on the scale of its criterion, a number and a pass included.
+- `counted_scores`: the same on the default scale, which is what a total is made of.
+- `on_scale`, `difference_on`: a score, and a difference between scores, on another scale.
+- `requires_value`, `has_value`: whether a cell has to be, and is, filled in.
 - `rank_items`: each item's total, state and rank.
 - `summarise`, `score_summary`, `unanimous_result`: the evaluators' scores of one cell, for moderation.
 - `pairwise_scores`: scores on the scale from pairwise weights.
@@ -23,7 +26,13 @@ Design decisions:
 - A missing score never counts as zero: the item is incomplete and has no rank. A failed mandatory criterion, or a score below a
   mandatory minimum, rules an item out whatever its total.
 - A value is missing only where the result needs it: under a criterion that has a weight or is mandatory.
-- A text or a number states a fact and never enters a total.
+- A text never enters a total. A number does where its criterion has a weight, as the score that `schemas.assessment.NumberScoring`
+  gives it.
+- A score counts by its place between the ends of its criterion's scale, so equal places on two scales add the same and a longer
+  scale adds no importance. A score from pairs counts by its share of the highest one, because it is a proportion to the best
+  item; the scale then changes how it is written and never the result.
+- The best and the worst number are found among all the items, those ruled out included, so an item that is ruled out or let in
+  moves no other item's score.
 - A minimum is compared after rounding as a score is stored, so a derived score is judged by the figure a person reads.
 - Equal totals share a rank and the next rank is skipped (1, 1, 3). Totals are compared after rounding, so a difference
   that exists only in the last digits of a division is not one.
@@ -33,7 +42,7 @@ Dependencies: `models.assessment`, `services.scoring`.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -42,11 +51,22 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, func, or_, true
 
-from app.models.assessment import JUDGED_TYPES, AssessmentResult, CriterionType, ScoreMethod, ScoringMode, ValueBasis
+from app.models.assessment import (
+    JUDGED_TYPES,
+    AssessmentResult,
+    CriterionType,
+    NumberScoringMethod,
+    ScoreMethod,
+    ScoringMode,
+    ValueBasis,
+)
 from app.modules.registry import ScoringModelDefinition
+from app.schemas.assessment import NumberScoring
 from app.services.scoring import compute_score
 
 ItemState = Literal["ranked", "incomplete", "ruled_out", "passed"]
+#: The lowest and highest score.
+Scale = tuple[int, int]
 
 #: Totals are given, and compared, to this many decimal places.
 _TOTAL_PLACES = Decimal("0.000001")
@@ -68,6 +88,10 @@ class CriterionInput:
         weight: The stored weight, or `None` for a criterion that adds nothing to the total.
         is_mandatory: Whether an item has to meet it.
         minimum: The lowest score that meets a mandatory Scale criterion.
+        scale: Its own scale; `None` while it follows the default one.
+        in_pairs: Whether its scores are proportions to the best item.
+        pass_score / fail_score: What a pass and a fail count as; `None` for the ends of the scale.
+        number_scoring: How a number becomes a score; `None` for one that adds nothing to the total.
     """
 
     key: str
@@ -75,6 +99,11 @@ class CriterionInput:
     weight: Decimal | None = Decimal(1)
     is_mandatory: bool = False
     minimum: Decimal | None = None
+    scale: Scale | None = None
+    in_pairs: bool = False
+    pass_score: Decimal | None = None
+    fail_score: Decimal | None = None
+    number_scoring: NumberScoring | None = None
 
 
 @dataclass(frozen=True)
@@ -97,7 +126,7 @@ class ItemResult:
         state: `ranked`; `incomplete` (a value the result needs is missing, or no criterion is mandatory or has a
             weight); `ruled_out` (a mandatory criterion is not met); `passed` (every mandatory criterion is met and none has a
             weight, so there is nothing to rank by).
-        total: The weighted mean of the scores, on the scale; `None` while a score with a weight is missing.
+        total: The weighted mean of the scores, on the default scale; `None` while a score with a weight is missing.
         rank: The place among the ranked items; `None` in every other state.
         missing: The criteria that need a value and have none, in the criteria's order.
         failed: The mandatory criteria the item does not meet, in the criteria's order.
@@ -181,9 +210,78 @@ def rank_order_weights(ranks: Mapping[str, int]) -> dict[str, Decimal]:
     return weights
 
 
+def on_scale(score: Decimal, scale: Scale, other: Scale, *, in_pairs: bool = False) -> Decimal:
+    """A score at the same place on another scale, unrounded: 3 on 1 to 5 is 5.5 on 1 to 10.
+
+    Args:
+        score: The score.
+        scale: The scale it is given on.
+        other: The other scale.
+        in_pairs: The score is a proportion to the best item, so its share of the highest score is kept and not its place between
+            the two ends.
+    """
+    if scale == other:
+        return score
+    if in_pairs:
+        return score * other[1] / scale[1]
+    return other[0] + (score - scale[0]) * (other[1] - other[0]) / (scale[1] - scale[0])
+
+
+def difference_on(difference: Decimal, scale: Scale, other: Scale, *, in_pairs: bool = False) -> Decimal:
+    """A difference between two scores as the same part of another scale: 2 on 1 to 5 is 4.5 on 1 to 10. Arguments as `on_scale`."""
+    if scale == other:
+        return difference
+    return difference * other[1] / scale[1] if in_pairs else difference * (other[1] - other[0]) / (scale[1] - scale[0])
+
+
+def _scale_problem(
+    criterion_type: CriterionType, own: tuple[int | None, int | None], *, scores: Iterable[Decimal], is_weighted: bool, default: Scale,
+) -> str | None:
+    """Why a criterion may not have this scale of its own, or settings that name these scores, or `None`."""
+    low, high = own
+    if low is not None or high is not None:
+        if low is None or high is None:
+            return "A scale of its own needs both a lowest and a highest score."
+        if high <= low:
+            return "The highest score must be greater than the lowest."
+        if criterion_type is not CriterionType.SCALE and not is_weighted:
+            return "Only a criterion that gives a score has a scale of its own."
+    lowest, highest = default if low is None or high is None else (low, high)
+    if any(not lowest <= score <= highest for score in scores):
+        return f"Every score the criterion gives must be from {lowest} to {highest}."
+    return None
+
+
+def _number_problem(criterion_type: CriterionType, *, is_weighted: bool, scoring: NumberScoring | None) -> str | None:
+    """Why a criterion may not turn numbers into scores this way, or `None`."""
+    if criterion_type is not CriterionType.NUMBER:
+        return None if scoring is None else "Only a Number criterion turns a number into a score."
+    if is_weighted and scoring is None:
+        return "A Number criterion with a weight needs a method that turns the number into a score."
+    if scoring is not None and not is_weighted:
+        return "A Number criterion turns the number into a score only if it has a weight."
+    if scoring is not None and scoring.top is not None and scoring.top == scoring.bottom:
+        return "The best number must score more than the worst."
+    return None
+
+
+def _result_problem(
+    criterion_type: CriterionType, *, is_weighted: bool, pass_score: Decimal | None, fail_score: Decimal | None, scale: Scale,
+) -> str | None:
+    """Why a pass and a fail may not count as these scores, or `None`."""
+    if pass_score is None and fail_score is None:
+        return None
+    if criterion_type is not CriterionType.PASS_FAIL or not is_weighted:
+        return "Only a Pass or Fail criterion with a weight has scores for a pass and a fail."
+    if (scale[1] if pass_score is None else pass_score) <= (scale[0] if fail_score is None else fail_score):
+        return "A pass must score more than a fail."
+    return None
+
+
 def criterion_problem(
     criterion_type: CriterionType, *, score_method: ScoreMethod, is_mandatory: bool, minimum: Decimal | None, is_weighted: bool,
-    given_by_evaluators: bool, unit: str | None, scale_min: int, scale_max: int,
+    given_by_evaluators: bool, unit: str | None, own_scale: tuple[int | None, int | None], pass_score: Decimal | None,
+    fail_score: Decimal | None, number_scoring: NumberScoring | None, default_scale: Scale,
 ) -> str | None:
     """Why a criterion may not have these settings together, or `None`.
 
@@ -195,7 +293,10 @@ def criterion_problem(
         is_weighted: Whether it adds to the total.
         given_by_evaluators: Whether each evaluator gives its value.
         unit: Its unit.
-        scale_min / scale_max: The assessment's scale.
+        own_scale: The ends of its own scale; both `None` to follow the default one.
+        pass_score / fail_score: What a pass and a fail count as.
+        number_scoring: How a number becomes a score.
+        default_scale: The assessment's default scale.
 
     Returns:
         A sentence for the person.
@@ -203,17 +304,29 @@ def criterion_problem(
     judged = criterion_type in JUDGED_TYPES
     if score_method is ScoreMethod.PAIRWISE and criterion_type is not CriterionType.SCALE:
         return "Options can be compared in pairs only under a Scale criterion."
-    if is_weighted and not judged:
-        return "A Text or Number criterion is for information, so it cannot have a weight."
+    if is_weighted and criterion_type is CriterionType.TEXT:
+        return "A Text criterion is for information, so it cannot have a weight."
     if given_by_evaluators and judged:
         return "Who gives the value can be chosen only for a Text or Number criterion."
     if unit is not None and criterion_type is not CriterionType.NUMBER:
         return "Only a Number criterion has a unit."
+    named = [score for score in (pass_score, fail_score, *(number_scoring.scores() if number_scoring else ())) if score is not None]
+    problem = (
+        _number_problem(criterion_type, is_weighted=is_weighted, scoring=number_scoring)
+        or _scale_problem(criterion_type, own_scale, scores=named, is_weighted=is_weighted, default=default_scale)
+    )
+    if problem is not None:
+        return problem
+    low, high = own_scale
+    scale = default_scale if low is None or high is None else (low, high)
+    problem = _result_problem(criterion_type, is_weighted=is_weighted, pass_score=pass_score, fail_score=fail_score, scale=scale)
+    if problem is not None:
+        return problem
     if criterion_type is CriterionType.SCALE and is_mandatory:
         if minimum is None:
             return "A mandatory Scale criterion needs the minimum score that an option has to reach."
-        if not scale_min <= minimum <= scale_max:
-            return f"The minimum score must be from {scale_min} to {scale_max}."
+        if not scale[0] <= minimum <= scale[1]:
+            return f"The minimum score must be from {scale[0]} to {scale[1]}."
     elif minimum is not None:
         return "Only a mandatory Scale criterion has a minimum score."
     return None
@@ -224,16 +337,73 @@ def requires_value(criterion: CriterionInput) -> bool:
     return criterion.is_mandatory or criterion.weight is not None
 
 
-def counted_score(criterion: CriterionInput, cell: CellInput, *, scale_min: int, scale_max: int) -> Decimal | None:
-    """What a cell adds to a total before its weight: the score, or the highest one for a pass and the lowest for a fail.
+def _number_points(scoring: NumberScoring, number: Decimal, scale: Scale, extent: tuple[Decimal, Decimal]) -> Decimal:
+    """What a number scores.
+
+    Args:
+        scoring: The method, with its parameters.
+        number: The number.
+        scale: The criterion's scale.
+        extent: The lowest and highest number of all the items, `number` included.
+    """
+    if scoring.method is NumberScoringMethod.RANGES:
+        return next(r.score for r in scoring.ranges or () if r.up_to is None or number <= r.up_to)
+    if scoring.method is NumberScoringMethod.PROPORTION:
+        assert scoring.lowest_at is not None and scoring.highest_at is not None
+        share = (number - scoring.lowest_at) / (scoring.highest_at - scoring.lowest_at)
+        return scale[0] + min(max(share, Decimal(0)), Decimal(1)) * (scale[1] - scale[0])
+    assert scoring.top is not None and scoring.middle is not None and scoring.bottom is not None
+    worst, best = extent if scoring.best == "highest" else (extent[1], extent[0])
+    return scoring.top if number == best else scoring.bottom if number == worst else scoring.middle
+
+
+def points(
+    items: Sequence[str], criteria: Sequence[CriterionInput], cells: Mapping[tuple[str, str], CellInput], *, default_scale: Scale,
+) -> dict[tuple[str, str], Decimal]:
+    """What each value scores on the scale of its criterion, for the criteria that add to the total.
+
+    Args:
+        items: Every item, because the best and the worst number are found among all of them.
+        criteria: The criteria.
+        cells: The value of each `(item, criterion)`.
+        default_scale: The scale of a criterion without its own.
 
     Returns:
-        `None` for no value.
+        The score of each cell that has one.
     """
-    if criterion.type is CriterionType.PASS_FAIL:
-        counted = {AssessmentResult.PASS: Decimal(scale_max), AssessmentResult.FAIL: Decimal(scale_min)}
-        return None if cell.result is None else counted.get(cell.result)
-    return cell.score
+    found: dict[tuple[str, str], Decimal] = {}
+    for criterion in criteria:
+        if criterion.weight is None:
+            continue
+        low, high = scale = criterion.scale or default_scale
+        held = [(item, cell) for item in items if (cell := cells.get((item, criterion.key))) is not None]
+        if criterion.type is CriterionType.PASS_FAIL:
+            results = {
+                AssessmentResult.PASS: Decimal(high) if criterion.pass_score is None else criterion.pass_score,
+                AssessmentResult.FAIL: Decimal(low) if criterion.fail_score is None else criterion.fail_score,
+            }
+            found |= {(item, criterion.key): results[cell.result] for item, cell in held if cell.result in results}
+        elif criterion.type is CriterionType.NUMBER:
+            numbers = {item: cell.number for item, cell in held if cell.number is not None}
+            if numbers and criterion.number_scoring is not None:
+                extent = min(numbers.values()), max(numbers.values())
+                found |= {
+                    (item, criterion.key): _number_points(criterion.number_scoring, number, scale, extent) for item, number in numbers.items()
+                }
+        else:
+            found |= {(item, criterion.key): cell.score for item, cell in held if cell.score is not None}
+    return found
+
+
+def counted_scores(
+    items: Sequence[str], criteria: Sequence[CriterionInput], cells: Mapping[tuple[str, str], CellInput], *, default_scale: Scale,
+) -> dict[tuple[str, str], Decimal]:
+    """What each cell adds to a total before its weight: its `points` on the default scale. Arguments as `points`."""
+    own = {c.key: (c.scale or default_scale, c.in_pairs) for c in criteria}
+    return {
+        cell: on_scale(score, own[cell[1]][0], default_scale, in_pairs=own[cell[1]][1])
+        for cell, score in points(items, criteria, cells, default_scale=default_scale).items()
+    }
 
 
 def _is_given(criterion: CriterionInput, cell: CellInput) -> bool:
@@ -269,7 +439,7 @@ def rank_items(
         items: The items.
         criteria: The criteria, in display order.
         cells: The value of each `(item, criterion)`; an absent key is a missing value.
-        scale_min / scale_max: The ends of the scale.
+        scale_min / scale_max: The ends of the default scale.
 
     Returns:
         One result per item, in the order of `items`.
@@ -287,6 +457,7 @@ def rank_items(
     )
     top = {key: Decimal(scale_max) for key in weighted}
     lowest = {key: Decimal(0) for key in weighted}
+    counted = counted_scores(items, counting, cells, default_scale=(scale_min, scale_max))
 
     results: list[ItemResult] = []
     for item in items:
@@ -295,7 +466,7 @@ def rank_items(
         missing = tuple(c.key for c in needed if not _is_given(c, values[c.key]))
         total: Decimal | None = None
         if weighted:
-            scores = {c.key: counted_score(c, values[c.key], scale_min=scale_min, scale_max=scale_max) for c in counting}
+            scores = {c.key: counted.get((item, c.key)) for c in counting}
             scored = compute_score(model, scores, top, [], min_weights=lowest)
             if scored is not None:
                 total = (scored.raw * scale_max / 100).quantize(_TOTAL_PLACES)

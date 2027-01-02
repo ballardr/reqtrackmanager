@@ -30,7 +30,7 @@ export function ScoringSettingsButton({ projectId, comparison, onChanged }: {
       <ToggleButton label="Scoring settings" help="The scale, where the weights come from and who scores." onClick={() => setOpen(true)}><Settings /></ToggleButton>
       {open && (
         <ScoringSettingsDialog
-          comparison={comparison} error={write.error} confirm={write.question} onClose={close} onDismiss={write.clear}
+          comparison={comparison} error={write.error} question={write.question} onClose={close} onDismiss={write.clear}
           onSave={async (values) => {
             if (await write.submit(() => updateScoring(projectId, comparison.id, comparison.row_version, values), "Scoring settings updated.")) close();
           }}

@@ -68,7 +68,8 @@ COMPARISON_TOOLS: tuple[McpToolDefinition, ...] = (
             "Lists the types an options comparison can take in a project (e.g. Solution selection, Tender evaluation). Each "
             "entry has `is_enabled`; offer only enabled types. `template` is what a new comparison of the type starts with (scale, "
             "weighting, scoring mode and evaluation criteria), or null. A criterion with `is_enforced` true is a rule of the type: "
-            "every comparison of it has that criterion, and its name, type, mandatory setting and minimum score are fixed."
+            "every comparison of it has that criterion, and its name, type and mandatory setting are fixed, as are the minimum score "
+            "and scale of a Scale."
         ),
         method="GET", path_template=f"{_PREFIX}/comparison-types", params=[_PROJECT],
     ),
@@ -123,11 +124,16 @@ COMPARISON_TOOLS: tuple[McpToolDefinition, ...] = (
     _move(
         "apply_enforced_criteria", "apply-enforced-criteria",
         "Gives an options comparison each evaluation criterion its type enforces that is missing, and sets one that differs to what is "
-        "enforced. Use it when concluding is refused for that reason, and tell the user what it added and changed. Refused (409) when "
-        "it would delete values.",
+        "enforced. Use it when concluding is refused for that reason, and tell the user what it added and changed. Refused (409) while "
+        "it would delete values or changes the scale of scores already given; the answer names the field that decides it.",
         _body(
             "discard_scores", "boolean",
             "Whether the values of a criterion that changes type are deleted. Give true only after the user agrees to lose them.",
+        ),
+        _body(
+            "existing_scores", "string",
+            "What becomes of scores given on another scale: `convert` keeps each one's place on the scale, `keep` its figure. Leave it "
+            "out until the call is refused for it, then ask the user.", nullable=True,
         ),
     ),
     _move("start_comparison", "start", "Moves a Draft options comparison to In progress."),

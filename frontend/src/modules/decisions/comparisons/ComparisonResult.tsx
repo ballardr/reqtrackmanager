@@ -56,6 +56,7 @@ export function ComparisonResult({ ranking, criteria, scale, notices, action }: 
         {!ranking.scores_withheld && (
           <ResultTable
             label="Options by rank" scale={scale}
+            extremes={Object.entries(ranking.ruled_out_extremes).map(([id, held]) => ({ criterion: criterionName(id), options: held.map(optionName) }))}
             rows={ranking.options.map((o) => ({
               id: o.option_id, label: o.label, isRecommended: o.is_recommended, state: o.state, rank: o.rank, total: o.total,
               missing: o.missing_criterion_ids.map(criterionName), failed: o.failed_criterion_ids.map(criterionName),

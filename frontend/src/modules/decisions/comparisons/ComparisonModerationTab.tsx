@@ -154,7 +154,7 @@ export function ComparisonModerationTab({ projectId, comparison, criteria, evalu
       {opened && !pairs && (
         <ModerationCellDialog
           projectId={projectId} cell={opened} nameOf={nameOf} showsIndividual={page?.shows_individual ?? false} editable={editable} error={write.error}
-          scale={{ min: comparison.scale_min, max: comparison.scale_max }} onClose={close}
+          onClose={close}
           onCompare={inPairs(opened.criterion_id) && (() => setPairs(inPairs(opened.criterion_id)!))}
           onSave={async (entry) => { if (await write.submit(() => saveScores(projectId, comparison.id, [entry]), "Value agreed.")) close(); }}
         />

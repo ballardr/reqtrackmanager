@@ -8,7 +8,7 @@
  *
  * External dependencies: none.
  */
-import { settingsOf } from "./criterionSettings";
+import { settingsOf, usedSettings } from "./criterionSettings";
 import { amount, SCORING_MODE_LABEL, WEIGHTING_METHOD_LABEL } from "./types";
 import type { Comparison, Criteria, TemplateCriterion, TypeTemplate } from "./types";
 
@@ -52,7 +52,7 @@ export function templateOf(comparison: Comparison, criteria: Criteria): TypeTemp
     scale_min: comparison.scale_min, scale_max: comparison.scale_max, weighting_method: method,
     scoring_mode: comparison.scoring_mode, spread_threshold: comparison.spread_threshold,
     criteria: criteria.items.map((c): TemplateCriterion => ({
-      label: c.label, description: c.description, ...settingsOf(c),
+      label: c.label, description: c.description, ...usedSettings(settingsOf(c)),
       weight: c.is_weighted && method === "direct" && c.basis !== null ? amount(c.weight, 6) : null,
       importance_rank: c.is_weighted && method === "ranked" ? c.importance_rank : null,
       lowest_meaning: c.lowest_meaning, highest_meaning: c.highest_meaning, is_enforced: c.enforced_by_type !== null, enforced_by_organization: false,

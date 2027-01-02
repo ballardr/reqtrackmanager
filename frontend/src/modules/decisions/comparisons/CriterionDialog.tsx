@@ -22,8 +22,8 @@ import { MarkdownView } from "../../../components/MarkdownView";
 import { Modal } from "../../../components/Modal";
 import { RecordField, RecordFieldGroup } from "../../../components/RecordDetailParts";
 import { CriterionSettingsFields } from "./CriterionSettingsFields";
-import { mandatoryText, minimumProblem, settingsOf, usedSettings, usualSettings } from "./criterionSettings";
-import type { CriterionSettings } from "./criterionSettings";
+import { givesScore, mandatoryText, numberScoringText, scaleOf, settingsOf, settingsProblem, usedSettings, usualSettings } from "./criterionSettings";
+import type { CriterionForm } from "./criterionSettings";
 import { enforcedReason, withLock, type FieldLock } from "./enforcedText";
 import { COMPARISONS_HELP } from "./help";
 import { PartReferenceList, ReferencesField } from "./PartReferences";
@@ -37,7 +37,7 @@ import { useStoredField } from "./useStoredField";
 /**
  * @param projectId / comparisonId The comparison.
  * @param criterion The criterion shown or edited; null for a new one.
- * @param scale The lowest and highest score.
+ * @param scale The comparison's lowest and highest score.
  * @param isIndependent Whether evaluators score separately.
  * @param editable Whether the person may change it.
  * @param error The message of the last refused save.
@@ -58,7 +58,7 @@ export function CriterionDialog({ projectId, comparisonId, criterion, scale, isI
   const names = useShownNames();
   const [label, setLabel] = useStoredField(criterion?.label ?? "");
   // `own` is null while the person has not chosen a type for a criterion made from records.
-  const [own, setSettings] = useStoredField<CriterionSettings | null>(criterion && settingsOf(criterion));
+  const [own, setSettings] = useStoredField<CriterionForm | null>(criterion && settingsOf(criterion));
   const [description, setDescription] = useStoredField(criterion?.description ?? "");
   const [lowest, setLowest] = useStoredField(criterion?.lowest_meaning ?? "");
   const [highest, setHighest] = useStoredField(criterion?.highest_meaning ?? "");
@@ -66,9 +66,11 @@ export function CriterionDialog({ projectId, comparisonId, criterion, scale, isI
   const [sources, setSources] = useStoredField(chosenFrom(criterion?.sources ?? []));
   const typeName = criterion?.enforced_by_type;
   const lock: FieldLock | undefined = typeName ? { hint: `Enforced by ${typeName}`, reason: enforcedReason(typeName) } : undefined;
-  const settings = own ?? (sources.length > 0 ? null : usualSettings("scale"));
+  const settings = own ?? (sources.length > 0 ? null : settingsOf(usualSettings("scale")));
 
   if (!editable && criterion) {
+    const own = scaleOf(criterion, scale);
+    const counts = criterion.criterion_type === "pass_fail" && criterion.is_weighted;
     return (
       <Modal title={criterion.label} onClose={onClose} size="lg">
         <div className="stack">
@@ -79,6 +81,10 @@ export function CriterionDialog({ projectId, comparisonId, criterion, scale, isI
             {criterion.enforced_by_type && <RecordField label="Enforced by" value={criterion.enforced_by_type} />}
             {criterion.unit && <RecordField label="Unit" value={criterion.unit} />}
             {criterion.criterion_type === "scale" && <RecordField label="How options are scored" value={SCORE_METHOD_LABEL[criterion.score_method]} />}
+            {givesScore(criterion) && <RecordField label="Scale" value={`${own.min} to ${own.max}`} />}
+            {criterion.number_scoring && <RecordField label="How the number is scored" value={numberScoringText(criterion.number_scoring, criterion.unit)} />}
+            {counts && <RecordField label="Score of a pass" value={amount(criterion.pass_score ?? own.max, 3)} />}
+            {counts && <RecordField label="Score of a fail" value={amount(criterion.fail_score ?? own.min, 3)} />}
             {criterion.share !== null && <RecordField label="Share of the weight" value={`${amount(criterion.share, 1)}%`} />}
             {criterion.lowest_meaning && <RecordField label="Meaning of the lowest score" value={criterion.lowest_meaning} />}
             {criterion.highest_meaning && <RecordField label="Meaning of the highest score" value={criterion.highest_meaning} />}
@@ -137,7 +143,7 @@ export function CriterionDialog({ projectId, comparisonId, criterion, scale, isI
         </FormGrid>
         <FormActions
           error={error} onCancel={onClose}
-          saveDisabled={(label.trim() === "" && (criterion !== null || sources.length === 0)) || (settings !== null && minimumProblem(settings, scale) !== null)}
+          saveDisabled={(label.trim() === "" && (criterion !== null || sources.length === 0)) || (settings !== null && settingsProblem(settings, scale) !== null)}
           onSave={() => onSave({
             label: names.store(label.trim()) || null, description: description || null, ...(settings && usedSettings(settings)),
             lowest_meaning: lowest || null, highest_meaning: highest || null, importance_rationale: importance || null,

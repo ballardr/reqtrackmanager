@@ -163,8 +163,9 @@ def _check_value(comparison: OptionsComparison, criterion: ComparisonCriterion, 
         raise unprocessable(f'The options are compared in pairs under "{name}", so its scores are calculated from the judgements.')
     if any(getattr(entry, column) is not None for column in _COLUMNS if column != VALUE_COLUMN[criterion.criterion_type]):
         raise unprocessable(f'"{name}" takes {_TAKES[criterion.criterion_type]} and no other value.')
-    if entry.score is not None and not comparison.scale_min <= entry.score <= comparison.scale_max:
-        raise unprocessable(f'The score under "{name}" must be from {comparison.scale_min} to {comparison.scale_max}.')
+    low, high = matrix.scale_of(comparison, criterion)
+    if entry.score is not None and not low <= entry.score <= high:
+        raise unprocessable(f'The score under "{name}" must be from {low} to {high}.')
 
 
 def require_assigned(db: Session, evaluator: ComparisonEvaluator, criteria: Collection[ComparisonCriterion], ids: Collection[uuid.UUID]) -> None:
@@ -322,9 +323,9 @@ def _require_rationales(
     valued = [row for row in rows if _value_of(row) != _NO_VALUE and row.rationale is None]
     if not valued:
         return
-    in_pairs = [c for c in {row.criterion_id for row in valued} if matrix.scored_in_pairs(criteria[c])]
+    about = [criteria[c] for c in {row.criterion_id for row in valued}]
     found = matrix.summaries(
-        work.db, work.comparison, _option_keys(work) if in_pairs else (), in_pairs,
+        work.db, work.comparison, _option_keys(work) if any(matrix.scored_in_pairs(c) for c in about) else (), about,
         cells=({row.option_id for row in valued}, {row.criterion_id for row in valued}),
     )
     for row in valued:
@@ -574,8 +575,8 @@ def _require_judgement_rationales(work: Work, criterion: ComparisonCriterion, la
     ))
     answers = [matrix.Judgement(str(row.preferred_id), str(row.other_id), row.strength) for row in rows]
     reasoned = {str(option_id) for row in rows if row.rationale is not None for option_id in (row.preferred_id, row.other_id)}
-    found = matrix.summaries(work.db, work.comparison, keys, [criterion.id], cells=((), ()))
-    for key, score in matrix.judged_scores(keys, answers, work.comparison.scale_max)[0].items():
+    found = matrix.summaries(work.db, work.comparison, keys, [criterion], cells=((), ()))
+    for key, score in matrix.judged_scores(keys, answers, matrix.scale_of(work.comparison, criterion)[1])[0].items():
         why = None if key in reasoned else _unreasoned(found.get((key, str(criterion.id))), matrix.CellInput(score))
         if why is not None:
             raise unprocessable(

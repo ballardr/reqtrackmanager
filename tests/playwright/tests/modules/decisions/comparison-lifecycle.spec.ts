@@ -98,7 +98,10 @@ test.describe("Decisions: options comparisons", () => {
 
     await test.step("a comment is added and stays", async () => {
       await page.getByRole("textbox", { name: "Add a comment" }).fill("Has the supplier confirmed the price?");
+      // Leaving the page cancels a request that is still on its way.
+      const stored = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/comments"));
       await page.getByRole("button", { name: "Add comment" }).click();
+      expect((await stored).ok()).toBeTruthy();
       await page.goto(`${address}?view=details`);
       await expect(page.getByText("Has the supplier confirmed the price?")).toBeVisible();
     });

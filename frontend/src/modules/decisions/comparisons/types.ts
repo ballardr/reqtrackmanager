@@ -12,7 +12,7 @@
 import type { ProjectScopedRow } from "../../../api/projectScope";
 import type { BadgeTone, Principal, PrincipalRef } from "../../../api/types";
 import type { EffectiveTypeRow, OrgTypeRow } from "../../../components/TypeVocabularyPanels";
-import type { AssessmentCriterionType } from "../../../utils/assessment";
+import type { AssessmentCriterionType, NumberScoringMethod } from "../../../utils/assessment";
 import type { CriterionSettings } from "./criterionSettings";
 import type { Evaluator } from "./partTypes";
 
@@ -72,6 +72,10 @@ export const CRITERION_TYPE_LABEL: Record<CriterionType, string> = { scale: "Sca
 
 /** What a value under each type is called. */
 export const VALUE_NAME: Record<CriterionType, string> = { scale: "Score", pass_fail: "Result", text: "Text", number: "Number" };
+
+export const NUMBER_SCORING_LABEL: Record<NumberScoringMethod, string> = {
+  ranges: "By ranges", proportion: "In proportion between two numbers", order: "By order among the options",
+};
 
 export const SCORE_METHOD_LABEL: Record<ScoreMethod, string> = { scale: "Score on the scale", pairwise: "Pairwise comparison" };
 
@@ -272,6 +276,8 @@ export interface Ranking {
   weight_problem: string | null;
   /** By criterion scored in pairs: the options its answers do not reach. */
   unconnected_options: Record<string, string[]>;
+  /** By Number criterion scored by order: the ruled-out options that alone hold the best or worst number. */
+  ruled_out_extremes: Record<string, string[]>;
   options: RankedOption[];
   /** Null where there is no lead to examine. */
   first_ranked: CriterionSensitivity[] | null;

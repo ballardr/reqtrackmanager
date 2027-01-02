@@ -25,9 +25,10 @@ import { useLoadOnChange } from "../../../hooks/useLoadOnChange";
 import { AssessmentMatrix } from "./AssessmentMatrix";
 import { CellDialog } from "./CellDialog";
 import { cellView, criterionLine, emptyCell, optionQuestion } from "./cellView";
+import { scaleOf } from "./criterionSettings";
 import { COMPARISONS_HELP } from "./help";
 import { JudgementsDialog } from "./JudgementsDialog";
-import { cellKey, cellText, isBadEdit, scoreEntries } from "./matrixModel";
+import { cellKey, cellText, isBadEdit, scoreEntries, type RuleOf } from "./matrixModel";
 import type { Evaluator, EvaluatorScoresPage } from "./partTypes";
 import {
   getEvaluatorScores, getOptionJudgements, saveEvaluatorScores, saveOptionJudgements, submitEvaluatorScores, withdrawSubmission,
@@ -100,13 +101,16 @@ export function EvaluatorScores({ projectId, comparison, criteria, evaluator, on
   const criterionOf = new Map(shownCriteria.map((c) => [c.id, c]));
   const stored = useMemo(() => (page ? storedValues(page) : null), [page]);
   const editable = page?.is_editable ?? false;
-  const typeOf = (id: string) => criterionOf.get(id)?.criterion_type;
-  const isBad = (key: string, value: string) => isBadEdit(key, value, typeOf, scale);
+  const ruleOf: RuleOf = (id) => {
+    const criterion = criterionOf.get(id);
+    return criterion && { type: criterion.criterion_type, scale: scaleOf(criterion, scale) };
+  };
+  const isBad = (key: string, value: string) => isBadEdit(key, value, ruleOf);
   const edits = useScoreEdits({
     draftKey: editable ? `evaluator-scores-${evaluator.id}` : null, stored,
     blocked: (held) => Object.entries(held).some(([key, edit]) => isBad(key, edit.value)),
     read: async () => storedValues(await readAll(projectId, comparisonId, evaluator.id)),
-    write: (held) => saveEvaluatorScores(projectId, comparisonId, evaluator.id, scoreEntries(held, typeOf)),
+    write: (held) => saveEvaluatorScores(projectId, comparisonId, evaluator.id, scoreEntries(held, ruleOf)),
     onSaved: changed,
   });
 
@@ -169,7 +173,7 @@ export function EvaluatorScores({ projectId, comparison, criteria, evaluator, on
         <p className="text-muted">{page.items.length === 0 ? "This comparison has no options to score yet." : "No evaluation criterion is assigned to this evaluator."}</p>
       ) : (
         <AssessmentMatrix
-          label={title} turned={turned} scale={scale} options={page.items.map((option) => ({ id: option.option_id, name: option.label, line: "" }))}
+          label={title} turned={turned} options={page.items.map((option) => ({ id: option.option_id, name: option.label, line: "" }))}
           criteria={shownCriteria.map((c) => ({
             id: c.id, name: c.label, line: criterionLine(c),
             actions: c.score_method === "pairwise"
@@ -177,7 +181,8 @@ export function EvaluatorScores({ projectId, comparison, criteria, evaluator, on
           }))}
           cell={(optionId, criterionId) => {
             const key = cellKey(optionId, criterionId);
-            return cellView(criterionOf.get(criterionId)!, stored?.get(key) ?? "", cellOf(optionId, criterionId), edits.edits[key], editable, scale);
+            const criterion = criterionOf.get(criterionId)!;
+            return cellView(criterion, stored?.get(key) ?? "", cellOf(optionId, criterionId), edits.edits[key], editable, scaleOf(criterion, scale));
           }}
           onChange={editable ? (optionId, criterionId, value) => edits.change(cellKey(optionId, criterionId), value) : undefined}
           onOpenCell={(optionId, criterionId) => {
@@ -191,7 +196,7 @@ export function EvaluatorScores({ projectId, comparison, criteria, evaluator, on
         <CellDialog
           projectId={projectId} comparisonId={comparisonId} option={{ id: cellOpen.optionId, label: options.get(cellOpen.optionId)?.label ?? "" }}
           criterion={opened} cell={cellOf(cellOpen.optionId, cellOpen.criterionId) ?? emptyCell(cellOpen.criterionId)}
-          unsaved={edits.edits[cellKey(cellOpen.optionId, cellOpen.criterionId)]?.value} scale={scale} editable={editable} error={write.error} onClose={close}
+          unsaved={edits.edits[cellKey(cellOpen.optionId, cellOpen.criterionId)]?.value} scale={scaleOf(opened, scale)} editable={editable} error={write.error} onClose={close}
           onSave={async (entry) => {
             if (!await write.submit(() => saveEvaluatorScores(projectId, comparisonId, evaluator.id, [entry]), "Score saved.")) return;
             edits.forget(cellKey(entry.option_id, entry.criterion_id));

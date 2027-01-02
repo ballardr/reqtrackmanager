@@ -68,6 +68,7 @@ from app.modules.decisions.comparisons.models import (
     ComparisonWeightJudgement,
     OptionsComparison,
 )
+from app.modules.decisions.comparisons.part_schemas import MAX_SCALE
 from app.modules.decisions.comparisons.parts import check_criterion_count, check_option_count
 from app.modules.decisions.comparisons.references import LINK_NAMES, Role, own_code, part_label_limit, record_label
 from app.modules.decisions.comparisons.submissions import check_evaluator_count
@@ -78,6 +79,8 @@ from app.modules.registry import (
     get_all_registered_artefact_types,
     read_artefact_summaries_for_bundle,
 )
+from app.schemas.assessment import NumberScoring
+from app.services.assessment import criterion_problem
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_file_links, prime_file_links
 from app.services.bundle_record_links import ReferenceLookup, reference_to, when_restored
 from app.services.external_references import check_web_url
@@ -251,6 +254,8 @@ def export_parts(
             "label": criterion.label, "description": criterion.description, "criterion_type": criterion.criterion_type.value,
             "is_mandatory": criterion.is_mandatory, "minimum_score": _text(criterion.minimum_score), "is_weighted": criterion.is_weighted,
             "given_by_evaluators": criterion.given_by_evaluators, "unit": criterion.unit,
+            "scale_min": criterion.scale_min, "scale_max": criterion.scale_max, "pass_score": _text(criterion.pass_score),
+            "fail_score": _text(criterion.fail_score), "number_scoring": criterion.number_scoring,
             "score_method": criterion.score_method.value, "weight": _text(criterion.weight),
             "importance_rank": criterion.importance_rank, "lowest_meaning": criterion.lowest_meaning,
             "highest_meaning": criterion.highest_meaning, "sources": references.of(criterion.id),
@@ -470,15 +475,17 @@ class PartImport:
         criterion_type = _choice(CriterionType, entry.get("criterion_type"), CriterionType.SCALE)
         method = _choice(ScoreMethod, entry.get("score_method"), ScoreMethod.SCALE)
         is_scale, judged = criterion_type is CriterionType.SCALE, criterion_type.value not in _INFORMATION
+        counting = self._counting(comparison, entry, criterion_type, context)
+        low, high = (comparison.scale_min, comparison.scale_max) if counting["scale_min"] is None else (counting["scale_min"], counting["scale_max"])
         mandatory, minimum = entry.get("is_mandatory") is True, _number(entry.get("minimum_score")) if is_scale else None
-        if is_scale and mandatory and (minimum is None or not comparison.scale_min <= minimum <= comparison.scale_max):
+        if is_scale and mandatory and (minimum is None or not low <= minimum <= high):
             self.warnings.add(f"{context}: a criterion is no longer mandatory, because its minimum score is missing or outside the scale.")
             mandatory = False
         weight, rank = _number(entry.get("weight")), entry.get("importance_rank")
         return ComparisonCriterion(
             id=uuid.uuid4(), comparison_id=comparison.id, label=_short(entry.get("label"), 300) or f"Criterion {place + 1}",
             description=entry.get("description") or None, criterion_type=criterion_type, is_mandatory=mandatory,
-            minimum_score=minimum if mandatory else None, is_weighted=judged and entry.get("is_weighted") is True,
+            minimum_score=minimum if mandatory else None, **counting,
             given_by_evaluators=not judged and entry.get("given_by_evaluators") is True,
             unit=_short(entry.get("unit"), 40) if criterion_type is CriterionType.NUMBER else None,
             score_method=method if is_scale else ScoreMethod.SCALE,
@@ -488,6 +495,35 @@ class PartImport:
             importance_rationale=entry.get("importance_rationale") or None,
             **self._basis(entry, context),
         )
+
+    def _counting(
+        self, comparison: OptionsComparison, entry: Mapping[str, Any], criterion_type: CriterionType, context: str,
+    ) -> dict[str, Any]:
+        """Whether a criterion has a weight, its own scale and how its values become scores. Settings it cannot have are left out with a
+        warning, and a number that nothing turns into a score loses its weight."""
+        default = comparison.scale_min, comparison.scale_max
+        weighted = criterion_type is not CriterionType.TEXT and entry.get("is_weighted") is True
+        plain: dict[str, Any] = {"scale_min": None, "scale_max": None, "pass_score": None, "fail_score": None, "number_scoring": None}
+        low, high = entry.get("scale_min"), entry.get("scale_max")
+        whole = all(end is None or (isinstance(end, int) and 0 <= end <= MAX_SCALE) for end in (low, high))
+        given = {
+            **plain, "scale_min": low, "scale_max": high, "pass_score": _number(entry.get("pass_score")),
+            "fail_score": _number(entry.get("fail_score")),
+        }
+        try:
+            scoring = None if entry.get("number_scoring") is None else NumberScoring.model_validate(entry["number_scoring"])
+            problem = None if whole else "its scale has no usable ends"
+        except ValueError:
+            scoring, problem = None, "its way to score a number is not usable"
+        problem = problem or criterion_problem(
+            criterion_type, score_method=ScoreMethod.SCALE, is_mandatory=False, minimum=None, is_weighted=weighted,
+            given_by_evaluators=False, unit=None, own_scale=(low, high), pass_score=given["pass_score"], fail_score=given["fail_score"],
+            number_scoring=scoring, default_scale=default,
+        )
+        if problem is None:
+            return {**given, "is_weighted": weighted, "number_scoring": None if scoring is None else scoring.stored()}
+        self.warnings.add(f"{context}: the scale of a criterion, or how it scores, was left out, because the comparison cannot hold it.")
+        return {**plain, "is_weighted": weighted and criterion_type is not CriterionType.NUMBER}
 
     def _scores(
         self, comparison: OptionsComparison, entry: Mapping[str, Any], criteria: Sequence[ComparisonCriterion],
@@ -515,7 +551,7 @@ class PartImport:
             number = _number(found.get("number_value")) if held is CriterionType.NUMBER else None
             derived = evaluator_id is not None and matrix.scored_in_pairs(criterion)
             if (
-                derived or (score is not None and not comparison.scale_min <= score <= comparison.scale_max)
+                derived or (score is not None and not matrix.scale_of(comparison, criterion)[0] <= score <= matrix.scale_of(comparison, criterion)[1])
                 or (number is not None and abs(number) >= _LARGEST_NUMBER)
             ):
                 lost += 1

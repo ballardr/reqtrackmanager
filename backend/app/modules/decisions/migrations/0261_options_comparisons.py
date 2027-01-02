@@ -154,6 +154,11 @@ _STATEMENTS = (
         is_mandatory BOOLEAN NOT NULL,
         minimum_score NUMERIC(8, 3),
         is_weighted BOOLEAN NOT NULL,
+        scale_min INTEGER,
+        scale_max INTEGER,
+        pass_score NUMERIC(8, 3),
+        fail_score NUMERIC(8, 3),
+        number_scoring JSONB,
         given_by_evaluators BOOLEAN NOT NULL,
         unit VARCHAR(40),
         score_method VARCHAR(20) NOT NULL,
@@ -170,8 +175,12 @@ _STATEMENTS = (
         importance_rationale TEXT,
         PRIMARY KEY (id),
         CONSTRAINT ck_comparison_criteria_settings CHECK (
-            weight >= 0 AND (NOT is_weighted OR criterion_type IN ('scale', 'pass_fail'))
+            weight >= 0 AND (NOT is_weighted OR criterion_type <> 'text')
             AND (minimum_score IS NOT NULL) = (is_mandatory AND criterion_type = 'scale')
+            AND num_nonnulls(scale_min, scale_max) IN (0, 2) AND (scale_min IS NULL OR (scale_min >= 0 AND scale_max > scale_min))
+            AND (scale_min IS NULL OR is_weighted OR criterion_type = 'scale')
+            AND (number_scoring IS NOT NULL) = (is_weighted AND criterion_type = 'number')
+            AND (num_nonnulls(pass_score, fail_score) = 0 OR (is_weighted AND criterion_type = 'pass_fail'))
         ),
         FOREIGN KEY (comparison_id) REFERENCES options_comparisons (id) ON DELETE CASCADE,
         FOREIGN KEY (recorded_by_id) REFERENCES users (id),
@@ -438,7 +447,8 @@ def _criterion(label: str, description: str, lowest: str | None = None, highest:
     mandatory Pass or Fail."""
     return {
         "label": label, "description": description, "criterion_type": "pass_fail" if must_pass else "scale", "is_mandatory": must_pass,
-        "minimum_score": None, "is_weighted": not must_pass, "given_by_evaluators": False, "unit": None, "score_method": "scale",
+        "minimum_score": None, "is_weighted": not must_pass, "scale_min": None, "scale_max": None, "pass_score": None, "fail_score": None,
+        "number_scoring": None, "given_by_evaluators": False, "unit": None, "score_method": "scale",
         "weight": None, "importance_rank": None, "lowest_meaning": lowest, "highest_meaning": highest,
     }
 

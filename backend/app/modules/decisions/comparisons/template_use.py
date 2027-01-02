@@ -34,14 +34,14 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.models.assessment import JUDGED_TYPES, ScoreMethod, ValueBasis
+from app.models.assessment import CriterionType, ScoreMethod, ValueBasis
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.comparisons import enforced, matrix, parts, service, submissions
 from app.modules.decisions.comparisons.ceilings import pairs_problem
 from app.modules.decisions.comparisons.evaluators import change_mode
 from app.modules.decisions.comparisons.models import ComparisonCriterion, OptionsComparison
-from app.modules.decisions.comparisons.part_schemas import CriterionUpdate
+from app.modules.decisions.comparisons.part_schemas import CriterionUpdate, ExistingScores
 from app.modules.decisions.comparisons.type_templates import TemplateCriterion, TypeTemplate
 
 _SETTINGS = ("weighting_method", "scoring_mode", "spread_threshold")
@@ -54,6 +54,8 @@ def _criterion(comparison: OptionsComparison, source: TemplateCriterion, positio
         id=uuid.uuid4(), comparison_id=comparison.id, label=source.label, description=source.description,
         criterion_type=source.criterion_type, is_mandatory=bool(source.is_mandatory), minimum_score=source.minimum_score,
         is_weighted=bool(source.is_weighted), given_by_evaluators=source.given_by_evaluators, unit=source.unit,
+        scale_min=source.scale_min, scale_max=source.scale_max, pass_score=source.pass_score, fail_score=source.fail_score,
+        number_scoring=None if source.number_scoring is None else source.number_scoring.stored(),
         score_method=source.score_method, weight=Decimal(1) if source.weight is None else source.weight,
         importance_rank=source.importance_rank, position=position, lowest_meaning=source.lowest_meaning,
         highest_meaning=source.highest_meaning, basis=ValueBasis.ENTERED, recorded_at=now if given else None,
@@ -79,7 +81,7 @@ def _fill(work: parts.Work, template: TypeTemplate, held: Sequence[ComparisonCri
     parts.check_criterion_count(len(template.criteria), len(template.weighted), template.weighting_method)
     if template.scoring_mode is not comparison.scoring_mode:
         change_mode(work, template.scoring_mode, confirmed=True)
-    parts.set_scale(work, template.scale_min, template.scale_max)
+    parts.set_scale(work, (template.scale_min, template.scale_max), convert=True)
     for name in _SETTINGS:
         setattr(comparison, name, getattr(template, name))
     now = datetime.now(UTC)
@@ -236,48 +238,59 @@ def add_missing(work: parts.Work) -> int:
     return _add_missing(work, enforced.standing(work.db, work.project, work.comparison, present), present)
 
 
-def _as_enforced(work: parts.Work, criterion: ComparisonCriterion, rule: TemplateCriterion, *, discard_scores: bool) -> CriterionUpdate:
+def _as_enforced(
+    work: parts.Work, criterion: ComparisonCriterion, rule: TemplateCriterion, *, discard_scores: bool, existing_scores: ExistingScores | None,
+) -> CriterionUpdate:
     """The edit that makes a criterion fulfil its rule and keeps everything that is not enforced and still has a meaning."""
     same = criterion.criterion_type is rule.criterion_type
-    judged = rule.criterion_type in JUDGED_TYPES
     kept: Any = criterion if same else rule
+    scaled: Any = rule if rule.fixes_scale else kept
+    is_text = rule.criterion_type is CriterionType.TEXT
     options = 0 if same else parts.option_count(work.db, work.comparison.id)
     return CriterionUpdate(
         label=criterion.label, description=criterion.description, criterion_type=rule.criterion_type, is_mandatory=bool(rule.is_mandatory),
-        minimum_score=rule.minimum_score, is_weighted=judged and bool(kept.is_weighted), given_by_evaluators=kept.given_by_evaluators,
-        unit=kept.unit, score_method=criterion.score_method if same else _in_pairs_where_possible(work, rule, options),
+        minimum_score=rule.minimum_score, is_weighted=not is_text and bool(kept.is_weighted), given_by_evaluators=kept.given_by_evaluators,
+        unit=kept.unit, scale_min=scaled.scale_min, scale_max=scaled.scale_max, pass_score=kept.pass_score, fail_score=kept.fail_score,
+        number_scoring=kept.number_scoring, score_method=criterion.score_method if same else _in_pairs_where_possible(work, rule, options),
         lowest_meaning=criterion.lowest_meaning, highest_meaning=criterion.highest_meaning, discard_scores=discard_scores,
+        existing_scores=existing_scores,
     )
 
 
-def apply_enforced(work: parts.Work, *, discard_scores: bool = False) -> tuple[int, int]:
+def apply_enforced(
+    work: parts.Work, *, discard_scores: bool = False, existing_scores: ExistingScores | None = None,
+) -> tuple[int, int]:
     """Gives the comparison every criterion its type enforces, as it is enforced.
 
     Args:
         work: The change.
         discard_scores: Whether the person asked for the values to be deleted that a criterion cannot keep with its enforced type.
+        existing_scores: What the person decided about scores given on another scale than the enforced one.
 
     Returns:
         `(how many were added, how many were changed)`.
 
     Raises:
-        HTTPException: 409 naming every criterion that has such values, when they were not asked to be deleted; 422 for more criteria than
+        HTTPException: 409 naming every criterion that has such values, when they were not asked to be deleted, or whose scores are to be kept
+            or converted; 422 for more criteria than
             the server allows.
     """
     present = matrix.criteria_of(work.db, work.comparison.id)
     held = enforced.standing(work.db, work.project, work.comparison, present)
-    questions: list[str] = []
+    questions: dict[str, list[str]] = {}
     for criterion in present:
         if criterion.id not in held.differing:
             continue
-        payload = _as_enforced(work, criterion, held.rules[criterion.id], discard_scores=discard_scores)
+        payload = _as_enforced(work, criterion, held.rules[criterion.id], discard_scores=discard_scores, existing_scores=existing_scores)
         try:
             parts.update_criterion(work, criterion, payload, by_type=True)
         except HTTPException as exc:
-            # Only the question whether values may go is collected, so the person answers it for all of them at once.
+            # Only the questions to the person are collected, so each is answered for all the criteria at once.
             if not (isinstance(exc.detail, dict) and "confirm_with" in exc.detail):
                 raise
-            questions.append(exc.detail["message"])
+            questions.setdefault(exc.detail["confirm_with"], []).append(exc.detail["message"])
+    if "discard_scores" in questions:
+        raise parts.needs_confirmation(" ".join(questions["discard_scores"]), "discard_scores")
     if questions:
-        raise parts.needs_confirmation(" ".join(questions), "discard_scores")
+        raise parts.needs_choice(" ".join(dict.fromkeys(questions["existing_scores"])))
     return _add_missing(work, held, present), len(held.differing)

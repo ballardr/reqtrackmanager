@@ -46,7 +46,7 @@ function originText(cell: Cell): string | null {
  * @param criterion The criterion.
  * @param cell What is stored.
  * @param unsaved The value typed in the matrix and not saved yet.
- * @param scale The lowest and highest score.
+ * @param scale The lowest and highest score of the criterion.
  * @param editable Whether the person may change it.
  * @param error The message of the last refused save.
  * @param onSave Receives what the person changed of the cell; the server keeps the rest.

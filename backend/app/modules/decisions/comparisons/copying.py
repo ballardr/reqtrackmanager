@@ -43,7 +43,8 @@ from app.modules.registry import RecordImportContext
 _SETTINGS = ("scale_min", "scale_max", "scoring_mode", "spread_threshold")
 _CRITERION = (
     "label", "description", "criterion_type", "is_mandatory", "minimum_score", "is_weighted", "given_by_evaluators", "unit",
-    "score_method", "weight", "importance_rank", "position", "lowest_meaning", "highest_meaning", "importance_rationale",
+    "scale_min", "scale_max", "pass_score", "fail_score", "number_scoring", "score_method", "weight", "importance_rank", "position",
+    "lowest_meaning", "highest_meaning", "importance_rationale",
 )
 _OPTION = ("label", "description", "position", "supplier", "external_reference", "url")
 

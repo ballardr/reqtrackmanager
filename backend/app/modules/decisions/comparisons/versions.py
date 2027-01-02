@@ -144,9 +144,9 @@ def _judgements(db: Session, comparison: OptionsComparison, grid: matrix.Matrix,
         .order_by(ComparisonWeightJudgement.created_at, ComparisonWeightJudgement.id)
     )) if len(weighted) > 1 else []
     found = [
-        StoredJudgements(answers=reading.judgement_set(comparison, weighted, about_weights, {}, about_weights=True))
+        StoredJudgements(answers=reading.judgement_set(comparison, weighted, about_weights, {}, about=None))
     ] if about_weights else []
-    in_pairs = [c.id for c in grid.criteria if matrix.scored_in_pairs(c)]
+    in_pairs = {c.id: c for c in grid.criteria if matrix.scored_in_pairs(c)}
     sets: dict[tuple[uuid.UUID, uuid.UUID | None], list[ComparisonOptionJudgement]] = {}
     table = ComparisonOptionJudgement
     whose = [] if independent else [table.evaluator_id.is_(None)]
@@ -158,7 +158,7 @@ def _judgements(db: Session, comparison: OptionsComparison, grid: matrix.Matrix,
     return found + [
         StoredJudgements(
             criterion_id=criterion_id, evaluator_id=evaluator_id,
-            answers=reading.judgement_set(comparison, options, rows, {}, about_weights=False),
+            answers=reading.judgement_set(comparison, options, rows, {}, about=in_pairs[criterion_id]),
         )
         for (criterion_id, evaluator_id), rows in sets.items()
     ]

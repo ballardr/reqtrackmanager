@@ -20,6 +20,36 @@ export interface AssessmentCriterion {
   isMandatory: boolean;
   /** The lowest score that meets a mandatory criterion of the type `scale`. */
   minimum: number | null;
+  /** The criterion's own lowest and highest score; null for the assessment's. */
+  scale: AssessmentScale | null;
+  /** Its scores are proportions to the best item, calculated from comparisons in pairs. */
+  inPairs: boolean;
+  /** What a pass and a fail count as on the criterion's scale; null for its highest and lowest score. */
+  passScore: number | null;
+  failScore: number | null;
+  /** How a number becomes a score; null for a criterion without a weight. */
+  numberScoring: NumberScoring | null;
+}
+
+export type NumberScoringMethod = "ranges" | "proportion" | "order";
+
+/** The numbers above the range before it, up to and including `up_to`; null for the last range, which has no limit. */
+export interface NumberRange {
+  up_to: string | null;
+  score: string;
+}
+
+/** How a number becomes a score, as the server stores it. The parameters of other methods are absent or null. */
+export interface NumberScoring {
+  method: NumberScoringMethod;
+  ranges?: NumberRange[] | null;
+  /** The numbers that get the lowest and the highest score. */
+  lowest_at?: string | null;
+  highest_at?: string | null;
+  best?: "highest" | "lowest" | null;
+  top?: string | null;
+  middle?: string | null;
+  bottom?: string | null;
 }
 
 /** A score, a number, the key of a result, a text, or null for no value. */
@@ -113,10 +143,69 @@ export function rankOrderWeights(ranks: Record<string, number>): Record<string, 
   return weights;
 }
 
-/** What a value adds to a total before its weight: the score, or an end of the scale for a pass or fail; null for no value. */
-export function countedScore(type: AssessmentCriterionType, value: AssessmentValue, scale: AssessmentScale): number | null {
-  if (type === "pass_fail") return value === "pass" ? scale.max : value === "fail" ? scale.min : null;
-  return typeof value === "number" ? value : null;
+/**
+ * A score at the same place on another scale: 3 on 1 to 5 is 5.5 on 1 to 10.
+ *
+ * @param inPairs Whether the score is a proportion to the best item, which keeps its share of the highest score.
+ */
+export function onScale(score: number, from: AssessmentScale, to: AssessmentScale, inPairs = false): number {
+  if (from.min === to.min && from.max === to.max) return score;
+  return inPairs ? (score * to.max) / from.max : to.min + ((score - from.min) * (to.max - to.min)) / (from.max - from.min);
+}
+
+/** What a number scores on `scale`; `lowest` and `highest` are the extremes of all the items' numbers. */
+function numberPoints(scoring: NumberScoring, number: number, scale: AssessmentScale, lowest: number, highest: number): number {
+  if (scoring.method === "ranges") {
+    return Number(scoring.ranges?.find(({ up_to: limit }) => limit === null || number <= Number(limit))?.score);
+  }
+  if (scoring.method === "proportion") {
+    const share = (number - Number(scoring.lowest_at)) / (Number(scoring.highest_at) - Number(scoring.lowest_at));
+    return scale.min + Math.min(1, Math.max(0, share)) * (scale.max - scale.min);
+  }
+  const [worst, best] = scoring.best === "highest" ? [lowest, highest] : [highest, lowest];
+  return Number(number === best ? scoring.top : number === worst ? scoring.bottom : scoring.middle);
+}
+
+/**
+ * What each value scores on the scale of its criterion, for the criteria that add to the total.
+ *
+ * @param items Every item, because the best and the worst number are found among all of them.
+ * @param criteria The criteria.
+ * @param value The value of an item under a criterion.
+ * @param scale The scale of a criterion without its own.
+ * @returns By criterion, the score of each item that has one.
+ */
+export function assessmentPoints(
+  items: readonly string[], criteria: readonly AssessmentCriterion[], value: (item: string, criterion: string) => AssessmentValue,
+  scale: AssessmentScale,
+): Map<string, Map<string, number>> {
+  return new Map(criteria.filter((c) => c.weight !== null).map((criterion) => {
+    const { key, type, passScore, failScore, numberScoring } = criterion;
+    const own = criterion.scale ?? scale;
+    const held = items.map((item) => [item, value(item, key)] as const);
+    const numbers = held.filter((entry): entry is readonly [string, number] => typeof entry[1] === "number");
+    let scores: (readonly [string, number])[] = [];
+    if (type === "pass_fail") {
+      const counts = new Map<AssessmentValue, number>([["pass", passScore ?? own.max], ["fail", failScore ?? own.min]]);
+      scores = held.flatMap(([item, result]) => (counts.has(result) ? [[item, counts.get(result)!] as const] : []));
+    } else if (type === "scale") scores = numbers;
+    else if (type === "number" && numberScoring) {
+      const lowest = numbers.reduce((least, [, number]) => Math.min(least, number), Infinity);
+      const highest = numbers.reduce((most, [, number]) => Math.max(most, number), -Infinity);
+      scores = numbers.map(([item, number]) => [item, numberPoints(numberScoring, number, own, lowest, highest)] as const);
+    }
+    return [key, new Map(scores)] as const;
+  }));
+}
+
+/** What each value adds to a total before its weight: its points on the assessment's scale. Parameters as `assessmentPoints`. */
+export function countedScores(...[items, criteria, value, scale]: Parameters<typeof assessmentPoints>): Map<string, Map<string, number>> {
+  const points = assessmentPoints(items, criteria, value, scale);
+  for (const { key, scale: own, inPairs } of criteria) {
+    const scores = points.get(key);
+    if (own && scores) points.set(key, new Map([...scores].map(([item, score]) => [item, onScale(score, own, scale, inPairs)])));
+  }
+  return points;
 }
 
 /** Whether a value is there. "Not assessed" is none. */
@@ -137,7 +226,7 @@ function isFailed({ type, isMandatory, minimum }: AssessmentCriterion, value: As
  * @param items The items.
  * @param criteria The criteria, in display order.
  * @param value The value of an item under a criterion.
- * @param scale The lowest and highest score.
+ * @param scale The assessment's lowest and highest score, which the totals are on.
  * @returns One result per item, in the order of `items`. Equal totals share a rank and the next one is skipped.
  * @throws Error when the weights cannot be used (`weightShares`).
  */
@@ -147,6 +236,7 @@ export function rankItems(
 ): AssessmentItemResult[] {
   const shares = weightShares(Object.fromEntries(criteria.flatMap((c) => (c.weight === null ? [] : [[c.key, c.weight]]))));
   const isWeighted = Object.keys(shares).length > 0;
+  const counted = countedScores(items, criteria, value, scale);
   const needed = criteria.filter((c) => c.isMandatory || c.weight !== null);
   const results = items.map((item): AssessmentItemResult => {
     const failed: string[] = [];
@@ -159,8 +249,8 @@ export function rankItems(
       if (isFailed(criterion, held)) failed.push(key);
       if (!isGiven(type, held)) missing.push(key);
       if (weight === null) continue;
-      const score = countedScore(type, held, scale);
-      if (score === null) complete = false;
+      const score = counted.get(key)?.get(item);
+      if (score === undefined) complete = false;
       else total += (shares[key] * score) / 100;
     }
     const state = failed.length > 0 ? "ruled_out" : missing.length > 0 || needed.length === 0 ? "incomplete" : isWeighted ? "ranked" : "passed";

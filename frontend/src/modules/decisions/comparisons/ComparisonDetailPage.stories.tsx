@@ -365,7 +365,7 @@ export const EnforcedCriteriaMissing: Story = {
   play: async ({ canvasElement }) => {
     const notice = within(await within(canvasElement).findByRole("status", { name: "Enforced criteria" }));
     await userEvent.click(notice.getByRole("button", { name: "Apply enforced criteria" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringMatching(/\/apply-enforced-criteria$/), { row_version: 3, discard_scores: false }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringMatching(/\/apply-enforced-criteria$/), { row_version: 3 }));
   },
 };
 

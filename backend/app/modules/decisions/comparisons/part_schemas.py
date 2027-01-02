@@ -26,6 +26,7 @@ from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, StringCons
 
 from app.models.assessment import AssessmentResult, CriterionType, ScoreMethod, ScoringMode, ValueBasis, WeightingMethod
 from app.modules.decisions.comparisons.models import ComparisonCriterion, ComparisonOption
+from app.schemas.assessment import NumberScoring
 from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.services.external_references import check_web_url
@@ -43,6 +44,7 @@ _Url = Annotated[str, StringConstraints(strip_whitespace=True, max_length=900), 
 _Weight = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=6)]
 _Score = Annotated[Decimal, Field(ge=0, max_digits=8, decimal_places=3)]
 _Number = Annotated[Decimal, Field(max_digits=18, decimal_places=6)]
+_ScaleEnd = Annotated[int, Field(ge=0, le=MAX_SCALE)]
 _Unit = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
 _OptionLabel = Annotated[str, name_of(ComparisonOption.label)]
 _CriterionLabel = Annotated[str, name_of(ComparisonCriterion.label)]
@@ -110,16 +112,30 @@ class PartsChanged(BaseModel):
 # --- settings ---------------------------------------------------------------------------------------------------------
 
 
+#: What becomes of scores given on another scale.
+ExistingScores = Literal["keep", "convert"]
+_EXISTING_SCORES = (
+    "What becomes of the scores when a scale changes: `keep` leaves a 4 as a 4, `convert` moves each to the same place on the new scale. "
+    "Without it a change that affects scores is refused with 409 and `confirm_with` naming this field; the person decides."
+)
+_ExistingScores = Annotated[ExistingScores | None, Field(description=_EXISTING_SCORES)]
+
+
 class ScoringUpdate(BaseModel):
-    """How the comparison is scored. The mode and the spread threshold are kept when left out."""
+    """How the comparison is scored. The mode and the spread threshold are kept when left out. The scale is the default one: the
+    total is given on it, and a criterion without a scale of its own uses it."""
 
     row_version: int
-    scale_min: int = Field(ge=0, le=MAX_SCALE)
+    scale_min: _ScaleEnd
     scale_max: int = Field(ge=1, le=MAX_SCALE)
+    existing_scores: _ExistingScores = None
     weighting_method: WeightingMethod
     scoring_mode: ScoringMode | None = None
     spread_threshold: _Score | None = Field(
-        default=None, description="The difference between evaluators' scores, in points, from which a cell is marked for discussion.",
+        default=None, description=(
+            "The difference between evaluators' scores, in points of the default scale, from which a cell is marked for discussion. "
+            "On a criterion's own scale the same part of that scale counts."
+        ),
     )
     confirm_mode_change: bool = Field(
         default=False,
@@ -138,6 +154,7 @@ class EnforcedApply(BaseModel):
 
     row_version: int
     discard_scores: bool = Field(default=False, description="Delete the values that a criterion cannot keep with the type that is enforced.")
+    existing_scores: _ExistingScores = None
 
 
 class EnforcedApplied(PartsChanged):
@@ -159,14 +176,17 @@ class EnforcedGap(BaseModel):
 
 
 _TYPE = (
-    "What a cell holds: `scale` (a score), `pass_fail`, `text` (Markdown) or `number`. A text and a number are for information and "
-    "never enter the total."
+    "What a cell holds: `scale` (a score), `pass_fail`, `text` (Markdown) or `number`. A text is for information and never "
+    "enters the total; a number does where the criterion is weighted and has `number_scoring`."
 )
 _MANDATORY = (
     "An option has to meet the criterion. A score below `minimum_score` or a fail rules the option out; an option without a mandatory "
     "text or number is incomplete."
 )
-_WEIGHTED = "The criterion adds to the total. Only `scale` and `pass_fail` can: a pass counts as the highest score and a fail as the lowest."
+_WEIGHTED = (
+    "The criterion adds to the total, by the place of its score between the ends of its scale. A `text` cannot. A pass counts as the "
+    "highest score and a fail as the lowest unless `pass_score` and `fail_score` say otherwise; a `number` needs `number_scoring`."
+)
 
 
 class CriterionFields(BaseModel):
@@ -183,6 +203,15 @@ class CriterionFields(BaseModel):
         ),
     )
     unit: _Unit | None = Field(default=None, description="The unit of a `number` criterion, such as `EUR per year`.")
+    scale_min: _ScaleEnd | None = Field(
+        default=None, description="The lowest score of the criterion's own scale. Null, with `scale_max`, to follow the comparison's default scale.",
+    )
+    scale_max: _ScaleEnd | None = Field(default=None, description="The highest score of the criterion's own scale.")
+    pass_score: _Score | None = Field(default=None, description="What a pass counts as under a weighted `pass_fail`; null for the highest score.")
+    fail_score: _Score | None = Field(default=None, description="What a fail counts as under a weighted `pass_fail`; null for the lowest score.")
+    number_scoring: NumberScoring | None = Field(
+        default=None, description="How a number becomes a score. Required for a weighted `number` criterion and null for any other.",
+    )
     lowest_meaning: _Meaning | None = None
     highest_meaning: _Meaning | None = None
 
@@ -206,7 +235,7 @@ class CriterionCreate(CriterionFields):
 class CriterionUpdate(CriterionFields):
     """Every field of a criterion except its weight and place, which are set with the others'. `sources` and
     `importance_rationale` are kept when left out; a source the person may not view is always kept. `basis` is read when
-    `is_mandatory`, `minimum_score` or `is_weighted` changes."""
+    `is_mandatory`, `minimum_score` or `is_weighted` changes, and from an AI client also when the way a value becomes a score does."""
 
     label: _CriterionLabel
     criterion_type: CriterionType = Field(description=_TYPE)
@@ -216,6 +245,7 @@ class CriterionUpdate(CriterionFields):
     discard_scores: bool = Field(
         default=False, description="Delete the values that a new type, scoring method or way of giving the value cannot keep.",
     )
+    existing_scores: _ExistingScores = None
     basis: _Basis = None
     importance_rationale: str | None = None
 
@@ -233,6 +263,11 @@ class CriterionOut(BasisOut):
     is_weighted: bool
     given_by_evaluators: bool
     unit: str | None
+    scale_min: int | None = Field(default=None, description="Its own scale; null, with `scale_max`, while it follows the comparison's default scale.")
+    scale_max: int | None = None
+    pass_score: Decimal | None = None
+    fail_score: Decimal | None = None
+    number_scoring: NumberScoring | None = None
     score_method: ScoreMethod
     weight: Decimal
     share: float | None = Field(description="Percentage of the total weight; null for a criterion without a weight.")
@@ -245,8 +280,8 @@ class CriterionOut(BasisOut):
     hidden_sources: int = 0
     enforced_by_type: str | None = Field(
         default=None, description=(
-            "The comparison type that enforces the criterion: it cannot be deleted, and its name, type, mandatory setting and minimum "
-            "score are fixed. Null for any other criterion."
+            "The comparison type that enforces the criterion: it cannot be deleted, and its name, type, mandatory setting, minimum "
+            "score and, for a `scale`, its scale are fixed. Null for any other criterion."
         ),
     )
 
@@ -352,6 +387,7 @@ class CellOut(BasisOut):
     result: AssessmentResult | None = None
     text_value: str | None = None
     number_value: Decimal | None = None
+    points: Decimal | None = Field(default=None, description="What a number scores on the criterion's scale, where it adds to the total.")
     is_derived: bool = False
     rationale: str | None = None
     needs_reassessment_since: datetime | None = None
@@ -363,7 +399,7 @@ class CellOut(BasisOut):
 
 
 class ResultOut(BaseModel):
-    """What the scores say about one option. `total` is on the scale; only a ranked option has a rank."""
+    """What the scores say about one option. `total` is on the comparison's default scale; only a ranked option has a rank."""
 
     state: Literal["ranked", "incomplete", "ruled_out", "passed"]
     total: Decimal | None
@@ -454,6 +490,12 @@ class GridCriterion(BaseModel):
     minimum_score: float | None
     is_weighted: bool
     weight: float
+    scale_min: int | None = None
+    scale_max: int | None = None
+    is_in_pairs: bool = Field(default=False, description="Its scores are proportions to the best option.")
+    pass_score: float | None = None
+    fail_score: float | None = None
+    number_scoring: NumberScoring | None = None
 
 
 class ScoreGrid(BaseModel):
@@ -535,7 +577,7 @@ class ConflictOut(BaseModel):
 class JudgementsOut(BaseModel):
     """A set of pairwise answers and what they say.
 
-    `shares` are percentages for criteria weights; for options they are the scores on the scale. Items the answers do not
+    `shares` are percentages for criteria weights; for options they are the scores on the criterion's scale. Items the answers do not
     connect yet are `unconnected` and have none. An evaluator's own proposals are listed and change nothing calculated here.
     """
 
@@ -604,6 +646,7 @@ class ProposalOut(BasisOut):
     is_mandatory: bool | None = Field(default=None, description="For the importance of a criterion, with `minimum_score` and `weight`.")
     minimum_score: Decimal | None = None
     unit: str | None = None
+    number_scoring: NumberScoring | None = None
     option_id: UUID | None = None
     option_label: str | None = None
     score: Decimal | None = None
@@ -777,6 +820,8 @@ class ModerationCell(BaseModel):
     criterion_label: str
     criterion_type: CriterionType
     unit: str | None = None
+    scale_min: int = Field(description="The scale of the criterion, its own or the default one.")
+    scale_max: int
     lowest: Decimal | None = None
     highest: Decimal | None = None
     mean: Decimal | None = None
@@ -864,6 +909,10 @@ class RankingOut(BaseModel):
     weight_problem: str | None
     unconnected_criteria: list[UUID]
     unconnected_options: dict[UUID, list[UUID]] = Field(description="By criterion scored in pairs: options its judgements do not reach.")
+    ruled_out_extremes: dict[UUID, list[UUID]] = Field(
+        default_factory=dict,
+        description="By Number criterion scored by order: ruled-out options that alone hold the best or worst number.",
+    )
     options: list[RankedOption]
     first_ranked: list[SensitivityOut] | None
     recommended: list[SensitivityOut] | None

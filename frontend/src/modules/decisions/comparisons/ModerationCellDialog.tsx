@@ -48,19 +48,17 @@ function needsRationale(cell: ModerationCell, value: string): boolean {
  * @param cell The cell.
  * @param nameOf The name of an evaluator.
  * @param showsIndividual Whether the reader is shown each evaluator's score.
- * @param scale The lowest and highest score.
  * @param editable Whether the person may record the agreed value.
  * @param error The message of the last refused save.
  * @param onSave Receives the agreed value and its rationale.
  * @param onCompare Opens the agreed pairwise comparison of the criterion; left out for one that is not scored in pairs.
  * @param onClose Closes the dialog.
  */
-export function ModerationCellDialog({ projectId, cell, nameOf, showsIndividual, scale, editable, error, onSave, onCompare, onClose }: {
+export function ModerationCellDialog({ projectId, cell, nameOf, showsIndividual, editable, error, onSave, onCompare, onClose }: {
   projectId: string;
   cell: ModerationCell;
   nameOf: (evaluatorId: string) => string;
   showsIndividual: boolean;
-  scale: { min: number; max: number };
   editable: boolean;
   error?: string | null;
   onSave: (entry: ScoreEntry) => void;
@@ -68,6 +66,7 @@ export function ModerationCellDialog({ projectId, cell, nameOf, showsIndividual,
   onClose: () => void;
 }) {
   const type = cell.criterion_type;
+  const scale = { min: cell.scale_min, max: cell.scale_max };
   const [value, setValue] = useStoredField(startValue(cell));
   const [rationale, setRationale] = useStoredField(cell.agreed_rationale ?? "");
   const problem = valueProblem(type, value, scale);

@@ -9,7 +9,7 @@ import { TextStress } from "../../../testing/TextStress";
 import { removeEditorDraft } from "../../../utils/editorDrafts";
 import { ComparisonWeightsTab } from "./ComparisonWeightsTab";
 import { usualSettings } from "./criterionSettings";
-import { buildComparison, buildCriteria, buildCriterion, buildScores, COMPARISON_ID, mockComparisonReads, PROJECT_ID } from "./fixtures";
+import { buildComparison, buildCriteria, buildCriterion, buildScores, COMPARISON_ID, mockComparisonReads, PROJECT_ID, TWO_SCALES, TWO_SCALES_SCORES } from "./fixtures";
 
 const OWN = `/api/v1/projects/${PROJECT_ID}/modules/decisions/comparisons/${COMPARISON_ID}`;
 const THREE = buildCriteria({
@@ -53,6 +53,20 @@ export const ATrialDiscarded: Story = {
     await expect(canvas.getByRole("region", { name: "Result" })).toBeInTheDocument();
     await expect(api.put).not.toHaveBeenCalled();
     await expect(fieldWidthViolations(canvasElement)).toEqual([]);
+  },
+};
+
+/** The trial leaves a ruled-out option out and says that the others are scored against its price. */
+export const ATrialWithARuledOutOption: Story = {
+  args: { criteria: TWO_SCALES, grid: TWO_SCALES_SCORES },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const result = within(canvas.getByRole("region", { name: "Result" }));
+    await expect(result.getAllByRole("row")).toHaveLength(3);
+    await expect(result.getByText(/is that of "Shared database table"/)).toBeInTheDocument();
+    await expect(result.getAllByRole("row")[1]).toHaveTextContent("Managed queue3.5 / 5 (70%)");
+    await userEvent.click(result.getByRole("checkbox", { name: "Show ruled-out options (1)" }));
+    await expect(result.getAllByRole("row")).toHaveLength(4);
   },
 };
 

@@ -169,6 +169,7 @@ test.describe("Decisions: the matrix of an options comparison", () => {
 
     await test.step("the result explains the option that is ruled out", async () => {
       await tab(page, "Result");
+      await page.getByRole("checkbox", { name: "Show ruled-out options (1)" }).check();
       await expect(ranks(page, "Options by rank").nth(3)).toContainText("Ruled out");
       await expect(ranks(page, "Options by rank").nth(3)).toContainText("Keeps data on site");
     });
@@ -234,6 +235,7 @@ test.describe("Decisions: the matrix of an options comparison", () => {
     await test.step("the minimum rules an option out, and the facts change no total", async () => {
       await expect(matrix(page).getByRole("columnheader", { name: /Hall South/ })).toContainText("Ruled out");
       await tab(page, "Result");
+      await page.getByRole("checkbox", { name: "Show ruled-out options (1)" }).check();
       await expect(ranks(page, "Options by rank").nth(1)).toContainText("Hall North");
       await expect(ranks(page, "Options by rank").nth(2)).toContainText('Does not meet "Access"');
     });
